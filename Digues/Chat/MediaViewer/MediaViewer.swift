@@ -182,7 +182,9 @@ struct MediaViewer: View {
         if let onClose { onClose() } else { dismiss() }
     }
 
-    private static let heroDuration = Duration.milliseconds(250)
+    /// The flight's 0.25 s plus margin: the animation starts a frame or two after withAnimation, and handing over
+    /// at exactly 0.25 s cut its last frames short (a jump at the end).
+    private static let heroDuration = Duration.milliseconds(320)
 
     /// Shrinks the current picture back into its bubble when it is on screen; otherwise the old fade.
     private func close() {
