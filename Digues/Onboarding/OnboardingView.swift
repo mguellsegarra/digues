@@ -14,9 +14,14 @@ struct OnboardingView: View {
             Form {
                 Section {
                     VStack(spacing: 12) {
-                        Image(systemName: "bubble.left.and.text.bubble.right.fill")
-                            .font(.system(size: 56))
-                            .foregroundStyle(theme.accent)
+                        // The app icon's glyph, in its plum-to-violet gradient.
+                        Image("DeltaGlyph")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(height: 84)
+                            .foregroundStyle(LinearGradient(
+                                colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
+                                startPoint: .bottomLeading, endPoint: .topTrailing))
                             .accessibilityHidden(true)
                         Text("Welcome to Digues")
                             .font(DiguesTypography.onboardingTitle)

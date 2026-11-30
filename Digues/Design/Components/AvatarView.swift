@@ -16,8 +16,8 @@ public enum DiguesAvatarPalette {
     ]
 
     public static let accentSystemGradient: (top: Color, bottom: Color) = (
-        Color(hex: 0xA85B9A),
-        Color(hex: 0x7A336D)
+        Color(hex: 0x9A4AD6),
+        Color(hex: 0xB5309A)
     )
 
     public static let contactRequestsGradient: (top: Color, bottom: Color) = (
