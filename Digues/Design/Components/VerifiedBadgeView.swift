@@ -59,7 +59,7 @@ private struct VerifiedBadgePreviewContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 4) {
-                Text("Marta Soler")
+                Text("Alice Example")
                     .font(DiguesTypography.chatListTitle)
                     .foregroundStyle(theme.chatList.titleText)
                 VerifiedBadgeView(kind: .verifiedPeer)

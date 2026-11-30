@@ -17,7 +17,7 @@ final class ChatStore {
     /// Only a visible chat may mark its messages noticed; late reloads after navigation must not.
     var isVisible = false
 
-    /// shortcut: loads only the newest page; paging older messages comes with the M1 history work.
+    /// shortcut: loads only the newest page; page older messages if long chats need it.
     private let pageSize = 100
     /// Rows kept above a jump target, so it doesn't land on the first loaded row.
     private nonisolated static let jumpContext = 20

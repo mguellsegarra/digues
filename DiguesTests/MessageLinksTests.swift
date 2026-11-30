@@ -5,7 +5,7 @@ import Testing
 
 struct MessageLinksTests {
     @Test func firstWebURLSkipsMailAndPhone() {
-        let text = "Mail me at a@b.org or call +34 600 123 456, then see https://example.org/x?y=1 and http://second.net"
+        let text = "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"
         #expect(MessageLinks.firstWebURL(in: text)?.absoluteString == "https://example.org/x?y=1")
         let schemes = MessageLinks.matches(in: text).map { $0.url.scheme }
         #expect(schemes.contains("mailto"))
@@ -14,7 +14,7 @@ struct MessageLinksTests {
     }
 
     @Test func onlyWebMailAndPhoneLinksLeaveTheApp() {
-        for allowed in ["https://example.org", "HTTP://example.org", "mailto:a@b.org", "tel:+34600123456"] {
+        for allowed in ["https://example.org", "HTTP://example.org", "mailto:a@example.org", "tel:+447700900123"] {
             #expect(MessageLinks.isAllowedExternal(URL(string: allowed)!), "\(allowed)")
         }
         for blocked in ["javascript:alert(1)", "file:///etc/hosts", "sms:123", "otherapp://x", "data:text/plain,hi"] {

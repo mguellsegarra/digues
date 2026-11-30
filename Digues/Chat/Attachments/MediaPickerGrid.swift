@@ -194,7 +194,7 @@ struct MediaPickerCell: View {
             }
     }
 
-    /// MediaPickerGridCellLayer: 19pt type icon at (0, 1) over a top-left corner shadow, 11pt semibold duration
+    /// Video cell overlay: 19pt type icon at (0, 1) over a top-left corner shadow, 11pt semibold duration
     /// 6pt from the bottom-right corner (shadow blur 4, black 0.4) over a bottom-right corner shadow.
     private var videoDecorations: some View {
         ZStack {

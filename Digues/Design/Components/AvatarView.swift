@@ -259,9 +259,9 @@ private struct AvatarPreviewContent: View {
             }
 
             HStack(spacing: 16) {
-                AvatarView(id: 3, name: "Marta Soler", size: 38)
-                AvatarView(id: 5, name: "Oriol Prat", size: 40)
-                AvatarView(id: 0, name: "Carla Vidal", size: 60, isOnline: true)
+                AvatarView(id: 3, name: "Alice Example", size: 38)
+                AvatarView(id: 5, name: "Bob Example", size: 40)
+                AvatarView(id: 0, name: "Carol Example", size: 60, isOnline: true)
                 AvatarView(id: 2, name: "Digues", size: 72)
             }
 

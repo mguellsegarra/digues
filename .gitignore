@@ -11,3 +11,6 @@ core-build/
 # Local notes and tooling, not published
 docs/
 .impeccable/
+
+# Made locally with macOS `say`, whose voices may not be redistributed
+scripts/test-peer/fixtures/voice.m4a

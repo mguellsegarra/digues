@@ -191,7 +191,7 @@ struct AttachmentSheet: View {
         } label: {
             HStack(spacing: 1) {
                 Text(PhotoLibrary.title(library.album)).font(DiguesTypography.navTitle).foregroundStyle(titleColor)
-                // TitleExpand: 24pt canvas, primary text at 0.4 (white at 0.5 on the dark bar), 1pt below centre.
+                // Expand chevron: 24pt canvas, primary text at 0.4 (white at 0.5 on the dark bar), 1pt below centre.
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .bold))
                     .foregroundStyle(isDarkBar ? .white.opacity(0.5) : theme.list.primaryText.opacity(0.4))

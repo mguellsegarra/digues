@@ -169,7 +169,7 @@ enum LinkPreviewStore {
         config.urlCache = nil
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 15
-        // The preview-crawler UA other private messengers send: sites answer it with a short page whose
+        // A common preview-crawler UA: sites answer it with a short page whose
         // `<head>` holds the og: tags (with a browser UA, YouTube puts them ~850 KB in).
         config.httpAdditionalHeaders = ["User-Agent": "WhatsApp/2", "Accept-Language": "en"]
         return URLSession(configuration: config)

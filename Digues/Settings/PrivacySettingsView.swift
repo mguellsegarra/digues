@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings → Privacy and Security.
 struct PrivacySettingsView: View {
-    /// Worker B's link preview renderer reads the same key; off by default.
+    /// The link preview renderer reads the same key; off by default.
     @AppStorage("linkPreviewsEnabled") var linkPreviewsEnabled = false
     @Environment(\.diguesTheme) private var theme
 

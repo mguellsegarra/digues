@@ -144,7 +144,7 @@ final class AppModel {
         reconcileIO()
     }
 
-    /// Test peers (scripts/test-peer) read this to secure-join the simulator profile; no QR UI before M2.
+    /// Test peers (scripts/test-peer) read this to secure-join the simulator profile without scanning a QR code.
     private func writeDebugInvite(_ client: any CoreClient, accountId: Int) async {
         #if DEBUG
         if let invite = try? await client.getChatSecurejoinQRCode(accountId: accountId),

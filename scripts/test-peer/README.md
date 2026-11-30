@@ -20,7 +20,7 @@ It builds into `core-build/test-peer-target`, creates `core-build/test-peer-venv
 
 ## Use your own peer if others are testing
 
-One peer data directory can only be open in one process, and it remembers one "current chat" (the last `join`). With several workers, give each one its own peer. The account is created on first use:
+One peer data directory can only be open in one process, and it remembers one "current chat" (the last `join`). With several parallel test runs, give each one its own peer. The account is created on first use:
 
 ```sh
 export PEER_DATA="$PWD/core-build/test-peer-<yourname>"

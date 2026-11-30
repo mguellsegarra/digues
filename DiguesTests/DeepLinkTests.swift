@@ -29,7 +29,7 @@ struct DeepLinkTests {
             "https://i.delta.chat/#",
             "https://i.delta.chat.evil.org/#ABC",
             "http://i.delta.chat/#ABC",           // invites are https only
-            "tel:+34600123456",
+            "tel:+447700900123",
             "digues://settings",
         ] {
             #expect(link(string) == nil, "\(string)")
