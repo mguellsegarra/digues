@@ -96,6 +96,17 @@ struct ComposerBar: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showSend)
         .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
         .padding(.bottom, 8)
+        // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
+        // Only a flick: a slow drag down may be selecting text.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12).onEnded { drag in
+                let flick = drag.predictedEndTranslation.height - drag.translation.height
+                guard focused, !recordingVisible, drag.translation.height > 20, flick > 40,
+                    drag.translation.height > abs(drag.translation.width) * 1.5
+                else { return }
+                focused = false
+            }
+        )
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
         .onChange(of: mode, initial: true) { old, new in
             if case .edit = old, case .edit = new {

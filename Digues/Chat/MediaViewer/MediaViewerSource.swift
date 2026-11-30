@@ -52,6 +52,8 @@ enum MediaViewerPresenter {
         host.modalPresentationStyle = .overFullScreen
         host.modalPresentationCapturesStatusBarAppearance = true
         host.view.backgroundColor = .clear
+        // Over full screen keeps the chat underneath in the accessibility tree; VoiceOver must stay in the viewer.
+        host.view.accessibilityViewIsModal = true
         UIApplication.shared.dismissKeyboard()
         top.present(host, animated: false)
     }
