@@ -148,12 +148,11 @@ private struct ChatScreenContent: View {
             }
             .opacity(palette.kind == .solid ? 0.85 : 0.75)
 
-            // What scrolls under the bars is blurred; a masked blur stands in for a variable
-            // radius (UIKit's public materials don't expose one).
+            // What scrolls under the top bar is blurred; a masked blur stands in for a variable
+            // radius (UIKit's public materials don't expose one). The bottom has none: the material's
+            // grey tint hid the wallpaper behind the composer, which only gets the gradient above.
             HistoryEdgeBlur(top: true).frame(height: insets.top + 34)
                 .frame(maxHeight: .infinity, alignment: .top)
-            HistoryEdgeBlur(top: false).frame(height: insets.bottom + 16)
-                .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
