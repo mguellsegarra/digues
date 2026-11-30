@@ -1,0 +1,62 @@
+import Chatmail
+import Foundation
+
+/// Core's full Contact object; chatmail-swift's ContactInfo leaves out last-seen and blocking.
+struct PeerContact: Decodable, Sendable, Equatable {
+    let id: Int
+    let displayName: String
+    let address: String
+    let status: String
+    let profileImage: String?
+    let isBlocked: Bool
+    let isBot: Bool
+    let e2eeAvail: Bool
+    /// Unix seconds; 0 when core never saw the contact.
+    let lastSeen: Int64
+}
+
+extension CoreClient {
+    func peerContact(accountId: Int, contactId: Int) async throws -> PeerContact {
+        try await request("get_contact", [accountId, contactId], as: PeerContact.self)
+    }
+}
+
+enum PeerStatus {
+    /// "Last seen" strings, fed with core's last-seen time.
+    static func lastSeen(_ timestamp: Int64, now: Date = .now, calendar: Calendar = .current,
+                         locale: Locale = .current) -> String {
+        guard timestamp > 0 else { return "last seen a long time ago" }
+        let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
+        let seconds = now.timeIntervalSince(date)
+        if seconds < 60 { return "last seen just now" }
+        if seconds < 3600 {
+            let minutes = Int(seconds / 60)
+            return minutes == 1 ? "last seen 1 minute ago" : "last seen \(minutes) minutes ago"
+        }
+        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale,
+                                                   calendar: calendar, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) { return "last seen today at \(time)" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return "last seen yesterday at \(time)"
+        }
+        return "last seen " + date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale,
+                                                              calendar: calendar, timeZone: calendar.timeZone))
+    }
+
+    /// The chat header and peer info subtitle.
+    static func subtitle(chat: ChatInfo, peer: PeerContact?, now: Date = .now) -> String? {
+        if chat.isDeviceChat { return "Local system notices" }
+        if chat.isSelfTalk { return nil }
+        if chat.chatType == "Group" || chat.chatType == "OutBroadcast" || chat.chatType == "Mailinglist" {
+            let count = chat.contactIds?.count ?? 0
+            return count == 1 ? "1 member" : "\(count) members"
+        }
+        if peer?.isBot == true { return "bot" }
+        return peer.map { lastSeen($0.lastSeen, now: now) }
+    }
+}
+
+/// A JSON-RPC call whose result is `null`.
+struct CoreNull: Decodable, Sendable {
+    init(from decoder: Decoder) throws {}
+}

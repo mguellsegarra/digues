@@ -1,0 +1,208 @@
+import Chatmail
+import SwiftUI
+
+/// A photo, GIF or video inside its bubble: optional header above, caption/footer below.
+struct MediaBubbleContent<Header: View, Footer: View>: View {
+    let message: ChatMessage
+    let maxWidth: CGFloat
+    let clip: MediaClipShape
+    let showsHeader: Bool
+    let showsFooter: Bool
+    let status: MessageDeliveryStatus?
+    @ViewBuilder let header: Header
+    @ViewBuilder let footer: Footer
+
+    @State private var entry: BubbleImageCache.Entry?
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.hairline) private var hairline
+    @Environment(\.chatActions) private var actions
+
+    init(message: ChatMessage, maxWidth: CGFloat, clip: MediaClipShape, showsHeader: Bool, showsFooter: Bool,
+         status: MessageDeliveryStatus?, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+        self.message = message
+        self.maxWidth = maxWidth
+        self.clip = clip
+        self.showsHeader = showsHeader
+        self.showsFooter = showsFooter
+        self.status = status
+        self.header = header()
+        self.footer = footer()
+        _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
+    }
+
+    private var isVideo: Bool { message.viewType == "Video" }
+    private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
+
+    private var size: CGSize {
+        var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+        if dims.width <= 0 || dims.height <= 0, let image = entry?.image { dims = image.size }
+        if dims.width <= 0 || dims.height <= 0, !isVideo, let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
+            dims = pixels
+        }
+        return MediaSizing.size(for: dims, isVideo: isVideo, maxWidth: maxWidth)
+    }
+
+    var body: some View {
+        let size = size
+        VStack(alignment: .leading, spacing: 0) {
+            if showsHeader {
+                header
+                    .padding(.horizontal, DiguesMetrics.Bubble.textHorizontalInset - DiguesMetrics.Bubble.mediaInset)
+            }
+            media(size)
+            if showsFooter {
+                footer
+                    .padding(.horizontal, DiguesMetrics.Bubble.textHorizontalInset - DiguesMetrics.Bubble.mediaInset)
+                    // Media keeps its 2pt bottom inset, then the caption its own 6pt + hairline (8.33pt in all).
+                    .padding(.top, DiguesMetrics.Bubble.textTopInset + hairline)
+                    .padding(.bottom, DiguesMetrics.Bubble.textBottomInset - hairline - DiguesMetrics.Bubble.mediaInset)
+            }
+        }
+        .frame(width: size.width)
+        .task(id: message.file) {
+            if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: isVideo) }
+        }
+    }
+
+    private func media(_ size: CGSize) -> some View {
+        // On the tail side the picture runs on under the clip's flare, into the bubble tail.
+        let drawnWidth = size.width + (clip.tail == nil ? 0 : MediaClipShape.flareWidth)
+        return ZStack {
+            theme.bubbles.mediaOverlayPillBackground.opacity(0.4)
+            if let image = entry?.image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: drawnWidth, height: size.height)
+                    .clipped()
+            }
+        }
+        .frame(width: drawnWidth, height: size.height)
+        .frame(width: size.width, alignment: clip.tail == .leading ? .trailing : .leading)
+        .clipShape(clip)
+        .overlay {
+            if needsDownload {
+                overlayButton(message.downloadState == "InProgress" ? nil : "arrow.down")
+            } else if isVideo {
+                overlayButton("play.fill")
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if isVideo, let badge = videoBadge {
+                Text(badge)
+                    .font(DiguesTypography.bubbleTimestamp())
+                    .monospacedDigit()
+                    .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+                    .padding(.horizontal, 7)
+                    .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
+                    .background(Capsule().fill(theme.bubbles.mediaOverlayPillBackground))
+                    .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if !showsFooter {
+                MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status)
+                    .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+            }
+        }
+        .contentShape(clip)
+        .onTapGesture { needsDownload ? actions.download(message) : actions.openMedia(message) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isVideo ? "Video" : message.viewType == "Gif" ? "GIF" : "Photo")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// 50pt translucent media control (download arrow, play glyph, or a spinner while fetching).
+    private func overlayButton(_ symbol: String?) -> some View {
+        Circle()
+            .fill(Color.black.opacity(0.5))
+            .frame(width: 50, height: 50)
+            .overlay {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .offset(x: symbol == "play.fill" ? 2 : 0)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+    }
+
+    /// Duration, and the size while the video still has to be downloaded (the media download badge).
+    private var videoBadge: String? {
+        let seconds = message.duration.flatMap { $0 > 0 ? $0 / 1000 : nil } ?? entry?.durationSeconds
+        let parts = [seconds.map(BubbleFormat.duration(seconds:)), needsDownload ? BubbleFormat.fileSize(message.fileBytes) : nil]
+        let text = parts.compactMap { $0 }.joined(separator: " · ")
+        return text.isEmpty ? nil : text
+    }
+}
+
+/// Bubbleless sticker with a floating timestamp pill.
+struct StickerContent: View {
+    let message: ChatMessage
+    let status: MessageDeliveryStatus?
+    @State private var entry: BubbleImageCache.Entry?
+
+    init(message: ChatMessage, status: MessageDeliveryStatus?) {
+        self.message = message
+        self.status = status
+        _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
+    }
+
+    var body: some View {
+        let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+        let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : entry?.image.size ?? .zero)
+        Group {
+            if let image = entry?.image {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Color.clear
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottomTrailing) {
+            MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
+        }
+        .task(id: message.file) {
+            if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: false) }
+        }
+        .accessibilityLabel("Sticker")
+    }
+}
+
+/// Media corners plus the tail corner: on the tail side the
+/// bottom corner is square and flares out under the bubble tail, following it 1pt inside the bubble's own curve.
+struct MediaClipShape: Shape {
+    var radii: RectangleCornerRadii
+    /// Side whose bottom corner meets the bubble tail; nil when the bubble draws no tail there.
+    var tail: HorizontalEdge?
+
+    /// How far past the media edge the picture is drawn for the flare.
+    static let flareWidth: CGFloat = 4
+
+    func path(in rect: CGRect) -> Path {
+        var r = radii
+        if tail == .trailing { r.bottomTrailing = 0 }
+        if tail == .leading { r.bottomLeading = 0 }
+        let body = UnevenRoundedRectangle(cornerRadii: r, style: .continuous).path(in: rect)
+        guard let tail else { return body }
+        return body.union(Self.flare(edgeX: rect.maxX, bottom: rect.maxY, mirrorAround: tail == .leading ? rect.midX : nil))
+    }
+
+    /// Trailing flare: straight media edge down to 7.5pt above the bottom, then the arc of the tail's inset top
+    /// ellipse (centre 12.5pt out, radii 12.5 x 11.5) out to where it meets the bottom edge, about 3pt past the media.
+    static func flare(edgeX m: CGFloat, bottom b: CGFloat, mirrorAround midX: CGFloat? = nil) -> Path {
+        let rx: CGFloat = 12.5, ry: CGFloat = 11.5, rise: CGFloat = 7.5
+        let tipAngle = Angle.radians(.pi - asin(rise / ry))
+        var path = Path()
+        path.move(to: CGPoint(x: m - 1, y: b - rise))
+        path.addLine(to: CGPoint(x: m, y: b - rise))
+        path.addArc(center: .zero, radius: 1, startAngle: .degrees(180), endAngle: tipAngle, clockwise: true,
+                    transform: CGAffineTransform(translationX: m + rx, y: b - rise).scaledBy(x: rx, y: ry))
+        path.addLine(to: CGPoint(x: m - 1, y: b))
+        path.closeSubpath()
+        guard let midX else { return path }
+        return path.applying(CGAffineTransform(translationX: 2 * midX, y: 0).scaledBy(x: -1, y: 1))
+    }
+}

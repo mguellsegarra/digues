@@ -1,0 +1,130 @@
+import Chatmail
+import SwiftUI
+
+/// Reply quote at the top of a bubble, on an inline block background.
+struct ReplyQuoteView: View {
+    let quote: MessageQuote
+    let isOutgoing: Bool
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.chatActions) private var actions
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let path = quote.image, let image = UIImage(contentsOfFile: path) {
+                // Side = two title lines, 4pt radius.
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 34, height: 34)
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .padding(.vertical, 1)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                if let author {
+                    Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(accent)
+                }
+                Text(snippet)
+                    .font(DiguesTypography.replySnippet)
+                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 8)
+        .padding(.vertical, 3)
+        .background(InlineBlockBackground(color: accent))
+        .contentShape(Rectangle())
+        .onTapGesture { if let id = quote.messageId { actions.jumpTo(id) } }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
+    }
+
+    private var author: String? {
+        quote.kind == "JustText" ? nil : (quote.overrideSenderName ?? quote.authorDisplayName)
+    }
+
+    private var snippet: String {
+        quote.text.replacingOccurrences(of: "\n", with: " ")
+    }
+
+    private var accent: Color {
+        isOutgoing ? theme.bubbles.outgoingAccentText : (Color(coreHex: quote.authorDisplayColor) ?? theme.bubbles.incomingAccentText)
+    }
+}
+
+/// 4pt rounded block with a 3pt leading stripe and a 10% tint.
+struct InlineBlockBackground: View {
+    let color: Color
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        shape.fill(color.opacity(0.1))
+            .overlay(alignment: .leading) { color.frame(width: 3) }
+            .clipShape(shape)
+    }
+}
+
+/// Delta Chat keeps no original author, so the header is a single "Forwarded message" line.
+struct ForwardedHeaderView: View {
+    let isOutgoing: Bool
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Text("Forwarded message")
+            .font(DiguesTypography.forwardPrefix)
+            .foregroundStyle(isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText)
+            .lineLimit(1)
+    }
+}
+
+/// Reaction button: 30pt capsule, 20pt emoji, medium 11 count.
+struct ReactionChip: View {
+    let reaction: MessageReactions.Reaction
+    let isOutgoing: Bool
+    let action: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 2) {
+                Text(reaction.emoji)
+                    .font(.system(size: 17))
+                    .frame(width: 20, height: 20)
+                if reaction.count > 0 {
+                    Text("\(reaction.count)")
+                        .font(DiguesTypography.reactionCount)
+                        .monospacedDigit()
+                        .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
+                }
+            }
+            .padding(.horizontal, 11)
+            .frame(height: 30)
+            .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(reaction.emoji) \(reaction.count)")
+        .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
+    }
+
+    private var colors: DiguesTheme.BubbleColors.ReactionColors {
+        isOutgoing ? theme.bubbles.outgoingReaction : theme.bubbles.incomingReaction
+    }
+    /// A clear active foreground shows the bubble through the count.
+    private var bubbleFill: Color { isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill }
+}
+
+/// The red 22pt marker beside a failed outgoing bubble.
+struct DeliveryFailedMarker: View {
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Circle()
+            .fill(theme.bubbles.failedIndicator)
+            .frame(width: 22, height: 22)
+            .overlay {
+                Text("!").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
+            }
+            .accessibilityLabel("Failed to send")
+    }
+}

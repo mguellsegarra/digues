@@ -1,0 +1,509 @@
+import CoreText
+import SwiftUI
+import UIKit
+
+// MARK: - Layout Value Key
+
+private struct BubbleTimestampTextDescriptor: Equatable, Sendable {
+    let text: String
+    let fontSize: CGFloat
+}
+
+private struct BubbleTimestampTextKey: LayoutValueKey {
+    static let defaultValue: BubbleTimestampTextDescriptor? = nil
+}
+
+public extension View {
+    /// Supplies the plain text and point size to `BubbleTimestampLayout` so multi-line messages
+    /// measure the exact last-line width and place time + checkmarks inline when space remains.
+    func bubbleTimestampText(
+        _ text: String,
+        fontSize: CGFloat = DiguesTypography.defaultBaseSize
+    ) -> some View {
+        layoutValue(
+            key: BubbleTimestampTextKey.self,
+            value: BubbleTimestampTextDescriptor(text: text, fontSize: fontSize)
+        )
+    }
+}
+
+// MARK: - BubbleTimestampLayout
+
+/// Custom SwiftUI `Layout` that places a bubble's timestamp + checkmarks inline after the last line
+/// of message text when space remains, or wraps them onto a tight bottom-right line otherwise.
+///
+/// Expects two subviews: `[0]` message text content, `[1]` timestamp/status metadata view.
+public struct BubbleTimestampLayout: Layout, Sendable {
+    public let text: String?
+    public let fontSize: CGFloat
+    public let inlineGap: CGFloat
+    public let wrappedSpacing: CGFloat
+    public let baselineOffset: CGFloat
+
+    public init(
+        text: String? = nil,
+        fontSize: CGFloat = DiguesTypography.defaultBaseSize,
+        inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
+        wrappedSpacing: CGFloat = 2,
+        baselineOffset: CGFloat = 1
+    ) {
+        self.text = text
+        self.fontSize = fontSize
+        self.inlineGap = inlineGap
+        self.wrappedSpacing = wrappedSpacing
+        self.baselineOffset = baselineOffset
+    }
+
+    public struct Cache {
+        fileprivate var descriptor: BubbleTimestampTextDescriptor?
+        fileprivate var framesetter: CTFramesetter?
+        fileprivate var singleLineHeight: CGFloat = 0
+        fileprivate var endsWithNewline: Bool = false
+    }
+
+    public func makeCache(subviews: Subviews) -> Cache {
+        var cache = Cache()
+        updateCache(&cache, subviews: subviews)
+        return cache
+    }
+
+    public func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        let resolvedDescriptor: BubbleTimestampTextDescriptor?
+        if let text {
+            resolvedDescriptor = BubbleTimestampTextDescriptor(text: text, fontSize: fontSize)
+        } else if let first = subviews.first {
+            resolvedDescriptor = first[BubbleTimestampTextKey.self]
+        } else {
+            resolvedDescriptor = nil
+        }
+
+        guard cache.descriptor != resolvedDescriptor else { return }
+        cache.descriptor = resolvedDescriptor
+
+        if let descriptor = resolvedDescriptor, !descriptor.text.isEmpty {
+            let trimmed = descriptor.text.replacingOccurrences(of: "\r\n", with: "\n")
+            let uiFont = UIFont.systemFont(ofSize: descriptor.fontSize, weight: .regular)
+            cache.endsWithNewline = trimmed.hasSuffix("\n")
+            cache.singleLineHeight = uiFont.lineHeight
+            let attributes: [NSAttributedString.Key: Any] = [.font: uiFont]
+            let attributed = NSAttributedString(string: trimmed, attributes: attributes)
+            cache.framesetter = CTFramesetterCreateWithAttributedString(attributed)
+        } else {
+            cache.endsWithNewline = false
+            cache.singleLineHeight = 0
+            cache.framesetter = nil
+        }
+    }
+
+    public func sizeThatFits(
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout Cache
+    ) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        if subviews.count == 1 {
+            return subviews[0].sizeThatFits(proposal)
+        }
+
+        let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+        let textSize = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        let metaSize = subviews[1].sizeThatFits(.unspecified)
+        let decision = resolvePlacement(
+            textSize: textSize,
+            metaSize: metaSize,
+            maxWidth: maxWidth,
+            cache: cache
+        )
+
+        if decision.fitsInline {
+            let width: CGFloat
+            if decision.isMultiLine {
+                width = min(maxWidth, max(textSize.width, decision.lastLineWidth + inlineGap + metaSize.width))
+            } else {
+                width = min(maxWidth, textSize.width + inlineGap + metaSize.width)
+            }
+            let height = max(textSize.height, metaSize.height)
+            return CGSize(width: width, height: height)
+        } else {
+            let width = min(maxWidth, max(textSize.width, metaSize.width))
+            let height = textSize.height + wrappedSpacing + metaSize.height
+            return CGSize(width: width, height: height)
+        }
+    }
+
+    public func placeSubviews(
+        in bounds: CGRect,
+        proposal: ProposedViewSize,
+        subviews: Subviews,
+        cache: inout Cache
+    ) {
+        guard !subviews.isEmpty else { return }
+        if subviews.count == 1 {
+            subviews[0].place(
+                at: bounds.origin,
+                anchor: .topLeading,
+                proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
+            )
+            return
+        }
+
+        let textSize = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let metaSize = subviews[1].sizeThatFits(.unspecified)
+        let decision = resolvePlacement(
+            textSize: textSize,
+            metaSize: metaSize,
+            maxWidth: bounds.width,
+            cache: cache
+        )
+
+        subviews[0].place(
+            at: bounds.origin,
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: textSize.height)
+        )
+
+        let metaX = bounds.maxX - metaSize.width
+        let metaY: CGFloat
+        if decision.fitsInline {
+            metaY = bounds.maxY - metaSize.height + baselineOffset
+        } else {
+            metaY = bounds.maxY - metaSize.height
+        }
+
+        subviews[1].place(
+            at: CGPoint(x: metaX, y: metaY),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(width: metaSize.width, height: metaSize.height)
+        )
+    }
+
+    private struct PlacementDecision {
+        let fitsInline: Bool
+        let isMultiLine: Bool
+        let lastLineWidth: CGFloat
+    }
+
+    private func resolvePlacement(
+        textSize: CGSize,
+        metaSize: CGSize,
+        maxWidth: CGFloat,
+        cache: Cache
+    ) -> PlacementDecision {
+        guard maxWidth.isFinite, maxWidth > 0 else {
+            return PlacementDecision(fitsInline: true, isMultiLine: false, lastLineWidth: textSize.width)
+        }
+
+        if let framesetter = cache.framesetter,
+           cache.singleLineHeight > 0,
+           textSize.height >= cache.singleLineHeight * 1.4 {
+            if cache.endsWithNewline {
+                return PlacementDecision(
+                    fitsInline: metaSize.width <= maxWidth,
+                    isMultiLine: true,
+                    lastLineWidth: 0
+                )
+            }
+
+            let measureWidth = max(1, max(maxWidth, ceil(textSize.width) + 1))
+            let path = CGPath(rect: CGRect(x: 0, y: 0, width: measureWidth, height: 100_000), transform: nil)
+            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
+            let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+
+            if lines.count > 1, let lastLine = lines.last {
+                let rawWidth = CGFloat(CTLineGetTypographicBounds(lastLine, nil, nil, nil))
+                let trailingWhitespace = CGFloat(CTLineGetTrailingWhitespaceWidth(lastLine))
+                // Small 2pt kerning buffer prevents CoreText/SwiftUI glyph rounding collisions.
+                let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace) + 2)
+                let fits = lastWidth + inlineGap + metaSize.width <= maxWidth
+                return PlacementDecision(fitsInline: fits, isMultiLine: true, lastLineWidth: lastWidth)
+            }
+        }
+
+        let fits = textSize.width + inlineGap + metaSize.width <= maxWidth
+        return PlacementDecision(fitsInline: fits, isMultiLine: false, lastLineWidth: textSize.width)
+    }
+}
+
+// MARK: - BubbleTimestampView
+
+/// Standard bottom-right metadata cluster (`edited`, time, optional unencrypted icon, outgoing checkmarks).
+public struct BubbleTimestampView: View {
+    @Environment(\.diguesTheme) private var theme
+
+    private let timeText: String
+    private let isOutgoing: Bool
+    private let isEdited: Bool
+    private let status: MessageDeliveryStatus?
+    private let isUnencrypted: Bool
+    private let baseFontSize: CGFloat
+
+    public init(
+        timeText: String,
+        isOutgoing: Bool,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
+    ) {
+        self.timeText = timeText
+        self.isOutgoing = isOutgoing
+        self.isEdited = isEdited
+        self.status = status
+        self.isUnencrypted = isUnencrypted
+        self.baseFontSize = baseFontSize
+    }
+
+    public init(
+        date: Date,
+        isOutgoing: Bool,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
+    ) {
+        self.init(
+            timeText: Self.formatTime(date),
+            isOutgoing: isOutgoing,
+            isEdited: isEdited,
+            status: status,
+            isUnencrypted: isUnencrypted,
+            baseFontSize: baseFontSize
+        )
+    }
+
+    public var body: some View {
+        HStack(spacing: 3) {
+            if isUnencrypted {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(theme.bubbles.unencryptedWarning)
+                    .accessibilityLabel("Unencrypted")
+            }
+
+            if isEdited {
+                Text("edited")
+                    .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
+                    .foregroundStyle(secondaryColor)
+            }
+
+            Text(timeText)
+                .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
+                .foregroundStyle(secondaryColor)
+
+            if isOutgoing, let status {
+                CheckmarksView(status: status, context: .bubble)
+            }
+        }
+        .fixedSize()
+    }
+
+    private var secondaryColor: Color {
+        isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.bubbles.incomingSecondaryText
+    }
+
+    public static func formatTime(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
+    }
+}
+
+// MARK: - MediaTimestampPill
+
+/// Translucent dark capsule timestamp overlay for photos, videos, albums, and stickers (spec §3.4).
+public struct MediaTimestampPill: View {
+    @Environment(\.diguesTheme) private var theme
+
+    private let timeText: String
+    private let isEdited: Bool
+    private let status: MessageDeliveryStatus?
+    private let isUnencrypted: Bool
+    private let isBlurred: Bool
+
+    public init(
+        timeText: String,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        isBlurred: Bool = false
+    ) {
+        self.timeText = timeText
+        self.isEdited = isEdited
+        self.status = status
+        self.isUnencrypted = isUnencrypted
+        self.isBlurred = isBlurred
+    }
+
+    public init(
+        date: Date,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        isBlurred: Bool = false
+    ) {
+        self.init(
+            timeText: BubbleTimestampView.formatTime(date),
+            isEdited: isEdited,
+            status: status,
+            isUnencrypted: isUnencrypted,
+            isBlurred: isBlurred
+        )
+    }
+
+    public var body: some View {
+        HStack(spacing: 3) {
+            if isUnencrypted {
+                Image(systemName: "lock.open.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(theme.bubbles.unencryptedWarning)
+            }
+
+            if isEdited {
+                Text("edited")
+                    .font(DiguesTypography.bubbleTimestamp())
+                    .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+            }
+
+            Text(timeText)
+                .font(DiguesTypography.bubbleTimestamp())
+                .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+
+            if let status {
+                CheckmarksView(status: status, context: .mediaOverlay)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
+        .background {
+            if isBlurred {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(theme.bubbles.mediaOverlayPillBackground))
+            } else {
+                Capsule()
+                    .fill(theme.bubbles.mediaOverlayPillBackground)
+            }
+        }
+        .fixedSize()
+    }
+}
+
+public extension View {
+    /// Overlays a `MediaTimestampPill` inset `6pt` from the bottom-trailing corner of media content.
+    func mediaTimestampOverlay(
+        timeText: String,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        isBlurred: Bool = false
+    ) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            MediaTimestampPill(
+                timeText: timeText,
+                isEdited: isEdited,
+                status: status,
+                isUnencrypted: isUnencrypted,
+                isBlurred: isBlurred
+            )
+            .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+        }
+    }
+
+    /// Overlays a `MediaTimestampPill` formatted from a `Date`, inset `6pt` from bottom-trailing.
+    func mediaTimestampOverlay(
+        date: Date,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus? = nil,
+        isUnencrypted: Bool = false,
+        isBlurred: Bool = false
+    ) -> some View {
+        mediaTimestampOverlay(
+            timeText: BubbleTimestampView.formatTime(date),
+            isEdited: isEdited,
+            status: status,
+            isUnencrypted: isUnencrypted,
+            isBlurred: isBlurred
+        )
+    }
+}
+
+// MARK: - Previews
+
+private struct BubbleTimestampPreviewContent: View {
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.hairline) private var hairline
+
+    var body: some View {
+        ZStack {
+            ChatWallpaperView()
+
+            VStack(alignment: .trailing, spacing: 10) {
+                sampleMessage(
+                    "Short inline!",
+                    direction: .outgoing,
+                    time: "18:40",
+                    status: .read
+                )
+
+                sampleMessage(
+                    "This multi-line message has a short last line so the timestamp stays inline.",
+                    direction: .incoming,
+                    time: "18:41",
+                    status: nil
+                )
+
+                sampleMessage(
+                    "When the final line fills nearly all available horizontal width it wraps cleanly",
+                    direction: .outgoing,
+                    time: "18:42",
+                    isEdited: true,
+                    status: .delivered
+                )
+
+                RoundedRectangle(cornerRadius: DiguesMetrics.Bubble.mediaOuterRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: 0x3C7A89), Color(hex: 0x16262E)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 220, height: 130)
+                    .mediaTimestampOverlay(timeText: "18:45", status: .read, isBlurred: true)
+            }
+            .frame(maxWidth: 280, alignment: .trailing)
+            .padding(16)
+        }
+    }
+
+    private func sampleMessage(
+        _ text: String,
+        direction: BubbleDirection,
+        time: String,
+        isEdited: Bool = false,
+        status: MessageDeliveryStatus?
+    ) -> some View {
+        BubbleTimestampLayout(text: text) {
+            Text(text)
+                .font(DiguesTypography.messageBody())
+                .foregroundStyle(direction == .outgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+
+            BubbleTimestampView(
+                timeText: time,
+                isOutgoing: direction == .outgoing,
+                isEdited: isEdited,
+                status: status
+            )
+        }
+        .padding(direction.textContentInsets(hairline: hairline))
+        .background(BubbleBackground(direction: direction, position: .standalone))
+    }
+}
+
+#Preview("Light") {
+    BubbleTimestampPreviewContent()
+        .preferredColorScheme(.light)
+}
+
+#Preview("Dark") {
+    BubbleTimestampPreviewContent()
+        .preferredColorScheme(.dark)
+}

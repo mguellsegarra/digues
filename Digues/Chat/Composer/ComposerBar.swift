@@ -1,0 +1,263 @@
+import AVFAudio
+import SwiftUI
+
+struct ComposerBar: View {
+    @Binding var mode: ComposerMode?
+    let onSendText: (String, ComposerMode?) async -> Bool
+    let onAttach: () -> Void
+    let onSendVoice: (URL) async -> Bool
+    /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
+    /// bubble takes off from the field in the same frame; without it the field clears on success.
+    var newestMessageId: Int? = nil
+
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var focused = false
+    @State private var emoji = false
+    @State private var text = ""
+    @State private var beforeEdit = ""
+    @State private var sendingText = false
+    @State private var clearOnArrival: String?
+    @State private var recording = VoiceRecording()
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isEditing: Bool { if case .edit = mode { true } else { false } }
+    private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
+    private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
+    private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
+            if !recordingVisible {
+                Button(action: onAttach) {
+                    Image(systemName: "paperclip")
+                        .font(.system(size: 21))
+                        .foregroundStyle(theme.composer.inputText)
+                        .frame(width: 40, height: 40)
+                        .diguesGlassCircle(.panel, interactive: true)
+                }
+                .buttonStyle(AttachPressStyle())
+                .disabled(isEditing)
+                .accessibilityLabel("Attach")
+            }
+            VStack(spacing: 0) {
+                if let mode {
+                    ComposerAccessory(mode: mode) { self.mode = nil }
+                        .disabled(recording.phase == .sending)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                HStack(alignment: .bottom, spacing: 0) {
+                    if recordingVisible {
+                        RecordingPanel(recording: recording)
+                            .disabled(recording.phase == .sending)
+                    } else {
+                        field
+                        emojiToggle
+                    }
+                    if showSend {
+                        sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
+                    }
+                }
+            }
+            .diguesGlassCard(cornerRadius: 20)
+            .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            microphone
+                .offset(x: showSend ? 56 : 0)
+                .opacity(showSend ? 0 : 1)
+                .allowsHitTesting(!showSend)
+                .accessibilityHidden(showSend)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showSend)
+        .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
+        .padding(.bottom, 8)
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
+        .onChange(of: mode, initial: true) { old, new in
+            if case .edit = old, case .edit = new {
+                text = new?.message.text ?? ""
+            } else if case .edit(let message) = new {
+                beforeEdit = text
+                text = message.text
+            } else if case .edit = old {
+                text = beforeEdit
+            }
+            if new != nil {
+                recording.discard()
+                focused = true
+            }
+        }
+        .onChange(of: newestMessageId) { _, _ in clearSentText() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background { interruptRecording() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+            if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
+                interruptRecording()
+            }
+        }
+        .onDisappear { recording.discard() }
+        .alert("Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })) {
+            Button("OK") { recording.error = nil }
+        } message: { Text(recording.error ?? "") }
+    }
+
+    private var field: some View {
+        ComposerTextView(text: $text, focused: $focused, emoji: $emoji,
+                         textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent))
+            .overlay(alignment: .topLeading) {
+                // The placeholder goes on the first keystroke, without the field's height animation.
+                Text("Message")
+                    .font(DiguesTypography.composerInput())
+                    .foregroundStyle(theme.composer.placeholderText)
+                    .padding(.leading, ComposerTextView.insets.left)
+                    .padding(.top, ComposerTextView.insets.top)
+                    .opacity(text.isEmpty ? 1 : 0)
+                    .animation(nil, value: text.isEmpty)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+
+    /// The smiley inside the field swaps the keyboard for emoji and back.
+    private var emojiToggle: some View {
+        Button {
+            emoji.toggle()
+            focused = true
+        } label: {
+            Image(systemName: emoji ? "keyboard" : "face.smiling")
+                .font(.system(size: 22))
+                .foregroundStyle(theme.composer.placeholderText)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(AttachPressStyle())
+        .accessibilityLabel(emoji ? "Show keyboard" : "Show emoji keyboard")
+    }
+
+    private var sendButton: some View {
+        Button {
+            if voicePreview { sendVoice() } else { sendText() }
+        } label: {
+            Image(systemName: isEditing ? "checkmark" : "paperplane.fill")
+                .font(.system(size: isEditing ? 19 : 18, weight: isEditing ? .bold : .regular))
+                .foregroundStyle(theme.composer.sendButtonIcon)
+                .frame(width: 40, height: 34)
+                .background(theme.composer.sendButtonBackground, in: Capsule())
+                .padding(3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(voicePreview ? "Send voice message" : isEditing ? "Save edit" : "Send")
+        .disabled(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty))
+    }
+
+    private var microphone: some View {
+        let holding = recording.phase == .holding
+        let locked = recording.phase == .locked
+        return ZStack {
+            if holding || locked {
+                RecordingBlob(level: recording.level, time: recording.elapsed)
+                    .allowsHitTesting(false)
+                Image(systemName: locked ? "arrow.up" : "mic.fill")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .accessibilityHidden(true)
+            } else {
+                Image(systemName: "mic")
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(theme.composer.inputText)
+                    .frame(width: 40, height: 40)
+                    .diguesGlassCircle()
+                    .accessibilityHidden(true)
+            }
+
+            if !locked && !showSend {
+                MicrophoneTouch(began: { recording.press() }, moved: recording.move,
+                                ended: { if recording.lift(distance: $0, velocity: $1) { sendVoice() } },
+                                cancelled: {
+                                    if recording.phase == .arming || recording.phase == .holding { recording.discard() }
+                                },
+                                accessibleStart: { recording.press(accessible: true) })
+                    .frame(width: 44, height: 44)
+            }
+            if holding {
+                RecordingLock(distance: recording.slide.height)
+            } else if locked {
+                Button(action: sendVoice) {
+                    Color.clear.frame(width: 110, height: 110).contentShape(Rectangle())
+                }
+                .accessibilityLabel("Send voice message")
+                Button { recording.finish() } label: {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: 16))
+                        .foregroundStyle(theme.composer.inputText)
+                        .frame(width: 40, height: 40)
+                        .diguesGlassCircle(.panel, interactive: true)
+                }
+                .accessibilityLabel("Stop and preview")
+                .offset(y: -98)
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(width: 40, height: 40)
+        .offset(x: recording.slide.width * 0.2, y: recording.slide.height * 0.4)
+    }
+
+    private func interruptRecording() {
+        if recording.phase == .arming { recording.discard() }
+        else if recording.phase == .holding || recording.phase == .locked { recording.finish() }
+    }
+
+    private func sendText() {
+        // Sent text waiting for its bubble must not send twice.
+        guard !sendingText, clearOnArrival == nil, !trimmed.isEmpty else { return }
+        let (draft, message, context) = (text, trimmed, mode)
+        let isEdit = if case .edit = context { true } else { false }
+        sendingText = true
+        // The store shows a pending row before core answers; the field clears in the frame that row lands.
+        if !isEdit { clearOnArrival = draft }
+        Task {
+            let success = await onSendText(message, context)
+            sendingText = false
+            if success {
+                if mode == context { mode = nil }
+                if isEdit { return }
+                if newestMessageId == nil { clearSentText() }
+                // shortcut: a send whose row never shows (no newestMessageId) still clears after 0.5 s.
+                try? await Task.sleep(for: .milliseconds(500))
+                clearSentText()
+            } else {
+                // Nothing was sent: give the text and the reply back unless the user already typed something new.
+                clearOnArrival = nil
+                if text.isEmpty {
+                    withTransaction(Transaction(animation: nil)) { text = draft }
+                    if mode == nil { mode = context }
+                }
+            }
+        }
+    }
+
+    private func clearSentText() {
+        guard let draft = clearOnArrival else { return }
+        clearOnArrival = nil
+        guard text == draft else { return }
+        withTransaction(Transaction(animation: nil)) { text = "" }
+        // The reply bar leaves with the text; a failed send puts it back.
+        if case .reply = mode { mode = nil }
+    }
+
+    private func sendVoice() {
+        let context = mode
+        Task { if await recording.send(using: onSendVoice), mode == context { mode = nil } }
+    }
+}
+
+private struct AttachPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
+            .animation(.easeOut(duration: configuration.isPressed ? 0 : 0.2), value: configuration.isPressed)
+    }
+}

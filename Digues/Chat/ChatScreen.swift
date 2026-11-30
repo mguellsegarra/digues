@@ -1,0 +1,416 @@
+import Chatmail
+import QuickLook
+import SwiftUI
+
+struct ChatScreen: View {
+    let session: CoreSession
+    @State private var store: ChatStore
+    @State private var eventToken: UUID?
+    @State private var composerMode: ComposerMode?
+    @State private var showsAttachments = false
+    @State private var quickLookURL: URL?
+    @State private var jumpTarget: Int?
+    @State private var showsInfo = false
+    @State private var forwarding: ChatMessage?
+    @Environment(\.diguesTheme) private var theme
+
+    init(session: CoreSession, accountId: Int, chatId: Int) {
+        self.session = session
+        _store = State(initialValue: ChatStore(client: session.client, accountId: accountId, chatId: chatId))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ChatHistoryView(items: HistoryItem.build(store.messages, isGroup: store.chat?.chatType == "Group",
+                                                      rowKeys: store.rowKeys),
+                            topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
+                            actions: actions, jumpTarget: $jumpTarget)
+                .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
+                .ignoresSafeArea()
+        }
+            .background { ChatWallpaperView().ignoresSafeArea() }
+            .safeAreaInset(edge: .top, spacing: 0) { topBars }
+            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+            .navigationTitle(store.chat?.name ?? "")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
+                ToolbarItem(placement: .principal) { header }
+                    .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+            }
+            .navigationDestination(isPresented: $showsInfo) {
+                PeerInfoScreen(session: session, chatStore: store) { id in
+                    showsInfo = false
+                    jumpTarget = id
+                }
+            }
+            .environment(\.chatActions, actions)
+            .sheet(isPresented: $showsAttachments) {
+                AttachmentSheet { items, caption in
+                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                    // The reply went with the first attachment; keep it while nothing was sent.
+                    if unsent.count < items.count { composerMode = nil }
+                    return unsent
+                }
+            }
+            .sheet(item: $forwarding) { message in
+                ChatPicker(client: session.client, accountId: store.accountId) { chatId in
+                    Task { await store.forward(message, to: chatId) }
+                }
+            }
+            .quickLookPreview($quickLookURL)
+            .onChange(of: jumpTarget) { _, id in if let id { store.include(id) } }
+            .onAppear {
+                store.isVisible = true
+                if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
+                store.reload()
+            }
+            .onDisappear {
+                store.isVisible = false
+                if let eventToken { session.events.unregister(eventToken) }
+                eventToken = nil
+            }
+    }
+
+    private var replyTarget: ChatMessage? {
+        if case .reply(let message) = composerMode { message } else { nil }
+    }
+
+    private var actions: ChatActions {
+        ChatActions(
+            reply: { composerMode = .reply($0) },
+            react: { message, emoji in Task { await store.react(message, emoji) } },
+            edit: { composerMode = .edit($0) },
+            forward: { forwarding = $0 },
+            copy: { UIPasteboard.general.string = $0.text },
+            deleteForMe: { message in Task { await store.delete(message, forAll: false) } },
+            deleteForAll: { message in Task { await store.delete(message, forAll: true) } },
+            // The viewer grows out of the bubble itself, so the cover must not slide up.
+            openMedia: { [store, theme] message in
+                MediaViewerPresenter.present { close in
+                    MediaViewer(messages: store.messages.filter(\.isViewerMedia), initialId: message.id,
+                                source: .history, onClose: close)
+                        .environment(\.diguesTheme, theme)
+                }
+            },
+            openFile: { message in quickLookURL = message.file.map(URL.init(fileURLWithPath:)) },
+            jumpTo: { jumpTarget = $0 },
+            download: { message in Task { await store.download(message) } },
+            pin: { message, pinned in Task { await store.setPinned(message, pinned) } },
+            isPinned: { [pinned = store.pinned] message in pinned.contains { $0.id == message.id } })
+    }
+
+    private func historyEdgeEffects(insets: EdgeInsets) -> some View {
+        let palette = theme.wallpaper
+        return ZStack(alignment: .top) {
+            Group {
+                if palette.kind == .solid || palette.patternIntensity < 0 {
+                    palette.kind == .solid ? palette.baseBackground : Color.black
+                } else {
+                    ChatWallpaperView(wallpaper: .init(kind: palette.kind, baseBackground: palette.baseBackground,
+                                                      meshColors: palette.meshColors, patternIntensity: 0))
+                }
+            }
+            .mask {
+                ZStack {
+                    edgeMask(extent: insets.top + 34, ramp: 80, top: true)
+                    edgeMask(extent: insets.bottom + 20, ramp: 60, top: false)
+                }
+            }
+            .opacity(palette.kind == .solid ? 0.85 : 0.75)
+
+            // What scrolls under the bars is blurred; a masked blur stands in for a variable
+            // radius (UIKit's public materials don't expose one).
+            HistoryEdgeBlur(top: true).frame(height: insets.top + 34)
+                .frame(maxHeight: .infinity, alignment: .top)
+            HistoryEdgeBlur(top: false).frame(height: insets.bottom + 16)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func edgeMask(extent: CGFloat, ramp: CGFloat, top: Bool) -> some View {
+        let height = max(100, extent)
+        let direction: CGFloat = top ? -1 : 1
+        return LinearGradient(stops: [
+            .init(color: .white, location: 0), .init(color: .white.opacity(0.94), location: 0.2),
+            .init(color: .white.opacity(0.78), location: 0.35), .init(color: .white.opacity(0.48), location: 0.5),
+            .init(color: .white.opacity(0.20), location: 0.65), .init(color: .white.opacity(0.05), location: 0.8),
+            .init(color: .clear, location: 1)
+        ], startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top)
+        .frame(height: ramp)
+        .frame(height: height, alignment: top ? .bottom : .top)
+        .background(alignment: top ? .top : .bottom) { Color.white.frame(height: height - ramp) }
+        .offset(y: direction * (height - extent))
+        .frame(maxHeight: .infinity, alignment: top ? .top : .bottom)
+    }
+
+    /// The title and status sit in their own glass capsule between the back and avatar buttons.
+    private var header: some View {
+        Button { openInfo() } label: { headerLabel }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the profile")
+    }
+
+    private func openInfo() {
+        guard let chat = store.chat, !chat.isDeviceChat else { return }
+        showsInfo = true
+    }
+
+    private var headerLabel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                Text(store.chat?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                if store.chat?.isDeviceChat == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+            }
+            if let subtitle {
+                Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        // Title capsule: content at least 150pt wide, 14pt side insets, 44pt tall.
+        .frame(minWidth: 150)
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .contentShape(Capsule())
+        .diguesGlassPill(.panel, interactive: true)
+    }
+
+    private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
+
+    /// The 38pt avatar sits 3pt inside a 44pt hit area.
+    private var headerAvatar: some View {
+        Button { openInfo() } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Profile")
+    }
+
+    /// Bars docked under the header: voice playback, then the pinned message.
+    @ViewBuilder private var topBars: some View {
+        let playing = VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
+        VStack(spacing: 8) {
+            if playing { ChatVoiceBar(messages: store.messages) }
+            if let message = store.pinned.last {
+                ChatPinnedBar(message: message, count: store.pinned.count) { jumpTarget = message.id }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, playing || !store.pinned.isEmpty ? 12 : 0)
+        .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
+        .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
+    }
+
+    @ViewBuilder private var avatar: some View {
+        if let chat = store.chat {
+            if chat.isDeviceChat {
+                AvatarView(style: .deviceMessages, size: 38)
+            } else if chat.isSelfTalk {
+                AvatarView(style: .savedMessages, size: 38)
+            } else {
+                AvatarView(id: chat.id, name: chat.name,
+                           image: chat.profileImage.flatMap(UIImage.init(contentsOfFile:)), size: 38)
+            }
+        }
+    }
+
+    /// Device chat is read-only: a glass pill shows where the composer would be.
+    @ViewBuilder private var bottomBar: some View {
+        if store.chat?.isDeviceChat == true {
+            Text("Messages from Digues about your profile")
+                .font(DiguesTypography.servicePill)
+                .foregroundStyle(.primary.opacity(0.85))
+                .lineLimit(1)
+                .padding(.horizontal, 16)
+                .frame(height: 40)
+                .diguesGlassPill()
+                .padding(.bottom, 8)
+        } else if store.chat?.canSend == true {
+            ComposerBar(mode: $composerMode,
+                        onSendText: { text, mode in await store.send(text, mode: mode) },
+                        onAttach: { showsAttachments = true },
+                        onSendVoice: { url in
+                            let quoting = replyTarget
+                            return await store.send([OutgoingAttachment(url: url, viewtype: "Voice",
+                                                                        filename: url.lastPathComponent)],
+                                                    caption: nil, quoting: quoting).isEmpty
+                        },
+                        newestMessageId: store.messages.last?.id)
+        }
+    }
+}
+
+/// Pinned-message panel: a glass capsule with an accent rule, "Pinned Message" and the text.
+private struct ChatPinnedBar: View {
+    let message: ChatMessage
+    let count: Int
+    let onTap: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 10) {
+                Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(count > 1 ? "Pinned Message #\(count)" : "Pinned Message")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                    Text(summary)
+                        .font(.system(size: 15))
+                        .foregroundStyle(.primary)
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "pin")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 16)
+            .frame(height: 44)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .diguesGlassPill(.panel, interactive: true)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityLabel("Pinned message: \(summary)")
+    }
+
+    private var summary: String {
+        if !message.text.isEmpty { return message.text.replacingOccurrences(of: "\n", with: " ") }
+        return switch message.viewType {
+        case "Image": "Photo"
+        case "Video": "Video"
+        case "Voice": "Voice message"
+        case "Gif": "GIF"
+        case "Sticker": "Sticker"
+        default: message.fileName ?? "Message"
+        }
+    }
+}
+
+/// Media playback panel: play/pause, who sent the voice message, close, and a progress line.
+private struct ChatVoiceBar: View {
+    let messages: [ChatMessage]
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        let playback = VoicePlayback.shared
+        let message = messages.first { $0.id == playback.messageID }
+        HStack(spacing: 0) {
+            Button {
+                if let url = playback.url { try? playback.toggle(url, messageID: playback.messageID) }
+            } label: {
+                Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                    .font(.system(size: 17))
+                    .frame(width: 44, height: 40)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .accessibilityLabel(playback.playing ? "Pause" : "Play")
+            VStack(spacing: 0) {
+                Text(message.map { $0.isOutgoing ? "You" : $0.sender.displayName } ?? "")
+                    .font(.system(size: 13, weight: .medium))
+                Text("Voice Message").font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            Button { playback.stop() } label: {
+                Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 40)
+            }
+            .accessibilityLabel("Stop")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.primary)
+        .frame(height: 40)
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { geometry in
+                Capsule().fill(theme.accent)
+                    .frame(width: geometry.size.width * (playback.duration > 0 ? playback.position / playback.duration : 0), height: 2)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+            .padding(.horizontal, 20)
+            .allowsHitTesting(false)
+        }
+        .diguesGlassPill(.panel)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+}
+
+/// A blur that is full strength at the screen edge and fades out toward the content.
+private struct HistoryEdgeBlur: UIViewRepresentable {
+    let top: Bool
+
+    final class View: UIVisualEffectView {
+        let gradient = CAGradientLayer()
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            gradient.frame = bounds
+        }
+    }
+
+    func makeUIView(context: Context) -> View {
+        let view = View(effect: UIBlurEffect(style: .systemThinMaterial))
+        view.gradient.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.black.withAlphaComponent(0.5).cgColor, UIColor.clear.cgColor]
+        view.gradient.locations = [0, 0.45, 0.75, 1]
+        view.gradient.startPoint = CGPoint(x: 0.5, y: top ? 0 : 1)
+        view.gradient.endPoint = CGPoint(x: 0.5, y: top ? 1 : 0)
+        view.layer.mask = view.gradient
+        view.isUserInteractionEnabled = false
+        return view
+    }
+
+    func updateUIView(_ view: View, context: Context) {}
+}
+
+/// One row of the chat history, with the bubble merge rules already applied.
+enum HistoryItem: Identifiable {
+    case day(Date, firstMessageId: Int)
+    case service(id: Int, text: String)
+    /// `key` is the id the row was first shown with: a sent message keeps its pending row's id, so its cell stays.
+    case message(ChatMessage, position: BubbleMergePosition, showsName: Bool, showsAvatar: Bool, groupColumn: Bool, key: Int)
+
+    var id: String {
+        switch self {
+        // Core keeps send order, so the same day can appear twice; key by the message that opens the run.
+        case .day(_, let firstMessageId): "day-\(firstMessageId)"
+        case .service(let id, _): "msg-\(id)"
+        case .message(_, _, _, _, _, let key): "msg-\(key)"
+        }
+    }
+
+    static func build(_ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
+                      calendar: Calendar = .current) -> [HistoryItem] {
+        var items: [HistoryItem] = []
+        for (index, message) in messages.enumerated() {
+            let day = message.sortDate
+            if index == 0 || !calendar.isDate(messages[index - 1].sortDate, inSameDayAs: day) {
+                items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[message.id] ?? message.id))
+            }
+            if message.isInfo {
+                items.append(.service(id: message.id, text: message.text))
+                continue
+            }
+            let above = index > 0 && merges(messages[index - 1], message, calendar)
+            let below = index + 1 < messages.count && merges(message, messages[index + 1], calendar)
+            let incomingGroup = isGroup && !message.isOutgoing
+            items.append(.message(message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
+                                  showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
+                                  groupColumn: incomingGroup, key: rowKeys[message.id] ?? message.id))
+        }
+        return items
+    }
+
+    /// Same sender, same day, both regular messages, and within a 10-minute window.
+    private static func merges(_ a: ChatMessage, _ b: ChatMessage, _ calendar: Calendar) -> Bool {
+        !a.isInfo && !b.isInfo && a.fromId == b.fromId && calendar.isDate(a.sortDate, inSameDayAs: b.sortDate)
+            && abs(b.date.timeIntervalSince(a.date)) < DiguesMetrics.Bubble.mergeTimeWindow
+    }
+}
+
+extension ChatMessage {
+    /// Messages the full-screen viewer pages through.
+    var isViewerMedia: Bool { ["Image", "Gif", "Video"].contains(viewType) && file != nil }
+    var date: Date { Date(timeIntervalSince1970: Double(timestamp)) }
+    /// Groups messages by day in the order core sorts them.
+    var sortDate: Date { Date(timeIntervalSince1970: Double(sortTimestamp)) }
+}

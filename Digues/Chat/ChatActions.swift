@@ -1,0 +1,56 @@
+import Chatmail
+import SwiftUI
+
+/// Shared contract between the chat pieces (history, bubbles, composer, attachments, media viewer).
+/// ChatScreen fills it from ChatStore; views only call it.
+struct ChatActions {
+    var reply: (ChatMessage) -> Void = { _ in }
+    /// nil removes the own reaction.
+    var react: (ChatMessage, String?) -> Void = { _, _ in }
+    var edit: (ChatMessage) -> Void = { _ in }
+    var forward: (ChatMessage) -> Void = { _ in }
+    var copy: (ChatMessage) -> Void = { _ in }
+    var deleteForMe: (ChatMessage) -> Void = { _ in }
+    var deleteForAll: (ChatMessage) -> Void = { _ in }
+    /// Opens the full-screen media viewer on this image or video.
+    var openMedia: (ChatMessage) -> Void = { _ in }
+    /// Opens a file with Quick Look.
+    var openFile: (ChatMessage) -> Void = { _ in }
+    /// Scrolls the history to a message (tap on a reply quote).
+    var jumpTo: (Int) -> Void = { _ in }
+    /// Downloads a partially fetched message (downloadState "Available").
+    var download: (ChatMessage) -> Void = { _ in }
+    /// Pins (true) or unpins (false) a message.
+    var pin: (ChatMessage, Bool) -> Void = { _, _ in }
+    var isPinned: (ChatMessage) -> Bool = { _ in false }
+}
+
+extension EnvironmentValues {
+    @Entry var chatActions = ChatActions()
+}
+
+/// What the composer is doing besides writing a new message.
+enum ComposerMode: Equatable {
+    case reply(ChatMessage)
+    case edit(ChatMessage)
+
+    var message: ChatMessage {
+        switch self { case .reply(let m), .edit(let m): m }
+    }
+
+    static func == (a: ComposerMode, b: ComposerMode) -> Bool {
+        switch (a, b) {
+        case (.reply(let x), .reply(let y)), (.edit(let x), .edit(let y)): x.id == y.id
+        default: false
+        }
+    }
+}
+
+/// A file picked to send. `url` is a private copy the app may hand to core (core moves/deduplicates it).
+struct OutgoingAttachment: Identifiable, Sendable {
+    let id = UUID()
+    let url: URL
+    /// Core viewtype: "Image", "Gif", "Video", "File", "Audio", "Voice".
+    let viewtype: String
+    let filename: String
+}

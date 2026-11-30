@@ -1,0 +1,234 @@
+import AVFoundation
+import ImageIO
+import SwiftUI
+import UIKit
+
+/// One gallery item: pinch and double-tap zoom
+/// (1x to max(aspect fill, 3x)), single tap for the chrome, and a vertical drag that follows the finger to dismiss.
+struct ZoomableMediaView: UIViewRepresentable {
+    enum Content { case image(UIImage), player(AVPlayer) }
+
+    let content: Content
+    /// Natural pixel size, used for aspect fit; zero fills the screen (the player letterboxes itself).
+    let naturalSize: CGSize
+    var onTap: () -> Void = {}
+    var onZoomChange: (Bool) -> Void = { _ in }
+    /// Signed vertical distance from rest; `animated` when it springs back.
+    var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
+    var onDismiss: () -> Void = {}
+
+    func makeUIView(context: Context) -> ZoomContainerView { ZoomContainerView() }
+
+    func updateUIView(_ view: ZoomContainerView, context: Context) {
+        view.onTap = onTap
+        view.onZoomChange = onZoomChange
+        view.onDrag = onDrag
+        view.onDismiss = onDismiss
+        view.set(content, naturalSize: naturalSize)
+    }
+}
+
+final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
+    var onTap: () -> Void = {}
+    var onZoomChange: (Bool) -> Void = { _ in }
+    var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
+    var onDismiss: () -> Void = {}
+
+    private let scrollView = UIScrollView()
+    private let contentView = UIView()
+    private let imageView = UIImageView()
+    private let playerView = PlayerLayerView()
+    private var naturalSize = CGSize.zero
+    private var isZoomed = false
+    private var lastBounds = CGRect.zero
+    private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        scrollView.delegate = self
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.decelerationRate = .fast
+        scrollView.bouncesZoom = true
+        // Unzoomed there is nothing to pan; leaving it on would steal the gallery's paging swipes.
+        scrollView.isScrollEnabled = false
+        addSubview(scrollView)
+        scrollView.addSubview(contentView)
+        for view in [imageView, playerView] as [UIView] {
+            view.frame = contentView.bounds
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            contentView.addSubview(view)
+        }
+        imageView.contentMode = .scaleAspectFit
+        imageView.accessibilityIgnoresInvertColors = true
+
+        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        scrollView.addGestureRecognizer(doubleTap)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        tap.require(toFail: doubleTap)
+        scrollView.addGestureRecognizer(tap)
+        dismissPan.delegate = self
+        addGestureRecognizer(dismissPan)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func set(_ content: ZoomableMediaView.Content, naturalSize: CGSize) {
+        switch content {
+        case .image(let image):
+            if imageView.image !== image { imageView.image = image }
+            playerView.playerLayer.player = nil
+        case .player(let player):
+            if playerView.playerLayer.player !== player { playerView.playerLayer.player = player }
+            imageView.image = nil
+        }
+        if self.naturalSize != naturalSize {
+            self.naturalSize = naturalSize
+            lastBounds = .zero
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds != lastBounds, bounds.width > 0 else { return }
+        lastBounds = bounds
+        // bounds/center, not frame, because the dismiss drag moves the scroll view with a transform.
+        scrollView.bounds = CGRect(origin: scrollView.bounds.origin, size: bounds.size)
+        scrollView.center = CGPoint(x: bounds.midX, y: bounds.midY)
+        scrollView.zoomScale = 1
+        let source = naturalSize.width > 0 && naturalSize.height > 0 ? naturalSize : bounds.size
+        let fit = min(bounds.width / source.width, bounds.height / source.height)
+        let fill = max(bounds.width / source.width, bounds.height / source.height)
+        let fitted = CGSize(width: floor(source.width * fit), height: floor(source.height * fit))
+        contentView.frame = CGRect(origin: .zero, size: fitted)
+        scrollView.contentSize = fitted
+        scrollView.minimumZoomScale = 1
+        scrollView.maximumZoomScale = max(fill / fit, 3)
+        centerContent()
+    }
+
+    private func centerContent() {
+        let x = max(0, (scrollView.bounds.width - contentView.frame.width) / 2)
+        let y = max(0, (scrollView.bounds.height - contentView.frame.height) / 2)
+        scrollView.contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+    }
+
+    // MARK: Zoom
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { contentView }
+
+    func scrollViewDidZoom(_ scrollView: UIScrollView) {
+        centerContent()
+        let zoomed = scrollView.zoomScale > scrollView.minimumZoomScale + 0.01
+        if zoomed != isZoomed {
+            isZoomed = zoomed
+            scrollView.isScrollEnabled = zoomed
+            onZoomChange(zoomed)
+        }
+    }
+
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        if scrollView.zoomScale > scrollView.minimumZoomScale + 0.01 {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: true)
+        } else {
+            let point = gesture.location(in: contentView)
+            let scale = scrollView.maximumZoomScale
+            let size = CGSize(width: scrollView.bounds.width / scale, height: scrollView.bounds.height / scale)
+            scrollView.zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size),
+                            animated: true)
+        }
+    }
+
+    @objc private func tapped() { onTap() }
+
+    // MARK: Swipe to dismiss
+
+    override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        // UIKit also asks about ancestors' recognizers here (the gallery's paging pan); only judge our own.
+        guard gesture === dismissPan else { return super.gestureRecognizerShouldBegin(gesture) }
+        // The first velocity sample can be noise; the distance moved so far is the steadier signal.
+        let translation = dismissPan.translation(in: self)
+        let motion = translation == .zero ? dismissPan.velocity(in: self) : translation
+        return !isZoomed && abs(motion.y) > abs(motion.x) * 1.2
+    }
+
+    /// Lets the gallery's paging pan run alongside; whichever direction wins, the other fails.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        let distance = pan.translation(in: self).y
+        switch pan.state {
+        case .changed:
+            scrollView.transform = CGAffineTransform(translationX: 0, y: distance)
+            onDrag(distance, false)
+        case .ended, .cancelled:
+            let velocity = pan.velocity(in: self).y
+            // A quarter of the screen or 1000pt/s commits.
+            if pan.state == .ended && (abs(distance) > bounds.height / 4 || abs(velocity) > 1000) {
+                let direction: CGFloat = (distance == 0 ? velocity : distance) < 0 ? -1 : 1
+                onDismiss()
+                UIView.animate(withDuration: 0.25, delay: 0, options: .curveLinear) {
+                    self.scrollView.transform = CGAffineTransform(translationX: 0, y: direction * self.bounds.height)
+                    self.scrollView.alpha = 0
+                }
+            } else {
+                onDrag(0, true)
+                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0) {
+                    self.scrollView.transform = .identity
+                }
+            }
+        default:
+            break
+        }
+    }
+}
+
+final class PlayerLayerView: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+extension UIImage {
+    /// Received files are untrusted: decode downsampled and fall back to the first frame when a GIF is too big.
+    static let maxStillSide = 4096
+    static let maxFrameSide = 1024
+    static let maxFrames = 300
+    static let maxAnimatedPixels = 32_000_000
+
+    /// Decodes a still image, or every frame of a GIF as an animated image.
+    static func gallery(contentsOfFile path: String) -> UIImage? {
+        let url = URL(fileURLWithPath: path) as CFURL
+        guard let source = CGImageSourceCreateWithURL(url, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        let count = CGImageSourceGetCount(source)
+        let still = { downsampled(source, 0, maxSide: maxStillSide).map { UIImage(cgImage: $0) } }
+        guard count > 1, count <= maxFrames else { return still() }
+        var frames: [UIImage] = []
+        var duration = 0.0
+        var pixels = 0
+        for index in 0..<count {
+            guard let frame = downsampled(source, index, maxSide: maxFrameSide) else { continue }
+            // Count what was really decoded: header sizes can lie or be missing.
+            pixels += frame.width * frame.height
+            guard pixels <= maxAnimatedPixels else { return still() }
+            frames.append(UIImage(cgImage: frame))
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+            let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
+            let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] ?? gif?[kCGImagePropertyGIFDelayTime]) as? Double ?? 0.1
+            duration += delay < 0.02 ? 0.1 : delay // browsers' minimum frame delay
+        }
+        return UIImage.animatedImage(with: frames, duration: duration)
+    }
+
+    private static func downsampled(_ source: CGImageSource, _ index: Int, maxSide: Int) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, index, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxSide,
+        ] as CFDictionary)
+    }
+}

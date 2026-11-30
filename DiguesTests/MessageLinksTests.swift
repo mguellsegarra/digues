@@ -1,0 +1,45 @@
+import Foundation
+import UIKit
+import Testing
+@testable import Digues
+
+struct MessageLinksTests {
+    @Test func firstWebURLSkipsMailAndPhone() {
+        let text = "Mail me at a@b.org or call +34 600 123 456, then see https://example.org/x?y=1 and http://second.net"
+        #expect(MessageLinks.firstWebURL(in: text)?.absoluteString == "https://example.org/x?y=1")
+        let schemes = MessageLinks.matches(in: text).map { $0.url.scheme }
+        #expect(schemes.contains("mailto"))
+        #expect(schemes.contains("tel"))
+        #expect(MessageLinks.firstWebURL(in: "no links here") == nil)
+    }
+
+    @Test func onlyWebMailAndPhoneLinksLeaveTheApp() {
+        for allowed in ["https://example.org", "HTTP://example.org", "mailto:a@b.org", "tel:+34600123456"] {
+            #expect(MessageLinks.isAllowedExternal(URL(string: allowed)!), "\(allowed)")
+        }
+        for blocked in ["javascript:alert(1)", "file:///etc/hosts", "sms:123", "otherapp://x", "data:text/plain,hi"] {
+            #expect(!MessageLinks.isAllowedExternal(URL(string: blocked)!), "\(blocked)")
+        }
+    }
+
+    @Test func bareDomainBecomesWebLink() {
+        #expect(MessageLinks.firstWebURL(in: "visit example.com today")?.host() == "example.com")
+    }
+
+    @Test func cacheKeyIsStablePerURL() throws {
+        let a = try #require(URL(string: "https://example.org/a"))
+        let b = try #require(URL(string: "https://example.org/b"))
+        #expect(LinkPreviewStore.key(for: a) == LinkPreviewStore.key(for: a))
+        #expect(LinkPreviewStore.key(for: a) != LinkPreviewStore.key(for: b))
+        #expect(LinkPreviewStore.key(for: a).count == 64)
+    }
+
+    @Test func longPressFindsTheLinkOnItsLine() {
+        let text = "first line words https://example.org end"
+        // Wide enough for one line: the URL starts after the leading words.
+        #expect(MessageLinks.link(at: CGPoint(x: 5, y: 10), in: text, width: 1000) == nil)
+        let start = CGFloat(("first line words " as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 17)]).width)
+        #expect(MessageLinks.link(at: CGPoint(x: start + 20, y: 10), in: text, width: 1000)?.host() == "example.org")
+        #expect(MessageLinks.link(at: CGPoint(x: start + 20, y: 60), in: text, width: 1000) == nil)
+    }
+}

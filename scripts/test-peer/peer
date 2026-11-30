@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Scripted second Delta Chat account for testing incoming messages in Digues. See README.md."""
+
+import argparse
+import fcntl
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+from queue import Empty
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+BUILD = ROOT / "core-build"
+VENV = BUILD / "test-peer-venv"
+
+if Path(sys.prefix).resolve() != VENV.resolve():
+    if not (VENV / "bin/python").exists():
+        sys.exit(f"venv missing: run {HERE}/setup.sh")
+    os.execv(VENV / "bin/python", [str(VENV / "bin/python"), __file__, *sys.argv[1:]])
+
+from deltachat_rpc_client import DeltaChat, Rpc  # noqa: E402
+
+DATA = Path(os.environ.get("PEER_DATA") or BUILD / "test-peer-data").resolve()
+SERVER = os.environ.get("DELTA_CHAT_RPC_SERVER") or str(BUILD / "test-peer-target/release/deltachat-rpc-server")
+RELAY = "DCACCOUNT:https://nine.testrun.org/new"
+APP_ID = "dev.ondori.Digues"
+SELF, FAILED, DELIVERED = 1, 24, 26
+STATES = {10: "in-fresh", 13: "in-noticed", 16: "in-seen", 18: "out-preparing", 19: "out-draft",
+          20: "out-pending", FAILED: "out-FAILED", DELIVERED: "out-delivered", 28: "out-read"}
+MEDIA = {  # kind: (fixture, viewtype)
+    "image": ("photo.jpg", "Image"),
+    "gif": ("anim.gif", "Gif"),
+    "video": ("video.mp4", "Video"),
+    "file": ("document.pdf", "File"),
+    "audio": ("audio.mp3", "Audio"),
+    "voice": ("voice.m4a", "Voice"),
+}
+
+
+def lock_data_dir():
+    """Only one process may open an accounts directory; later ones queue here."""
+    DATA.mkdir(parents=True, exist_ok=True)
+    lock = open(DATA / "peer.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"waiting: another peer command is using {DATA} (for a parallel `echo`, set PEER_DATA)", file=sys.stderr)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
+def get_account(dc):
+    accounts = dc.get_all_accounts()
+    account = accounts[0] if accounts else dc.add_account()
+    if not account.is_configured():
+        print("creating chatmail account on nine.testrun.org ...", file=sys.stderr)
+        account.set_config("displayname", "Test Peer")
+        account.add_transport_from_qr(RELAY)
+    return account
+
+
+def address(account):
+    return account.list_transports()[0]["addr"]
+
+
+def saved_chat():
+    try:
+        return json.loads((DATA / "state.json").read_text())["chat"]
+    except (FileNotFoundError, KeyError):
+        return None
+
+
+def wait_until(check, what, timeout):
+    end = time.monotonic() + timeout
+    while not check():
+        if time.monotonic() > end:
+            sys.exit(f"timeout after {timeout}s waiting for {what}")
+        time.sleep(0.3)
+
+
+def wait_delivered(messages, timeout=90):
+    def done():
+        states = [m.get_snapshot().state for m in messages]
+        if FAILED in states:
+            sys.exit(f"send failed: {[m.get_snapshot().error for m in messages]}")
+        return all(s >= DELIVERED for s in states)
+
+    wait_until(done, "delivery", timeout)
+    # Large attachments go out as a pre-message plus the full file.
+    wait_until(messages[0].account.manager.is_sending_finished, "the send queue to drain", timeout)
+    for m in messages:
+        print(f"delivered msg {m.id}")
+
+
+def wait_sent(account):
+    """For reactions, edits and deletions, which have no visible message state."""
+    wait_until(account.manager.is_sending_finished, "the send queue to drain", 90)
+    print("sent")
+
+
+def history(chat):
+    """Non-info messages, oldest first."""
+    snapshots = (m.get_snapshot() for m in chat.get_messages())
+    return [s for s in snapshots if not s.is_info]
+
+
+def latest(chat, mine, text_only=False):
+    for s in reversed(history(chat)):
+        if (s.from_id == SELF) == mine and (not text_only or s.view_type == "Text"):
+            return s
+    who = "the peer" if mine else "the app user"
+    sys.exit(f"no {'text ' if text_only else ''}message from {who} in chat {chat.id}")
+
+
+def sim_invite(udid):
+    env = {"DEVELOPER_DIR": "/Applications/Xcode-27.2.0.app/Contents/Developer", **os.environ}
+    cmd = ["xcrun", "simctl", "get_app_container", udid, APP_ID, "data"]
+    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    if result.returncode:
+        sys.exit(f"simctl failed: {result.stderr.strip()}")
+    path = Path(result.stdout.strip()) / "Documents/invite.txt"
+    if not path.exists():
+        sys.exit(f"{path} missing: create a profile in a Debug build, then relaunch the app")
+    return path.read_text().strip()
+
+
+def join(account, invite, timeout=120):
+    chat = account.secure_join(invite)
+    print(f"joining, chat {chat.id} ...")
+    queue = account._rpc.get_queue(account.id)
+    end = time.monotonic() + timeout
+    # Progress 1000 means the inviter confirmed; it is also emitted when joining the same contact again.
+    while True:
+        if time.monotonic() > end:
+            sys.exit(f"secure-join not finished after {timeout}s; is the app running in the foreground?")
+        try:
+            event = queue.get(timeout=1)
+        except Empty:
+            continue
+        if event["kind"] == "SecurejoinJoinerProgress":
+            print(f"secure-join progress {event['progress']}")
+            if event["progress"] == 1000:
+                break
+    wait_until(account.manager.is_sending_finished, "the handshake to be sent", 90)
+    (DATA / "state.json").write_text(json.dumps({"chat": chat.id}))
+    snapshot = chat.get_contacts()[0].get_snapshot()
+    print(f"joined {snapshot.display_name} <{snapshot.address}>: chat {chat.id} (e2ee={snapshot.e2ee_avail})")
+
+
+def show_status(account, chat):
+    print(f"peer: {account.get_config('displayname')} <{address(account)}>")
+    print(f"data: {DATA}")
+    for item in account.get_chatlist(snapshot=True):
+        if item.kind == "ChatListItem":
+            mark = "*" if chat and item.id == chat.id else " "
+            print(f"{mark} chat {item.id}: {item.name} (encrypted={item.is_encrypted})")
+    if not chat:
+        return
+    contacts = chat.get_contacts()
+    if contacts:
+        c = contacts[0].get_snapshot()
+        print(f"chat {chat.id} contact: <{c.address}> e2ee={c.e2ee_avail}")
+    for m in chat.get_messages()[-10:]:
+        s = m.get_snapshot()
+        sender = "info" if s.is_info else "peer" if s.from_id == SELF else "app "
+        extra = f" [{s.view_type} {s.file_name}]" if s.file else ""
+        if s.quote:
+            extra += f" (quotes: {s.quote['text'][:30]!r})"
+        if s.reactions:
+            extra += " " + " ".join(f"{r['emoji']}x{r['count']}" for r in s.reactions["reactions"])
+        if s.is_edited:
+            extra += " (edited)"
+        print(f"  {s.id:>4} {sender} {STATES.get(s.state, s.state):<13} {s.text!r}{extra}")
+
+
+def downloaded(message, timeout=120):
+    """Large attachments arrive as a text placeholder first; wait for the file itself."""
+    wait_until(lambda: message.get_snapshot().download_state in ("Done", "Failure"), "the download", timeout)
+    return message.get_snapshot()
+
+
+def echo(account, only_chat):
+    print("echo mode, Ctrl-C to stop", flush=True)
+    while True:
+        message = account.wait_for_incoming_msg()
+        # One bad message must not end a long-running session.
+        try:
+            s = message.get_snapshot()
+            if s.is_info or s.from_id == SELF or (only_chat and s.chat_id != only_chat):
+                continue
+            s = downloaded(message)
+            account.mark_seen_messages([message])
+            message.send_reaction("👍")
+            s.chat.send_message(
+                text=f"echo: {s.text}",
+                file=s.file,
+                filename=s.file_name if s.file else None,
+                viewtype=s.view_type if s.file else None,
+                quoted_msg=message,
+            )
+            print(f"echoed msg {message.id} in chat {s.chat_id}: {s.view_type} {s.text!r}", flush=True)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            print(f"echo of msg {message.id} failed: {e}", file=sys.stderr, flush=True)
+
+
+def run(account, args):
+    if args.cmd == "init":
+        print(f"peer ready: <{address(account)}> in {DATA}")
+        return
+    account.start_io()
+    if args.cmd == "join":
+        return join(account, args.invite)
+    if args.cmd == "join-sim":
+        return join(account, sim_invite(args.udid))
+    if args.cmd == "echo":
+        return echo(account, args.chat)
+
+    chat_id = args.chat or saved_chat()
+    chat = account.get_chat_by_id(chat_id) if chat_id else None
+    account._rpc.wait_for_all_work_done(account.id)  # fetch what arrived while the peer was offline
+    if args.cmd == "status":
+        return show_status(account, chat)
+    if not chat:
+        sys.exit("no chat: run `join` / `join-sim` first, or pass --chat")
+
+    if args.cmd == "send":
+        if args.kind == "text":
+            if not args.text:
+                sys.exit('usage: send text "<msg>"')
+            wait_delivered([chat.send_text(args.text)])
+        else:
+            name, viewtype = MEDIA[args.kind]
+            path = str(HERE / "fixtures" / name)
+            wait_delivered([chat.send_message(text=args.text, file=path, viewtype=viewtype)])
+    elif args.cmd == "reply":
+        quoted = latest(chat, mine=False)
+        wait_delivered([chat.send_message(text=args.text, quoted_msg=quoted.id)])
+    elif args.cmd == "react":
+        latest(chat, mine=False).message.send_reaction(args.emoji)
+        wait_sent(account)
+    elif args.cmd == "burst":
+        sent = [chat.send_text(f"burst {i}/{args.count}") for i in range(1, args.count + 1)]
+        # Core rate-limits outgoing mail, so large bursts trickle out.
+        wait_delivered(sent, timeout=90 + 15 * args.count)
+    elif args.cmd == "edit":
+        target = latest(chat, mine=True, text_only=True)
+        account._rpc.send_edit_request(account.id, target.id, args.text)
+        wait_sent(account)
+    elif args.cmd == "delete-for-all":
+        account._rpc.delete_messages_for_all(account.id, [latest(chat, mine=True).id])
+        wait_sent(account)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="peer", description=__doc__)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--chat", type=int, help="chat id (default: the last joined chat)")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+
+    def command(name, help):
+        return sub.add_parser(name, help=help, parents=[common])
+
+    command("init", "create the account if needed")
+    command("join", "secure-join an invite link").add_argument("invite")
+    command("join-sim", "secure-join the invite of the app in a simulator").add_argument("udid")
+    send = command("send", "send a text or a bundled fixture")
+    send.add_argument("kind", choices=["text", *MEDIA])
+    send.add_argument("text", nargs="?", help="message text, or caption for media")
+    command("reply", "quote the app user's latest message").add_argument("text")
+    command("react", "react to the app user's latest message").add_argument("emoji")
+    command("burst", "send N quick texts").add_argument("count", type=int)
+    command("edit", "edit the peer's last text").add_argument("text")
+    command("delete-for-all", "delete the peer's last message for everyone")
+    command("echo", "react to and echo every incoming message until stopped")
+    command("status", "address, chats and the last 10 messages")
+    args = parser.parse_args()
+
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    if not os.access(SERVER, os.X_OK):
+        sys.exit(f"{SERVER} missing: run {HERE}/setup.sh")
+    lock = lock_data_dir()
+    with open(DATA / "rpc.log", "w") as log, Rpc(DATA / "accounts", rpc_server_path=SERVER, stderr=log) as rpc:
+        try:
+            run(get_account(DeltaChat(rpc)), args)
+        except KeyboardInterrupt:
+            print("stopped")
+    lock.close()
+
+
+if __name__ == "__main__":
+    main()

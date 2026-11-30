@@ -1,0 +1,329 @@
+import CoreText
+import CryptoKit
+import Foundation
+import ImageIO
+import SwiftUI
+import UIKit
+
+/// Links, e-mail addresses and phone numbers in message text, as text entities.
+enum MessageLinks {
+    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue
+                                                      | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
+
+    struct Match: Equatable {
+        let range: NSRange
+        let url: URL
+    }
+
+    static func matches(in text: String) -> [Match] {
+        guard let detector, !text.isEmpty else { return [] }
+        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { result in
+            if let url = result.url { return Match(range: result.range, url: url) }
+            if let phone = result.phoneNumber,
+               let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
+                return Match(range: result.range, url: url)
+            }
+            return nil
+        }
+    }
+
+    /// The only schemes Digues hands on outside its own deep links; anything else (javascript:, file:, other
+    /// apps' schemes) is dropped.
+    static func isAllowedExternal(_ url: URL) -> Bool {
+        ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased())
+    }
+
+    /// The first web link, the one the preview is built for.
+    static func firstWebURL(in text: String) -> URL? {
+        matches(in: text).lazy.map(\.url).first { ["http", "https"].contains($0.scheme?.lowercased()) }
+    }
+
+    /// Text with links coloured and underlined in the bubble's link colour (messageTheme.linkTextColor).
+    static func attributed(_ text: String, linkColor: Color) -> AttributedString {
+        var result = AttributedString(text)
+        for match in matches(in: text) {
+            guard let range = Range(match.range, in: text),
+                  let lower = AttributedString.Index(range.lowerBound, within: result),
+                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+            result[lower..<upper].link = match.url
+            result[lower..<upper].foregroundColor = linkColor
+            result[lower..<upper].underlineStyle = .single
+        }
+        return result
+    }
+
+    /// The link under `point` in text laid out at `width` with the bubble body font, the same CoreText layout
+    /// BubbleTimestampLayout measures with.
+    static func link(at point: CGPoint, in text: String, width: CGFloat,
+                     fontSize: CGFloat = DiguesTypography.defaultBaseSize) -> URL? {
+        let links = matches(in: text)
+        guard !links.isEmpty, width > 0 else { return nil }
+        let font = UIFont.systemFont(ofSize: fontSize)
+        let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width + 1, height: 100_000),
+                                                                      transform: nil), nil)
+        let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+        for (index, line) in lines.enumerated() {
+            let top = CGFloat(index) * font.lineHeight
+            guard point.y >= top, point.y < top + font.lineHeight else { continue }
+            let range = CTLineGetStringRange(line)
+            var position = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x, y: 0))
+            // The index is the caret nearest the point; step back when the point is on the left half of a glyph.
+            if position > range.location, CTLineGetOffsetForStringIndex(line, position, nil) > point.x { position -= 1 }
+            return links.first { NSLocationInRange(position, $0.range) }?.url
+        }
+        return nil
+    }
+}
+
+// MARK: - Link previews
+
+/// The webpage block's content, read from the page's Open Graph tags on the device and kept on disk.
+struct LinkPreview: Codable, Equatable, Sendable {
+    let url: URL
+    let site: String
+    let title: String?
+    var description: String? = nil
+    let imageFile: String?
+    let imageWidth: CGFloat
+    let imageHeight: CGFloat
+
+    var image: UIImage? { imageFile.flatMap { UIImage(contentsOfFile: LinkPreviewStore.directory.appendingPathComponent($0).path) } }
+}
+
+/// The preview fields a page declares in its `<head>`.
+struct PageMetadata: Equatable, Sendable {
+    var site: String?
+    var title: String?
+    var description: String?
+    var image: URL?
+
+    /// og: tags first, then twitter: tags, then `<title>` and `<meta name="description">`. Relative image URLs
+    /// resolve against `base`; only http(s) images are kept.
+    static func parse(html: String, base: URL) -> PageMetadata {
+        var tags: [String: String] = [:]
+        for match in html.matches(of: /<meta\b[^>]*>/.ignoresCase()) {
+            var attributes: [String: String] = [:]
+            for pair in match.output.matches(of: /([A-Za-z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/) {
+                attributes[pair.output.1.lowercased()] = String(pair.output.2 ?? pair.output.3 ?? pair.output.4 ?? "")
+            }
+            guard let name = (attributes["property"] ?? attributes["name"])?.lowercased(),
+                  let content = attributes["content"].map(decodeEntities), tags[name] == nil else { continue }
+            tags[name] = content
+        }
+        func first(_ names: String...) -> String? {
+            names.lazy.compactMap { tags[$0]?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
+        }
+        let pageTitle = html.firstMatch(of: /<title\b[^>]*>([\s\S]*?)<\/title>/.ignoresCase())
+            .map { decodeEntities(String($0.output.1)).trimmingCharacters(in: .whitespacesAndNewlines) }
+        let image = first("og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src")
+            .flatMap { URL(string: $0, relativeTo: base)?.absoluteURL }
+        return PageMetadata(site: first("og:site_name"),
+                            title: first("og:title", "twitter:title") ?? pageTitle.flatMap { $0.isEmpty ? nil : $0 },
+                            description: first("og:description", "twitter:description", "description"),
+                            image: image.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil })
+    }
+
+    private static let namedEntities: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}", "hellip": "…",
+        "mdash": "—", "ndash": "–", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "middot": "·", "copy": "©",
+    ]
+
+    static func decodeEntities(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        return text.replacing(/&(#[xX][0-9A-Fa-f]{1,6}|#[0-9]{1,7}|[A-Za-z]{2,8});/) { match in
+            let body = match.output.1
+            if body.hasPrefix("#") {
+                let hex = body.dropFirst().first.map { $0 == "x" || $0 == "X" } ?? false
+                let value = UInt32(body.dropFirst(hex ? 2 : 1), radix: hex ? 16 : 10)
+                return value.flatMap(Unicode.Scalar.init).map { String(Character($0)) } ?? String(match.output.0)
+            }
+            return namedEntities[String(body)] ?? String(match.output.0)
+        }
+    }
+}
+
+@MainActor
+enum LinkPreviewStore {
+    static let enabledKey = "linkPreviewsEnabled"
+    /// New folder name: entries made by the old LinkPresentation loader have no description.
+    nonisolated static let directory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("LinkPreviewsOG", isDirectory: true)
+
+    /// Bytes of a page read for its `<head>`, and the largest preview image accepted.
+    nonisolated static let pageLimit = 256 * 1024
+    nonisolated static let imageLimit = 5 * 1024 * 1024
+
+    private static var memory: [String: LinkPreview] = [:]
+    /// URLs without a usable preview this session, so a dead link isn't fetched again on every cell reuse.
+    private static var failed: Set<String> = []
+    private static var inFlight: [String: Task<LinkPreview?, Never>] = [:]
+
+    /// No cookies, cache or credentials: a preview request carries nothing that identifies the user.
+    private static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCredentialStorage = nil
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 8
+        config.timeoutIntervalForResource = 15
+        // The preview-crawler UA other private messengers send: sites answer it with a short page whose
+        // `<head>` holds the og: tags (with a browser UA, YouTube puts them ~850 KB in).
+        config.httpAdditionalHeaders = ["User-Agent": "WhatsApp/2", "Accept-Language": "en"]
+        return URLSession(configuration: config)
+    }()
+
+    /// Read at every network step: no fetch may start or go on once the user turns previews off.
+    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+
+    /// Stops every running fetch (Privacy settings calls it when previews are turned off).
+    static func cancelAll() {
+        inFlight.values.forEach { $0.cancel() }
+    }
+
+    nonisolated static func key(for url: URL) -> String {
+        SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func cached(_ url: URL) -> LinkPreview? {
+        let key = key(for: url)
+        if let hit = memory[key] { return hit }
+        guard let data = try? Data(contentsOf: directory.appendingPathComponent(key + ".json")),
+              let preview = try? JSONDecoder().decode(LinkPreview.self, from: data) else { return nil }
+        memory[key] = preview
+        return preview
+    }
+
+    static func load(_ url: URL) async -> LinkPreview? {
+        if let hit = cached(url) { return hit }
+        let key = key(for: url)
+        guard isEnabled, isWeb(url), !failed.contains(key) else { return nil }
+        if let running = inFlight[key] { return await running.value }
+        let task = Task<LinkPreview?, Never> {
+            guard let (page, finalURL) = await fetch(url, limit: pageLimit, accepting: { $0.contains("html") }),
+                  isEnabled, !Task.isCancelled else { return nil }
+            // shortcut: decodes UTF-8, else Latin-1; pages in other declared charsets may show mojibake.
+            let html = String(data: page, encoding: .utf8) ?? String(data: page, encoding: .isoLatin1) ?? ""
+            let metadata = PageMetadata.parse(html: html, base: finalURL)
+            var imageFile: String?
+            var size = CGSize.zero
+            if let imageURL = metadata.image, isEnabled,
+               let (data, _) = await fetch(imageURL, limit: imageLimit, accepting: { $0.hasPrefix("image/") }, whole: true),
+               isEnabled, !Task.isCancelled, let image = downsampled(data), let jpeg = image.jpegData(compressionQuality: 0.8) {
+                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                if (try? jpeg.write(to: directory.appendingPathComponent(key + ".jpg"))) != nil {
+                    imageFile = key + ".jpg"
+                    size = image.size
+                }
+            }
+            guard metadata.title != nil || metadata.description != nil || imageFile != nil else { return nil }
+            var host = finalURL.host() ?? url.absoluteString
+            if host.hasPrefix("www.") { host.removeFirst(4) }
+            return LinkPreview(url: url, site: metadata.site ?? host, title: metadata.title,
+                               description: metadata.description, imageFile: imageFile,
+                               imageWidth: size.width, imageHeight: size.height)
+        }
+        inFlight[key] = task
+        let preview = await task.value
+        inFlight[key] = nil
+        if let preview {
+            memory[key] = preview
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try? JSONEncoder().encode(preview).write(to: directory.appendingPathComponent(key + ".json"))
+        } else if !task.isCancelled {
+            failed.insert(key)
+        }
+        return preview
+    }
+
+    private static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }
+
+    /// GETs at most `limit` bytes. A page stops at `</head>`; with `whole`, a body over the limit is dropped.
+    private static func fetch(_ url: URL, limit: Int, accepting: (String) -> Bool,
+                              whole: Bool = false) async -> (Data, URL)? {
+        guard isEnabled, isWeb(url) else { return nil }
+        do {
+            let (bytes, response) = try await session.bytes(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let finalURL = http.url, isWeb(finalURL), accepting(http.mimeType?.lowercased() ?? ""),
+                  !whole || http.expectedContentLength <= limit else { return nil }
+            var data = Data()
+            for try await byte in bytes {
+                data.append(byte)
+                if data.count >= limit {
+                    if whole { return nil }
+                    break
+                }
+                // The tags are in the head; stop there instead of downloading the page.
+                if !whole, byte == UInt8(ascii: ">"), data.count >= 7,
+                   data.suffix(7).elementsEqual("</head>".utf8, by: { $0 | 0x20 == $1 | 0x20 }) { break }
+            }
+            return isEnabled && !Task.isCancelled ? (data, finalURL) : nil
+        } catch {
+            return nil
+        }
+    }
+
+    /// Decodes at most 1000 px on the long side, so a huge image can't blow up memory.
+    private static func downsampled(_ data: Data) -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 1000] as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
+    }
+}
+
+/// Link preview block: the inline block background, 9pt / 6pt content insets, site name (accent) and title in
+/// 14pt semibold, the description in 14pt regular, a wide image above the text or a 54pt thumbnail beside it.
+struct LinkPreviewBlock: View {
+    let preview: LinkPreview
+    let isOutgoing: Bool
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.openURL) private var openURL
+
+    private var accent: Color { isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText }
+    private var text: Color { isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText }
+    /// Wide og:images go on top; small ones (icons, square logos) go beside the text.
+    private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 0.9 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isLargeImage, let image = preview.image {
+                Color.clear
+                    .aspectRatio(max(1, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
+                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .padding(.top, 6)
+                    .padding(.bottom, 3)
+            }
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(preview.site).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent).lineLimit(2)
+                    if let title = preview.title {
+                        Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(text).lineLimit(5)
+                    }
+                    if let description = preview.description {
+                        Text(description).font(.system(size: 14)).foregroundStyle(text).lineLimit(12)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isLargeImage, let image = preview.image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: 54, height: 54)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 6)
+        .padding(.bottom, 3)
+        .background(InlineBlockBackground(color: accent))
+        .contentShape(Rectangle())
+        .onTapGesture { openURL(preview.url) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isLink)
+    }
+}

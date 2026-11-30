@@ -1,0 +1,15 @@
+{
+  "originHash" : "b737cfda9751fd52048d44b64488bb966d362a70e2afcc326b1eb587b550d51e",
+  "pins" : [
+    {
+      "identity" : "chatmail-swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mguellsegarra/chatmail-swift",
+      "state" : {
+        "revision" : "d4f67e95c92ce4b363c6da94709e45fbf1c7ef4f",
+        "version" : "0.1.1"
+      }
+    }
+  ],
+  "version" : 3
+}
