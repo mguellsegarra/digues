@@ -32,6 +32,8 @@ final class ChatStore {
     /// Core id per pending id once `send_msg` returned.
     private var sentIds: [Int: Int] = [:]
     private var nextPendingId = -1
+    /// Waiting attachments already asked for, so each reload doesn't ask again.
+    private var requestedDownloads: Set<Int> = []
 
     init(client: any CoreClient, accountId: Int, chatId: Int) {
         self.client = client
@@ -191,9 +193,18 @@ final class ChatStore {
             // A sent message was shown while this load ran; the reload queued after the send brings the newer list.
             guard generation == localGeneration else { return }
             let loaded = page.compactMap { id -> ChatMessage? in
-                if case .message(let message) = results[id] { message } else { nil }
+                if case .message(let message) = results[id] { message.showingPendingAttachment() } else { nil }
             }
             await Self.prepareMedia(loaded.suffix(Self.preparedRows))
+            // Core has no download limit, so a waiting attachment loads on its own: ask now so it shows the loading
+            // ring instead of a download button.
+            for message in loaded where message.file == nil && message.downloadState == "Available"
+                && requestedDownloads.insert(message.id).inserted {
+                Task { [client, accountId] in
+                    try? await client.downloadFullMessage(accountId: accountId, messageId: message.id)
+                    self.reload()
+                }
+            }
             let loadedIds = Set(loaded.map(\.id))
             // Rows still sending stay at the end until their message is in the list.
             messages = loaded + inFlight.values.sorted { $0.id > $1.id }
@@ -212,6 +223,23 @@ final class ChatStore {
         } catch {
             self.error = String(describing: error)
         }
+    }
+}
+
+extension ChatMessage {
+    /// A large attachment arrives first as a text placeholder ending in " [Image – 1.10 MiB]" and the file follows
+    /// later. Show the placeholder as the photo, video or file it becomes, with its download button or spinner.
+    func showingPendingAttachment() -> ChatMessage {
+        guard viewType == "Text", ["Available", "InProgress", "Failure"].contains(downloadState ?? "Done"), (fileBytes ?? 0) > 0,
+              let data = try? JSONEncoder().encode(self),
+              var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return self }
+        // Core only gives the coming type in that localized suffix; size and duration tell it apart instead.
+        let hasSize = dimensionsWidth > 0 && dimensionsHeight > 0
+        json["viewType"] = hasSize ? ((duration ?? 0) > 0 ? "Video" : "Image") : "File"
+        json["text"] = text.replacing(/\ ?\[[^\[\]]* – [^\[\]]*\]$/, with: "")
+        guard let patched = try? JSONSerialization.data(withJSONObject: json),
+              let message = try? JSONDecoder().decode(ChatMessage.self, from: patched) else { return self }
+        return message
     }
 }
 
