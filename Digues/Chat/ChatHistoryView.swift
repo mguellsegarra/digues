@@ -156,9 +156,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
                         self?.updateHeight(height, for: id, geometry: geometry)
                     }
-                    // The collection already insets for the bars. Its flipped coordinates can
-                    // give the newest cell a navigation-bar safe area and displace its content.
-                    .ignoresSafeArea()
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(
@@ -929,6 +926,9 @@ struct HistoryRow: View {
 
 private final class HistoryCollectionView: UICollectionView {
     var didLayout: (() -> Void)?
+
+    /// Rows would otherwise take the status bar's safe area as they cross it and shift their content.
+    override var safeAreaInsets: UIEdgeInsets { .zero }
 
     override func layoutSubviews() {
         super.layoutSubviews()

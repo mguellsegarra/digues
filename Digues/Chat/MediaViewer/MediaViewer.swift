@@ -35,8 +35,8 @@ struct MediaViewer: View {
         var offset: CGFloat = 0
     }
 
-    /// GalleryUI's transition spring (0.45 s, damping 180: no overshoot).
-    private static let heroSpring = Animation.spring(duration: 0.45, bounce: 0)
+    /// GalleryUI's flight between the bubble and the viewer: 0.25 s on its ease-out curve.
+    private static let heroCurve = Animation.timingCurve(0.38, 0.7, 0.125, 1, duration: 0.25)
 
     private let gutter: CGFloat = 20
 
@@ -57,12 +57,11 @@ struct MediaViewer: View {
     var body: some View {
         GeometryReader { geometry in
             // The first pass can be zero-sized; a pager built then keeps an offset for 20pt pages.
-            if geometry.size.width > 0 { pager(geometry.size).opacity(hero == nil ? 1 : 0) }
+            if geometry.size.width > 0 { pager(geometry.size).opacity(hero == nil && !isDismissing ? 1 : 0) }
         }
         .ignoresSafeArea()
         .overlay { heroLayer }
         .background(Color.black.opacity(backgroundAlpha).ignoresSafeArea())
-        .animation(.linear(duration: 0.2), value: isDismissing)
         .overlay { chrome.opacity(chromeAlpha) }
         .onGeometryChange(for: CGFloat.self) {
             $0.safeAreaInsets.bottom
@@ -153,10 +152,9 @@ struct MediaViewer: View {
         // Insert first, animate on the next pass; a timer, not a completion, ends it (completions can be dropped).
         transition = Task {
             try await pause(.milliseconds(16))  // one frame at the start state
-            withAnimation(Self.heroSpring) {
-                hero?.expanded = true
-                isOpen = true
-            }
+            withAnimation(Self.heroCurve) { hero?.expanded = true }
+            // The black and the chrome fade in faster than the picture grows.
+            withAnimation(.linear(duration: 0.15)) { isOpen = true }
             try await pause(Self.heroDuration)
             endHero()
         }
@@ -177,21 +175,22 @@ struct MediaViewer: View {
         if let onClose { onClose() } else { dismiss() }
     }
 
-    private static let heroDuration = Duration.milliseconds(450)
+    private static let heroDuration = Duration.milliseconds(250)
 
     /// Shrinks the current picture back into its bubble when it is on screen; otherwise the old fade.
     private func close() {
         guard !isDismissing else { return }
         transition?.cancel()  // closing mid-open
         endHero()
-        isDismissing = true
         playbacks.pauseAll()
         if let current, let source, let rect = source.frame(current), let image = heroImage(current) {
+            // The picture swaps for the hero at once; only the black and the chrome fade (0.1 s).
             source.setHidden(current, true)
             hero = Hero(message: current, image: image, source: rect, expanded: true, offset: dragDistance)
+            withAnimation(.linear(duration: 0.1)) { isDismissing = true }
             transition = Task {
                 try await pause(.milliseconds(16))  // one frame at the start state
-                withAnimation(Self.heroSpring) {
+                withAnimation(Self.heroCurve) {
                     hero?.expanded = false
                     hero?.offset = 0
                     dragDistance = 0
@@ -204,6 +203,7 @@ struct MediaViewer: View {
             }
             return
         }
+        withAnimation(.linear(duration: 0.25)) { isDismissing = true }
         transition = Task {
             try await pause(.milliseconds(250))
             var transaction = Transaction()
