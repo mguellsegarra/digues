@@ -200,7 +200,7 @@ extension UIImage {
     static let maxAnimatedPixels = 32_000_000
 
     /// Decodes a still image, or every frame of a GIF as an animated image.
-    static func gallery(contentsOfFile path: String) -> UIImage? {
+    static func gallery(contentsOfFile path: String, maxFrameSide: Int = maxFrameSide) -> UIImage? {
         let url = URL(fileURLWithPath: path) as CFURL
         guard let source = CGImageSourceCreateWithURL(url, [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
         let count = CGImageSourceGetCount(source)

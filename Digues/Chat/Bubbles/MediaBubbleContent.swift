@@ -13,6 +13,8 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     @State private var entry: BubbleImageCache.Entry?
+    /// Every frame of a GIF, decoded while the bubble is on screen; the cached still shows until then.
+    @State private var animated: UIImage?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.chatActions) private var actions
@@ -61,6 +63,9 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         .frame(width: size.width)
         .task(id: message.file) {
             if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: isVideo) }
+            guard message.viewType == "Gif", let file = message.file else { return }
+            let frames = await Task.detached(priority: .userInitiated) { UIImage.gallery(contentsOfFile: file, maxFrameSide: 640) }.value
+            if frames?.images != nil { animated = frames }
         }
     }
 
@@ -75,6 +80,9 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                     .scaledToFill()
                     .frame(width: drawnWidth, height: size.height)
                     .clipped()
+            }
+            if let animated {
+                AnimatedImageView(image: animated).frame(width: drawnWidth, height: size.height)
             }
         }
         .frame(width: drawnWidth, height: size.height)
@@ -135,6 +143,27 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         let parts = [seconds.map(BubbleFormat.duration(seconds:)), needsDownload ? BubbleFormat.fileSize(message.fileBytes) : nil]
         let text = parts.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? nil : text
+    }
+}
+
+/// SwiftUI's Image shows only the first frame of an animated UIImage; UIImageView plays it.
+private struct AnimatedImageView: UIViewRepresentable {
+    let image: UIImage
+
+    func makeUIView(context: Context) -> UIImageView {
+        let view = UIImageView()
+        view.contentMode = .scaleAspectFill
+        view.clipsToBounds = true
+        view.accessibilityIgnoresInvertColors = true
+        view.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        view.setContentHuggingPriority(.defaultLow, for: .vertical)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        view.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return view
+    }
+
+    func updateUIView(_ view: UIImageView, context: Context) {
+        if view.image !== image { view.image = image }
     }
 }
 
