@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Settings → Appearance → Chat Background: choose the background of the theme on screen. Light and dark
 /// themes keep their own choice. Tapping a tile opens a preview to adjust it before applying.
+/// With `chat` set it styles that one conversation instead: its accent and one background for both appearances.
 struct ChatBackgroundView: View {
+    var chat: String?
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
@@ -13,25 +15,26 @@ struct ChatBackgroundView: View {
     private var preset: DiguesThemePreset { appearance.settings.preset(isDark: colorScheme == .dark) }
 
     private var current: ChatBackground {
-        appearance.settings.backgrounds[preset.rawValue] ?? ChatBackground(defaultWallpaper)
+        appearance.settings.background(preset, chat: chat) ?? ChatBackground(defaultWallpaper)
     }
 
     /// The theme's own wallpaper with the accent applied, ignoring any custom background.
     private var defaultWallpaper: DiguesTheme.WallpaperPalette {
         var settings = appearance.settings
-        settings.backgrounds[preset.rawValue] = nil
-        return settings.theme(preset).wallpaper
+        settings.setBackground(nil, preset, chat: chat)
+        return settings.theme(preset, chat: chat).wallpaper
     }
 
     var body: some View {
         List {
+            if let chat { accentSection(chat: chat) }
             Section {
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     SettingsRow(title: "Choose from Photos", icon: "photo.on.rectangle", color: .blue)
                 }
-                let isDefault = appearance.settings.backgrounds[preset.rawValue] == nil
+                let isDefault = appearance.settings.background(preset, chat: chat) == nil
                 Button {
-                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.backgrounds[preset.rawValue] = nil }
+                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(nil, preset, chat: chat) }
                 } label: {
                     Text("Reset to Default")
                         .font(DiguesTypography.listRowTitle)
@@ -57,7 +60,7 @@ struct ChatBackgroundView: View {
                 }
                 .padding(.vertical, 12)
             } header: {
-                Text("\(preset.displayName) Theme")
+                Text(chat == nil ? "\(preset.displayName) Theme" : "This Chat")
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -66,9 +69,9 @@ struct ChatBackgroundView: View {
         .navigationTitle("Chat Background")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $previewing) { background in
-            ChatBackgroundPreview(preset: preset, draft: background) { applied in
+            ChatBackgroundPreview(preset: preset, chat: chat, draft: background) { applied in
                 if let applied {
-                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.backgrounds[preset.rawValue] = applied }
+                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(applied, preset, chat: chat) }
                 }
                 previewing = nil
                 appearance.pruneFiles() // a photo picked and then cancelled
@@ -87,8 +90,34 @@ struct ChatBackgroundView: View {
 
     private func theme(with background: ChatBackground) -> DiguesTheme {
         var settings = appearance.settings
-        settings.backgrounds[preset.rawValue] = background
-        return settings.theme(preset, photo: appearance.photo(named:))
+        settings.setBackground(background, preset, chat: chat)
+        return settings.theme(preset, chat: chat, photo: appearance.photo(named:))
+    }
+
+    /// The conversation's accent: its circle wins over the global accent ("Default" follows it).
+    private func accentSection(chat: String) -> some View {
+        let selected = appearance.settings.chats[chat]?.accent
+        let choices: [AccentChoice?] = [nil] + AccentChoice.all
+        return Section {
+            HStack(spacing: 0) {
+                ForEach(choices, id: \.?.id) { choice in
+                    let color = choice.map { Color(hex: $0.hex(isDark: preset.isDark)) } ?? appearance.theme(preset).accent
+                    Button {
+                        withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setChatAccent(choice?.id, chat: chat) }
+                    } label: {
+                        AccentCircle(color: color, isSelected: choice?.id == selected)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(choice.map { String(localized: $0.name) } ?? String(localized: "Default"))
+                    .accessibilityAddTraits(choice?.id == selected ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 12)
+            .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
+        } header: {
+            Text("Color")
+        }
     }
 
     /// Patterns over this theme's gradient, then plain gradients, then solid colours.
@@ -158,6 +187,7 @@ extension ChatBackground: Identifiable {
 /// Full preview of one background with sample messages and its controls. Nothing changes until Apply.
 struct ChatBackgroundPreview: View {
     let preset: DiguesThemePreset
+    var chat: String?
     @State var draft: ChatBackground
     /// The applied background, or nil on Cancel.
     let onFinish: (ChatBackground?) -> Void
@@ -165,8 +195,8 @@ struct ChatBackgroundPreview: View {
 
     var body: some View {
         var settings = appearance.settings
-        settings.backgrounds[preset.rawValue] = draft
-        let theme = settings.theme(preset, photo: appearance.photo(named:))
+        settings.setBackground(draft, preset, chat: chat)
+        let theme = settings.theme(preset, chat: chat, photo: appearance.photo(named:))
 
         return NavigationStack {
             AppearancePreviewCard()
@@ -236,12 +266,12 @@ struct ChatBackgroundPreview: View {
         .scrollClipDisabled()
     }
 
-    private var appearanceAccent: Color { appearance.theme(preset).accent }
+    private var appearanceAccent: Color { appearance.theme(preset, chat: chat).accent }
 
     private func theme(with background: ChatBackground) -> DiguesTheme {
         var settings = appearance.settings
-        settings.backgrounds[preset.rawValue] = background
-        return settings.theme(preset, photo: appearance.photo(named:))
+        settings.setBackground(background, preset, chat: chat)
+        return settings.theme(preset, chat: chat, photo: appearance.photo(named:))
     }
 
     /// One colour well per gradient colour, plus add / remove buttons (1–4 colours).

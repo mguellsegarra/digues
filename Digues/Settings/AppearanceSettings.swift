@@ -13,6 +13,26 @@ struct AppearanceSettings: Codable, Hashable {
     var accents: [String: UInt32] = [:]
     /// Chat background per theme, keyed by preset raw value. A missing entry is the theme's own wallpaper.
     var backgrounds: [String: ChatBackground] = [:]
+    /// Per-conversation overrides, keyed by `chatKey(accountId:chatId:)`. Only on this device.
+    var chats: [String: ChatStyle] = [:]
+
+    static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
+
+    /// The stored background for a theme, or for one chat when `chat` is set.
+    func background(_ preset: DiguesThemePreset, chat: String?) -> ChatBackground? {
+        if let chat { return chats[chat]?.background }
+        return backgrounds[preset.rawValue]
+    }
+
+    mutating func setBackground(_ background: ChatBackground?, _ preset: DiguesThemePreset, chat: String?) {
+        if let chat { chats[chat, default: ChatStyle()].background = background } else { backgrounds[preset.rawValue] = background }
+        if let chat, chats[chat] == ChatStyle() { chats[chat] = nil }
+    }
+
+    mutating func setChatAccent(_ id: String?, chat: String) {
+        chats[chat, default: ChatStyle()].accent = id
+        if chats[chat] == ChatStyle() { chats[chat] = nil }
+    }
 
 
     /// The theme shown for a system appearance.
@@ -48,9 +68,12 @@ struct AppearanceSettings: Codable, Hashable {
     }
 
     /// `preset` with the accent override and its chat background applied.
-    func theme(_ preset: DiguesThemePreset, photo: (String) -> UIImage? = { _ in nil }) -> DiguesTheme {
+    func theme(_ preset: DiguesThemePreset, chat: String? = nil,
+               photo: (String) -> UIImage? = { _ in nil }) -> DiguesTheme {
         var theme = preset.theme
-        if let accent = accents[preset.rawValue] {
+        let style = chat.flatMap { chats[$0] }
+        let chatAccent = style?.accent.flatMap { id in AccentChoice.all.first { $0.id == id } }
+        if let accent = chatAccent?.hex(isDark: preset.isDark) ?? accents[preset.rawValue] {
             theme.applyAccent(Color(hex: accent))
             // Pattern wallpapers take the accent's colours and pattern; plain ones (Day) stay as they are.
             if let choice = AccentChoice.all.first(where: { $0.hex(isDark: preset.isDark) == accent }),
@@ -59,11 +82,19 @@ struct AppearanceSettings: Codable, Hashable {
                 theme.wallpaper.patternId = WallpaperPattern.resolvedId(choice.pattern)
             }
         }
-        if let palette = backgrounds[preset.rawValue]?.palette(over: theme.wallpaper, photo: photo) {
+        if let palette = (style?.background ?? backgrounds[preset.rawValue])?.palette(over: theme.wallpaper, photo: photo) {
             theme.wallpaper = palette
         }
         return theme
     }
+}
+
+/// What one conversation overrides; nil fields follow the global settings.
+struct ChatStyle: Codable, Hashable {
+    /// `AccentChoice.id`, so the shade follows light and dark.
+    var accent: String?
+    /// One background for both appearances.
+    var background: ChatBackground?
 }
 
 /// A chat background as the user configured it. Colours are `0xRRGGBB`.
@@ -239,12 +270,12 @@ final class AppearanceStore {
             .flatMap { try? JSONDecoder().decode(AppearanceSettings.self, from: $0) } ?? AppearanceSettings()
     }
 
-    func theme(_ preset: DiguesThemePreset) -> DiguesTheme {
-        settings.theme(preset, photo: photo(named:))
+    func theme(_ preset: DiguesThemePreset, chat: String? = nil) -> DiguesTheme {
+        settings.theme(preset, chat: chat, photo: photo(named:))
     }
 
-    func theme(isDark: Bool) -> DiguesTheme {
-        theme(settings.preset(isDark: isDark))
+    func theme(isDark: Bool, chat: String? = nil) -> DiguesTheme {
+        theme(settings.preset(isDark: isDark), chat: chat)
     }
 
     /// Decoded once per file; the wallpaper redraws far more often than it changes.
@@ -275,7 +306,8 @@ final class AppearanceStore {
 
     /// Deletes photos no background uses any more (replaced, reset, or picked and then cancelled).
     func pruneFiles() {
-        let used = Set(settings.backgrounds.values.compactMap { background -> String? in
+        let all = Array(settings.backgrounds.values) + settings.chats.values.compactMap(\.background)
+        let used = Set(all.compactMap { background -> String? in
             if case .photo(let file, _, _) = background { file } else { nil }
         })
         let files = (try? FileManager.default.contentsOfDirectory(at: Self.photoDirectory, includingPropertiesForKeys: nil)) ?? []

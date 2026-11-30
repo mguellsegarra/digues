@@ -137,4 +137,29 @@ struct AppearanceTests {
         settings.backgrounds["classic"] = .solid(0x123456)
         #expect(settings.theme(.classic).wallpaper.kind == .solid)
     }
+
+    @Test func chatStyleOverridesOnlyThatChat() {
+        let violet = AccentChoice.all.first { $0.id == "violet" }!
+        var settings = AppearanceSettings()
+        settings.accents["classic"] = 0x007AFF
+        let chat = AppearanceSettings.chatKey(accountId: 1, chatId: 10)
+        settings.setChatAccent("violet", chat: chat)
+        settings.setBackground(.solid(0x123456), .classic, chat: chat)
+
+        let styled = settings.theme(.classic, chat: chat)
+        #expect(styled.accent == Color(hex: violet.light))
+        #expect(styled.wallpaper.kind == .solid)
+        // The chat's accent follows the appearance, its background doesn't.
+        #expect(settings.theme(.night, chat: chat).accent == Color(hex: violet.dark))
+        #expect(settings.theme(.night, chat: chat).wallpaper.kind == .solid)
+        // Other chats and the global theme keep the global settings.
+        let other = AppearanceSettings.chatKey(accountId: 1, chatId: 11)
+        #expect(settings.theme(.classic, chat: other) == settings.theme(.classic))
+        #expect(settings.theme(.classic).accent == Color(hex: 0x007AFF))
+
+        // Clearing both overrides forgets the chat.
+        settings.setChatAccent(nil, chat: chat)
+        settings.setBackground(nil, .classic, chat: chat)
+        #expect(settings.chats.isEmpty)
+    }
 }

@@ -386,6 +386,7 @@ struct ChatPreviewCard: View {
     static let size = CGSize(width: 290, height: 410) // ~72% of the screen width
     let title: String
     @State private var store: ChatStore
+    @Environment(AppearanceStore.self) private var appearance
 
     init(session: CoreSession, accountId: Int, chatId: Int, title: String) {
         self.title = title
@@ -407,7 +408,10 @@ struct ChatPreviewCard: View {
             }
             .frame(width: 290, height: 410) // ~72% of the screen width
             .onAppear { store.reload() }
+            .diguesTheme(light: appearance.theme(isDark: false, chat: chat), dark: appearance.theme(isDark: true, chat: chat))
     }
+
+    private var chat: String { AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId) }
 }
 
 struct ChatListRow: View {

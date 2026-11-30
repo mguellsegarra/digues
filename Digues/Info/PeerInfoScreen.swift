@@ -22,6 +22,7 @@ struct PeerInfoScreen: View {
     @State private var confirmation: Confirmation?
     @State private var eventToken: UUID?
     @State private var copied = false
+    @State private var showsBackground = false
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -137,6 +138,9 @@ struct PeerInfoScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
+        }
+        .navigationDestination(isPresented: $showsBackground) {
+            ChatBackgroundView(chat: AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
         }
         .sheet(isPresented: $showsSearch) {
             PeerInfoSearch(store: store) { id in
@@ -300,6 +304,7 @@ struct PeerInfoScreen: View {
             actionButton("search", icon: "magnifyingglass") { showsSearch = true }
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
                 Menu {
+                    Button("Change Background", systemImage: "paintbrush") { showsBackground = true }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
                         Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmation = .leave }

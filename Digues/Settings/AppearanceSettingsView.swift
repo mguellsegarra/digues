@@ -221,7 +221,7 @@ struct WallpaperThumbnail: View {
 }
 
 /// Accent circle; the selected one shows a ring around a smaller dot. Same footprint either way.
-private struct AccentCircle: View {
+struct AccentCircle: View {
     let color: Color
     let isSelected: Bool
 

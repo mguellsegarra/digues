@@ -2,7 +2,21 @@ import Chatmail
 import QuickLook
 import SwiftUI
 
+/// A conversation, drawn with its own accent and background when it has them.
 struct ChatScreen: View {
+    let session: CoreSession
+    let accountId: Int
+    let chatId: Int
+    @Environment(AppearanceStore.self) private var appearance
+
+    var body: some View {
+        let chat = AppearanceSettings.chatKey(accountId: accountId, chatId: chatId)
+        ChatScreenContent(session: session, accountId: accountId, chatId: chatId)
+            .diguesTheme(light: appearance.theme(isDark: false, chat: chat), dark: appearance.theme(isDark: true, chat: chat))
+    }
+}
+
+private struct ChatScreenContent: View {
     let session: CoreSession
     @State private var store: ChatStore
     @State private var eventToken: UUID?
