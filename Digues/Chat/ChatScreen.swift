@@ -106,7 +106,7 @@ private struct ChatScreenContent: View {
             reply: { composerMode = .reply($0) },
             react: { message, emoji in Task { await store.react(message, emoji) } },
             edit: { composerMode = .edit($0) },
-            forward: { forwarding = $0 },
+            forward: { UIApplication.shared.dismissKeyboard(); forwarding = $0 },
             copy: { UIPasteboard.general.string = $0.text },
             deleteForMe: { message in Task { await store.delete(message, forAll: false) } },
             deleteForAll: { message in Task { await store.delete(message, forAll: true) } },
@@ -118,7 +118,7 @@ private struct ChatScreenContent: View {
                         .environment(\.diguesTheme, theme)
                 }
             },
-            openFile: { message in quickLookURL = message.file.map(URL.init(fileURLWithPath:)) },
+            openFile: { message in UIApplication.shared.dismissKeyboard(); quickLookURL = message.file.map(URL.init(fileURLWithPath:)) },
             jumpTo: { jumpTarget = $0 },
             download: { message in Task { await store.download(message) } },
             pin: { message, pinned in Task { await store.setPinned(message, pinned) } },
@@ -190,6 +190,7 @@ private struct ChatScreenContent: View {
     /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
     /// rises, so no tile fills in while it slides up.
     private func openAttachments() {
+        UIApplication.shared.dismissKeyboard()
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard PhotoLibrary.hasUsageDescription, status == .authorized || status == .limited,
               let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else {

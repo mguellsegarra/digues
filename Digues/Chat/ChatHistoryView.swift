@@ -275,6 +275,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else if ["http", "https"].contains(url.scheme?.lowercased()) {
             let safari = SFSafariViewController(url: url)
             safari.preferredControlTintColor = UIColor(theme.accent)
+            UIApplication.shared.dismissKeyboard()
             present(safari, animated: true)
         } else if MessageLinks.isAllowedExternal(url) {
             UIApplication.shared.open(url)

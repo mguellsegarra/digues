@@ -53,6 +53,7 @@ enum MediaViewerPresenter {
         host.modalPresentationStyle = .overFullScreen
         host.modalPresentationCapturesStatusBarAppearance = true
         host.view.backgroundColor = .clear
+        UIApplication.shared.dismissKeyboard()
         top.present(host, animated: false)
     }
 }

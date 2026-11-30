@@ -136,6 +136,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     func push<V: View>(_ view: @autoclosure () -> V) {
         guard isCurrent else { return }
+        UIApplication.shared.dismissKeyboard()
         navigation?.pushViewController(detail(view()), animated: true)
     }
 
@@ -150,6 +151,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     /// A link selects Chats and replaces its detail, preserving the other tabs' stacks.
     func openFromTabRoot(_ view: some View) {
+        UIApplication.shared.dismissKeyboard()
         navigation?.openLinkedChat(detail(view))
     }
 
@@ -202,5 +204,13 @@ struct TabNavigationLink<Destination: View, Label: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension UIApplication {
+    /// Call before covering a screen: UIKit gives the keyboard back to a field that still had it when that screen
+    /// is popped back to or a cover over it closes.
+    func dismissKeyboard() {
+        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 }
