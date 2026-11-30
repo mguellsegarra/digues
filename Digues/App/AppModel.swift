@@ -45,15 +45,14 @@ final class AppModel {
         Log.info("Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")) on iOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         do {
             // Opening the accounts directory touches disk; keep it off the main actor.
-            let session = try await Task.detached { try CoreSession(directory: AccountsLocation.resolve()) }.value
+            let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
             self.session = session
             session.events.register(Self.logCoreEvent)
             session.events.register { [weak self] in self?.notifyIfInactive($0) }
             session.events.start()
             let client = session.client
 
-            if let accountId = try await client.getSelectedAccountId(),
-               try await client.isConfigured(accountId: accountId) {
+            if let accountId {
                 phase = .ready(accountId: accountId)
                 reconcileIO()
                 if ProcessInfo.processInfo.arguments.contains("-DiguesSeedOutgoing") {
@@ -67,7 +66,7 @@ final class AppModel {
             }
         } catch {
             Log.error("start failed: \(error)")
-            phase = .failed(String(describing: error))
+            phase = .failed(error.localizedDescription)
         }
         handleQueuedLink()
     }
@@ -86,14 +85,15 @@ final class AppModel {
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
     func createChatmailProfile(name: String, relay: ChatmailRelay) async throws {
-        guard let client else { return }
-        let accountId = try await unconfiguredAccount(client)
-        try await client.setConfig(accountId: accountId, key: "displayname", value: name)
-        // A retry after a later step failed must not provision a second address.
+        guard let client, case .onboarding = phase else { return }
+        let accountId = try await accountForSetup(client)
+        // Configuration can finish even if saving the selection fails.
         if try await !client.isConfigured(accountId: accountId) {
+            try await client.setConfig(accountId: accountId, key: "displayname", value: name)
             try await client.addTransportFromQR(accountId: accountId, qr: relay.accountQR)
         }
         try await client.selectAccount(accountId: accountId)
+        AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         phase = .ready(accountId: accountId)
         reconcileIO()
@@ -102,16 +102,19 @@ final class AppModel {
 
     /// Joins an existing Delta Chat profile as a second device, from the QR the other device shows.
     func addSecondDevice(qr: String) async throws {
-        guard let client else { return }
-        let accountId = try await unconfiguredAccount(client)
-        let kind = try await client.checkQR(accountId: accountId, qr: qr).kind
-        guard kind == "backup2" else {
-            throw OnboardingError(kind == "backupTooNew"
-                ? "That device runs a newer Delta Chat core than Digues. Update Digues first."
-                : "This isn't an \u{201C}Add Second Device\u{201D} QR code.")
+        guard let client, case .onboarding = phase else { return }
+        let accountId = try await accountForSetup(client)
+        if try await !client.isConfigured(accountId: accountId) {
+            let kind = try await client.checkQR(accountId: accountId, qr: qr).kind
+            guard kind == "backup2" else {
+                throw OnboardingError(kind == "backupTooNew"
+                    ? "That device runs a newer Delta Chat core than Digues. Update Digues first."
+                    : "This isn't an \u{201C}Add Second Device\u{201D} QR code.")
+            }
+            try await client.getBackup(accountId: accountId, qr: qr)
         }
-        try await client.getBackup(accountId: accountId, qr: qr)
         try await client.selectAccount(accountId: accountId)
+        AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         phase = .ready(accountId: accountId)
         reconcileIO()
@@ -127,6 +130,13 @@ final class AppModel {
 
     func scenePhaseChanged(_ scenePhase: ScenePhase) {
         self.scenePhase = scenePhase
+        // A background launch can fail while iOS protects the account files. Open
+        // the stores again when the user returns, after the device is unlocked.
+        if scenePhase == .active, session == nil, case .failed = phase {
+            phase = .starting
+            startTask = nil
+            Task { await start() }
+        }
         if scenePhase == .background {
             Log.shared.flush()
             if case .ready = phase { scheduleRefresh() }
@@ -159,21 +169,16 @@ final class AppModel {
     }
 
     /// Reuses the profile of an interrupted setup, so retries don't pile up empty profiles.
-    private func unconfiguredAccount(_ client: RPCClient) async throws -> Int {
+    private func accountForSetup(_ client: RPCClient) async throws -> Int {
         if let id = pendingAccountId { return id }
-        let id: Int
-        if let selected = try await client.getSelectedAccountId(), try await !client.isConfigured(accountId: selected) {
-            id = selected
-        } else {
-            id = try await client.addAccount() // core selects a newly added account
-        }
+        let id = try await AccountSelection.forSetup(in: client)
         pendingAccountId = id
         return id
     }
 
     /// Offline profile with device messages: the M0 acceptance path and screenshots without a relay.
     private func makeOfflineDemoAccount(_ client: RPCClient) async throws -> Int {
-        let id = try await unconfiguredAccount(client)
+        let id = try await accountForSetup(client)
         try await client.setConfig(accountId: id, key: "displayname", value: "Digues")
         _ = try await client.addDeviceMessage(accountId: id, label: "digues-welcome",
                                               text: "Welcome to Digues, a Delta Chat client for iOS.")
@@ -188,6 +193,33 @@ final class AppModel {
         _ = try await client.miscSendTextMessage(accountId: accountId, chatId: selfChat, text: "Notes to self look like this.")
         _ = try await client.miscSendTextMessage(accountId: accountId, chatId: selfChat,
                                                  text: "A longer outgoing message wraps onto a second line, and the time and checks follow the last line.")
+    }
+}
+
+nonisolated enum AccountSelection {
+    // Core selects a new account before setup finishes. Recover in the user's account order.
+    static func restore(in client: any CoreClient) async throws -> Int? {
+        guard let account = try await find(in: client, configured: true) else { return nil }
+        if !account.isSelected { try await client.selectAccount(accountId: account.id) }
+        return account.id
+    }
+
+    /// Only an unfinished account can receive a new identity or a backup.
+    static func forSetup(in client: any CoreClient) async throws -> Int {
+        if let pending = try await find(in: client, configured: false) { return pending.id }
+        return try await client.addAccount()
+    }
+
+    private static func find(in client: any CoreClient, configured: Bool) async throws -> (id: Int, isSelected: Bool)? {
+        let ids = try await client.getAllAccountIds()
+        let selected = try await client.getSelectedAccountId()
+        if let selected, ids.contains(selected), try await client.isConfigured(accountId: selected) == configured {
+            return (selected, true)
+        }
+        for id in ids where id != selected {
+            if try await client.isConfigured(accountId: id) == configured { return (id, false) }
+        }
+        return nil
     }
 }
 

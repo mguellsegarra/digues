@@ -1,3 +1,4 @@
+import Chatmail
 import Foundation
 import Testing
 @testable import Digues
@@ -38,5 +39,68 @@ struct AccountsLocationTests {
         let (support, _) = try makeDirs()
         let dir = try AccountsLocation.resolve(support: support, group: nil)
         #expect(dir.standardizedFileURL.path == support.appending(path: "accounts").standardizedFileURL.path)
+    }
+
+    @Test func unfinishedGroupSetupDoesNotHideThePreviousProfileOrItsHistory() async throws {
+        let (support, group) = try makeDirs()
+        let previous = try CoreSession(directory: support.appending(path: "accounts")).client
+        let id = try await previous.addAccount()
+        _ = try await previous.request("add_pseudo_transport", [id, "previous@example.invalid"], as: CoreNull.self)
+        let message = try #require(try await previous.addDeviceMessage(accountId: id, label: "before-update", text: "Before the update"))
+        let shared = try CoreSession(directory: group.appending(path: "accounts")).client
+        let unfinished = try await shared.addAccount()
+
+        for _ in 0..<2 {
+            let opened = try await AccountsLocation.open(support: support, group: group)
+            #expect(opened.accountId == id)
+            let restored = try await opened.session.client.getMessage(accountId: id, messageId: message)
+            #expect(restored.text == "Before the update")
+        }
+        #expect(try await shared.getAllAccountIds() == [unfinished])
+        #expect(try await !shared.isConfigured(accountId: unfinished))
+    }
+
+    @Test func aConfiguredSharedProfileKeepsPriorityWhenTheOldStoreAlsoExists() async throws {
+        let (support, group) = try makeDirs()
+        for (folder, name) in [(support, "Previous"), (group, "Current")] {
+            let client = try CoreSession(directory: folder.appending(path: "accounts")).client
+            let id = try await client.addAccount()
+            _ = try await client.request("add_pseudo_transport", [id, "fixture@example.invalid"], as: CoreNull.self)
+            try await client.setConfig(accountId: id, key: "displayname", value: name)
+        }
+        let opened = try await AccountsLocation.open(support: support, group: group)
+        let id = try #require(opened.accountId)
+        #expect(try await opened.session.client.getConfig(accountId: id, key: "displayname") == "Current")
+
+        let previous = try CoreSession(directory: support.appending(path: "accounts")).client
+        let previousID = try #require(try await previous.getSelectedAccountId())
+        #expect(try await previous.getConfig(accountId: previousID, key: "displayname") == "Previous")
+    }
+
+    @Test func anUnlistedDatabaseIsPreservedAndDoesNotOfferFreshSetup() async throws {
+        let (support, group) = try makeDirs()
+        let shared = group.appending(path: "accounts")
+        _ = try CoreSession(directory: shared)
+        let unlisted = shared.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: unlisted, withIntermediateDirectories: true)
+        let db = unlisted.appending(path: "dc.db")
+        let original = Data("Existing account data".utf8)
+        try original.write(to: db)
+
+        await #expect(throws: AccountsLocation.IncompleteInventory.self) {
+            _ = try await AccountsLocation.open(support: support, group: group)
+        }
+        #expect(try Data(contentsOf: db) == original)
+    }
+
+    @Test func aKnownInstallationWaitsForItsProfileWhileAFreshInstallCanOnboard() async throws {
+        let (support, _) = try makeDirs()
+        await #expect(throws: AccountsLocation.ProfileUnavailable.self) {
+            _ = try await AccountsLocation.open(support: support, group: nil, previouslyConfigured: true)
+        }
+        #expect(!FileManager.default.fileExists(atPath: support.appending(path: "accounts").path))
+        let fresh = try await AccountsLocation.open(support: support, group: nil)
+        #expect(fresh.accountId == nil)
+        #expect(try await fresh.session.client.getAllAccountIds().isEmpty)
     }
 }
