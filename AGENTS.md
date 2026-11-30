@@ -1,0 +1,134 @@
+# Digues: rules for agents
+
+Digues is a native iPhone client for chatmail / Delta Chat. Swift 6, iOS 26, SwiftUI with a UIKit chat history
+(`UICollectionView`). The core runs in-process through the `chatmail-swift` package (`import Chatmail`) and is reached
+over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
+
+## Project rules
+
+- The app is called **Digues** everywhere: code, strings, comments, tests, commits. Only the GTK client keeps "Parla".
+- Do not name other messengers in this repository (code, comments, tests, docs, commits).
+- **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
+  arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
+- `core-build/` and the core itself are out of scope; change the app, not the engine.
+- User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
+
+## Build, lint, test
+
+```sh
+# Build (app + tests), no device needed
+xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/dd build-for-testing -quiet
+
+# Lint: must report nothing
+xcrun swift-format lint --recursive Digues DiguesTests
+
+# Format touched files before committing
+xcrun swift-format format --in-place <files>
+
+# Tests (Swift Testing, hosted in the app) on a simulator
+xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+- A change is done when the build has no new warnings, lint is empty and the tests pass.
+- `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
+  full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
+- Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.
+
+## Code style
+
+- Smallest complete change. Reuse what exists before adding anything (see "Shared pieces" below).
+- Comments explain only the why the code can't show, in one line. A known limitation gets
+  `// shortcut: <the limit>, <when to upgrade>`.
+- `struct`/`enum` by default; a class only for identity or shared mutable state. `let` unless it mutates.
+- App target: `internal` access; no `public` on new declarations, no access level on extensions.
+- No dead code: delete unused tokens, helpers, state and wrappers instead of keeping them "for later".
+- No force unwraps or `try!` on data coming from the core or the network. Build a fallback path instead
+  (e.g. the optimistic pending row is optional; the send must go on without it).
+
+## Concurrency (Swift 6)
+
+- UI state and stores are `@MainActor`. Network, HTML parsing, image decoding/encoding, file I/O and log export run
+  off the main actor in `@concurrent` functions; only the result is published on the main actor. Prefer `@concurrent`
+  helpers over `Task.detached`.
+- A checked continuation resumes **exactly once**. Callbacks that may fire more than once (PhotoKit degraded/iCloud
+  results, `requestMediaDataWhenReady`) get a once-guard, and the request is cancelled from
+  `withTaskCancellationHandler`.
+- Never write `try? await Task.sleep(...)` before doing work: it swallows cancellation and runs the work anyway.
+  Use `do { try await Task.sleep(for: ...) } catch { return }`.
+- After every `await`, before publishing, check that the result still belongs to the current request: task
+  cancellation, the current query, the file path, a generation counter. Re-check after the **last** suspension.
+- Keep `Task` handles for sequences that can be superseded (transitions, debounces, timeouts) and cancel them.
+  Make close/dismiss paths idempotent.
+- Bound fan-out: no unstructured `Task {}` per item in a loop; a task group with a small limit (about 4) or one
+  sequential task. Batch core operations run in one task and reload once at the end.
+- Reloads go through the store's `Coalescer`, including the first load; never race a direct load against it.
+- `AVCaptureSession` configure/start/stop on one serial queue. Permission tasks started by a view are cancelled when
+  the view is dismantled.
+- `nonisolated` for pure static helpers and constants used from layouts, shapes or other nonisolated contexts.
+
+## Profiles and identity
+
+- Message and chat ids are only unique inside one profile. Any cache, singleton or pending route keyed by an id must
+  also carry the profile (`accountId`, or a per-profile file path).
+- A link or notification that opens a chat carries `accountId` with the chat id; read the active profile **after**
+  awaiting validation, and never switch profiles without asking.
+- Hosted tests run inside the real app: anything that touches disk (wallpapers, logs, accounts) takes an injected
+  directory, and tests pass a fresh temporary one and delete it.
+
+## Data safety and errors
+
+- A failed read is not an empty value. Keep it optional and never write it back.
+- Save only the fields the user changed since the last successful read.
+- Partial failures keep exactly what's left to retry (e.g. unsent attachments); never resend what succeeded.
+- User-facing errors use `error.localizedDescription`, never `String(describing:)`.
+- No empty `catch {}`: log with `Log.warning` at least. `Log` messages are autoclosures and cost nothing when off.
+
+## SwiftUI
+
+- Environment values must keep their identity across body passes. Don't put structs of closures in the environment;
+  create a `@MainActor` class once in `@State` (see `ChatActions`).
+- `body` must not create objects or mutate state. Create players, stores and caches in `onAppear` / `onChange` /
+  `task`, or in the owning model.
+- State loaded asynchronously remembers which input it belongs to (file path, query) and ignores completions for an
+  older one. A view reused for another file must reload.
+- `ForEach` needs stable ids: never `\.offset` or indices over a mutable array.
+- `UIViewRepresentable` / `UIViewControllerRepresentable` that change UIKit state (gestures, interactions, bars)
+  undo it in `dismantleUIView(Controller)`.
+- Resolve dynamic `UIColor`s when the view is in a window and again on trait changes, not in `init`.
+- Use current APIs: `@Entry`, `.toolbarVisibility`, `.scrollIndicators`, trailing-closure `.overlay {}` / `.mask {}`,
+  `@State private`, `@AppStorage private`.
+
+## Typography and Dynamic Type
+
+- Text fonts come from `DiguesTypography` tokens, which scale with the system text size and equal the design size
+  at the default size. Don't write `.font(.system(size:))` for text.
+- Measurement must use the same effective font as rendering (`DiguesTypography.scaled(...)`), including UIKit text
+  views and history row sizing. Size caches include the content size category.
+- Rows grow at large sizes (minimum = design height). Fixed-geometry chrome (tab bar, nav pills, badges, media
+  overlay pills) stays at the default size on purpose.
+- At the default text size the UI must stay pixel-identical when you change typography code.
+
+## Shared pieces (use these, don't re-implement)
+
+| Need | Use |
+| --- | --- |
+| Key window / top view controller | `UIApplication.shared.activeWindow`, `.topViewController` (`App/SystemTabs.swift`) |
+| Core events while a view is visible | `.coreEvents(session.events) { ... }` (`App/CoreEventsModifier.swift`) |
+| Press-dim button | `.buttonStyle(.pressDim)` |
+| Onboarding primary button | `.buttonStyle(.primary)` |
+| Durations "m:ss" / "h:mm:ss" | `BubbleFormat.duration(seconds:)` (Int or Double, never traps) |
+| Web links in text | `MessageLinks.webURLs(in:)` / `firstWebURL(in:)` (shared detector) |
+| Downsampled image from disk | `UIImage.downsampled(contentsOfFile:maxPixelSize:)` (cached by path, size, mtime) |
+| Media thumbnails | `BubbleImageCache` (entries carry their file) |
+| "Last seen" text | `PeerStatus.lastSeen` with injected `now`/calendar |
+| Background preview theme | `AppearanceStore.previewTheme(_:chat:background:)` |
+| Serialized reloads | `Coalescer` |
+| Drafts | `ChatStore.saveDraft(_:replyingTo:)`; the composer saves on leave |
+
+## Tests
+
+- Swift Testing (`@Test`, `#expect`, `#require`). Use `@Test(arguments:)` instead of loops inside one test.
+- No fixed sleeps or polling: signal with `AsyncStream`/continuations from the fake core (`FakeChatCore`) and
+  `#require` prerequisites.
+- New non-trivial logic gets one focused test; bug fixes get the regression test that would have caught them.
