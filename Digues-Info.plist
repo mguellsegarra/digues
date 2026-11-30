@@ -4,6 +4,14 @@
 <dict>
 	<!-- Merged with the generated Info.plist (INFOPLIST_KEY_* build settings). Kept outside Digues/ so the
 	     synchronized group doesn't copy it as a resource. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>dev.ondori.Digues.refresh</string>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

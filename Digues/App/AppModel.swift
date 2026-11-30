@@ -1,5 +1,6 @@
 import Chatmail
 import SwiftUI
+import UserNotifications
 
 /// Owns the core session and the selected profile.
 @MainActor @Observable
@@ -13,7 +14,9 @@ final class AppModel {
 
     private(set) var phase: Phase = .starting
     private(set) var session: CoreSession?
-    private var scenePhase: ScenePhase = .active
+    private(set) var scenePhase: ScenePhase = .active
+    /// Shared by the UI launch and a background refresh launch, so core opens once.
+    private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
     /// Account being onboarded, kept so a retry resumes it instead of creating another profile.
     private var pendingAccountId: Int?
@@ -25,15 +28,27 @@ final class AppModel {
     var queuedLink: DeepLink?
 
     var client: RPCClient? { session?.client }
+    /// Set up at init, so a tap that cold-launches the app still reaches it.
+    private let notificationTaps = NotificationTaps()
+
+    init() {
+        notificationTaps.model = self
+        UNUserNotificationCenter.current().delegate = notificationTaps
+    }
 
     func start() async {
-        guard session == nil else { return }
+        if startTask == nil { startTask = Task { await boot() } }
+        await startTask?.value
+    }
+
+    private func boot() async {
         Log.info("Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")) on iOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         do {
             // Opening the accounts directory touches disk; keep it off the main actor.
             let session = try await Task.detached { try CoreSession(directory: AccountsLocation.resolve()) }.value
             self.session = session
             session.events.register(Self.logCoreEvent)
+            session.events.register { [weak self] in self?.notifyIfInactive($0) }
             session.events.start()
             let client = session.client
 
@@ -112,7 +127,10 @@ final class AppModel {
 
     func scenePhaseChanged(_ scenePhase: ScenePhase) {
         self.scenePhase = scenePhase
-        if scenePhase == .background { Log.shared.flush() }
+        if scenePhase == .background {
+            Log.shared.flush()
+            if case .ready = phase { scheduleRefresh() }
+        }
         reconcileIO()
     }
 
@@ -135,6 +153,7 @@ final class AppModel {
                 try? await client.stopIOForAllAccounts()
             } else {
                 try? await client.startIOForAllAccounts()
+                requestNotificationPermission()
             }
         }
     }

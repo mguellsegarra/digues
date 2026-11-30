@@ -12,5 +12,6 @@ struct DiguesApp: App {
                 .task { await model.start() }
                 .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
         }
+        .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { await model.backgroundRefresh() }
     }
 }
