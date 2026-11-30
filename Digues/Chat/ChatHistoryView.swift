@@ -309,6 +309,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     /// Web links open in an in-app browser; other schemes (mailto, tel) go to the system.
     private func open(_ url: URL) {
+        switch MessageTextAction(url) {
+        case .copy(let code):
+            UIPasteboard.general.string = code
+            DiguesHaptics.tap()
+        case .confirm(let target):
+            // The link's text isn't its address, so show where it goes first.
+            let alert = UIAlertController(
+                title: String(localized: "Open this link?"), message: target.absoluteString,
+                preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in self?.openTarget(target) })
+            present(alert, animated: true)
+        case nil:
+            openTarget(url)
+        }
+    }
+
+    private func openTarget(_ url: URL) {
         if DeepLink(url) != nil, let appOpenURL {
             appOpenURL(url)
         } else if ["http", "https"].contains(url.scheme?.lowercased()) {
@@ -326,7 +345,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             url.scheme == "mailto" || url.scheme == "tel"
             ? String(url.absoluteString.drop { $0 != ":" }.dropFirst()) : url.absoluteString
         let sheet = UIAlertController(title: display, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in self?.open(url) })
+        sheet.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in self?.openTarget(url) })
         sheet.addAction(
             UIAlertAction(title: "Copy", style: .default) { _ in
                 if url.scheme == "mailto" || url.scheme == "tel" {

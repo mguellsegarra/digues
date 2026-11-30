@@ -144,7 +144,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                         .foregroundStyle(.white)
                         .offset(x: symbol == "play.fill" ? 2 : 0)
                 } else {
-                    ProgressView().tint(.white)
+                    LoadingRing()
                 }
             }
     }
@@ -251,5 +251,20 @@ struct MediaClipShape: Shape {
         path.closeSubpath()
         guard let midX else { return path }
         return path.applying(CGAffineTransform(translationX: 2 * midX, y: 0).scaledBy(x: -1, y: 1))
+    }
+}
+
+/// A white arc turning inside the media control while the file downloads (core reports no progress to fill it).
+private struct LoadingRing: View {
+    @State private var turning = false
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.25)
+            .stroke(.white, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+            .padding(4)
+            .rotationEffect(.degrees(turning ? 360 : 0))
+            .animation(.linear(duration: 1).repeatForever(autoreverses: false), value: turning)
+            .onAppear { turning = true }
     }
 }

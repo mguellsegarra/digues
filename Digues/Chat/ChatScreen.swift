@@ -115,7 +115,7 @@ private struct ChatScreenContent: View {
         actions.forward = {
             UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
         }
-        actions.copy = { UIPasteboard.general.string = $0.text }
+        actions.copy = { MessageMarkup.copy($0.text) }
         actions.deleteForMe = { [weak store] message in Task { await store?.delete(message, forAll: false) } }
         actions.deleteForAll = { [weak store] message in Task { await store?.delete(message, forAll: true) } }
         // The viewer grows out of the bubble itself, so the cover must not slide up.

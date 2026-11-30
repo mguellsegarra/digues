@@ -536,7 +536,7 @@ struct ChatListRow: View {
         let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
         let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
         return Text(
-            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(item.summaryText2).foregroundStyle(theme.chatList.previewText))"
+            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(MessageMarkup.preview(item.summaryText2)).foregroundStyle(theme.chatList.previewText))"
         )
         .font(DiguesTypography.chatListPreview)
         .lineSpacing(2)

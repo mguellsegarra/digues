@@ -54,8 +54,9 @@ xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=
 - A checked continuation resumes **exactly once**. Callbacks that may fire more than once (PhotoKit degraded/iCloud
   results, `requestMediaDataWhenReady`) get a once-guard, and the request is cancelled from
   `withTaskCancellationHandler`.
-- Never write `try? await Task.sleep(...)` before doing work: it swallows cancellation and runs the work anyway.
-  Use `do { try await Task.sleep(for: ...) } catch { return }`.
+- `try? await Task.sleep(...)` swallows cancellation and runs what follows anyway. Before real work (a search, a
+  publish, focusing a field) use `do { try await Task.sleep(for: ...) } catch { return }`. `try?` is fine only in a
+  `while !Task.isCancelled` loop, before an explicit cancellation check, or before harmless cleanup.
 - After every `await`, before publishing, check that the result still belongs to the current request: task
   cancellation, the current query, the file path, a generation counter. Re-check after the **last** suspension.
 - Keep `Task` handles for sequences that can be superseded (transitions, debounces, timeouts) and cancel them.

@@ -16,7 +16,14 @@ struct HistoryBubbleMarker: UIViewRepresentable {
 
 /// Marks the message text so a long press can find the link under the finger.
 struct HistoryTextMarker: UIViewRepresentable {
-    final class Marker: UIView {}
+    /// The paragraph as drawn, with its links, for the long-press lookup.
+    var measure: NSAttributedString
+    var lineSpacing: CGFloat
+
+    final class Marker: UIView {
+        var measure: NSAttributedString?
+        var lineSpacing: CGFloat = 0
+    }
 
     func makeUIView(context: Context) -> Marker {
         let marker = Marker()
@@ -25,5 +32,8 @@ struct HistoryTextMarker: UIViewRepresentable {
         return marker
     }
 
-    func updateUIView(_ marker: Marker, context: Context) {}
+    func updateUIView(_ marker: Marker, context: Context) {
+        marker.measure = measure
+        marker.lineSpacing = lineSpacing
+    }
 }

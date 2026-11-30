@@ -35,53 +35,48 @@ enum MessageLinks {
         ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased())
     }
 
+    /// Web links in text, for the peer-info links pane.
     static func webURLs(in text: String) -> [URL] {
         matches(in: text).map(\.url).filter { ["http", "https"].contains($0.scheme?.lowercased()) }
     }
 
-    /// The first web link, the one the preview is built for.
-    static func firstWebURL(in text: String) -> URL? { webURLs(in: text).first }
-
-    /// Text with links coloured and underlined in the bubble's link colour (messageTheme.linkTextColor).
-    static func attributed(_ text: String, linkColor: Color) -> AttributedString {
-        var result = AttributedString(text)
-        for match in matches(in: text) {
-            guard let range = Range(match.range, in: text),
-                let lower = AttributedString.Index(range.lowerBound, within: result),
-                let upper = AttributedString.Index(range.upperBound, within: result)
-            else { continue }
-            result[lower..<upper].link = match.url
-            result[lower..<upper].foregroundColor = linkColor
-            result[lower..<upper].underlineStyle = .single
-        }
-        return result
+    /// The first web link, the one the preview is built for; links inside code don't count.
+    static func firstWebURL(in text: String) -> URL? {
+        MessageMarkup.format(text).links.first { ["http", "https"].contains($0.scheme?.lowercased()) }
     }
 
-    /// The link under `point` in text laid out at `width` with the bubble body font, the same CoreText layout
-    /// BubbleTimestampLayout measures with.
+    /// The link under `point` in plain or formatted message text laid out at `width` with the bubble body font.
     static func link(
         at point: CGPoint, in text: String, width: CGFloat,
         fontSize: CGFloat = DiguesTypography.defaultBaseSize
     ) -> URL? {
-        let links = matches(in: text)
-        guard !links.isEmpty, width > 0 else { return nil }
-        let font = UIFont.systemFont(ofSize: fontSize)
-        let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
+        link(
+            at: point, in: MessageTextStyle.measure(MessageMarkup.inline(text), base: fontSize), width: width,
+            lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: fontSize)))
+    }
+
+    /// The `.link` under `point` in `text` as drawn: CoreText lines stacked with SwiftUI's extra `lineSpacing`.
+    static func link(at point: CGPoint, in text: NSAttributedString, width: CGFloat, lineSpacing: CGFloat) -> URL? {
+        guard width > 0, text.length > 0 else { return nil }
+        let setter = CTFramesetterCreateWithAttributedString(text)
         let frame = CTFramesetterCreateFrame(
             setter, CFRange(),
             CGPath(
                 rect: CGRect(x: 0, y: 0, width: width + 1, height: 100_000),
                 transform: nil), nil)
-        let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
-        let lineStride = font.lineHeight + DiguesTypography.messageLineSpacing(for: font)
-        for (index, line) in lines.enumerated() {
-            let top = CGFloat(index) * lineStride
-            guard point.y >= top, point.y < top + font.lineHeight else { continue }
+        var top: CGFloat = 0
+        for line in CTFrameGetLines(frame) as? [CTLine] ?? [] {
+            var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
+            CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+            let height = ascent + descent + leading
+            defer { top += height + lineSpacing }
+            guard point.y >= top, point.y < top + height else { continue }
             let range = CTLineGetStringRange(line)
             var position = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x, y: 0))
             // The index is the caret nearest the point; step back when the point is on the left half of a glyph.
             if position > range.location, CTLineGetOffsetForStringIndex(line, position, nil) > point.x { position -= 1 }
-            return links.first { NSLocationInRange(position, $0.range) }?.url
+            guard position >= 0, position < text.length else { return nil }
+            return text.attribute(.link, at: position, effectiveRange: nil) as? URL
         }
         return nil
     }

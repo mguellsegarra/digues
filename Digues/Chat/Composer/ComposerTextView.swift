@@ -24,13 +24,17 @@ struct ComposerTextView: UIViewRepresentable {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
     }
 
-    static func attributes(_ font: UIFont) -> [NSAttributedString.Key: Any] {
+    static func paragraph(_ font: UIFont) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = lineHeight(font)
         style.maximumLineHeight = lineHeight(font)
         style.lineSpacing = 1
         style.paragraphSpacing = 1
-        return [.font: font, .paragraphStyle: style]
+        return style
+    }
+
+    static func attributes(_ font: UIFont) -> [NSAttributedString.Key: Any] {
+        [.font: font, .paragraphStyle: paragraph(font)]
     }
 
     func makeUIView(context: Context) -> InputView {
@@ -38,6 +42,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.delegate = context.coordinator
         let font = Self.font(context.environment.dynamicTypeSize)
         view.font = font
+        view.baseFont = font
         view.typingAttributes = Self.attributes(font)
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
@@ -52,12 +57,16 @@ struct ComposerTextView: UIViewRepresentable {
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
         let font = Self.font(context.environment.dynamicTypeSize)
-        if view.text != text || view.font?.pointSize != font.pointSize {
-            view.font = font
-            view.typingAttributes = Self.attributes(font)
-            view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
+        if view.text != text || view.markupColor != textColor || view.baseFont != font {
+            if view.text != text || view.baseFont != font {
+                view.baseFont = font
+                view.font = font
+                view.typingAttributes = Self.attributes(font)
+                view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
+            }
+            view.markupColor = textColor
+            view.restyle()
         }
-        view.textColor = textColor
         view.tintColor = tint
         if view.wantsEmoji != emoji {
             view.wantsEmoji = emoji
@@ -94,8 +103,32 @@ struct ComposerTextView: UIViewRepresentable {
         init(_ parent: ComposerTextView) { self.parent = parent }
 
         func textViewDidChange(_ view: UITextView) {
+            (view as? InputView)?.restyle()
             // Field growth animates with a 0.1 s ease-in-out layout transition.
             withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
+        }
+
+        /// A Format submenu next to the system edit actions while text is selected.
+        func textView(_ view: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            guard range.length > 0, let view = view as? InputView else { return nil }
+            func item(_ title: String.LocalizationValue, _ apply: @escaping (InputView) -> Void) -> UIAction {
+                UIAction(title: String(localized: title)) { [weak view] _ in if let view { apply(view) } }
+            }
+            let format = UIMenu(
+                title: String(localized: "Format"),
+                children: [
+                    item("Quote") { $0.toggleQuote() },
+                    item("Spoiler") { $0.toggle("||") },
+                    item("Bold") { $0.toggle("**") },
+                    item("Italic") { $0.toggle("_") },
+                    item("Monospace") { $0.toggle("`") },
+                    item("Link") { $0.askForLink() },
+                    item("Strikethrough") { $0.toggle("~~") },
+                    item("Code") { $0.toggleCodeBlock() },
+                ])
+            var actions = suggestedActions
+            actions.insert(format, at: min(1, actions.count))
+            return UIMenu(children: actions)
         }
 
         func textViewDidBeginEditing(_ view: UITextView) { if !parent.focused { parent.focused = true } }
@@ -107,6 +140,132 @@ struct ComposerTextView: UIViewRepresentable {
     }
 
     final class InputView: UITextView {
+        var markupColor: UIColor = .label
+        /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
+        var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
+
+        /// Restyles the markup; skipped while the keyboard is composing (marked text), which a restyle would break.
+        func restyle() {
+            guard markedTextRange == nil else { return }
+            let font = baseFont
+            // The scaled composer font set by updateUIView carries the current text size.
+            MessageMarkup.style(
+                textStorage, base: font.pointSize, textColor: markupColor,
+                paragraph: ComposerTextView.paragraph(font))
+            var attributes = ComposerTextView.attributes(font)
+            attributes[.foregroundColor] = markupColor
+            typingAttributes = attributes
+        }
+
+        override func paste(_ sender: Any?) {
+            guard let markup = MessageMarkup.pastedMarkup(), let range = selectedTextRange else { return super.paste(sender) }
+            replace(range, withText: markup)
+            delegate?.textViewDidChange?(self)
+        }
+
+        // MARK: Format menu
+
+        private var text16: NSString { text as NSString }
+
+        /// Wraps the selection in `marker`, or unwraps it when the markers are already there.
+        func toggle(_ marker: String) {
+            var range = trimmed(selectedRange)
+            guard range.length > 0 else { return }
+            let m = (marker as NSString).length
+            let outer = NSRange(location: range.location - m, length: range.length + 2 * m)
+            if range.location >= m, NSMaxRange(outer) <= text16.length,
+                text16.substring(with: NSRange(location: outer.location, length: m)) == marker,
+                text16.substring(with: NSRange(location: NSMaxRange(range), length: m)) == marker
+            {
+                edit(outer, text16.substring(with: range), select: NSRange(location: outer.location, length: range.length))
+                return
+            }
+            let inner = text16.substring(with: range)
+            if range.length > 2 * m, inner.hasPrefix(marker), inner.hasSuffix(marker) {
+                range = NSRange(location: range.location + m, length: range.length - 2 * m)
+                edit(
+                    NSRange(location: range.location - m, length: range.length + 2 * m), text16.substring(with: range),
+                    select: NSRange(location: range.location - m, length: range.length))
+                return
+            }
+            edit(range, marker + inner + marker, select: NSRange(location: range.location + m, length: range.length))
+        }
+
+        /// `> ` in front of every selected line, or off again when they all have it.
+        func toggleQuote() {
+            let lines = text16.lineRange(for: selectedRange)
+            var body = text16.substring(with: lines)
+            let newline = body.hasSuffix("\n")
+            if newline { body.removeLast() }
+            let rows = body.components(separatedBy: "\n")
+            let quoted = rows.allSatisfy { $0.hasPrefix(">") }
+            let result = rows.map { row in
+                quoted ? String(row.dropFirst(row.hasPrefix("> ") ? 2 : 1)) : "> " + row
+            }.joined(separator: "\n")
+            edit(
+                lines, result + (newline ? "\n" : ""),
+                select: NSRange(location: lines.location, length: (result as NSString).length))
+        }
+
+        /// A fenced block on lines of its own around the selection.
+        func toggleCodeBlock() {
+            let range = selectedRange
+            let inner = text16.substring(with: range)
+            if inner.hasPrefix("```\n"), inner.hasSuffix("\n```") {
+                let code = String(inner.dropFirst(4).dropLast(4))
+                edit(range, code, select: NSRange(location: range.location, length: (code as NSString).length))
+                return
+            }
+            let before = range.location > 0 && text16.character(at: range.location - 1) != 0x0A ? "\n" : ""
+            let after = NSMaxRange(range) < text16.length && text16.character(at: NSMaxRange(range)) != 0x0A ? "\n" : ""
+            let block = before + "```\n" + inner + "\n```" + after
+            edit(range, block, select: NSRange(location: range.location + (before as NSString).length + 4, length: range.length))
+        }
+
+        func askForLink() {
+            let range = trimmed(selectedRange)
+            guard range.length > 0, let presenter = window?.rootViewController?.topPresented else { return }
+            let label = text16.substring(with: range)
+            let alert = UIAlertController(title: String(localized: "Add Link"), message: label, preferredStyle: .alert)
+            alert.addTextField { field in
+                field.placeholder = "https://"
+                field.keyboardType = .URL
+                field.autocapitalizationType = .none
+                field.autocorrectionType = .no
+            }
+            alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Add"), style: .default) { [weak self, weak alert] _ in
+                    guard let self, var address = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces),
+                        !address.isEmpty
+                    else { return }
+                    if !address.contains(":") { address = "https://" + address }
+                    guard let url = URL(string: address), MessageLinks.isAllowedExternal(url) else { return }
+                    let link = "[" + label + "](" + url.absoluteString + ")"
+                    self.edit(range, link, select: NSRange(location: range.location + (link as NSString).length, length: 0))
+                })
+            presenter.present(alert, animated: true)
+        }
+
+        /// The selection without the spaces at its ends: markers must touch the words.
+        private func trimmed(_ range: NSRange) -> NSRange {
+            var r = range
+            while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: r.location)) { r.location += 1; r.length -= 1 }
+            while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: NSMaxRange(r) - 1)) { r.length -= 1 }
+            return r
+        }
+
+        /// One undoable replacement, then the new selection.
+        private func edit(_ range: NSRange, _ replacement: String, select: NSRange) {
+            guard let start = position(from: beginningOfDocument, offset: range.location),
+                let end = position(from: start, offset: range.length),
+                let textRange = textRange(from: start, to: end)
+            else { return }
+            replace(textRange, withText: replacement)
+            selectedRange = select
+            delegate?.textViewDidChange?(self)
+        }
+
         var wantsEmoji = false {
             didSet {
                 guard wantsEmoji != oldValue else { return }
@@ -139,4 +298,8 @@ struct ComposerTextView: UIViewRepresentable {
             didSet { if isScrollEnabled, oldValue != isScrollEnabled { scrollRangeToVisible(selectedRange) } }
         }
     }
+}
+
+private extension UIViewController {
+    var topPresented: UIViewController { presentedViewController?.topPresented ?? self }
 }

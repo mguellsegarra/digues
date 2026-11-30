@@ -21,7 +21,7 @@ struct ComposerAccessory: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(theme.accent)
                     .padding(.bottom, 1)
-                Text(message.text.isEmpty ? (message.fileName ?? message.viewType) : message.text)
+                Text(message.text.isEmpty ? (message.fileName ?? message.viewType) : MessageMarkup.preview(message.text))
                     .font(.system(size: 14))
                     .foregroundStyle(theme.composer.inputText)
             }
