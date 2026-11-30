@@ -218,7 +218,8 @@ struct MessageRow: View {
     @ViewBuilder private func bodyAndFooter(text: String?, fillsWidth: Bool = true) -> some View {
         if reactions.isEmpty {
             if let text {
-                BubbleTimestampLayout(text: text, baselineOffset: 1 - hairline, fillsWidth: fillsWidth) {
+                BubbleTimestampLayout(measure: FormattedMessageText.timestampMeasure(MessageMarkup.format(text)),
+                                      baselineOffset: 1 - hairline, fillsWidth: fillsWidth) {
                     textView(text)
                     meta
                 }
@@ -250,12 +251,7 @@ struct MessageRow: View {
     }
 
     private func textView(_ text: String) -> some View {
-        Text(MessageLinks.attributed(text, linkColor: message.isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText))
-            .font(DiguesTypography.messageBody())
-            .lineSpacing(DiguesTypography.messageBodyLineSpacing)
-            .foregroundStyle(message.isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-            // The history finds links under a long press from this frame (MessageLinks.link(at:)).
-            .background(HistoryTextMarker())
+        FormattedMessageText(formatted: MessageMarkup.format(text), isOutgoing: message.isOutgoing)
             .padding(.bottom, DiguesTypography.messageBodyLineSpacing)
     }
 

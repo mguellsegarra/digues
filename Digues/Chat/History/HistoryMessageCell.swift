@@ -19,17 +19,20 @@ final class HistoryMessageCell: UICollectionViewCell {
         return marker.map { $0.convert($0.bounds, to: contentView) }
     }
 
-    /// The message text's frame in the content view, for the link under a long press.
-    var textFrame: CGRect? {
-        let text: HistoryTextMarker.Marker? = findMarker(in: contentView)
-        return text.map { $0.convert($0.bounds, to: contentView) }
-    }
-
     /// The URL under `point` (content view coordinates) in the message text, if any.
     func link(at point: CGPoint) -> URL? {
-        guard let message, let frame = textFrame, frame.contains(point) else { return nil }
-        let text = message.text.isEmpty ? (message.fileName ?? "") : message.text
-        return MessageLinks.link(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: text, width: frame.width)
+        for marker in markers(in: contentView) as [HistoryTextMarker.Marker] {
+            let frame = marker.convert(marker.bounds, to: contentView)
+            guard frame.contains(point), let measure = marker.measure else { continue }
+            return MessageLinks.link(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: measure,
+                                     width: frame.width, lineSpacing: marker.lineSpacing)
+        }
+        return nil
+    }
+
+    private func markers<Marker: UIView>(in view: UIView) -> [Marker] {
+        if let marker = view as? Marker { return [marker] }
+        return view.subviews.flatMap { markers(in: $0) as [Marker] }
     }
 
     private func findMarker<Marker: UIView>(in view: UIView) -> Marker? {

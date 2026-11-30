@@ -48,7 +48,7 @@ struct ReplyQuoteView: View {
     }
 
     private var snippet: String {
-        quote.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        MessageMarkup.preview(quote.text).split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
     private var accent: Color {

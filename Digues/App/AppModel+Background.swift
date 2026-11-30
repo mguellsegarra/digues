@@ -40,7 +40,7 @@ extension AppModel {
                                                     as: MessageNotificationInfo.self)
                 let content = UNMutableNotificationContent()
                 content.title = info.chatName
-                content.body = [info.summaryPrefix, info.summaryText].compactMap { $0 }.joined(separator: ": ")
+                content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)].compactMap { $0 }.joined(separator: ": ")
                 content.sound = .default
                 content.threadIdentifier = "\(accountId)-\(chatId)"
                 content.userInfo = ["accountId": accountId, "chatId": chatId]

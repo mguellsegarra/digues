@@ -9,6 +9,13 @@ private struct BubbleTimestampTextDescriptor: Equatable, Sendable {
     let fontSize: CGFloat
 }
 
+/// Formatted text for the inline date: the last paragraph as drawn, and whether blocks sit above it. With `last`
+/// nil a quote or code block ends the message and the date goes under it.
+public struct BubbleTextMeasure: Equatable, @unchecked Sendable {
+    let last: NSAttributedString?
+    let blocksAbove: Bool
+}
+
 private struct BubbleTimestampTextKey: LayoutValueKey {
     static let defaultValue: BubbleTimestampTextDescriptor? = nil
 }
@@ -35,6 +42,7 @@ public extension View {
 /// Expects two subviews: `[0]` message text content, `[1]` timestamp/status metadata view.
 public struct BubbleTimestampLayout: Layout, Sendable {
     public let text: String?
+    public let measure: BubbleTextMeasure?
     public let fontSize: CGFloat
     public let inlineGap: CGFloat
     public let wrappedSpacing: CGFloat
@@ -44,6 +52,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
     public init(
         text: String? = nil,
+        measure: BubbleTextMeasure? = nil,
         fontSize: CGFloat = DiguesTypography.defaultBaseSize,
         inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
         wrappedSpacing: CGFloat = 0,
@@ -51,6 +60,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         fillsWidth: Bool = false
     ) {
         self.text = text
+        self.measure = measure
         self.fontSize = fontSize
         self.inlineGap = inlineGap
         self.wrappedSpacing = wrappedSpacing
@@ -60,6 +70,9 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
     public struct Cache {
         fileprivate var descriptor: BubbleTimestampTextDescriptor?
+        fileprivate var measure: BubbleTextMeasure?
+        fileprivate var blocksAbove = false
+        fileprivate var endsWithBlock = false
         fileprivate var framesetter: CTFramesetter?
         fileprivate var singleLineHeight: CGFloat = 0
         fileprivate var endsWithNewline: Bool = false
@@ -72,6 +85,21 @@ public struct BubbleTimestampLayout: Layout, Sendable {
     }
 
     public func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        if let measure {
+            guard cache.measure != measure else { return }
+            cache.measure = measure
+            cache.descriptor = nil
+            cache.blocksAbove = measure.blocksAbove
+            cache.endsWithBlock = measure.last == nil
+            cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
+            cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
+            cache.framesetter = measure.last.map { CTFramesetterCreateWithAttributedString($0) }
+            return
+        }
+        cache.measure = nil
+        cache.blocksAbove = false
+        cache.endsWithBlock = false
+
         let resolvedDescriptor: BubbleTimestampTextDescriptor?
         if let text {
             resolvedDescriptor = BubbleTimestampTextDescriptor(text: text, fontSize: fontSize)
@@ -198,9 +226,13 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         // the very same width we returned during measurement.
         let available = maxWidth + 0.0001
 
+        if cache.endsWithBlock {
+            return PlacementDecision(fitsInline: false, isMultiLine: true, lastLineWidth: 0)
+        }
+
         if let framesetter = cache.framesetter,
            cache.singleLineHeight > 0,
-           textSize.height >= cache.singleLineHeight * 1.4 {
+           cache.blocksAbove || textSize.height >= cache.singleLineHeight * 1.4 {
             if cache.endsWithNewline {
                 return PlacementDecision(
                     fitsInline: metaSize.width <= available,
@@ -214,7 +246,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
             let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
 
-            if lines.count > 1, let lastLine = lines.last {
+            if lines.count > 1 || cache.blocksAbove, let lastLine = lines.last {
                 let rawWidth = CGFloat(CTLineGetTypographicBounds(lastLine, nil, nil, nil))
                 let trailingWhitespace = CGFloat(CTLineGetTrailingWhitespaceWidth(lastLine))
                 let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace))

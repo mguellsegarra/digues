@@ -107,7 +107,7 @@ private struct ChatScreenContent: View {
             react: { message, emoji in Task { await store.react(message, emoji) } },
             edit: { composerMode = .edit($0) },
             forward: { UIApplication.shared.dismissKeyboard(); forwarding = $0 },
-            copy: { UIPasteboard.general.string = $0.text },
+            copy: { MessageMarkup.copy($0.text) },
             deleteForMe: { message in Task { await store.delete(message, forAll: false) } },
             deleteForAll: { message in Task { await store.delete(message, forAll: true) } },
             // The viewer grows out of the bubble itself, so the cover must not slide up.
