@@ -21,6 +21,7 @@ struct ContactsView: View {
             text: $store.query, isPresented: $searching,
             placement: .navigationBarDrawer(displayMode: .always), prompt: "Search"
         )
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

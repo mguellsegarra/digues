@@ -49,6 +49,7 @@ struct SettingsView: View {
             header
             if editing { editSections } else { rows }
         }
+        .scrollDismissesKeyboard(.interactively)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .contentMargins(.top, DiguesMetrics.Settings.listTopMargin, for: .scrollContent)
         .scrollContentBackground(.hidden)

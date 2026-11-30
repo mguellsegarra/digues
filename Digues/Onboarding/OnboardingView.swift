@@ -75,6 +75,7 @@ struct OnboardingView: View {
                         .disabled(model.isSettingUp)
                 }
             }
+            .scrollDismissesKeyboard(.interactively)
             .navigationBarTitleDisplayMode(.inline)
         }
     }

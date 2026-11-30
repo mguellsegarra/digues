@@ -84,6 +84,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var generation = 0
     private let press = UILongPressGestureRecognizer()
     private let swipe = UIPanGestureRecognizer()
+    /// A tap anywhere in the history closes the keyboard; it never takes the touch from buttons, links or bubbles.
+    private let dismissTap = UITapGestureRecognizer()
     private weak var swipeCell: HistoryMessageCell?
     private var swipeMessage: ChatMessage?
     private var replyBadge: HistoryReplyBadge?
@@ -138,6 +140,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         press.addTarget(self, action: #selector(holdBubble))
         press.delegate = self
         collectionView.addGestureRecognizer(press)
+        dismissTap.addTarget(self, action: #selector(tapHistory))
+        dismissTap.cancelsTouchesInView = false
+        dismissTap.delegate = self
+        collectionView.addGestureRecognizer(dismissTap)
         configureNewestButton()
 
         let cell = UICollectionView.CellRegistration<HistoryMessageCell, String> { [weak self] cell, _, id in
@@ -735,7 +741,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         return cell
     }
 
+    func gestureRecognizer(
+        _ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool {
+        gesture === dismissTap || other === dismissTap
+    }
+
+    @objc private func tapHistory() { UIApplication.shared.dismissKeyboard() }
+
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        if gesture === dismissTap { return menu?.parent == nil && presentedViewController == nil }
         var point = gesture.location(in: collectionView)
         if gesture === swipe {
             let velocity = swipe.velocity(in: view)

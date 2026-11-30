@@ -733,6 +733,7 @@ private struct PeerInfoSearch: View {
             .overlay {
                 if !query.isEmpty && results.isEmpty { ContentUnavailableView.search(text: query) }
             }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("Search")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")

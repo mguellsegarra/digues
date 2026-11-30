@@ -78,6 +78,7 @@ struct NewGroupMembersView: View {
         }
         .listStyle(.plain)
         .environment(\.editMode, .constant(.active))
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle("New Group")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -121,6 +122,7 @@ struct NewGroupNameView: View {
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }
         }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(members == nil ? "New Channel" : "New Group")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

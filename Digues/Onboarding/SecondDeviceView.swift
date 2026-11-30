@@ -66,6 +66,7 @@ struct SecondDeviceView: View {
             }
         }
         .fullScreenCover(isPresented: $scanning) { QRScannerView { code = $0 } }
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Existing Profile")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in
