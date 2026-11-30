@@ -11,3 +11,11 @@ struct LargeEmojiTests {
         }
     }
 }
+
+struct AvatarInitialsTests {
+    @Test func emojiInitialStandsAlone() {
+        #expect(DiguesAvatarPalette.initials(for: "🎉 Festa Aniversari") == "🎉")
+        #expect(DiguesAvatarPalette.initials(for: "Marc Güell") == "MG")
+        #expect(DiguesAvatarPalette.initials(for: "Festa 🎉") == "F🎉")
+    }
+}

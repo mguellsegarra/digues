@@ -54,7 +54,8 @@ public enum DiguesAvatarPalette {
         guard let firstWord = words.first, let firstChar = firstWord.first else {
             return ""
         }
-        if words.count >= 2, let lastChar = words.last?.first {
+        // Two emojis overflow a small circle, so an emoji initial stands alone.
+        if words.count >= 2, !BubbleContentKind.isLargeEmoji(String(firstChar)), let lastChar = words.last?.first {
             return (String(firstChar) + String(lastChar)).uppercased()
         }
         return String(firstChar).uppercased()
