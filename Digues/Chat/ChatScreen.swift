@@ -7,17 +7,21 @@ struct ChatScreen: View {
     let session: CoreSession
     let accountId: Int
     let chatId: Int
+    /// The list's row for this chat: the header shows it if the push came before the chat loaded.
+    var seed: ChatListItem? = nil
     @Environment(AppearanceStore.self) private var appearance
 
     var body: some View {
         let chat = AppearanceSettings.chatKey(accountId: accountId, chatId: chatId)
-        ChatScreenContent(session: session, accountId: accountId, chatId: chatId)
+        ChatScreenContent(session: session, accountId: accountId, chatId: chatId, seed: seed)
             .diguesTheme(light: appearance.theme(isDark: false, chat: chat), dark: appearance.theme(isDark: true, chat: chat))
     }
 }
 
 private struct ChatScreenContent: View {
     let session: CoreSession
+    /// The list's row for this chat: the header shows it if the push came before the chat loaded.
+    let seed: ChatListItem?
     @State private var store: ChatStore
     @State private var eventToken: UUID?
     @State private var composerMode: ComposerMode?
@@ -25,12 +29,16 @@ private struct ChatScreenContent: View {
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
     @State private var showsInfo = false
+    @State private var infoExpandsAvatar = false
     @State private var forwarding: ChatMessage?
+    @State private var headerShown = false
     @Environment(\.diguesTheme) private var theme
 
-    init(session: CoreSession, accountId: Int, chatId: Int) {
+    init(session: CoreSession, accountId: Int, chatId: Int, seed: ChatListItem? = nil) {
         self.session = session
-        _store = State(initialValue: ChatStore(client: session.client, accountId: accountId, chatId: chatId))
+        self.seed = seed
+        _store = State(initialValue: ChatPreload.take(accountId: accountId, chatId: chatId)
+                       ?? ChatStore(client: session.client, accountId: accountId, chatId: chatId))
     }
 
     var body: some View {
@@ -54,7 +62,7 @@ private struct ChatScreenContent: View {
                 ToolbarItem(placement: .topBarTrailing) { headerAvatar }
             }
             .navigationDestination(isPresented: $showsInfo) {
-                PeerInfoScreen(session: session, chatStore: store) { id in
+                PeerInfoScreen(session: session, chatStore: store, expandAvatar: infoExpandsAvatar) { id in
                     showsInfo = false
                     jumpTarget = id
                 }
@@ -78,6 +86,13 @@ private struct ChatScreenContent: View {
             .onAppear {
                 store.isVisible = true
                 if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
+            }
+            .task {
+                // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
+                // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
+                if store.chat != nil {
+                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                }
                 store.reload()
             }
             .onDisappear {
@@ -173,7 +188,7 @@ private struct ChatScreenContent: View {
 
     /// The title and status sit in their own glass capsule between the back and avatar buttons.
     private var header: some View {
-        Button { openInfo() } label: { headerLabel }
+        Button { infoExpandsAvatar = false; openInfo() } label: { headerLabel }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the profile")
     }
@@ -186,8 +201,8 @@ private struct ChatScreenContent: View {
     private var headerLabel: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Text(store.chat?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
-                if store.chat?.isDeviceChat == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+                Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
             }
             if let subtitle {
                 Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
@@ -199,13 +214,18 @@ private struct ChatScreenContent: View {
         .frame(height: 44)
         .contentShape(Capsule())
         .diguesGlassPill(.panel, interactive: true)
+        // The bar slides the title in from the trailing edge; it materializes on the way so it never sits
+        // crisp over the previous screen's trailing button.
+        .opacity(headerShown ? 1 : 0)
+        .blur(radius: headerShown ? 0 : 6)
+        .onAppear { withAnimation(.easeOut(duration: 0.16).delay(0.07)) { headerShown = true } }
     }
 
     private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
-        Button { openInfo() } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
+        Button { infoExpandsAvatar = true; openInfo() } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
             .buttonStyle(.plain)
             .accessibilityLabel("Profile")
     }
@@ -227,14 +247,20 @@ private struct ChatScreenContent: View {
 
     @ViewBuilder private var avatar: some View {
         if let chat = store.chat {
-            if chat.isDeviceChat {
-                AvatarView(style: .deviceMessages, size: 38)
-            } else if chat.isSelfTalk {
-                AvatarView(style: .savedMessages, size: 38)
-            } else {
-                AvatarView(id: chat.id, name: chat.name,
-                           image: chat.profileImage.flatMap(UIImage.init(contentsOfFile:)), size: 38)
-            }
+            avatar(id: chat.id, name: chat.name, image: chat.profileImage, device: chat.isDeviceChat, saved: chat.isSelfTalk)
+        } else if let seed {
+            avatar(id: seed.id, name: seed.name, image: seed.avatarPath, device: seed.isDeviceTalk, saved: seed.isSelfTalk)
+        }
+    }
+
+    @ViewBuilder private func avatar(id: Int, name: String, image: String?, device: Bool, saved: Bool) -> some View {
+        if device {
+            AvatarView(style: .deviceMessages, size: 38)
+        } else if saved {
+            AvatarView(style: .savedMessages, size: 38)
+        } else {
+            AvatarView(id: id, name: name,
+                       image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
         }
     }
 

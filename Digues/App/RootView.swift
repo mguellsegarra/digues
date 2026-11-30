@@ -12,7 +12,7 @@ struct RootView: View {
             .preferredColorScheme(appearance.settings.colorScheme)
             // Links tapped anywhere (messages, profiles) reach the model before the system.
             .environment(\.openURL, OpenURLAction { url in
-                model.open(url) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
+                model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
             })
             .onOpenURL { model.open($0) }
             .alert(model.linkPrompt?.title ?? "",
@@ -68,7 +68,8 @@ struct MainTabView: View {
             tab(.chats) { ChatListView(session: session, store: chatList) }
             tab(.settings) { SettingsView(client: session.client, accountId: accountId) }
         }
-        .environment(\.rootTabBar, RootTabBarState(selection: $selection, chatsBadge: chatList.unread))
+        .toolbarVisibility(.hidden, for: .tabBar) // hidden from the first frame, before each tab applies its own
+        .environment(\.rootTabBar,RootTabBarState(selection: $selection, chatsBadge: chatList.unread))
         .onChange(of: model.chatToOpen) { _, chat in if chat != nil { selection = .chats } }
         // Registered for the whole tab view so the Chats badge stays current on every tab.
         .onAppear {

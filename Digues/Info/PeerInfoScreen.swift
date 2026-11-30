@@ -51,7 +51,7 @@ struct PeerInfoScreen: View {
     }
 
     private static func loadPhoto(_ path: String?) -> (path: String, image: UIImage)? {
-        path.flatMap { path in UIImage(contentsOfFile: path).map { (path, $0) } }
+        path.flatMap { path in UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1200).map { (path, $0) } }
     }
 
     private static func hasPhoto(_ chat: ChatInfo) -> Bool {
@@ -277,7 +277,7 @@ struct PeerInfoScreen: View {
                 AvatarView(style: .savedMessages, size: 100)
             } else {
                 AvatarView(id: chat.id, name: chat.name,
-                           image: chat.profileImage.flatMap(UIImage.init(contentsOfFile:)), size: 100)
+                           image: chat.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 100)
             }
         }
     }
@@ -476,7 +476,7 @@ struct PeerInfoScreen: View {
             ForEach(store.members, id: \.id) { member in
                 HStack(spacing: 12) {
                     AvatarView(id: member.id, name: member.displayName,
-                               image: member.profileImage.flatMap(UIImage.init(contentsOfFile:)), size: 40)
+                               image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(member.id == 1 ? "You" : member.displayName)
                             .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)

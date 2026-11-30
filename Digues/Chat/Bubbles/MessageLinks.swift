@@ -88,7 +88,7 @@ struct LinkPreview: Codable, Equatable, Sendable {
     let imageWidth: CGFloat
     let imageHeight: CGFloat
 
-    var image: UIImage? { imageFile.flatMap { UIImage(contentsOfFile: LinkPreviewStore.directory.appendingPathComponent($0).path) } }
+    var image: UIImage? { imageFile.flatMap { UIImage.downsampled(contentsOfFile: LinkPreviewStore.directory.appendingPathComponent($0).path, maxPixelSize: 900) } }
 }
 
 /// The preview fields a page declares in its `<head>`.

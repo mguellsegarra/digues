@@ -106,3 +106,17 @@ enum SearchPillScroll {
         return offset < SearchPill.bandHeight / 2
     }
 }
+
+/// While searching, the field sits inside the emptied navigation bar, which would still take its touches:
+/// this turns the bar's hit-testing off so taps reach the field and its close button.
+struct NavigationBarPassthrough: UIViewControllerRepresentable {
+    let isActive: Bool
+
+    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+
+    func updateUIViewController(_ controller: UIViewController, context: Context) {
+        let isActive = isActive
+        // The navigation controller is reachable once the controller is in the hierarchy.
+        DispatchQueue.main.async { controller.navigationController?.navigationBar.isUserInteractionEnabled = !isActive }
+    }
+}

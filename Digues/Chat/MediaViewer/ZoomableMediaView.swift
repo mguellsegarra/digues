@@ -223,6 +223,14 @@ extension UIImage {
         return UIImage.animatedImage(with: frames, duration: duration)
     }
 
+    /// Any image file from a peer (avatars, quotes, bubbles, link previews) is untrusted: decode it no larger than needed.
+    /// shortcut: callers on the main thread decode synchronously, move them to a cached background load if lists stutter.
+    static func downsampled(contentsOfFile path: String, maxPixelSize: Int) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL,
+                                                      [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
+        return downsampled(source, 0, maxSide: maxPixelSize).map { UIImage(cgImage: $0) }
+    }
+
     private static func downsampled(_ source: CGImageSource, _ index: Int, maxSide: Int) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, index, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

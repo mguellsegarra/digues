@@ -8,6 +8,7 @@ struct NewMessageView: View {
     let open: (Int) -> Void
     @State private var store: ContactsStore
     @State private var path: [Step] = []
+    @State private var searchActive = false
     @Environment(\.dismiss) private var dismiss
 
     enum Step: Hashable { case newGroup, groupName(Set<DiguesContact>), newContact, newChannel }
@@ -30,11 +31,19 @@ struct NewMessageView: View {
                     ContactActionRow(title: "New Channel", systemImage: "megaphone") { path.append(.newChannel) }
                 }
             }
-            .searchable(text: $store.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+            .safeAreaBar(edge: .top, spacing: 0) {
+                SearchPill(query: $store.query, isActive: $searchActive)
+                    .padding(.top, 6)
+                    .padding(.bottom, 8)
+            }
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle("New Message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
+                // While searching, the field's own close button ends the search instead.
+                if !searchActive {
+                    ToolbarItem(placement: .topBarTrailing) { Button(role: .close) { dismiss() } }
+                }
             }
             .navigationDestination(for: Step.self) { step in
                 switch step {

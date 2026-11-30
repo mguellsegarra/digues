@@ -10,7 +10,7 @@ struct ReplyQuoteView: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let path = quote.image, let image = UIImage(contentsOfFile: path) {
+            if let path = quote.image, let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
                 // Side = two title lines, 4pt radius.
                 Image(uiImage: image)
                     .resizable()

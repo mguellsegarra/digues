@@ -207,7 +207,7 @@ struct SettingsView: View {
     private func loadAvatar() async {
         // Contact 1 is DC_CONTACT_ID_SELF; its profile image is the self avatar.
         let path = (try? await client.getContact(accountId: accountId, contactId: 1))?.profileImage
-        avatar = path.flatMap(UIImage.init(contentsOfFile:))
+        avatar = path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
     }
 
     private func save() {

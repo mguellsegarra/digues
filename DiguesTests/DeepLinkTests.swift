@@ -111,6 +111,14 @@ struct DeepLinkTests {
         #expect(model.open(try #require(URL(string: "digues://chat?accountId=1&chatId=10"))))
         #expect(model.queuedLink == .chat(accountId: 1, chatId: 10))
     }
+
+    @MainActor @Test func chatLinksInsideMessagesAreIgnored() throws {
+        let model = AppModel()
+        #expect(model.open(try #require(URL(string: "digues://chat?accountId=2&chatId=10")), inApp: true) == false)
+        #expect(model.queuedLink == nil)
+        // Invites tapped in a message still work.
+        #expect(model.open(try #require(URL(string: "https://i.delta.chat/#ABC")), inApp: true))
+    }
 }
 
 /// Core double: accounts with their configured flag and chat ids.

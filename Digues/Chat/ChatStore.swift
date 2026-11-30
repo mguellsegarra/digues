@@ -55,6 +55,9 @@ final class ChatStore {
 
     func reload() { reloader.run { await self.load() } }
 
+    /// Loads now and returns when done: the chat list awaits it before pushing the chat (ChatPreload).
+    func loadNow() async { await load() }
+
     /// Sends text, or applies an edit when `mode` is `.edit`. Returns false on failure so the caller keeps the text.
     /// A new message shows at once as a pending row (clock) and becomes the core message in the same row.
     func send(_ text: String, mode: ComposerMode? = nil) async -> Bool {

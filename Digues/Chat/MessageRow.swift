@@ -30,7 +30,7 @@ struct MessageRow: View {
             if message.isOutgoing { Spacer(minLength: 0) }
             if showsAvatar {
                 AvatarView(id: message.sender.id, name: senderName,
-                           image: message.sender.profileImage.flatMap(UIImage.init(contentsOfFile:)),
+                           image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                            size: DiguesMetrics.Bubble.groupAvatarSize)
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarSize, height: 1)

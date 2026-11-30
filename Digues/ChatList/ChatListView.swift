@@ -16,6 +16,8 @@ struct ChatListView: View {
     @State private var showsNewMessage = false
     @State private var searchActive = false
     @State private var pendingDelete: [Int] = []
+    /// The chat loading before its push; another tap meanwhile is ignored.
+    @State private var opening: Int?
     @Environment(\.diguesTheme) private var theme
 
     private var isEditing: Bool { editMode.isEditing }
@@ -23,13 +25,12 @@ struct ChatListView: View {
     var body: some View {
         NavigationStack(path: $path) {
             ChatListContent(store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-                            searchActive: $searchActive) {
-                path.append($0)
-            }
+                            searchActive: $searchActive) { open($0) }
             .environment(\.editMode, $editMode)
             .navigationTitle("Chats")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
+            .background { NavigationBarPassthrough(isActive: searchActive) }
             // The tab bar is part of this root screen so it leaves and returns with it (see `rootTabBar()`);
             // in edit mode it swaps for the Read All / Archive / Delete bar, and searching hides it.
             .safeAreaBar(edge: .bottom, spacing: 0) {
@@ -44,17 +45,20 @@ struct ChatListView: View {
             .navigationDestination(for: ChatListRoute.self) { route in
                 switch route {
                 case .chat(let chatId):
-                    ChatScreen(session: session, accountId: store.accountId, chatId: chatId)
+                    ChatScreen(session: session, accountId: store.accountId, chatId: chatId,
+                               seed: store.rows.lazy.compactMap(\.chat).first { $0.id == chatId })
                         .id(chatId) // a link replacing the open chat must not reuse its stores
                 case .archive:
-                    ArchivedChatsView(session: session, accountId: store.accountId) { path.append($0) }
+                    ArchivedChatsView(session: session, accountId: store.accountId) { open($0) }
                 }
             }
         }
+        // The first frame shows the loaded rows, not the bars over an empty list that fills a few frames later.
+        .opacity(store.isLoaded || store.error != nil ? 1 : 0)
         .sheet(isPresented: $showsNewMessage) {
             NewMessageView(session: session, accountId: store.accountId) { chatId in
                 showsNewMessage = false
-                path.append(.chat(chatId))
+                open(.chat(chatId))
             }
         }
         .onChange(of: path) { if !path.isEmpty, isEditing { setEditing(false) } }
@@ -107,6 +111,18 @@ struct ChatListView: View {
                 .accessibilityLabel("New Message")
             }
             .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    /// A chat is pushed once it has loaded (the tap waits at most 150 ms), so it arrives complete.
+    private func open(_ route: ChatListRoute) {
+        guard case .chat(let chatId) = route else { path.append(route); return }
+        guard opening == nil else { return }
+        opening = chatId
+        Task {
+            await ChatPreload.load(session.client, accountId: store.accountId, chatId: chatId)
+            opening = nil
+            path.append(route)
         }
     }
 
@@ -390,7 +406,10 @@ struct ChatPreviewCard: View {
 
     init(session: CoreSession, accountId: Int, chatId: Int, title: String) {
         self.title = title
-        _store = State(initialValue: ChatStore(client: session.client, accountId: accountId, chatId: chatId))
+        let store = ChatStore(client: session.client, accountId: accountId, chatId: chatId)
+        // Load while the menu lifts the row, so the card's first frame already shows the messages.
+        store.reload()
+        _store = State(initialValue: store)
     }
 
     var body: some View {
@@ -406,8 +425,7 @@ struct ChatPreviewCard: View {
                     .diguesGlassPill(.panel)
                     .padding(.top, 8)
             }
-            .frame(width: 290, height: 410) // ~72% of the screen width
-            .onAppear { store.reload() }
+            .frame(width: Self.size.width, height: Self.size.height)
             .diguesTheme(light: appearance.theme(isDark: false, chat: chat), dark: appearance.theme(isDark: true, chat: chat))
     }
 
@@ -464,7 +482,7 @@ struct ChatListRow: View {
         } else if item.isSelfTalk {
             AvatarView(style: .savedMessages, size: size)
         } else {
-            AvatarView(id: item.id, name: item.name, image: item.avatarPath.flatMap(UIImage.init(contentsOfFile:)), size: size)
+            AvatarView(id: item.id, name: item.name, image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
         }
     }
 

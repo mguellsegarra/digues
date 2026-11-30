@@ -39,9 +39,12 @@ struct QRScan: Decodable, Sendable {
 extension AppModel {
     /// Handles links Digues owns (invites, relay codes, fingerprints, mailto, `digues://chat`).
     /// Returns false for any other URL, and for malformed ones, so the caller can hand it to the system.
+    /// `inApp` is for links tapped inside Digues (message text, profiles): those never open `digues://chat`,
+    /// which only the system (notifications, other apps) may send.
     @discardableResult
-    func open(_ url: URL) -> Bool {
+    func open(_ url: URL, inApp: Bool = false) -> Bool {
         guard let link = DeepLink(url) else { return false }
+        if inApp, case .chat = link { return false }
         handle(link)
         return true
     }
@@ -87,10 +90,17 @@ extension AppModel {
             Log.warning("chat link rejected: account \(accountId), chat \(chatId)")
             return false
         }
-        if accountId != current {
-            guard (try? await switchAccount(to: accountId)) != nil else { return false }
+        guard accountId != current else {
+            chatToOpen = chatId
+            return true
         }
-        chatToOpen = chatId
+        // Never switch profiles because a link said so: ask first.
+        linkPrompt = LinkPrompt(title: String(localized: "Open Chat in Another Profile?"),
+                                message: String(localized: "This link opens a chat in a different profile."),
+                                actions: [LinkPrompt.Action(title: String(localized: "Switch Profile")) { [self] in
+                                    try await switchAccount(to: accountId)
+                                    chatToOpen = chatId
+                                }])
         return true
     }
 

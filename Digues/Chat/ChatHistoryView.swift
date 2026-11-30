@@ -125,9 +125,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        let bottomInset = max(view.window?.safeAreaInsets.bottom ?? 0, view.keyboardLayoutGuide.layoutFrame.height)
-        let compactBottom = bottomInset <= 32
-        newestTrailing.constant = traitCollection.userInterfaceIdiom == .phone && compactBottom ? -26 : -8
+        if showsNewest { positionNewestButton() }
         guard dataSource != nil, collectionView.bounds.width > 0 else { return }
         let previous = displayedWidth
         displayedWidth = collectionView.bounds.width
@@ -151,6 +149,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return CGSize(width: width, height: 1)
         }
         if let height = rowHeights[item.id] { return CGSize(width: width, height: height) }
+        // Date rows have a fixed outer frame, regardless of the label or content size category.
+        if case .day = item { return CGSize(width: width, height: DiguesMetrics.Pills.dateRowHeight) }
         let config = UIHostingConfiguration {
             HistoryRow(item: item, width: width)
                 .environment(\.diguesTheme, theme)
@@ -282,7 +282,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             didInitialApply = didInitialApply || !ids.isEmpty
             let before = animate ? visibleBubbleBottoms() : [:]
             dataSource.apply(snapshot, animatingDifferences: false)
-            collectionView.layoutIfNeeded()
+            // On entry the newest offset depends only on the inset. UIKit will lay out the
+            // cells with the rest of the destination before it presents the first frame.
+            if !existing.isEmpty || !pinned { collectionView.layoutIfNeeded() }
             if pinned { scrollToNewest() } else { restoreAnchor() }
             if animate {
                 collectionView.layoutIfNeeded()
@@ -410,10 +412,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         newest.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
     }
 
+    private func positionNewestButton() {
+        let bottomInset = max(view.window?.safeAreaInsets.bottom ?? 0, view.keyboardLayoutGuide.layoutFrame.height)
+        let compactBottom = bottomInset <= 32
+        newestTrailing.constant = traitCollection.userInterfaceIdiom == .phone && compactBottom ? -26 : -8
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let show = scrollView.contentOffset.y + scrollView.contentInset.top >= 40
         guard show != showsNewest else { return }
         showsNewest = show
+        if show { positionNewestButton() }
         newest.isHidden = false
         newest.isUserInteractionEnabled = show
         UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,

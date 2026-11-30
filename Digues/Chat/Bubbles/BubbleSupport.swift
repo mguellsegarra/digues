@@ -196,7 +196,7 @@ enum BubbleImageCache {
             entry = await videoFrame(path)
         } else {
             entry = await Task.detached(priority: .userInitiated) {
-                UIImage(contentsOfFile: path).map { Entry(image: $0.preparingForDisplay() ?? $0, durationSeconds: nil) }
+                UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1280).map { Entry(image: $0, durationSeconds: nil) }
             }.value
         }
         if let entry { cache.setObject(Box(entry), forKey: path as NSString) }

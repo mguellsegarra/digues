@@ -37,7 +37,7 @@ struct ChatPicker: View {
         if chat.isSelfTalk {
             AvatarView(style: .savedMessages, size: 40)
         } else {
-            AvatarView(id: chat.id, name: chat.name, image: chat.avatarPath.flatMap(UIImage.init(contentsOfFile:)), size: 40)
+            AvatarView(id: chat.id, name: chat.name, image: chat.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
         }
     }
 
