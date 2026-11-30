@@ -43,13 +43,13 @@ public enum DiguesThemePreset: String, CaseIterable, Codable, Sendable, Hashable
     public var displayName: String {
         switch self {
         case .classic:
-            "Classic"
+            String(localized: "Classic", comment: "Theme name")
         case .day:
-            "Day"
+            String(localized: "Day", comment: "Theme name")
         case .night:
-            "Night"
+            String(localized: "Night", comment: "Theme name")
         case .nightBlue:
-            "Night Blue"
+            String(localized: "Night Blue", comment: "Theme name")
         }
     }
 

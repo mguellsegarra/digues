@@ -63,13 +63,19 @@ enum AccountsLocation {
 
     struct IncompleteInventory: LocalizedError {
         var errorDescription: String? {
-            "Digues found message data that it couldn’t match to a profile. Keep the app installed to preserve that data."
+            String(
+                localized:
+                    "Digues found message data that it couldn’t match to a profile. Keep the app installed to preserve that data."
+            )
         }
     }
 
     struct ProfileUnavailable: LocalizedError {
         var errorDescription: String? {
-            "Your previous profile is unavailable. Keep Digues installed and try opening it again after unlocking your device."
+            String(
+                localized:
+                    "Your previous profile is unavailable. Keep Digues installed and try opening it again after unlocking your device."
+            )
         }
     }
 

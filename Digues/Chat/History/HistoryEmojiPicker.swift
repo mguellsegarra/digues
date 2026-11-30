@@ -32,6 +32,22 @@ struct HistoryEmojiPicker: View {
         return groups.filter { !$0.entries.isEmpty }
     }()
 
+    /// The resource names groups in English; one it adds later shows as written.
+    private static func heading(_ title: String) -> String {
+        switch title {
+        case "Smileys & Emotion": String(localized: "Smileys & Emotion")
+        case "People & Body": String(localized: "People & Body")
+        case "Animals & Nature": String(localized: "Animals & Nature")
+        case "Food & Drink": String(localized: "Food & Drink")
+        case "Travel & Places": String(localized: "Travel & Places")
+        case "Activities": String(localized: "Activities")
+        case "Objects": String(localized: "Objects")
+        case "Symbols": String(localized: "Symbols")
+        case "Flags": String(localized: "Flags")
+        default: title
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -54,7 +70,7 @@ struct HistoryEmojiPicker: View {
                                     .accessibilityLabel(entry.name)
                                 }
                             } header: {
-                                Text(group.title).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+                                Text(Self.heading(group.title)).font(.headline).frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.top, 12)
                             }
                         }

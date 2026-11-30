@@ -137,5 +137,5 @@ final class VoicePlayback {
 }
 
 extension ChatMessage {
-    var voiceSenderName: String { isOutgoing ? "You" : sender.displayName }
+    var voiceSenderName: String { isOutgoing ? String(localized: "You") : sender.displayName }
 }

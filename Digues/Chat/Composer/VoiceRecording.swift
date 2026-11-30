@@ -18,7 +18,7 @@ final class VoiceRecording {
     func press(accessible: Bool = false) {
         guard phase == .idle else { return }
         guard !VoicePlayback.shared.recording else {
-            error = "The microphone is still connecting. Try again in a moment."
+            error = String(localized: "The microphone is still connecting. Try again in a moment.")
             return
         }
         phase = .arming
@@ -29,7 +29,7 @@ final class VoiceRecording {
             guard !Task.isCancelled else { return }
             guard allowed else {
                 phase = .idle
-                error = "Allow microphone access in Settings to record a voice message."
+                error = String(localized: "Allow microphone access in Settings to record a voice message.")
                 return
             }
             await start(locked: accessible)
@@ -66,7 +66,7 @@ final class VoiceRecording {
             guard !Task.isCancelled, phase == .arming else { return }
             activation?.cancel()
             phase = .idle
-            error = "The microphone didn't respond. Check the audio input and try again."
+            error = String(localized: "The microphone didn't respond. Check the audio input and try again.")
         }
         defer { timeout.cancel() }
         do {
@@ -96,7 +96,7 @@ final class VoiceRecording {
             try? FileManager.default.removeItem(at: url)
             if !Task.isCancelled {
                 phase = .idle
-                self.error = "Couldn't start the microphone. Try recording again."
+                self.error = String(localized: "Couldn't start the microphone. Try recording again.")
             }
         }
     }
@@ -156,7 +156,7 @@ final class VoiceRecording {
             discard()
         } else {
             phase = .preview
-            error = "Couldn't send the recording. Tap Send to retry."
+            error = String(localized: "Couldn't send the recording. Tap Send to retry.")
         }
         return success
     }

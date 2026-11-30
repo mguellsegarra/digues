@@ -125,10 +125,13 @@ struct BubbleLayoutTests {
     }
 
     @Test func reactionCountsUseCompactNotation() {
-        #expect(BubbleFormat.compactCount(999) == "999")
-        #expect(BubbleFormat.compactCount(1000) == "1K")
-        #expect(BubbleFormat.compactCount(1234) == "1.2K")
-        #expect(BubbleFormat.compactCount(1999) == "1.9K")
-        #expect(BubbleFormat.compactCount(2_500_000) == "2.5M")
+        let en = Locale(identifier: "en_US")
+        #expect(BubbleFormat.compactCount(999, locale: en) == "999")
+        #expect(BubbleFormat.compactCount(1000, locale: en) == "1K")
+        #expect(BubbleFormat.compactCount(1234, locale: en) == "1.2K")
+        #expect(BubbleFormat.compactCount(1999, locale: en) == "1.9K")
+        #expect(BubbleFormat.compactCount(2_500_000, locale: en) == "2.5M")
+        // The locale's own separators (Catalan puts a non-breaking space before "k").
+        #expect(BubbleFormat.compactCount(1234, locale: Locale(identifier: "ca")).hasPrefix("1,2"))
     }
 }

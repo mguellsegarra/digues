@@ -8,12 +8,12 @@ enum PeerInfoPane: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .members: "Members"
-        case .media: "Media"
-        case .files: "Files"
-        case .music: "Music"
-        case .voice: "Voice"
-        case .links: "Links"
+        case .members: String(localized: "Members")
+        case .media: String(localized: "Media")
+        case .files: String(localized: "Files")
+        case .music: String(localized: "Music")
+        case .voice: String(localized: "Voice")
+        case .links: String(localized: "Links")
         }
     }
 

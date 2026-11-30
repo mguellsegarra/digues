@@ -38,8 +38,8 @@ private enum QRCodeState: Equatable {
 
 /// Shows a QR with its text below and a copy button.
 private struct QRCodeScreen: View {
-    let title: String
-    let footer: String
+    let title: LocalizedStringKey
+    let footer: LocalizedStringKey
     let state: QRCodeState
     /// Adds a "Scan QR Code" row when set.
     var onScan: (() -> Void)?

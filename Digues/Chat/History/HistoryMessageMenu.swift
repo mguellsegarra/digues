@@ -96,7 +96,7 @@ final class HistoryMessageMenu: UIViewController {
             UIImage(systemName: "chevron.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 25)),
             for: .normal)
         more.tintColor = .secondaryLabel
-        more.accessibilityLabel = "More reactions"
+        more.accessibilityLabel = String(localized: "More reactions")
         more.addAction(UIAction { [weak self] _ in self?.expand() }, for: .touchUpInside)
         emojiStack.addArrangedSubview(more)
         strip.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrub(_:))))
@@ -109,18 +109,19 @@ final class HistoryMessageMenu: UIViewController {
         actionScroll.delaysContentTouches = false
         card.contentView.addSubview(actionScroll)
         actionScroll.addSubview(rows)
-        addRow("Reply", icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
+        addRow(String(localized: "Reply"), icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
         if !message.text.isEmpty {
-            addRow("Copy", icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
+            addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
         if message.isOutgoing, message.viewType == "Text" {
-            addRow("Edit", icon: "square.and.pencil") { [actions, message] in actions.edit(message) }
+            addRow(String(localized: "Edit"), icon: "square.and.pencil") { [actions, message] in actions.edit(message) }
         }
         let pinned = actions.isPinned(message)
-        addRow(pinned ? "Unpin" : "Pin", icon: pinned ? "pin.slash" : "pin") { [actions, message] in actions.pin(message, !pinned)
+        addRow(pinned ? String(localized: "Unpin") : String(localized: "Pin"), icon: pinned ? "pin.slash" : "pin") {
+            [actions, message] in actions.pin(message, !pinned)
         }
-        addRow("Forward", icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
-        addRow("Delete", icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
+        addRow(String(localized: "Forward"), icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
+        addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
         view.addSubview(imageView)
         view.accessibilityViewIsModal = true
         view.addLayoutGuide(viewport)
@@ -345,20 +346,20 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     private func confirmDelete() {
-        let alert = UIAlertController(title: "Delete message?", message: nil, preferredStyle: .actionSheet)
+        let alert = UIAlertController(title: String(localized: "Delete message?"), message: nil, preferredStyle: .actionSheet)
         alert.addAction(
-            UIAlertAction(title: "Delete for me", style: .destructive) { [weak self] _ in
+            UIAlertAction(title: String(localized: "Delete for me"), style: .destructive) { [weak self] _ in
                 guard let self else { return }
                 close { [actions, message] in actions.deleteForMe(message) }
             })
         if message.isOutgoing {
             alert.addAction(
-                UIAlertAction(title: "Delete for everyone", style: .destructive) { [weak self] _ in
+                UIAlertAction(title: String(localized: "Delete for everyone"), style: .destructive) { [weak self] _ in
                     guard let self else { return }
                     close { [actions, message] in actions.deleteForAll(message) }
                 })
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last
         parent?.present(alert, animated: true)
     }

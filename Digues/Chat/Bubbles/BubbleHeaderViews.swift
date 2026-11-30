@@ -111,7 +111,7 @@ struct ReactionChip: View {
             .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(reaction.emoji) \(reaction.count)")
+        .accessibilityLabel(Text(verbatim: "\(reaction.emoji) \(reaction.count.formatted())"))
         .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
     }
 

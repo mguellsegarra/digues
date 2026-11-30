@@ -13,13 +13,14 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> TabNavigationController {
         let people = tab(
-            "Contacts", image: "person.crop.circle.fill", router: TabRouter(model: model, appearance: appearance),
+            String(localized: "Contacts"), image: "person.crop.circle.fill",
+            router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
         let messages = tab(
-            "Chats", image: "bubble.left.and.bubble.right.fill", router: chatRouter,
+            String(localized: "Chats"), image: "bubble.left.and.bubble.right.fill", router: chatRouter,
             root: ChatListView(session: session, store: chats))
         let settings = tab(
-            "Settings", image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
+            String(localized: "Settings"), image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
         return TabNavigationController(contacts: people, chats: messages, settings: settings)
     }

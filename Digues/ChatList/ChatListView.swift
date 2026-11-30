@@ -66,13 +66,16 @@ struct ChatListView: View {
                 Button {
                     setEditing(!isEditing)
                 } label: {
-                    StableTitle(isEditing ? "Done" : "Edit", among: ["Edit", "Done"])
-                        .font(.system(size: 17, weight: .medium))
-                        .foregroundStyle(theme.chrome.navBarPrimaryText)
-                        .fixedSize()
-                        .padding(.horizontal, 15)
-                        .frame(height: 44)
-                        .diguesGlassPill(.panel, interactive: true)
+                    StableTitle(
+                        isEditing ? String(localized: "Done") : String(localized: "Edit"),
+                        among: [String(localized: "Edit"), String(localized: "Done")]
+                    )
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    .fixedSize()
+                    .padding(.horizontal, 15)
+                    .frame(height: 44)
+                    .diguesGlassPill(.panel, interactive: true)
                 }
                 .buttonStyle(.plain)
                 .disabled(store.rows.isEmpty && !isEditing)
@@ -133,7 +136,9 @@ struct ChatListView: View {
                 if selection.isEmpty { store.markAllRead() } else { store.markRead(selectedChatIds) }
                 setEditing(false)
             } label: {
-                StableTitle(selection.isEmpty ? "Read All" : "Read", among: ["Read All", "Read"])
+                StableTitle(
+                    selection.isEmpty ? String(localized: "Read All") : String(localized: "Read"),
+                    among: [String(localized: "Read All"), String(localized: "Read")])
             }
             .disabled(
                 !selection.isEmpty
@@ -301,9 +306,9 @@ struct ChatListContent: View {
 
     private var deleteTitle: String {
         if pendingDelete.count == 1, let chat = store.rows.lazy.compactMap(\.chat).first(where: { $0.id == pendingDelete[0] }) {
-            return "Delete the chat with \(chat.name)?"
+            return String(localized: "Delete the chat with \(chat.name)?")
         }
-        return "Delete \(pendingDelete.count) chats?"
+        return String(localized: "Delete \(pendingDelete.count) chats?")
     }
 
     /// Full-width separators go under the Archived Chats row, the last pinned chat and the last row.
@@ -371,22 +376,23 @@ struct ChatListContent: View {
             menu: {
                 UIMenu(children: [
                     UIAction(
-                        title: unread ? "Mark as Read" : "Mark as Unread",
+                        title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
                         image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
                     ) { _ in store.toggleRead(item) },
                     UIAction(
-                        title: item.isPinned ? "Unpin" : "Pin",
+                        title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
                         image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
                     ) { _ in store.setPinned(item, !item.isPinned) },
                     UIAction(
-                        title: item.isMuted ? "Unmute" : "Mute",
+                        title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
                         image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")
                     ) { _ in store.setMuted(item, !item.isMuted) },
                     UIAction(
-                        title: store.archived ? "Unarchive" : "Archive",
+                        title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                         image: UIImage(systemName: "archivebox")
                     ) { _ in store.setArchived(item.id, !store.archived) },
-                    UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
+                    UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) {
+                        _ in
                         pendingDelete.wrappedValue = [item.id]
                     },
                 ])
@@ -537,8 +543,8 @@ struct ChatListRow: View {
     }
 
     private var preview: some View {
-        // Core puts "Draft" (or the group sender) in summaryText1.
-        let isDraft = item.summaryText1 == "Draft"
+        // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.
+        let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
         let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
         let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
         return Text(

@@ -72,7 +72,9 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     }
 
     static func title(_ collection: PHAssetCollection?) -> String {
-        guard let collection, collection.assetCollectionSubtype != .smartAlbumUserLibrary else { return "Recents" }
+        guard let collection, collection.assetCollectionSubtype != .smartAlbumUserLibrary else {
+            return String(localized: "Recents")
+        }
         return collection.localizedTitle ?? ""
     }
 
@@ -309,7 +311,7 @@ struct SelectionCheck: View {
         ZStack {
             if let number {
                 Circle().fill(theme.accent).padding(3.5)
-                Text("\(number)")
+                Text(number, format: .number)
                     .font(.system(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))

@@ -44,9 +44,9 @@ public struct VerifiedBadgeView: View {
     private var accessibilityTitle: String {
         switch kind {
         case .verifiedPeer:
-            "Verified"
+            String(localized: "Verified")
         case .deviceSystem:
-            "System"
+            String(localized: "System")
         }
     }
 }
@@ -59,14 +59,14 @@ private struct VerifiedBadgePreviewContent: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 4) {
-                Text("Alice Example")
+                Text(verbatim: "Alice Example")
                     .font(DiguesTypography.chatListTitle)
                     .foregroundStyle(theme.chatList.titleText)
                 VerifiedBadgeView(kind: .verifiedPeer)
             }
 
             HStack(spacing: 4) {
-                Text("Device Messages")
+                Text(verbatim: "Device Messages")
                     .font(DiguesTypography.chatListTitle)
                     .foregroundStyle(theme.chatList.titleText)
                 VerifiedBadgeView(kind: .deviceSystem)

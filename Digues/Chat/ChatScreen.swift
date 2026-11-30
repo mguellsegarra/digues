@@ -403,13 +403,20 @@ private struct ChatPinnedBar: View {
 
     private var summary: String {
         if !message.text.isEmpty { return message.text.replacingOccurrences(of: "\n", with: " ") }
-        return switch message.viewType {
-        case "Image": "Photo"
-        case "Video": "Video"
-        case "Voice": "Voice message"
-        case "Gif": "GIF"
-        case "Sticker": "Sticker"
-        default: message.fileName ?? "Message"
+        return message.kindName ?? message.fileName ?? String(localized: "Message")
+    }
+}
+
+extension ChatMessage {
+    /// What a message without text is called; nil for kinds better known by their file name.
+    var kindName: String? {
+        switch viewType {
+        case "Image": String(localized: "Photo")
+        case "Video": String(localized: "Video")
+        case "Voice": String(localized: "Voice message")
+        case "Gif": String(localized: "GIF")
+        case "Sticker": String(localized: "Sticker")
+        default: nil
         }
     }
 }

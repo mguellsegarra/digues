@@ -115,7 +115,7 @@ struct QRScannerView: View {
                 if let data = try? await item.loadTransferable(type: Data.self), let code = SecondDeviceView.decodeQR(data) {
                     finish(code)
                 } else {
-                    showError("No QR code found in that picture.")
+                    showError(String(localized: "No QR code found in that picture."))
                 }
             }
         }
@@ -132,7 +132,7 @@ struct QRScannerView: View {
 
     private func paste() {
         let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if text.isEmpty { showError("The clipboard has no text.") } else { finish(text) }
+        if text.isEmpty { showError(String(localized: "The clipboard has no text.")) } else { finish(text) }
     }
 
     private func showError(_ message: String) {

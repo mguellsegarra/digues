@@ -143,6 +143,11 @@ struct SettingsView: View {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
             TabNavigationLink {
+                LanguageSettingsView()
+            } label: {
+                SettingsRow(title: "Language", icon: "globe", color: .purple)
+            }
+            TabNavigationLink {
                 PrivacySettingsView()
             } label: {
                 SettingsRow(title: "Privacy and Security", icon: "lock.fill", color: .gray)
@@ -153,7 +158,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
             }
         } footer: {
-            Text("Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+            Text(verbatim: "Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
         }
@@ -256,7 +261,8 @@ struct SettingsView: View {
 
 /// One settings row: 30pt squircle icon, 17pt title, optional detail value.
 struct SettingsRow: View {
-    let title: String
+    /// Sendable, unlike a string key, so picker labels can build a row outside the main actor.
+    let title: LocalizedStringResource
     let icon: String
     let color: SettingsIconColor
     var detail: String?

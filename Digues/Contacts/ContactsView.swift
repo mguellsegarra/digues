@@ -103,7 +103,7 @@ struct ContactRow: View {
                     .font(DiguesTypography.contactName)
                     .foregroundStyle(theme.chatList.titleText)
                     .lineLimit(1)
-                Text(contact.isBot ? "bot" : ContactStatus.text(lastSeen: contact.lastSeen) ?? contact.address)
+                Text(contact.isBot ? String(localized: "bot") : ContactStatus.text(lastSeen: contact.lastSeen) ?? contact.address)
                     .font(DiguesTypography.contactSubtitle)
                     .foregroundStyle(theme.chatList.previewText)
                     .lineLimit(1)
@@ -117,7 +117,7 @@ struct ContactRow: View {
 
 /// Accent quick-action row (New Group, New Contact): plain accent icon and 17pt accent label.
 struct ContactActionRow: View {
-    let title: String
+    let title: LocalizedStringKey
     let systemImage: String
     var isFirst = false
     let action: () -> Void

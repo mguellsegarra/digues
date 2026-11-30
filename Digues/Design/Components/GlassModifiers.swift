@@ -100,7 +100,7 @@ private struct GlassModifiersPreviewContent: View {
                             )
                             .diguesGlassCircle(.panel, interactive: true)
 
-                        Text("Message")
+                        Text(verbatim: "Message")
                             .font(DiguesTypography.composerInput())
                             .foregroundStyle(theme.composer.placeholderText)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -119,7 +119,7 @@ private struct GlassModifiersPreviewContent: View {
                     }
                 }
 
-                Text("Local messages from this device")
+                Text(verbatim: "Local messages from this device")
                     .font(DiguesTypography.navSubtitle)
                     .foregroundStyle(theme.chrome.navBarPrimaryText)
                     .padding(.horizontal, 18)
@@ -127,10 +127,10 @@ private struct GlassModifiersPreviewContent: View {
                     .diguesGlassPill(.clear)
 
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Glass Card")
+                    Text(verbatim: "Glass Card")
                         .font(DiguesTypography.chatListTitle)
                         .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    Text("Continuous 26pt radius over chat wallpaper.")
+                    Text(verbatim: "Continuous 26pt radius over chat wallpaper.")
                         .font(DiguesTypography.chatListPreview)
                         .foregroundStyle(theme.chrome.navBarSecondaryText)
                 }

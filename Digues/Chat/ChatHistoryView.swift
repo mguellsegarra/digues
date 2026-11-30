@@ -345,16 +345,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             url.scheme == "mailto" || url.scheme == "tel"
             ? String(url.absoluteString.drop { $0 != ":" }.dropFirst()) : url.absoluteString
         let sheet = UIAlertController(title: display, message: nil, preferredStyle: .actionSheet)
-        sheet.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in self?.openTarget(url) })
         sheet.addAction(
-            UIAlertAction(title: "Copy", style: .default) { _ in
+            UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in self?.openTarget(url) })
+        sheet.addAction(
+            UIAlertAction(title: String(localized: "Copy"), style: .default) { _ in
                 if url.scheme == "mailto" || url.scheme == "tel" {
                     UIPasteboard.general.string = display
                 } else {
                     UIPasteboard.general.url = url
                 }
             })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = cell.contentView
         sheet.popoverPresentationController?.sourceRect = CGRect(origin: point, size: .zero)
         present(sheet, animated: true)
@@ -656,7 +657,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         config.baseForegroundColor = .label
         config.contentInsets = .zero
         newest.configuration = config
-        newest.accessibilityLabel = "Scroll to newest message"
+        newest.accessibilityLabel = String(localized: "Scroll to newest message")
         newest.addAction(UIAction { [weak self] _ in self?.showNewestRows() }, for: .touchUpInside)
         newest.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(newest)

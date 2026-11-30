@@ -22,43 +22,41 @@ extension CoreClient {
 }
 
 enum PeerStatus {
-    /// "Last seen" strings, fed with core's last-seen time.
+    /// "Last seen" strings, fed with core's last-seen time. Without `namesToday`, a time today stands alone.
     static func lastSeen(
         _ timestamp: Int64, now: Date = .now, calendar: Calendar = .current,
-        locale: Locale = .current, today: String = "today at"
+        locale: Locale = .current, namesToday: Bool = true
     ) -> String {
-        guard timestamp > 0 else { return "last seen a long time ago" }
+        guard timestamp > 0 else { return String(localized: "last seen a long time ago") }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
         let seconds = now.timeIntervalSince(date)
-        if seconds < 60 { return "last seen just now" }
-        if seconds < 3600 {
-            let minutes = Int(seconds / 60)
-            return minutes == 1 ? "last seen 1 minute ago" : "last seen \(minutes) minutes ago"
-        }
+        if seconds < 60 { return String(localized: "last seen just now") }
+        if seconds < 3600 { return String(localized: "last seen \(Int(seconds / 60)) minutes ago") }
         let time = date.formatted(
             Date.FormatStyle(
                 date: .omitted, time: .shortened, locale: locale,
                 calendar: calendar, timeZone: calendar.timeZone))
-        if calendar.isDate(date, inSameDayAs: now) { return "last seen \(today) \(time)" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return "last seen yesterday at \(time)"
+        if calendar.isDate(date, inSameDayAs: now) {
+            return namesToday
+                ? String(localized: "last seen today at \(time)") : String(localized: "last seen at \(time)")
         }
-        return "last seen "
-            + date.formatted(
-                Date.FormatStyle(
-                    date: .numeric, time: .omitted, locale: locale,
-                    calendar: calendar, timeZone: calendar.timeZone))
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return String(localized: "last seen yesterday at \(time)")
+        }
+        let day = date.formatted(
+            Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+        return String(localized: "last seen \(day)", comment: "The value is a short date")
     }
 
     /// The chat header and peer info subtitle.
     static func subtitle(chat: ChatInfo, peer: PeerContact?, now: Date = .now) -> String? {
-        if chat.isDeviceChat { return "Local system notices" }
+        if chat.isDeviceChat { return String(localized: "Local system notices") }
         if chat.isSelfTalk { return nil }
         if chat.chatType == "Group" || chat.chatType == "OutBroadcast" || chat.chatType == "Mailinglist" {
             let count = chat.contactIds?.count ?? 0
-            return count == 1 ? "1 member" : "\(count) members"
+            return String(localized: "\(count) members")
         }
-        if peer?.isBot == true { return "bot" }
+        if peer?.isBot == true { return String(localized: "bot") }
         return peer.map { lastSeen($0.lastSeen, now: now) }
     }
 }

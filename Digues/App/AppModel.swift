@@ -52,6 +52,8 @@ final class AppModel {
             // Opening the accounts directory touches disk; keep it off the main actor.
             let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
             self.session = session
+            // Before anything can make core write a text of its own.
+            await StockStrings.apply(to: session.client)
             session.events.register(Self.logCoreEvent)
             session.events.register { [weak self] in self?.notifyIfInactive($0) }
             session.events.start()
@@ -118,8 +120,8 @@ final class AppModel {
             guard kind == "backup2" else {
                 throw OnboardingError(
                     kind == "backupTooNew"
-                        ? "That device runs a newer Delta Chat core than Digues. Update Digues first."
-                        : "This isn't an \u{201C}Add Second Device\u{201D} QR code.")
+                        ? String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first.")
+                        : String(localized: "This isn't an \u{201C}Add Second Device\u{201D} QR code."))
             }
             try await client.getBackup(accountId: accountId, qr: qr)
         }

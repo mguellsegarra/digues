@@ -49,7 +49,7 @@ struct LogView: View {
 
     var body: some View {
         ScrollView {
-            Text(text.isEmpty ? "The log is empty." : text)
+            Text(text.isEmpty ? String(localized: "The log is empty.") : text)
                 .font(.system(size: 11, design: .monospaced))
                 .foregroundStyle(theme.list.primaryText)
                 .textSelection(.enabled)

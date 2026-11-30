@@ -82,7 +82,7 @@ struct SecondDeviceView: View {
         guard let data = try? await item.loadTransferable(type: Data.self),
             let text = Self.decodeQR(data)
         else {
-            error = "No QR code found in that image."
+            error = String(localized: "No QR code found in that image.")
             return
         }
         code = text

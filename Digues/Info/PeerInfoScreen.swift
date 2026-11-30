@@ -299,7 +299,7 @@ struct PeerInfoScreen: View {
         HStack(spacing: 8) {
             if let chat, !chat.isSelfTalk, !chat.isDeviceChat {
                 if chat.isMuted {
-                    actionButton("unmute", icon: "bell.slash.fill") {
+                    actionButton(String(localized: "unmute"), icon: "bell.slash.fill") {
                         Task {
                             await store.setMuted(seconds: 0); chatStore.reload()
                         }
@@ -311,12 +311,12 @@ struct PeerInfoScreen: View {
                         Button("Mute for 2 Days", systemImage: "calendar") { mute(2 * 86400) }
                         Button("Mute Forever", systemImage: "bell.slash", role: .destructive) { mute(nil) }
                     } label: {
-                        actionLabel("mute", icon: "bell.fill")
+                        actionLabel(String(localized: "mute"), icon: "bell.fill")
                     }
                     .buttonStyle(.pressDim)
                 }
             }
-            actionButton("search", icon: "magnifyingglass") { showsSearch = true }
+            actionButton(String(localized: "search"), icon: "magnifyingglass") { showsSearch = true }
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
                 Menu {
                     Button("Change Background", systemImage: "paintbrush") {
@@ -340,7 +340,7 @@ struct PeerInfoScreen: View {
                         }
                     }
                 } label: {
-                    actionLabel("more", icon: "ellipsis")
+                    actionLabel(String(localized: "more"), icon: "ellipsis")
                 }
                 .buttonStyle(.pressDim)
             }
@@ -386,7 +386,7 @@ struct PeerInfoScreen: View {
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title.capitalized)
+        .accessibilityLabel(title.localizedCapitalized)
     }
 
     // MARK: - Info card
@@ -414,7 +414,7 @@ struct PeerInfoScreen: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint("Copies the \(row.label)")
+                    .accessibilityHint(Text("Copies the \(row.label)", comment: "The value is a profile field: address or bio"))
                 }
             }
             .background(
@@ -429,8 +429,8 @@ struct PeerInfoScreen: View {
     private var infoRows: [(label: String, value: String, accent: Bool)] {
         var rows: [(String, String, Bool)] = []
         if let peer, !isGroup {
-            rows.append(("address", peer.address, true))
-            if !peer.status.isEmpty { rows.append(("bio", peer.status, false)) }
+            rows.append((String(localized: "address"), peer.address, true))
+            if !peer.status.isEmpty { rows.append((String(localized: "bio"), peer.status, false)) }
         }
         return rows
     }
@@ -509,9 +509,9 @@ struct PeerInfoScreen: View {
                         image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                         size: 40)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(member.id == 1 ? "You" : member.displayName)
+                        Text(member.id == 1 ? String(localized: "You") : member.displayName)
                             .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)
-                        Text(member.id == 1 ? "online" : PeerStatus.lastSeen(member.lastSeen))
+                        Text(member.id == 1 ? String(localized: "online") : PeerStatus.lastSeen(member.lastSeen))
                             .font(.system(size: 15))
                             .foregroundStyle(member.id == 1 ? theme.accent : theme.list.secondaryText).lineLimit(1)
                     }
@@ -537,7 +537,8 @@ struct PeerInfoScreen: View {
                 } label: {
                     row(
                         icon: message.viewType == "Voice" ? "waveform" : message.viewType == "Audio" ? "music.note" : "doc.fill",
-                        title: message.viewType == "Voice" ? message.sender.displayName : (message.fileName ?? "File"),
+                        title: message.viewType == "Voice"
+                            ? message.sender.displayName : (message.fileName ?? String(localized: "File")),
                         detail: fileDetail(message))
                 }
                 .buttonStyle(.plain)
@@ -611,18 +612,19 @@ struct PeerInfoScreen: View {
 
     private var confirmationTitle: String {
         switch confirmation {
-        case .clear: "Delete all messages in this chat?"
-        case .block: "Block \(chat?.name ?? "this user")?"
-        case .leave: "Leave this group?"
+        case .clear: String(localized: "Delete all messages in this chat?")
+        case .block:
+            chat.map { String(localized: "Block \($0.name)?") } ?? String(localized: "Block this user?")
+        case .leave: String(localized: "Leave this group?")
         case nil: ""
         }
     }
 
     private func confirmationAction(_ kind: Confirmation) -> String {
         switch kind {
-        case .clear: "Clear Messages"
-        case .block: "Block User"
-        case .leave: "Leave Group"
+        case .clear: String(localized: "Clear Messages")
+        case .block: String(localized: "Block User")
+        case .leave: String(localized: "Leave Group")
         }
     }
 
@@ -717,7 +719,7 @@ private struct PeerInfoSearch: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Text(message.isOutgoing ? "You" : message.sender.displayName)
+                            Text(message.isOutgoing ? String(localized: "You") : message.sender.displayName)
                                 .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText)
                             Spacer()
                             Text(message.date.formatted(date: .abbreviated, time: .omitted))

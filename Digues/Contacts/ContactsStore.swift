@@ -51,6 +51,6 @@ enum ContactStatus {
         locale: Locale = .current
     ) -> String? {
         guard lastSeen > 0 else { return nil }
-        return PeerStatus.lastSeen(lastSeen, now: now, calendar: calendar, locale: locale, today: "at")
+        return PeerStatus.lastSeen(lastSeen, now: now, calendar: calendar, locale: locale, namesToday: false)
     }
 }

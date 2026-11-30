@@ -50,7 +50,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.isScrollEnabled = false
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
-        view.accessibilityLabel = "Message"
+        view.accessibilityLabel = String(localized: "Message")
         return view
     }
 

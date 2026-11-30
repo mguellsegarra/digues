@@ -18,7 +18,7 @@ struct FileBubbleRow<Meta: View>: View {
             FileTextLayout(hasFileSize: message.fileBytes != nil) {
                 // The size line starts 1pt above the title's bottom.
                 VStack(alignment: .leading, spacing: -1) {
-                    Text(message.fileName ?? "File")
+                    Text(message.fileName ?? String(localized: "File"))
                         .font(.system(size: 16))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
                     if let description {
@@ -44,7 +44,7 @@ struct FileBubbleRow<Meta: View>: View {
 
     private var description: String? {
         if state == "InProgress" { return FileTextLayout.downloadingLabel }
-        return BubbleFormat.fileSize(message.fileBytes) ?? (message.viewType == "Webxdc" ? "App" : nil)
+        return BubbleFormat.fileSize(message.fileBytes) ?? (message.viewType == "Webxdc" ? String(localized: "App") : nil)
     }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
@@ -73,7 +73,7 @@ struct FileBubbleRow<Meta: View>: View {
 
 private struct FileTextLayout: Layout {
     let hasFileSize: Bool
-    static let downloadingLabel = "Downloading…"
+    static let downloadingLabel = String(localized: "Downloading…")
 
     // Reserve a pair of byte counts, or the download label when the message carries no size.
     private static let transferWidth = labelWidth("888.8 MB / 888.8 MB")

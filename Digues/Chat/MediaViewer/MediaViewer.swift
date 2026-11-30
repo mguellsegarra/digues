@@ -451,9 +451,9 @@ enum MediaViewerFormat {
             Date.FormatStyle(
                 date: .omitted, time: .shortened, locale: locale, calendar: calendar,
                 timeZone: calendar.timeZone))
-        if calendar.isDate(date, inSameDayAs: now) { return "today at \(time)" }
+        if calendar.isDate(date, inSameDayAs: now) { return String(localized: "today at \(time)") }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
-            return "yesterday at \(time)"
+            return String(localized: "yesterday at \(time)")
         }
         return date.formatted(
             Date.FormatStyle(

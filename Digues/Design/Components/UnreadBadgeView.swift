@@ -87,10 +87,10 @@ public struct UnreadBadgeView: View {
 
     private var accessibilityText: String {
         if count > 0 {
-            let suffix = isMuted ? ", muted" : ""
-            return count == 1 ? "1 unread message\(suffix)" : "\(count) unread messages\(suffix)"
+            return isMuted
+                ? String(localized: "\(count) unread messages, muted") : String(localized: "\(count) unread messages")
         }
-        return "Marked unread"
+        return String(localized: "Marked unread")
     }
 }
 

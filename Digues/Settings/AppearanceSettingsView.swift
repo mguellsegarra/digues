@@ -171,15 +171,24 @@ struct AppearancePreviewCard: View {
 
     var body: some View {
         VStack(spacing: 2 * (DiguesMetrics.Bubble.clusterEndInset + hairline)) {
-            SampleBubble(text: "Did you see the sunset yesterday?", direction: .incoming, time: "21:14")
-            SampleBubble(text: "Yes! The whole sky turned orange 🌅", direction: .outgoing, time: "21:15", status: .read)
-            SampleBubble(text: "Next time let’s watch it from the beach", direction: .incoming, time: "21:16")
+            SampleBubble(
+                text: String(localized: "Did you see the sunset yesterday?"), direction: .incoming, time: Self.time(21, 14))
+            SampleBubble(
+                text: String(localized: "Yes! The whole sky turned orange 🌅"), direction: .outgoing, time: Self.time(21, 15),
+                status: .read)
+            SampleBubble(
+                text: String(localized: "Next time let’s watch it from the beach"), direction: .incoming, time: Self.time(21, 16))
         }
         .padding(.horizontal, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { ChatWallpaperView() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Chat preview")
+    }
+
+    private static func time(_ hour: Int, _ minute: Int) -> String {
+        let date = Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: .now) ?? .now
+        return BubbleTimestampView.formatTime(date)
     }
 }
 

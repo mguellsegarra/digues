@@ -145,7 +145,7 @@ struct AttachmentSheet: View {
         ZStack {
             title
             HStack {
-                glassButton("xmark", label: "Close") { dismiss() }
+                glassButton("xmark", label: String(localized: "Close")) { dismiss() }
                 Spacer()
                 if isSelecting {
                     Menu {
@@ -177,8 +177,8 @@ struct AttachmentSheet: View {
         } else if usesPhotoKit && selectedCount > 0 {
             // "All | N Selected" segments; the second shows only the picked items.
             HStack(spacing: 0) {
-                segment("All", isOn: !showsSelectedOnly) { showsSelectedOnly = false }
-                segment("\(selectedCount) Selected", isOn: showsSelectedOnly) { showsSelectedOnly = true }
+                segment(String(localized: "All"), isOn: !showsSelectedOnly) { showsSelectedOnly = false }
+                segment(String(localized: "\(selectedCount) Selected"), isOn: showsSelectedOnly) { showsSelectedOnly = true }
             }
             .padding(3)
             .diguesGlassPill(.panel)
@@ -200,7 +200,7 @@ struct AttachmentSheet: View {
                     library.select(album.collection)
                 } label: {
                     Text(PhotoLibrary.title(album.collection))
-                    Text("\(album.count)")
+                    Text(album.count, format: .number)
                 }
             }
         } label: {
@@ -321,12 +321,12 @@ struct AttachmentSheet: View {
             Section {
                 let accent = theme.accent
                 PhotosPicker(selection: $galleryFileItems, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
-                    Self.fileRow("Select from Gallery", icon: "photo.on.rectangle", accent: accent)
+                    Self.fileRow(String(localized: "Select from Gallery"), icon: "photo.on.rectangle", accent: accent)
                 }
                 Button {
                     showsFileImporter = true
                 } label: {
-                    Self.fileRow("Select from Files", icon: "folder", accent: theme.accent)
+                    Self.fileRow(String(localized: "Select from Files"), icon: "folder", accent: theme.accent)
                 }
             }
             .listRowBackground(theme.list.blockCardBackground)
@@ -349,8 +349,8 @@ struct AttachmentSheet: View {
     /// Floating glass tab capsule: 62pt tall, 160pt wide for two tabs, Liquid Lens behind the selection.
     private var tabBar: some View {
         HStack(spacing: 0) {
-            tabButton(.gallery, title: "Gallery", icon: "photo.fill")
-            tabButton(.file, title: "File", icon: "doc.fill")
+            tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
+            tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
         }
         .padding(3)
         .frame(width: 160, height: 62)

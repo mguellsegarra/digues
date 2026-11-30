@@ -113,7 +113,7 @@ struct NewGroupNameView: View {
                 if members == nil { Text("People join your channel with its invite link. Only you can post.") }
             }
             if let members {
-                Section("\(members.count) member\(members.count == 1 ? "" : "s")") {
+                Section("\(members.count) members") {
                     ForEach(members.sorted { $0.displayName < $1.displayName }) {
                         ContactRow(contact: $0).listRowInsets(EdgeInsets())
                     }
@@ -214,7 +214,7 @@ struct NewContactView: View {
                 let kind = try await client.request("check_qr", [accountId, qr], as: QRResult.self).kind
                 // askVerifyContact = someone's invite; askVerifyGroup = a group invite.
                 guard kind == "askVerifyContact" || kind == "askVerifyGroup" else {
-                    throw OnboardingError("That isn't a Delta Chat invite link.")
+                    throw OnboardingError(String(localized: "That isn't a Delta Chat invite link."))
                 }
                 open(try await client.request("secure_join", [accountId, qr], as: Int.self))
             } catch {

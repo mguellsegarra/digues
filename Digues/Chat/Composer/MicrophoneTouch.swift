@@ -22,8 +22,8 @@ struct MicrophoneTouch: UIViewRepresentable {
             super.init(frame: frame)
             isAccessibilityElement = true
             accessibilityTraits = .button
-            accessibilityLabel = "Record voice message"
-            accessibilityHint = "Double tap to start a locked recording."
+            accessibilityLabel = String(localized: "Record voice message")
+            accessibilityHint = String(localized: "Double tap to start a locked recording.")
         }
         required init?(coder: NSCoder) { fatalError() }
 

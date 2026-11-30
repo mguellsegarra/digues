@@ -230,19 +230,19 @@ public struct AvatarView: View {
         if !name.isEmpty { return name }
         switch style {
         case .peer:
-            return "Avatar"
+            return String(localized: "Avatar")
         case .deviceMessages:
-            return "Device Messages"
+            return String(localized: "Device Messages")
         case .savedMessages:
-            return "Saved Messages"
+            return String(localized: "Saved Messages")
         case .contactRequests:
-            return "Contact Requests"
+            return String(localized: "Contact Requests")
         case .archived:
-            return "Archived Chats"
+            return String(localized: "Archived Chats")
         case .deletedAccount:
-            return "Deleted Account"
+            return String(localized: "Deleted Account")
         case .symbol:
-            return "Avatar"
+            return String(localized: "Avatar")
         }
     }
 }

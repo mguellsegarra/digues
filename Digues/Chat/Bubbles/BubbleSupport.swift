@@ -238,13 +238,10 @@ enum BubbleFormat {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
     }
 
-    /// Reaction count: 1234 -> "1.2K", 2_000_000 -> "2M". Truncates, so the count never reads higher than it is.
-    static func compactCount(_ count: Int) -> String {
-        for (unit, suffix) in [(1_000_000, "M"), (1000, "K")] where count >= unit {
-            let tenth = count % unit / (unit / 10)
-            return "\(count / unit)" + (tenth == 0 ? "" : ".\(tenth)") + suffix
-        }
-        return "\(count)"
+    /// Reaction count in the locale's compact notation: 1234 -> "1.2K" ("1,2 k" in Catalan). Truncates, so the count never reads higher than it is.
+    static func compactCount(_ count: Int, locale: Locale = .current) -> String {
+        count.formatted(
+            .number.notation(.compactName).precision(.fractionLength(0...1)).rounded(rule: .down).locale(locale))
     }
 }
 
