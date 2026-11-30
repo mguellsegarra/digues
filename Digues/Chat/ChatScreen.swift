@@ -34,6 +34,7 @@ private struct ChatScreenContent: View {
     @State private var forwarding: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
+    @State private var keyboardHold = KeyboardHold()
     @Environment(\.diguesTheme) private var theme
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem? = nil) {
@@ -59,6 +60,8 @@ private struct ChatScreenContent: View {
         .background { ChatWallpaperView().ignoresSafeArea() }
         .safeAreaInset(edge: .top, spacing: 0) { topBars }
         .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
+        .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         .navigationTitle(store.chat?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

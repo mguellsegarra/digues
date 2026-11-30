@@ -178,6 +178,7 @@ struct ChatListContent: View {
     @State private var scrollOffset: CGFloat = 0
     /// The list's top safe area (status bar + navigation bar), to pin the active field under the status bar.
     @State private var safeTop: CGFloat = 0
+    @State private var keyboardHold = KeyboardHold()
 
     private static let searchBandID = "search-band"
 
@@ -210,6 +211,8 @@ struct ChatListContent: View {
                 .overlay(alignment: .top) {
                     if let searchActive { searchBand(searchActive) }
                 }
+                .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
+                .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         }
     }
 
