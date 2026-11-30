@@ -74,7 +74,9 @@ enum MessageMarkup {
     /// The message split into blocks with inline styles; cached, since every layout pass asks again.
     static func format(_ text: String) -> Formatted {
         if let hit = cache.object(forKey: text as NSString) { return hit.value }
-        let formatted = Formatted(blocks: blocks(in: text))
+        // Markup scans are quadratic in the worst case; a huge message shows as plain text with its links.
+        let formatted = Formatted(blocks: text.utf16.count > maxMarkupLength
+                                  ? [.paragraph(InlineParser(text).build())] : blocks(in: text))
         cache.setObject(Box(formatted), forKey: text as NSString)
         return formatted
     }
@@ -111,9 +113,11 @@ enum MessageMarkup {
         return text as String
     }
 
+    static let maxMarkupLength = 16_000
+
     private static let markupCharacters = CharacterSet(charactersIn: "*_~`|[#>\\")
     private static func mightContainMarkup(_ text: String) -> Bool {
-        text.rangeOfCharacter(from: markupCharacters) != nil
+        text.utf16.count <= maxMarkupLength && text.rangeOfCharacter(from: markupCharacters) != nil
     }
 
     // MARK: Blocks
@@ -370,7 +374,8 @@ enum MessageMarkup {
                 for k in shown.location..<NSMaxRange(shown) { urls[k] = url; hides[k] = hidden }
             }
             let text = display as String
-            for match in MessageLinks.matches(in: text) {
+            // A message must not reach the internal copy and confirm actions.
+            for match in MessageLinks.matches(in: text) where MessageTextAction(match.url) == nil {
                 let range = match.range
                 guard !(range.location..<NSMaxRange(range)).contains(where: { styles[$0].contains(.code) || urls[$0] != nil })
                 else { continue }

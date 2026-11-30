@@ -96,6 +96,19 @@ struct MessageMarkupTests {
         #expect(kinds.contains { $0 == ("\"hi\"", .string) })
     }
 
+    @Test func hugeMessagesSkipMarkup() {
+        let text = String(repeating: "[**a ", count: 5000)
+        let formatted = MessageMarkup.format(text)
+        #expect(formatted.blocks == [.paragraph(MessageMarkup.Inline(text: text, runs: [
+            MessageMarkup.Run(range: NSRange(location: 0, length: (text as NSString).length), style: [], link: nil),
+        ]))])
+    }
+
+    @Test func messagesCannotTriggerInternalActions() throws {
+        let copy = try #require(MessageTextAction.url(copying: "x"))
+        #expect(MessageMarkup.inline("tap \(copy.absoluteString) now").runs.allSatisfy { $0.link == nil })
+    }
+
     @MainActor @Test func formatMenuWrapsAndUnwraps() {
         let view = ComposerTextView.InputView()
         view.text = "say hello now"

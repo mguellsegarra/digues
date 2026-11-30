@@ -351,7 +351,7 @@ extension MessageMarkup {
         defer { storage.endEditing() }
         storage.setAttributes([.font: MessageTextStyle.uiFont([], base: base), .foregroundColor: textColor,
                                .paragraphStyle: paragraph], range: NSRange(location: 0, length: length))
-        guard length > 0, text.rangeOfCharacter(from: CharacterSet(charactersIn: "*_~`|[#\\")) != nil else { return }
+        guard length > 0, length <= maxMarkupLength, text.rangeOfCharacter(from: CharacterSet(charactersIn: "*_~`|[#\\")) != nil else { return }
         let parsed = sourceStyles(text)
         var styles = [Style](repeating: [], count: length)
         for (range, style) in parsed.styles where NSMaxRange(range) <= length {
