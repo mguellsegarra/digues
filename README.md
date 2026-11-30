@@ -16,14 +16,16 @@
 <p align="center">
   <a href="#features">Features</a> &nbsp; · &nbsp;
   <a href="#build-and-run">Build & Run</a> &nbsp; · &nbsp;
+  <a href="https://github.com/mguellsegarra/chatmail-swift">chatmail-swift</a> &nbsp; · &nbsp;
   <a href="#credits">Credits</a>
 </p>
 
 ---
 
-Digues is a Swift and SwiftUI messenger built on [chatmail core](https://github.com/chatmail/core), the Rust engine
-behind Delta Chat. It talks to the core through the same JSON-RPC API as `deltachat-rpc-server`, in-process, via
-[chatmail-swift](https://github.com/mguellsegarra/chatmail-swift).
+Digues is a Swift and SwiftUI messenger built on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift),
+our Swift package for [chatmail core](https://github.com/chatmail/core), the Rust engine behind Delta Chat. The
+package runs the core in-process and speaks the same JSON-RPC API as `deltachat-rpc-server`; the app imports it
+as `Chatmail`.
 
 The product and core model follow [Parla](https://github.com/trufae/parla), the GTK Delta Chat client: same RPC
 calls, same multi-relay onboarding. Digues is a work in progress.
