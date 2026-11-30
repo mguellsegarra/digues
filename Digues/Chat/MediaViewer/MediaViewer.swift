@@ -30,8 +30,12 @@ struct MediaViewer: View {
         /// Its bubble stays hidden while the picture flies.
         let message: ChatMessage
         let image: UIImage
+        /// The bubble's own drawing of the media, under the picture.
+        let bubble: UIImage?
         let source: CGRect
         var expanded: Bool
+        /// The picture over the bubble drawing: faded out at the start of a close, in at the start of an open.
+        var showsPicture: Bool
         var offset: CGFloat = 0
     }
 
@@ -69,7 +73,8 @@ struct MediaViewer: View {
             bottomSafeArea = $0
         }
         .environment(\.colorScheme, .dark)  // the gallery always uses the dark theme
-        .statusBarHidden(!showsChrome || isDismissing)
+        // The chat shows the status bar, so a close brings it back at once instead of on its last frame.
+        .statusBarHidden(!showsChrome && !isDismissing)
         .presentationBackground(.clear)
         .onAppear {
             playCurrent()
@@ -147,12 +152,14 @@ struct MediaViewer: View {
             withAnimation(.linear(duration: 0.2)) { isOpen = true }
             return
         }
+        let bubble = source.snapshot(message)
         source.setHidden(message, true)
-        hero = Hero(message: message, image: image, source: rect, expanded: false)
+        hero = Hero(message: message, image: image, bubble: bubble, source: rect, expanded: false, showsPicture: false)
         // Insert first, animate on the next pass; a timer, not a completion, ends it (completions can be dropped).
         transition = Task {
             try await pause(.milliseconds(16))  // one frame at the start state
             withAnimation(Self.heroCurve) { hero?.expanded = true }
+            withAnimation(.linear(duration: 0.1)) { hero?.showsPicture = true }
             // The black and the chrome fade in faster than the picture grows.
             withAnimation(.linear(duration: 0.15)) { isOpen = true }
             try await pause(Self.heroDuration)
@@ -185,8 +192,11 @@ struct MediaViewer: View {
         playbacks.pauseAll()
         if let current, let source, let rect = source.frame(current), let image = heroImage(current) {
             // The picture swaps for the hero at once; only the black and the chrome fade (0.1 s).
+            let bubble = source.snapshot(current)
             source.setHidden(current, true)
-            hero = Hero(message: current, image: image, source: rect, expanded: true, offset: dragDistance)
+            hero = Hero(
+                message: current, image: image, bubble: bubble, source: rect, expanded: true, showsPicture: true,
+                offset: dragDistance)
             withAnimation(.linear(duration: 0.1)) { isDismissing = true }
             transition = Task {
                 try await pause(.milliseconds(16))  // one frame at the start state
@@ -195,6 +205,8 @@ struct MediaViewer: View {
                     hero?.offset = 0
                     dragDistance = 0
                 }
+                // Like GalleryUI, the bubble drawing shows within 0.08 s, so the flight lands on the bubble itself.
+                withAnimation(.linear(duration: 0.08)) { hero?.showsPicture = false }
                 try await pause(Self.heroDuration)
                 source.setHidden(current, false)
                 var transaction = Transaction()
@@ -220,12 +232,17 @@ struct MediaViewer: View {
                 let source = hero.source.offsetBy(dx: -global.minX, dy: -global.minY)
                 let fitted = AVMakeRect(aspectRatio: hero.image.size, insideRect: bounds).offsetBy(dx: 0, dy: hero.offset)
                 let rect = hero.expanded ? fitted : source
-                Image(uiImage: hero.image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: rect.width, height: rect.height)
-                    .clipShape(RoundedRectangle(cornerRadius: hero.expanded ? 0 : 15, style: .continuous))
-                    .position(x: rect.midX, y: rect.midY)
+                ZStack {
+                    if let bubble = hero.bubble { Image(uiImage: bubble).resizable() }
+                    Image(uiImage: hero.image)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: rect.width, height: rect.height)
+                        .clipShape(RoundedRectangle(cornerRadius: hero.expanded ? 0 : 15, style: .continuous))
+                        .opacity(hero.showsPicture || hero.bubble == nil ? 1 : 0)
+                }
+                .frame(width: rect.width, height: rect.height)
+                .position(x: rect.midX, y: rect.midY)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)

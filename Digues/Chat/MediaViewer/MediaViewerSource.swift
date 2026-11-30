@@ -9,6 +9,8 @@ struct MediaViewerSource {
     var frame: (ChatMessage) -> CGRect?
     /// Hides the source while the viewer shows it (GalleryUI hides the bubble's media during the transition).
     var setHidden: (ChatMessage, Bool) -> Void
+    /// The media as the bubble draws it (corners, border, date), flown under the picture so the flight lands on it.
+    var snapshot: (ChatMessage) -> UIImage?
 
     /// Finds visible history cells in the key window.
     static let history = MediaViewerSource(
@@ -19,6 +21,12 @@ struct MediaViewerSource {
         setHidden: { message, hidden in
             guard let (cell, rect) = locate(message) else { return }
             cell.setExtracted(hidden ? rect : nil)
+        },
+        snapshot: { message in
+            guard let (cell, rect) = locate(message) else { return nil }
+            return UIGraphicsImageRenderer(bounds: rect).image { _ in
+                cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+            }
         })
 
     /// The media part of the bubble: a caption below the picture is not part of the transition.
