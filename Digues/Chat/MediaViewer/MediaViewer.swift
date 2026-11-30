@@ -27,11 +27,13 @@ struct MediaViewer: View {
     @State private var transition: Task<Void, any Error>?
 
     private struct Hero {
+        /// A new flight gets a new view, so its onAppear starts it even when it replaces one mid-air.
+        let id = UUID()
         /// Its bubble stays hidden while the picture flies.
         let message: ChatMessage
         let image: UIImage
-        /// The bubble's own drawing of the media, under the picture.
-        let bubble: UIImage?
+        /// Removes the bubble's own drawing flying inside the chat (MediaViewerSource.flyBubble).
+        let removeCopy: (() -> Void)?
         let source: CGRect
         var expanded: Bool
         /// The picture over the bubble drawing: faded out at the start of a close, in at the start of an open.
@@ -152,16 +154,12 @@ struct MediaViewer: View {
             withAnimation(.linear(duration: 0.2)) { isOpen = true }
             return
         }
-        let bubble = source.snapshot(message)
+        let removeCopy = source.flyBubble(message, expandedRect(image, offset: 0), false)
         source.setHidden(message, true)
-        hero = Hero(message: message, image: image, bubble: bubble, source: rect, expanded: false, showsPicture: false)
-        // Insert first, animate on the next pass; a timer, not a completion, ends it (completions can be dropped).
+        hero = Hero(
+            message: message, image: image, removeCopy: removeCopy, source: rect, expanded: false, showsPicture: false)
+        // The hero's onAppear starts the flight; a timer, not a completion, ends it (completions can be dropped).
         transition = Task {
-            try await pause(.milliseconds(16))  // one frame at the start state
-            withAnimation(Self.heroCurve) { hero?.expanded = true }
-            withAnimation(.linear(duration: 0.1)) { hero?.showsPicture = true }
-            // The black and the chrome fade in faster than the picture grows.
-            withAnimation(.linear(duration: 0.15)) { isOpen = true }
             try await pause(Self.heroDuration)
             endHero()
         }
@@ -174,17 +172,46 @@ struct MediaViewer: View {
     }
 
     private func endHero() {
-        if let hero { source?.setHidden(hero.message, false) }
+        if let hero {
+            source?.setHidden(hero.message, false)
+            hero.removeCopy?()
+        }
         hero = nil
+    }
+
+    /// The picture fitted to the screen, where the pager shows it; window coordinates.
+    private func expandedRect(_ image: UIImage, offset: CGFloat) -> CGRect {
+        AVMakeRect(aspectRatio: image.size, insideRect: UIApplication.shared.activeWindow?.bounds ?? .zero)
+            .offsetBy(dx: 0, dy: offset)
     }
 
     private func finish() {
         if let onClose { onClose() } else { dismiss() }
     }
 
-    /// The flight's 0.25 s plus margin: the animation starts a frame or two after withAnimation, and handing over
-    /// at exactly 0.25 s cut its last frames short (a jump at the end).
+    /// The flight's 0.25 s plus margin: handing over at exactly 0.25 s cut its last frames short (a jump at the end).
     private static let heroDuration = Duration.milliseconds(320)
+
+    /// Starts the flight in the same frame the hero first shows, like GalleryUI; waiting a pass for it first
+    /// froze the picture for a few frames on a device.
+    private func fly() {
+        guard let hero else { return }
+        if hero.expanded {
+            withAnimation(Self.heroCurve) {
+                self.hero?.expanded = false
+                self.hero?.offset = 0
+                dragDistance = 0
+            }
+            // Like GalleryUI, the picture gives way to the bubble's drawing within 0.08 s, so the flight lands on the
+            // bubble itself, under the composer.
+            withAnimation(.linear(duration: 0.08)) { self.hero?.showsPicture = false }
+        } else {
+            withAnimation(Self.heroCurve) { self.hero?.expanded = true }
+            withAnimation(.linear(duration: 0.1)) { self.hero?.showsPicture = true }
+            // The black and the chrome fade in faster than the picture grows.
+            withAnimation(.linear(duration: 0.15)) { isOpen = true }
+        }
+    }
 
     /// Shrinks the current picture back into its bubble when it is on screen; otherwise the old fade.
     private func close() {
@@ -194,23 +221,15 @@ struct MediaViewer: View {
         playbacks.pauseAll()
         if let current, let source, let rect = source.frame(current), let image = heroImage(current) {
             // The picture swaps for the hero at once; only the black and the chrome fade (0.1 s).
-            let bubble = source.snapshot(current)
+            let removeCopy = source.flyBubble(current, expandedRect(image, offset: dragDistance), true)
             source.setHidden(current, true)
             hero = Hero(
-                message: current, image: image, bubble: bubble, source: rect, expanded: true, showsPicture: true,
+                message: current, image: image, removeCopy: removeCopy, source: rect, expanded: true, showsPicture: true,
                 offset: dragDistance)
             withAnimation(.linear(duration: 0.1)) { isDismissing = true }
             transition = Task {
-                try await pause(.milliseconds(16))  // one frame at the start state
-                withAnimation(Self.heroCurve) {
-                    hero?.expanded = false
-                    hero?.offset = 0
-                    dragDistance = 0
-                }
-                // Like GalleryUI, the bubble drawing shows within 0.08 s, so the flight lands on the bubble itself.
-                withAnimation(.linear(duration: 0.08)) { hero?.showsPicture = false }
                 try await pause(Self.heroDuration)
-                source.setHidden(current, false)
+                endHero()  // the bubble comes back as its copy goes, in one frame
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) { finish() }
@@ -234,21 +253,19 @@ struct MediaViewer: View {
                 let source = hero.source.offsetBy(dx: -global.minX, dy: -global.minY)
                 let fitted = AVMakeRect(aspectRatio: hero.image.size, insideRect: bounds).offsetBy(dx: 0, dy: hero.offset)
                 let rect = hero.expanded ? fitted : source
-                ZStack {
-                    if let bubble = hero.bubble { Image(uiImage: bubble).resizable() }
-                    Image(uiImage: hero.image)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: rect.width, height: rect.height)
-                        .clipShape(RoundedRectangle(cornerRadius: hero.expanded ? 0 : 15, style: .continuous))
-                        .opacity(hero.showsPicture || hero.bubble == nil ? 1 : 0)
-                }
-                .frame(width: rect.width, height: rect.height)
-                .position(x: rect.midX, y: rect.midY)
+                Image(uiImage: hero.image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: rect.width, height: rect.height)
+                    .clipShape(RoundedRectangle(cornerRadius: hero.expanded ? 0 : 15, style: .continuous))
+                    .opacity(hero.showsPicture || hero.removeCopy == nil ? 1 : 0)
+                    .position(x: rect.midX, y: rect.midY)
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .id(hero.id)
+            .onAppear(perform: fly)
         }
     }
 

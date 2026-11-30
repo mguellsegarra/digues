@@ -9,8 +9,10 @@ struct MediaViewerSource {
     var frame: (ChatMessage) -> CGRect?
     /// Hides the source while the viewer shows it (GalleryUI hides the bubble's media during the transition).
     var setHidden: (ChatMessage, Bool) -> Void
-    /// The media as the bubble draws it (corners, border, date), flown under the picture so the flight lands on it.
-    var snapshot: (ChatMessage) -> UIImage?
+    /// Flies the bubble's own drawing (corners, border, date) between `expanded` (window coordinates) and the
+    /// bubble, inside the chat under its bars and composer like GalleryUI's transition surface. Core Animation runs
+    /// it, so a busy main thread doesn't stall it. Returns what removes it; nil when the bubble is off screen.
+    var flyBubble: (_ message: ChatMessage, _ expanded: CGRect, _ closing: Bool) -> (() -> Void)?
 
     /// Finds visible history cells in the key window.
     static let history = MediaViewerSource(
@@ -22,10 +24,30 @@ struct MediaViewerSource {
             guard let (cell, rect) = locate(message) else { return }
             cell.setExtracted(hidden ? rect : nil)
         },
-        snapshot: { message in
-            guard let (cell, rect) = locate(message) else { return nil }
-            return UIGraphicsImageRenderer(bounds: rect).image { _ in
-                cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+        flyBubble: { message, expanded, closing in
+            guard let (cell, rect) = locate(message), let list = cell.superview, let surface = list.superview else {
+                return nil
+            }
+            let copy = UIImageView(
+                image: UIGraphicsImageRenderer(bounds: rect).image { _ in
+                    cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+                })
+            let bubble = cell.contentView.convert(rect, to: surface)
+            let full = surface.convert(expanded, from: nil)
+            copy.frame = closing ? full : bubble
+            copy.alpha = closing ? 0 : 1
+            surface.insertSubview(copy, aboveSubview: list)
+            // GalleryUI's 0.25 s curve; the copy shows within 0.025 s on a close and fades out over an open.
+            let flight = UIViewPropertyAnimator(
+                duration: 0.25, controlPoint1: CGPoint(x: 0.38, y: 0.7), controlPoint2: CGPoint(x: 0.125, y: 1)
+            ) { copy.frame = closing ? bubble : full }
+            flight.startAnimation()
+            UIView.animate(withDuration: closing ? 0.025 : 0.25, delay: 0, options: .curveLinear) {
+                copy.alpha = closing ? 1 : 0
+            }
+            return {
+                flight.stopAnimation(true)
+                copy.removeFromSuperview()
             }
         })
 
