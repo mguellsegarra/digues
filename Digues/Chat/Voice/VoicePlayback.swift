@@ -1,6 +1,7 @@
 import AVFAudio
-import UIKit
+import Chatmail
 import Observation
+import UIKit
 
 /// One transport is shared by chat bubbles and the composer's unsent preview.
 @MainActor @Observable
@@ -8,6 +9,7 @@ final class VoicePlayback {
     static let shared = VoicePlayback()
     private(set) var url: URL?
     private(set) var messageID: Int?
+    private(set) var sender: String?
     private(set) var position = 0.0
     private(set) var duration = 0.0
     private(set) var playing = false
@@ -33,14 +35,15 @@ final class VoicePlayback {
         player = nil
         url = nil
         messageID = nil
+        sender = nil
         position = 0
         duration = 0
         playing = false
     }
 
-    func toggle(_ file: URL, messageID: Int?) throws {
+    func toggle(_ file: URL, messageID: Int?, sender: String? = nil) throws {
         guard !recording else { return }
-        try select(file, messageID: messageID)
+        try select(file, messageID: messageID, sender: sender)
         guard let player else { return }
         if playing {
             player.pause()
@@ -52,12 +55,14 @@ final class VoicePlayback {
             return
         }
         setEarMode(true)
-        try applyRoute()
-        try AVAudioSession.sharedInstance().setActive(true)
-        guard player.play() else {
+        do {
+            try applyRoute()
+            try AVAudioSession.sharedInstance().setActive(true)
+            guard player.play() else { throw CocoaError(.fileReadUnknown) }
+        } catch {
             setEarMode(false)
             deactivate()
-            throw CocoaError(.fileReadUnknown)
+            throw error
         }
         playing = true
         clock = Task { [weak self] in
@@ -72,14 +77,14 @@ final class VoicePlayback {
         }
     }
 
-    func seek(_ fraction: Double, in file: URL, messageID: Int?) throws {
+    func seek(_ fraction: Double, in file: URL, messageID: Int?, sender: String? = nil) throws {
         guard !recording else { return }
-        try select(file, messageID: messageID)
+        try select(file, messageID: messageID, sender: sender)
         position = min(1, max(0, fraction)) * duration
         player?.currentTime = position
     }
 
-    private func select(_ file: URL, messageID: Int?) throws {
+    private func select(_ file: URL, messageID: Int?, sender: String?) throws {
         guard url != file || self.messageID != messageID else { return }
         stop()
         let opened = try AVAudioPlayer(contentsOf: file)
@@ -87,6 +92,7 @@ final class VoicePlayback {
         duration = opened.duration
         url = file
         self.messageID = messageID
+        self.sender = sender
     }
 
     /// Raise to listen (upstream deltachat-ios #3267): while playing, the proximity sensor blanks the
@@ -114,7 +120,9 @@ final class VoicePlayback {
     /// The receiver only when the phone is at the ear and nothing external (headphones, Bluetooth) is connected.
     private func applyRoute() throws {
         let session = AVAudioSession.sharedInstance()
-        let builtIn = session.currentRoute.outputs.allSatisfy { $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver }
+        let builtIn = session.currentRoute.outputs.allSatisfy {
+            $0.portType == .builtInSpeaker || $0.portType == .builtInReceiver
+        }
         if proximityObserver != nil && UIDevice.current.proximityState && builtIn {
             // .playAndRecord defaults to the receiver; no mic is opened without an input node.
             try session.setCategory(.playAndRecord, mode: .default)
@@ -128,3 +136,6 @@ final class VoicePlayback {
     }
 }
 
+extension ChatMessage {
+    var voiceSenderName: String { isOutgoing ? "You" : sender.displayName }
+}

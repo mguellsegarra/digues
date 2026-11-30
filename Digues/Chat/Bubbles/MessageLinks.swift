@@ -7,8 +7,9 @@ import UIKit
 
 /// Links, e-mail addresses and phone numbers in message text, as text entities.
 enum MessageLinks {
-    private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue
-                                                      | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
+    private static let detector = try? NSDataDetector(
+        types: NSTextCheckingResult.CheckingType.link.rawValue
+            | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
 
     struct Match: Equatable {
         let range: NSRange
@@ -20,7 +21,8 @@ enum MessageLinks {
         return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { result in
             if let url = result.url { return Match(range: result.range, url: url) }
             if let phone = result.phoneNumber,
-               let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" }) {
+                let url = URL(string: "tel:" + phone.filter { $0.isNumber || $0 == "+" })
+            {
                 return Match(range: result.range, url: url)
             }
             return nil
@@ -33,18 +35,21 @@ enum MessageLinks {
         ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased())
     }
 
-    /// The first web link, the one the preview is built for.
-    static func firstWebURL(in text: String) -> URL? {
-        matches(in: text).lazy.map(\.url).first { ["http", "https"].contains($0.scheme?.lowercased()) }
+    static func webURLs(in text: String) -> [URL] {
+        matches(in: text).map(\.url).filter { ["http", "https"].contains($0.scheme?.lowercased()) }
     }
+
+    /// The first web link, the one the preview is built for.
+    static func firstWebURL(in text: String) -> URL? { webURLs(in: text).first }
 
     /// Text with links coloured and underlined in the bubble's link colour (messageTheme.linkTextColor).
     static func attributed(_ text: String, linkColor: Color) -> AttributedString {
         var result = AttributedString(text)
         for match in matches(in: text) {
             guard let range = Range(match.range, in: text),
-                  let lower = AttributedString.Index(range.lowerBound, within: result),
-                  let upper = AttributedString.Index(range.upperBound, within: result) else { continue }
+                let lower = AttributedString.Index(range.lowerBound, within: result),
+                let upper = AttributedString.Index(range.upperBound, within: result)
+            else { continue }
             result[lower..<upper].link = match.url
             result[lower..<upper].foregroundColor = linkColor
             result[lower..<upper].underlineStyle = .single
@@ -54,14 +59,19 @@ enum MessageLinks {
 
     /// The link under `point` in text laid out at `width` with the bubble body font, the same CoreText layout
     /// BubbleTimestampLayout measures with.
-    static func link(at point: CGPoint, in text: String, width: CGFloat,
-                     fontSize: CGFloat = DiguesTypography.defaultBaseSize) -> URL? {
+    static func link(
+        at point: CGPoint, in text: String, width: CGFloat,
+        fontSize: CGFloat = DiguesTypography.defaultBaseSize
+    ) -> URL? {
         let links = matches(in: text)
         guard !links.isEmpty, width > 0 else { return nil }
         let font = UIFont.systemFont(ofSize: fontSize)
         let setter = CTFramesetterCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
-        let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width + 1, height: 100_000),
-                                                                      transform: nil), nil)
+        let frame = CTFramesetterCreateFrame(
+            setter, CFRange(),
+            CGPath(
+                rect: CGRect(x: 0, y: 0, width: width + 1, height: 100_000),
+                transform: nil), nil)
         let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
         let lineStride = font.lineHeight + DiguesTypography.messageLineSpacing(for: font)
         for (index, line) in lines.enumerated() {
@@ -89,7 +99,11 @@ struct LinkPreview: Codable, Equatable, Sendable {
     let imageWidth: CGFloat
     let imageHeight: CGFloat
 
-    var image: UIImage? { imageFile.flatMap { UIImage.downsampled(contentsOfFile: LinkPreviewStore.directory.appendingPathComponent($0).path, maxPixelSize: 900) } }
+    var image: UIImage? {
+        imageFile.flatMap {
+            UIImage.downsampled(contentsOfFile: LinkPreviewStore.directory.appendingPathComponent($0).path, maxPixelSize: 900)
+        }
+    }
 }
 
 /// The preview fields a page declares in its `<head>`.
@@ -109,7 +123,8 @@ struct PageMetadata: Equatable, Sendable {
                 attributes[pair.output.1.lowercased()] = String(pair.output.2 ?? pair.output.3 ?? pair.output.4 ?? "")
             }
             guard let name = (attributes["property"] ?? attributes["name"])?.lowercased(),
-                  let content = attributes["content"].map(decodeEntities), tags[name] == nil else { continue }
+                let content = attributes["content"].map(decodeEntities), tags[name] == nil
+            else { continue }
             tags[name] = content
         }
         func first(_ names: String...) -> String? {
@@ -119,10 +134,11 @@ struct PageMetadata: Equatable, Sendable {
             .map { decodeEntities(String($0.output.1)).trimmingCharacters(in: .whitespacesAndNewlines) }
         let image = first("og:image", "og:image:url", "og:image:secure_url", "twitter:image", "twitter:image:src")
             .flatMap { URL(string: $0, relativeTo: base)?.absoluteURL }
-        return PageMetadata(site: first("og:site_name"),
-                            title: first("og:title", "twitter:title") ?? pageTitle.flatMap { $0.isEmpty ? nil : $0 },
-                            description: first("og:description", "twitter:description", "description"),
-                            image: image.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil })
+        return PageMetadata(
+            site: first("og:site_name"),
+            title: first("og:title", "twitter:title") ?? pageTitle.flatMap { $0.isEmpty ? nil : $0 },
+            description: first("og:description", "twitter:description", "description"),
+            image: image.flatMap { ["http", "https"].contains($0.scheme?.lowercased()) ? $0 : nil })
     }
 
     private static let namedEntities: [String: String] = [
@@ -146,7 +162,7 @@ struct PageMetadata: Equatable, Sendable {
 
 @MainActor
 enum LinkPreviewStore {
-    static let enabledKey = "linkPreviewsEnabled"
+    nonisolated static let enabledKey = "linkPreviewsEnabled"
     /// New folder name: entries made by the old LinkPresentation loader have no description.
     nonisolated static let directory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LinkPreviewsOG", isDirectory: true)
@@ -156,12 +172,13 @@ enum LinkPreviewStore {
     nonisolated static let imageLimit = 5 * 1024 * 1024
 
     private static var memory: [String: LinkPreview] = [:]
+    private static let memoryLimit = 200
     /// URLs without a usable preview this session, so a dead link isn't fetched again on every cell reuse.
     private static var failed: Set<String> = []
     private static var inFlight: [String: Task<LinkPreview?, Never>] = [:]
 
     /// No cookies, cache or credentials: a preview request carries nothing that identifies the user.
-    private static let session: URLSession = {
+    private nonisolated static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
         config.httpShouldSetCookies = false
@@ -176,11 +193,11 @@ enum LinkPreviewStore {
     }()
 
     /// Read at every network step: no fetch may start or go on once the user turns previews off.
-    static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+    nonisolated static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
 
     /// Stops every running fetch (Privacy settings calls it when previews are turned off).
     static func cancelAll() {
-        inFlight.values.forEach { $0.cancel() }
+        for task in inFlight.values { task.cancel() }
     }
 
     nonisolated static func key(for url: URL) -> String {
@@ -191,9 +208,16 @@ enum LinkPreviewStore {
         let key = key(for: url)
         if let hit = memory[key] { return hit }
         guard let data = try? Data(contentsOf: directory.appendingPathComponent(key + ".json")),
-              let preview = try? JSONDecoder().decode(LinkPreview.self, from: data) else { return nil }
-        memory[key] = preview
+            let preview = try? JSONDecoder().decode(LinkPreview.self, from: data)
+        else { return nil }
+        remember(preview, key: key)
         return preview
+    }
+
+    private static func remember(_ preview: LinkPreview, key: String) {
+        // shortcut: drops an arbitrary entry when full; the JSON on disk brings it back.
+        if memory.count >= memoryLimit, memory[key] == nil, let other = memory.keys.first { memory[other] = nil }
+        memory[key] = preview
     }
 
     static func load(_ url: URL) async -> LinkPreview? {
@@ -201,78 +225,133 @@ enum LinkPreviewStore {
         let key = key(for: url)
         guard isEnabled, isWeb(url), !failed.contains(key) else { return nil }
         if let running = inFlight[key] { return await running.value }
-        let task = Task<LinkPreview?, Never> {
-            guard let (page, finalURL) = await fetch(url, limit: pageLimit, accepting: { $0.contains("html") }),
-                  isEnabled, !Task.isCancelled else { return nil }
-            // shortcut: decodes UTF-8, else Latin-1; pages in other declared charsets may show mojibake.
-            let html = String(data: page, encoding: .utf8) ?? String(data: page, encoding: .isoLatin1) ?? ""
-            let metadata = PageMetadata.parse(html: html, base: finalURL)
-            var imageFile: String?
-            var size = CGSize.zero
-            if let imageURL = metadata.image, isEnabled,
-               let (data, _) = await fetch(imageURL, limit: imageLimit, accepting: { $0.hasPrefix("image/") }, whole: true),
-               isEnabled, !Task.isCancelled, let image = downsampled(data), let jpeg = image.jpegData(compressionQuality: 0.8) {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                if (try? jpeg.write(to: directory.appendingPathComponent(key + ".jpg"))) != nil {
-                    imageFile = key + ".jpg"
-                    size = image.size
-                }
-            }
-            guard metadata.title != nil || metadata.description != nil || imageFile != nil else { return nil }
-            var host = finalURL.host() ?? url.absoluteString
-            if host.hasPrefix("www.") { host.removeFirst(4) }
-            return LinkPreview(url: url, site: metadata.site ?? host, title: metadata.title,
-                               description: metadata.description, imageFile: imageFile,
-                               imageWidth: size.width, imageHeight: size.height)
-        }
+        let task = Task<LinkPreview?, Never> { await build(url, key: key) }
         inFlight[key] = task
         let preview = await task.value
         inFlight[key] = nil
         if let preview {
-            memory[key] = preview
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            try? JSONEncoder().encode(preview).write(to: directory.appendingPathComponent(key + ".json"))
+            remember(preview, key: key)
         } else if !task.isCancelled {
             failed.insert(key)
         }
         return preview
     }
 
-    private static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }
+    /// Fetching, parsing, image encoding and disk writes, off the main actor.
+    @concurrent private nonisolated static func build(_ url: URL, key: String) async -> LinkPreview? {
+        guard let (page, finalURL) = await fetch(url, limit: pageLimit, accepting: { $0.contains("html") }),
+            isEnabled, !Task.isCancelled
+        else { return nil }
+        // shortcut: decodes UTF-8, else Latin-1; pages in other declared charsets may show mojibake.
+        let html = String(data: page, encoding: .utf8) ?? String(data: page, encoding: .isoLatin1) ?? ""
+        let metadata = PageMetadata.parse(html: html, base: finalURL)
+        var imageFile: String?
+        var size = CGSize.zero
+        if let imageURL = metadata.image, isEnabled,
+            let (data, _) = await fetch(imageURL, limit: imageLimit, accepting: { $0.hasPrefix("image/") }, whole: true),
+            isEnabled, !Task.isCancelled, let image = downsampled(data), let jpeg = image.jpegData(compressionQuality: 0.8)
+        {
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            if (try? jpeg.write(to: directory.appendingPathComponent(key + ".jpg"))) != nil {
+                imageFile = key + ".jpg"
+                size = image.size
+            }
+        }
+        guard metadata.title != nil || metadata.description != nil || imageFile != nil else { return nil }
+        var host = finalURL.host() ?? url.absoluteString
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        let preview = LinkPreview(
+            url: url, site: metadata.site ?? host, title: metadata.title,
+            description: metadata.description, imageFile: imageFile,
+            imageWidth: size.width, imageHeight: size.height)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Atomic: `cached` may read the file from the main actor while it is written.
+        try? JSONEncoder().encode(preview).write(to: directory.appendingPathComponent(key + ".json"), options: .atomic)
+        return preview
+    }
+
+    private nonisolated static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }
 
     /// GETs at most `limit` bytes. A page stops at `</head>`; with `whole`, a body over the limit is dropped.
-    private static func fetch(_ url: URL, limit: Int, accepting: (String) -> Bool,
-                              whole: Bool = false) async -> (Data, URL)? {
+    private nonisolated static func fetch(
+        _ url: URL, limit: Int, accepting: (String) -> Bool,
+        whole: Bool = false
+    ) async -> (Data, URL)? {
         guard isEnabled, isWeb(url) else { return nil }
+        let task = session.dataTask(with: url)
+        let body = PreviewBody()
+        task.delegate = body
+        // Every early exit stops the download.
+        defer { task.cancel() }
+        /// The response's final URL, if the response is one to read.
+        func accepted() -> URL? {
+            guard let http = task.response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                let finalURL = http.url, isWeb(finalURL), accepting(http.mimeType?.lowercased() ?? ""),
+                !whole || http.expectedContentLength <= limit
+            else { return nil }
+            return finalURL
+        }
+        task.resume()
         do {
-            let (bytes, response) = try await session.bytes(from: url)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  let finalURL = http.url, isWeb(finalURL), accepting(http.mimeType?.lowercased() ?? ""),
-                  !whole || http.expectedContentLength <= limit else { return nil }
             var data = Data()
-            for try await byte in bytes {
-                data.append(byte)
-                if data.count >= limit {
-                    if whole { return nil }
+            for try await chunk in body.chunks {
+                guard accepted() != nil else { return nil }
+                let scanned = data.count
+                data.append(chunk)
+                // The tags are in the head; stop there instead of downloading the page.
+                if !whole, let end = (scanned..<data.count).first(where: { closesHead(data, at: $0) }), end < limit {
+                    data.removeSubrange((end + 1)...)
                     break
                 }
-                // The tags are in the head; stop there instead of downloading the page.
-                if !whole, byte == UInt8(ascii: ">"), data.count >= 7,
-                   data.suffix(7).elementsEqual("</head>".utf8, by: { $0 | 0x20 == $1 | 0x20 }) { break }
+                if data.count >= limit {
+                    if whole { return nil }
+                    data.removeSubrange(limit...)
+                    break
+                }
             }
-            return isEnabled && !Task.isCancelled ? (data, finalURL) : nil
+            guard isEnabled, !Task.isCancelled, let finalURL = accepted() else { return nil }
+            return (data, finalURL)
         } catch {
             return nil
         }
     }
 
+    /// Whether `</head>`, in any case, ends at `index`.
+    private nonisolated static func closesHead(_ data: Data, at index: Int) -> Bool {
+        index >= 6 && data[index] == UInt8(ascii: ">")
+            && data[(index - 6)...index].elementsEqual("</head>".utf8, by: { $0 | 0x20 == $1 | 0x20 })
+    }
+
     /// Decodes at most 1000 px on the long side, so a huge image can't blow up memory.
-    private static func downsampled(_ data: Data) -> UIImage? {
+    private nonisolated static func downsampled(_ data: Data) -> UIImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 1000] as CFDictionary) else { return nil }
+            let image = CGImageSourceCreateThumbnailAtIndex(
+                source, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 1000,
+                ] as CFDictionary)
+        else { return nil }
         return UIImage(cgImage: image)
+    }
+}
+
+/// A data task's body as chunks (`URLSession.AsyncBytes` only hands out single bytes).
+private final class PreviewBody: NSObject, URLSessionDataDelegate {
+    let chunks: AsyncThrowingStream<Data, any Error>
+    private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+
+    override init() {
+        (chunks, continuation) = AsyncThrowingStream.makeStream()
+        super.init()
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        continuation.yield(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
+        continuation.finish(throwing: error)
     }
 }
 
@@ -295,12 +374,12 @@ struct LinkPreviewBlock: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(preview.site).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent).lineLimit(2)
+                    Text(preview.site).font(DiguesTypography.replyAuthor).foregroundStyle(accent).lineLimit(2)
                     if let title = preview.title {
-                        Text(title).font(.system(size: 14, weight: .semibold)).foregroundStyle(text).lineLimit(5)
+                        Text(title).font(DiguesTypography.replyAuthor).foregroundStyle(text).lineLimit(5)
                     }
                     if let description = preview.description {
-                        Text(description).font(.system(size: 14)).foregroundStyle(text).lineLimit(12)
+                        Text(description).font(DiguesTypography.replySnippet).foregroundStyle(text).lineLimit(12)
                     }
                 }
                 .padding(.vertical, 3)

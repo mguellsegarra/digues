@@ -52,7 +52,8 @@ struct ReplyQuoteView: View {
     }
 
     private var accent: Color {
-        isOutgoing ? theme.bubbles.outgoingAccentText : (Color(coreHex: quote.authorDisplayColor) ?? theme.bubbles.incomingAccentText)
+        isOutgoing
+            ? theme.bubbles.outgoingAccentText : (Color(coreHex: quote.authorDisplayColor) ?? theme.bubbles.incomingAccentText)
     }
 }
 

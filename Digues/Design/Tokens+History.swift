@@ -6,8 +6,9 @@ import UIKit
 enum DiguesHistoryMotion {
     /// Send transition: 0.3s, vertical and horizontal bezier curves of the send transition.
     static let sendDuration: CFTimeInterval = 0.3
-    static let sendVertical = CAMediaTimingFunction(controlPoints: 0.19919472913616398, 0.010644531250000006,
-                                                    0.27920937042459737, 0.91025390625)
+    static let sendVertical = CAMediaTimingFunction(
+        controlPoints: 0.19919472913616398, 0.010644531250000006,
+        0.27920937042459737, 0.91025390625)
     static let sendHorizontal = CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1)
     /// List insertion duration with its `.spring` curve; a new item starts 1.6 heights below its slot.
     static let insertionDuration: CFTimeInterval = 0.4

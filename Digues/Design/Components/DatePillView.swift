@@ -82,7 +82,8 @@ public struct DatePillView: View {
             return "Today"
         }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) {
+            calendar.isDate(date, inSameDayAs: yesterday)
+        {
             return "Yesterday"
         }
         if calendar.component(.year, from: date) == calendar.component(.year, from: now) {

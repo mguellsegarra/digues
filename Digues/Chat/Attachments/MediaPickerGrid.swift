@@ -5,13 +5,21 @@ import SwiftUI
 @MainActor @Observable
 final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private(set) var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-    private(set) var assets: [PHAsset] = []
+    /// Read by index as cells appear: a large library is never expanded into an array.
+    private var fetch: PHFetchResult<PHAsset>?
     /// nil = Recents (the whole library).
     private(set) var album: PHAssetCollection?
-    private(set) var albums: [Album] = []
-    @ObservationIgnored private var fetch: PHFetchResult<PHAsset>?
+    /// nil until counted.
+    private(set) var albums: [Album]?
+    @ObservationIgnored private var albumsTask: Task<Void, Never>?
 
     struct Album { let collection: PHAssetCollection; let count: Int }
+
+    var assets: AnyRandomAccessCollection<PHAsset> {
+        guard let fetch else { return AnyRandomAccessCollection([]) }
+        return AnyRandomAccessCollection((0..<fetch.count).lazy.map { fetch.object(at: $0) })
+    }
+
     @ObservationIgnored let imageManager = PHCachingImageManager()
     /// Thumbnails of the newest assets, decoded before the sheet shows so its first frame has them.
     @ObservationIgnored private(set) var thumbnails: [String: UIImage] = [:]
@@ -21,23 +29,41 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") != nil
     }
 
+    private var canRead: Bool { status == .authorized || status == .limited }
+
     func start() async {
+        await open()
+        await loadAlbums()
+    }
+
+    private func open() async {
         if status == .notDetermined {
             status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         }
-        guard status == .authorized || status == .limited, fetch == nil else { return }
+        guard canRead, fetch == nil else { return }
         PHPhotoLibrary.shared().register(self)
         reload()
-        reloadAlbums()
     }
 
     /// Starts the library and decodes the first `count` grid thumbnails at the grid's cell size.
     func prepare(count: Int, side: CGFloat, scale: CGFloat) async {
-        await start()
+        await open()
         let size = CGSize(width: side * scale, height: side * scale)
         for asset in assets.prefix(count) {
             thumbnails[asset.localIdentifier] = await MediaPickerCell.thumbnail(asset, manager: imageManager, size: size)
         }
+        await loadAlbums()  // after the grid, so counting never delays it
+    }
+
+    /// The selected assets in selection order, whichever album they came from; deleted or revoked ones drop out.
+    func assets(withIdentifiers identifiers: [String]) -> [PHAsset] {
+        _ = fetch  // observed, so a view showing them follows library changes
+        let options = PHFetchOptions()
+        options.includeAssetSourceTypes = [.typeUserLibrary, .typeCloudShared, .typeiTunesSynced]
+        let result = PHAsset.fetchAssets(withLocalIdentifiers: identifiers, options: options)
+        let found = result.objects(at: IndexSet(integersIn: 0..<result.count))
+        let byId = Dictionary(found.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
+        return identifiers.compactMap { byId[$0] }
     }
 
     func select(_ collection: PHAssetCollection) {
@@ -57,16 +83,29 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
     private func reload() {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-        options.predicate = NSPredicate(format: "mediaType == %d || mediaType == %d",
-                                        PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
-        let result = album.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
-        fetch = result
-        assets = result.objects(at: IndexSet(integersIn: 0..<result.count))
+        options.predicate = NSPredicate(
+            format: "mediaType == %d || mediaType == %d",
+            PHAssetMediaType.image.rawValue, PHAssetMediaType.video.rawValue)
+        fetch = album.map { PHAsset.fetchAssets(in: $0, options: options) } ?? PHAsset.fetchAssets(with: options)
+    }
+
+    private func loadAlbums() async {
+        if albumsTask == nil { reloadAlbums() }
+        await albumsTask?.value
+    }
+
+    private func reloadAlbums() {
+        guard canRead else { return }
+        albumsTask?.cancel()
+        albumsTask = Task {
+            let list = await Self.fetchAlbums()
+            if !Task.isCancelled { albums = list }
+        }
     }
 
     /// Album list: Recents and Favorites, the supported smart albums, then user albums
     /// newest first; empty ones are left out. shortcut: no Hidden album (it needs Face ID), no cover thumbnails.
-    private func reloadAlbums() {
+    @concurrent private nonisolated static func fetchAlbums() async -> [Album] {
         let supported: [PHAssetCollectionSubtype] = [
             .smartAlbumBursts, .smartAlbumPanoramas, .smartAlbumScreenshots, .smartAlbumSelfPortraits, .smartAlbumSlomoVideos,
             .smartAlbumTimelapses, .smartAlbumVideos, .smartAlbumAnimated, .smartAlbumDepthEffect, .smartAlbumLivePhotos,
@@ -79,7 +118,8 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         }
         smart.enumerateObjects { c, _, _ in if supported.contains(c.assetCollectionSubtype) { collections.append(c) } }
         user.enumerateObjects(options: .reverse) { c, _, _ in collections.append(c) }
-        albums = collections.compactMap { c in
+        return collections.compactMap { c in
+            if Task.isCancelled { return nil }
             let count = PHAsset.fetchAssets(in: c, options: nil).count
             return count > 0 ? Album(collection: c, count: count) : nil
         }
@@ -98,7 +138,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 
 /// 3-column grid: 1pt gaps, a camera tile two rows tall in the first column, numbered selection.
 struct MediaPickerGrid: View {
-    let assets: [PHAsset]
+    let assets: AnyRandomAccessCollection<PHAsset>
     let imageManager: PHCachingImageManager
     var thumbnails: [String: UIImage] = [:]
     let selection: [String]
@@ -131,11 +171,15 @@ struct MediaPickerGrid: View {
                         cells(assets.dropFirst(showsCamera ? 4 : 0), side: side)
                     }
                 }
-                .padding(.bottom, 110) // clears the floating tab bar / caption panel
+                .padding(.bottom, 110)  // clears the floating tab bar / caption panel
             }
             .contentMargins(.top, topInset, for: .scrollContent)
-            .scrollEdgeEffectHidden(true, for: .all) // the sheet draws its own edge effects
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { onScroll($1) }
+            .scrollEdgeEffectHidden(true, for: .all)  // the sheet draws its own edge effects
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentOffset.y + $0.contentInsets.top
+            } action: {
+                onScroll($1)
+            }
         }
     }
 
@@ -143,12 +187,14 @@ struct MediaPickerGrid: View {
         Array(repeating: GridItem(.fixed(side), spacing: spacing), count: count)
     }
 
-    private func cells(_ slice: ArraySlice<PHAsset>, side: CGFloat) -> some View {
+    private func cells(_ slice: AnyRandomAccessCollection<PHAsset>, side: CGFloat) -> some View {
         ForEach(slice, id: \.localIdentifier) { asset in
-            MediaPickerCell(asset: asset, imageManager: imageManager, side: side,
-                            number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
-                            cached: thumbnails[asset.localIdentifier])
-                .onTapGesture { onToggle(asset) }
+            MediaPickerCell(
+                asset: asset, imageManager: imageManager, side: side,
+                number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
+                cached: thumbnails[asset.localIdentifier]
+            )
+            .onTapGesture { onToggle(asset) }
         }
     }
 }
@@ -188,7 +234,9 @@ struct MediaPickerCell: View {
             .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
             .task(id: asset.localIdentifier) {
                 // A prepared thumbnail is replaced by the same picture at the exact cell size, never by a placeholder.
-                if let sharp = await Self.thumbnail(asset, manager: imageManager, size: CGSize(width: side * scale, height: side * scale)) {
+                if let sharp = await Self.thumbnail(
+                    asset, manager: imageManager, size: CGSize(width: side * scale, height: side * scale))
+                {
                     image = sharp
                 }
             }
@@ -219,14 +267,17 @@ struct MediaPickerCell: View {
         .allowsHitTesting(false)
     }
 
-    static func thumbnail(_ asset: PHAsset, manager: PHCachingImageManager, size: CGSize) async -> UIImage? {
+    nonisolated static func thumbnail(_ asset: PHAsset, manager: PHCachingImageManager, size: CGSize) async -> UIImage? {
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .fast
         options.isNetworkAccessAllowed = true
-        return await withCheckedContinuation { continuation in
-            manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill, options: options) { image, _ in
-                continuation.resume(returning: image)
+        return try? await photoRequest(manager) { finish in
+            manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill, options: options) { image, info in
+                // A degraded picture is a preview: wait for the final one, unless the request ended without it.
+                let isDegraded = info?[PHImageResultIsDegradedKey] as? Bool ?? false
+                let ended = info?[PHImageErrorKey] != nil || info?[PHImageCancelledKey] as? Bool == true
+                if !isDegraded || ended { finish(.success(image)) }
             }
         }
     }
@@ -236,12 +287,14 @@ struct MediaPickerCell: View {
 /// the right edge and 8pt up from the bottom, fading out over ~96pt horizontally and ~32pt vertically.
 private struct CornerShadow: View {
     var body: some View {
-        EllipticalGradient(stops: [
-            .init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.105), location: 0.5),
-            .init(color: .black.opacity(0.035), location: 0.75), .init(color: .clear, location: 1),
-        ], center: .center, endRadiusFraction: 0.5)
+        EllipticalGradient(
+            stops: [
+                .init(color: .black.opacity(0.15), location: 0), .init(color: .black.opacity(0.105), location: 0.5),
+                .init(color: .black.opacity(0.035), location: 0.75), .init(color: .clear, location: 1),
+            ], center: .center, endRadiusFraction: 0.5
+        )
         .frame(width: 192, height: 64)
-        .offset(x: 36, y: 12) // moves the centre from (60, 20) to the peak at (96, 32)
+        .offset(x: 36, y: 12)  // moves the centre from (60, 20) to the peak at (96, 32)
         .frame(width: 120, height: 40, alignment: .center)
         .clipped()
     }
@@ -298,7 +351,9 @@ struct LimitedAccessBanner: View {
                 .font(.system(size: 15))
                 .foregroundStyle(theme.list.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Button { showsOptions = true } label: {
+            Button {
+                showsOptions = true
+            } label: {
                 Text("MANAGE")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(.white)
@@ -319,10 +374,7 @@ struct LimitedAccessBanner: View {
     }
 
     private func presentLimitedPicker() {
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        var top = scene?.keyWindow?.rootViewController
-        while let presented = top?.presentedViewController { top = presented }
-        if let top { PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: top) }
+        if let top = UIApplication.shared.topViewController { PHPhotoLibrary.shared().presentLimitedLibraryPicker(from: top) }
     }
 }
 

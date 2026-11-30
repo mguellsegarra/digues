@@ -12,11 +12,11 @@ struct SearchPill: View {
     @FocusState private var focused: Bool
     @Environment(\.diguesTheme) private var theme
 
-    static let fieldHeight: CGFloat = 44
-    static let topInset: CGFloat = 3
+    nonisolated static let fieldHeight: CGFloat = 44
+    nonisolated static let topInset: CGFloat = 3
     /// Under the status bar while searching.
     static let activeTopInset: CGFloat = 8
-    static let bandHeight: CGFloat = topInset + fieldHeight + 8
+    nonisolated static let bandHeight: CGFloat = topInset + fieldHeight + 8
     static let sideInset: CGFloat = 16
     private static let iconWidth: CGFloat = 20
 
@@ -45,7 +45,7 @@ struct SearchPill: View {
                         // Focus once the field has moved: bringing up the keyboard stalls the main thread for a
                         // few frames, which would freeze the move while the rows keep animating.
                         .task {
-                            try? await Task.sleep(for: .milliseconds(250))
+                            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
                             focused = true
                         }
                         // The caret appears once the placeholder has slid to the leading edge.
@@ -65,7 +65,9 @@ struct SearchPill: View {
             .accessibilityAddTraits(isActive ? [] : .isButton)
 
             if isActive {
-                Button { setActive(false) } label: {
+                Button {
+                    setActive(false)
+                } label: {
                     Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(theme.chrome.navBarPrimaryText)
@@ -112,11 +114,26 @@ enum SearchPillScroll {
 struct NavigationBarPassthrough: UIViewControllerRepresentable {
     let isActive: Bool
 
+    @MainActor final class Coordinator {
+        weak var bar: UINavigationBar?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
 
     func updateUIViewController(_ controller: UIViewController, context: Context) {
-        let isActive = isActive
+        let isActive = isActive, coordinator = context.coordinator
         // The navigation controller is reachable once the controller is in the hierarchy.
-        DispatchQueue.main.async { controller.navigationController?.navigationBar.isUserInteractionEnabled = !isActive }
+        DispatchQueue.main.async {
+            guard let bar = controller.navigationController?.navigationBar else { return }
+            coordinator.bar = bar
+            bar.isUserInteractionEnabled = !isActive
+        }
+    }
+
+    /// The bar outlives this view, and the controller may already have left it: restore the remembered one.
+    static func dismantleUIViewController(_ controller: UIViewController, coordinator: Coordinator) {
+        coordinator.bar?.isUserInteractionEnabled = true
     }
 }

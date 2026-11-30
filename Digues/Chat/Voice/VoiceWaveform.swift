@@ -23,7 +23,8 @@ actor VoiceWaveforms {
         let format = file.processingFormat
         let frames = file.length
         guard frames > 0, format.sampleRate > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else {
+            let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192)
+        else {
             throw CocoaError(.fileReadCorruptFile)
         }
         var peaks = Array(repeating: Float.zero, count: 128)
@@ -67,10 +68,11 @@ struct VoiceWaveform: View {
                 let peak = peaks[start..<end].max() ?? 0
                 let height = max(2, CGFloat(peak) * 18)
                 let rect = CGRect(x: CGFloat(bar * 4), y: (size.height - height), width: 2, height: height)
-                context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(
-                    rect.midX <= size.width * fraction ? color : inactive))
+                context.fill(
+                    Path(roundedRect: rect, cornerRadius: 1),
+                    with: .color(
+                        rect.midX <= size.width * fraction ? color : inactive))
             }
         }
     }
 }
-

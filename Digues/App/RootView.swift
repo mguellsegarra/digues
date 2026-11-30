@@ -10,9 +10,15 @@ struct RootView: View {
             .preferredColorScheme(appearance.settings.colorScheme)
             .appEnvironment(model, appearance: appearance)
             .onOpenURL { model.open($0) }
-            .alert(model.linkPrompt?.title ?? "",
-                   isPresented: Binding { model.linkPrompt != nil } set: { if !$0 { model.linkPrompt = nil } },
-                   presenting: model.linkPrompt) { prompt in
+            .alert(
+                model.linkPrompt?.title ?? "",
+                isPresented: Binding {
+                    model.linkPrompt != nil
+                } set: {
+                    if !$0 { model.linkPrompt = nil }
+                },
+                presenting: model.linkPrompt
+            ) { prompt in
                 ForEach(prompt.actions) { action in
                     Button(action.title, role: action.role) { model.run(action) }
                 }
@@ -31,11 +37,12 @@ struct RootView: View {
         case .ready(let accountId):
             if let session = model.session {
                 MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
-                    .id(accountId) // a link may switch profiles; start the stores over
+                    .id(accountId)  // a link may switch profiles; start the stores over
             }
         case .failed(let message):
-            ContentUnavailableView("Digues couldn’t start", systemImage: "exclamationmark.triangle",
-                                   description: Text(message))
+            ContentUnavailableView(
+                "Digues couldn’t start", systemImage: "exclamationmark.triangle",
+                description: Text(message))
         }
     }
 }
@@ -46,9 +53,11 @@ extension View {
         appearanceTheme()
             .environment(appearance)
             .environment(model)
-            .environment(\.openURL, OpenURLAction { url in
-                model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
-            })
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
+                })
     }
 
     func appearanceTheme(chat: String? = nil) -> some View {
@@ -61,8 +70,9 @@ private struct ActiveAppearance: ViewModifier {
     @Environment(AppearanceStore.self) private var appearance
 
     func body(content: Content) -> some View {
-        content.diguesTheme(light: appearance.theme(isDark: false, chat: chat),
-                            dark: appearance.theme(isDark: true, chat: chat))
+        content.diguesTheme(
+            light: appearance.theme(isDark: false, chat: chat),
+            dark: appearance.theme(isDark: true, chat: chat))
     }
 }
 
@@ -73,7 +83,6 @@ private struct MainTabView: View {
     @State private var contacts: ContactsStore
     @State private var profile: SettingsProfile?
     @State private var chatRouter: TabRouter
-    @State private var eventToken: UUID?
 
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
         self.model = model
@@ -86,36 +95,32 @@ private struct MainTabView: View {
     var body: some View {
         Group {
             if let profile = Binding($profile), contacts.isLoaded, chats.isLoaded || chats.error != nil {
-                SystemTabs(session: session, chats: chats, contacts: contacts, profile: profile,
-                           chatRouter: chatRouter, unread: chats.unread)
-                    .ignoresSafeArea()
-                    .task(id: model.chatToOpen) {
-                        guard let id = model.chatToOpen else { return }
-                        let store = await ChatPreload.load(session.client, accountId: chats.accountId, chatId: id)
-                        guard !Task.isCancelled, model.chatToOpen == id else { return }
-                        model.chatToOpen = nil
-                        chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(id)))
-                    }
+                SystemTabs(
+                    session: session, chats: chats, contacts: contacts, profile: profile,
+                    chatRouter: chatRouter, unread: chats.unread
+                )
+                .ignoresSafeArea()
+                .task(id: model.chatToOpen) {
+                    guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
+                    let store = await ChatPreload.load(session.client, accountId: chat.accountId, chatId: chat.chatId)
+                    guard !Task.isCancelled, model.chatToOpen == chat else { return }
+                    model.chatToOpen = nil
+                    chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(chat.chatId)))
+                }
             } else {
                 StartingView()
             }
         }
+        .coreEvents(session.events) { [chats, contacts] event in
+            chats.handle(event)
+            contacts.handle(event)
+        }
         .onAppear {
-            if eventToken == nil {
-                eventToken = session.events.register { [chats, contacts] event in
-                    chats.handle(event)
-                    contacts.handle(event)
-                }
-            }
             chats.reload()
             contacts.reload()
         }
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
-        }
-        .onDisappear {
-            if let eventToken { session.events.unregister(eventToken) }
-            eventToken = nil
         }
     }
 }

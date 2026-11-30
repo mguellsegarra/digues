@@ -9,13 +9,17 @@ struct VoiceMessageView: View {
     @State private var envelope: VoiceEnvelope?
     private let transcripts = VoiceTranscripts.shared
 
-    init(message: ChatMessage, constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion) {
+    init(
+        message: ChatMessage,
+        constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion
+    ) {
         self.message = message
         self.constrainedWidth = constrainedWidth
         _envelope = State(initialValue: message.file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) })
     }
 
     private var url: URL? { message.file.map { URL(fileURLWithPath: $0) } }
+    private var transcriptKey: VoiceTranscripts.Key? { url.map { .init(file: $0, messageID: message.id) } }
     private var duration: Double {
         if let ms = message.duration, ms > 0 { return Double(ms) / 1000 }
         return envelope?.duration ?? 0
@@ -23,51 +27,62 @@ struct VoiceMessageView: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
-            VoicePlayerRow(file: url, messageID: message.id, envelope: envelope, duration: duration,
-                           tint: activeColor,
-                           glyph: theme.preset == .night || (message.isOutgoing && theme.preset == .day)
-                               ? (message.isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill) : .white,
-                           secondary: message.isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.bubbles.incomingSecondaryText,
-                           inactive: inactiveColor,
-                           waveformTrailing: canTranscribe ? 34 : 0,
-                           requestDownload: { actions.download(message) })
-                .frame(height: 38)
-                .overlay(alignment: .topTrailing) {
-                    if canTranscribe, let url {
-                        // 30pt button at (boundingWidth - 27, -6).
-                        TranscribeButton(state: transcripts.states[message.id],
-                                         expanded: transcripts.expanded.contains(message.id),
-                                         colors: message.isOutgoing ? theme.bubbles.outgoingReaction : theme.bubbles.incomingReaction) {
-                            transcripts.toggle(messageID: message.id, file: url)
-                        }
-                        .offset(x: 3, y: -6)
+            VoicePlayerRow(
+                file: url, messageID: message.id, sender: message.voiceSenderName, envelope: envelope, duration: duration,
+                tint: activeColor,
+                glyph: theme.preset == .night || (message.isOutgoing && theme.preset == .day)
+                    ? (message.isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill) : .white,
+                secondary: message.isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.bubbles.incomingSecondaryText,
+                inactive: inactiveColor,
+                waveformTrailing: canTranscribe ? 34 : 0,
+                requestDownload: { actions.download(message) }
+            )
+            .frame(height: 38)
+            .overlay(alignment: .topTrailing) {
+                if canTranscribe, let key = transcriptKey {
+                    // 30pt button at (boundingWidth - 27, -6).
+                    TranscribeButton(
+                        state: transcripts.states[key],
+                        expanded: transcripts.expanded.contains(key),
+                        colors: message.isOutgoing ? theme.bubbles.outgoingReaction : theme.bubbles.incomingReaction
+                    ) {
+                        transcripts.toggle(key)
                     }
+                    .offset(x: 3, y: -6)
                 }
+            }
             if let transcript {
                 Text(transcript.text)
                     .font(DiguesTypography.messageBody())
-                    .foregroundStyle(transcript.failed ? secondaryColor : message.isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+                    .foregroundStyle(
+                        transcript.failed
+                            ? secondaryColor : message.isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText
+                    )
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 2)
                     // The transcript starts 50pt down; the bubble keeps its height, the date runs into the bottom inset.
                     .padding(.top, 12)
                 if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
-                    BubbleTimestampView(date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
-                                        status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state))
-                        .fixedSize()
-                        .padding(.top, 4)
-                        .padding(.bottom, -11)
+                    BubbleTimestampView(
+                        date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
+                        status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state)
+                    )
+                    .fixedSize()
+                    .padding(.top, 4)
+                    .padding(.bottom, -11)
                 }
             } else if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                 // 10pt of overlap is measured, then the status is placed relative to
                 // the play control's bottom + 8pt, rather than the duration baseline.
-                BubbleTimestampView(date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
-                                    status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state))
-                    .fixedSize()
-                    // Like files, the date ends 3pt past the row.
-                    .offset(x: 3, y: 11)
-                    .padding(.top, -10)
+                BubbleTimestampView(
+                    date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
+                    status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state)
+                )
+                .fixedSize()
+                // Like files, the date ends 3pt past the row.
+                .offset(x: 3, y: 11)
+                .padding(.top, -10)
             }
         }
         .frame(width: width)
@@ -93,8 +108,8 @@ struct VoiceMessageView: View {
     }
 
     private var transcript: (text: String, failed: Bool)? {
-        guard transcripts.expanded.contains(message.id) else { return nil }
-        switch transcripts.states[message.id] {
+        guard let key = transcriptKey, transcripts.expanded.contains(key) else { return nil }
+        switch transcripts.states[key] {
         case .done(let text): return (text, false)
         case .failed(let reason): return (reason, true)
         case .running, nil: return nil
@@ -119,6 +134,8 @@ struct VoiceMessageView: View {
 struct VoicePlayerRow: View {
     let file: URL?
     var messageID: Int?
+    /// Who the playback bar names, also when the bar is shown over another chat.
+    var sender: String?
     let envelope: VoiceEnvelope?
     let duration: Double
     let tint: Color
@@ -139,8 +156,11 @@ struct VoicePlayerRow: View {
     var body: some View {
         HStack(spacing: 9) {
             Button {
-                if let file { do { try playback.toggle(file, messageID: messageID) } catch { failed = true } }
-                else { requestDownload() }
+                if let file {
+                    do { try playback.toggle(file, messageID: messageID, sender: sender) } catch { failed = true }
+                } else {
+                    requestDownload()
+                }
             } label: {
                 Image(systemName: file == nil ? "arrow.down" : selected && playback.playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 20, weight: .semibold))
@@ -151,13 +171,19 @@ struct VoicePlayerRow: View {
             }
             .padding(.leading, 3)
             .buttonStyle(.plain)
-            .accessibilityLabel(file == nil ? "Download voice message" : selected && playback.playing ? "Pause voice message" : "Play voice message")
+            .accessibilityLabel(
+                file == nil
+                    ? "Download voice message" : selected && playback.playing ? "Pause voice message" : "Play voice message")
 
             VStack(alignment: .leading, spacing: 3) {
                 GeometryReader { geometry in
-                    VoiceWaveform(peaks: envelope?.peaks ?? [], fraction: total > 0 ? current / total : 0, color: tint, inactive: inactive ?? tint.opacity(0.42))
-                        .contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                    VoiceWaveform(
+                        peaks: envelope?.peaks ?? [], fraction: total > 0 ? current / total : 0, color: tint,
+                        inactive: inactive ?? tint.opacity(0.42)
+                    )
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0).onChanged { drag in
                             if !scrubbing { DiguesHaptics.tap(); scrubbing = true }
                             seek(drag.location.x / max(1, geometry.size.width))
                         }.onEnded { _ in scrubbing = false })
@@ -167,12 +193,12 @@ struct VoicePlayerRow: View {
                 .frame(height: 18)
                 .accessibilityElement()
                 .accessibilityLabel("Voice message position")
-                .accessibilityValue(Self.time(current))
+                .accessibilityValue(BubbleFormat.duration(seconds: current))
                 .accessibilityAdjustableAction { direction in
                     guard total > 0 else { return }
                     seek((current + (direction == .increment ? 5 : -5)) / total)
                 }
-                Text(Self.time(selected ? current : total))
+                Text(BubbleFormat.duration(seconds: selected ? current : total))
                     .font(.system(size: 11))
                     .foregroundStyle(secondary)
             }
@@ -183,12 +209,7 @@ struct VoicePlayerRow: View {
 
     private func seek(_ fraction: Double) {
         guard let file else { return }
-        do { try playback.seek(fraction, in: file, messageID: messageID) } catch { failed = true }
-    }
-
-    static func time(_ seconds: Double) -> String {
-        let whole = Int(max(0, seconds))
-        return String(format: "%d:%02d", whole / 60, whole % 60)
+        do { try playback.seek(fraction, in: file, messageID: messageID, sender: sender) } catch { failed = true }
     }
 }
 

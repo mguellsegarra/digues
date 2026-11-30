@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Digues
 
 @MainActor
@@ -24,9 +25,11 @@ struct ChatPreloadTests {
         #expect(reopened.chat?.id == 10)
         #expect(slow.chat == nil)
 
+        core.hold("get_pinned_messages#2")  // the reopened load made the first call
         core.release("get_full_chat_by_id#1")
-        for _ in 0..<20_000 where slow.chat == nil { try await Task.sleep(for: .milliseconds(1)) }
+        try await core.waitUntilHeld("get_pinned_messages#2")
         #expect(slow.chat?.id == 10)
         #expect(reopened.messages.map(\.id) == [1])
+        core.release("get_pinned_messages#2")
     }
 }

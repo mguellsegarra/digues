@@ -1,11 +1,13 @@
 import Foundation
-import UIKit
 import Testing
+import UIKit
+
 @testable import Digues
 
 struct MessageLinksTests {
     @Test func firstWebURLSkipsMailAndPhone() {
-        let text = "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"
+        let text =
+            "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"
         #expect(MessageLinks.firstWebURL(in: text)?.absoluteString == "https://example.org/x?y=1")
         let schemes = MessageLinks.matches(in: text).map { $0.url.scheme }
         #expect(schemes.contains("mailto"))

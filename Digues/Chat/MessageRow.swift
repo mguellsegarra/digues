@@ -13,6 +13,7 @@ struct MessageRow: View {
     var regularWidth = false
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatActions) private var actions
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @State private var linkPreview: LinkPreview?
@@ -30,10 +31,12 @@ struct MessageRow: View {
         HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if showsAvatar {
-                AvatarView(id: message.sender.id, name: senderName,
-                           image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-                           size: DiguesMetrics.Bubble.groupAvatarSize)
-                    .padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
+                AvatarView(
+                    id: message.sender.id, name: senderName,
+                    image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                    size: DiguesMetrics.Bubble.groupAvatarSize
+                )
+                .padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
             }
@@ -126,7 +129,11 @@ struct MessageRow: View {
                         .fillsBubbleColumn()
                 }
             }
-            .padding(EdgeInsets(top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline, trailing: 12))
+            .padding(
+                EdgeInsets(
+                    top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
+                    trailing: 12)
+            )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
         case .voice:
@@ -142,7 +149,11 @@ struct MessageRow: View {
                         .fillsBubbleColumn()
                 }
             }
-            .padding(EdgeInsets(top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline, trailing: 12))
+            .padding(
+                EdgeInsets(
+                    top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
+                    trailing: 12)
+            )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
         case .text:
@@ -202,7 +213,9 @@ struct MessageRow: View {
                     .padding(.trailing, 8)
             }
             if isForwarded { ForwardedHeaderView(isOutgoing: message.isOutgoing) }
-            if let quote = message.quote { ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing).frame(maxWidth: .infinity, alignment: .leading) }
+            if let quote = message.quote {
+                ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing).frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
     }
 
@@ -218,7 +231,7 @@ struct MessageRow: View {
     @ViewBuilder private func bodyAndFooter(text: String?, fillsWidth: Bool = true) -> some View {
         if reactions.isEmpty {
             if let text {
-                BubbleTimestampLayout(text: text, baselineOffset: 1 - hairline, fillsWidth: fillsWidth) {
+                BubbleTimestampLayout(text: text, fontSize: bodySize, baselineOffset: 1 - hairline, fillsWidth: fillsWidth) {
                     textView(text)
                     meta
                 }
@@ -232,8 +245,10 @@ struct MessageRow: View {
         }
     }
 
-    private func reactionsAndMeta<Lead: View>(hasText: Bool, fillsWidth: Bool = false, dateDrop: CGFloat = 0,
-                                              @ViewBuilder lead: () -> Lead) -> some View {
+    private func reactionsAndMeta<Lead: View>(
+        hasText: Bool, fillsWidth: Bool = false, dateDrop: CGFloat = 0,
+        @ViewBuilder lead: () -> Lead
+    ) -> some View {
         ReactionFooterLayout(hasText: hasText, fillsWidth: fillsWidth, dateDrop: dateDrop) {
             lead()
             reactionChips
@@ -250,14 +265,20 @@ struct MessageRow: View {
     }
 
     private func textView(_ text: String) -> some View {
-        Text(MessageLinks.attributed(text, linkColor: message.isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText))
-            .font(DiguesTypography.messageBody())
-            .lineSpacing(DiguesTypography.messageBodyLineSpacing)
-            .foregroundStyle(message.isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-            // The history finds links under a long press from this frame (MessageLinks.link(at:)).
-            .background(HistoryTextMarker())
-            .padding(.bottom, DiguesTypography.messageBodyLineSpacing)
+        Text(
+            MessageLinks.attributed(
+                text, linkColor: message.isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText)
+        )
+        .font(DiguesTypography.messageBody())
+        .lineSpacing(DiguesTypography.messageLineSpacing(size: bodySize))
+        .foregroundStyle(message.isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+        // The history finds links under a long press from this frame (MessageLinks.link(at:)).
+        .background(HistoryTextMarker())
+        .padding(.bottom, DiguesTypography.messageLineSpacing(size: bodySize))
     }
+
+    /// Body point size at the current text size; the date placement measures text at the same size.
+    private var bodySize: CGFloat { DiguesTypography.messageBody().pointSize(for: dynamicTypeSize) }
 
     // MARK: Link preview
 
@@ -273,7 +294,8 @@ struct MessageRow: View {
     }
 
     private var meta: some View {
-        BubbleTimestampView(date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status)
+        BubbleTimestampView(
+            date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status)
     }
 
     private var bodyText: String {
@@ -283,17 +305,19 @@ struct MessageRow: View {
     /// Media corners: bubble corner minus 1 (15 / 7), square where the media meets a header or caption, and
     /// on the tail side a square corner that flares into the tail (MediaClipShape).
     private var mediaClip: MediaClipShape {
-        let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition,
-                                          mainRadius: DiguesMetrics.Bubble.mainRadius,
-                                          auxiliaryRadius: DiguesMetrics.Bubble.auxiliaryRadius)
+        let r = BubbleCornerRadii.resolve(
+            direction: direction, position: mediaPosition,
+            mainRadius: DiguesMetrics.Bubble.mainRadius,
+            auxiliaryRadius: DiguesMetrics.Bubble.auxiliaryRadius)
         let outer = DiguesMetrics.Bubble.mediaOuterRadius, merged = DiguesMetrics.Bubble.mediaInnerRadius
         func corner(_ radius: CGFloat) -> CGFloat { radius >= DiguesMetrics.Bubble.mainRadius ? outer : merged }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
         let bottomOpen = message.text.isEmpty && (reactions.isEmpty || message.reactionsOutsideBubble)
-        let radii = RectangleCornerRadii(topLeading: top(r.topLeft),
-                                         bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
-                                         bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
-                                         topTrailing: top(r.topRight))
+        let radii = RectangleCornerRadii(
+            topLeading: top(r.topLeft),
+            bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
+            bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
+            topTrailing: top(r.topRight))
         let tail: HorizontalEdge? = bottomOpen && mediaPosition.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
         return MediaClipShape(radii: radii, tail: tail)
     }

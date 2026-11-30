@@ -20,7 +20,7 @@ struct ChatPicker: View {
                 } label: {
                     HStack(spacing: 12) {
                         avatar(chat)
-                        Text(chat.name).font(.system(size: 17)).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                        Text(chat.name).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText).lineLimit(1)
                     }
                 }
             }
@@ -37,17 +37,22 @@ struct ChatPicker: View {
         if chat.isSelfTalk {
             AvatarView(style: .savedMessages, size: 40)
         } else {
-            AvatarView(id: chat.id, name: chat.name, image: chat.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
+            AvatarView(
+                id: chat.id, name: chat.name,
+                image: chat.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
         }
     }
 
     private func load() async {
         let search = query.trimmingCharacters(in: .whitespaces)
         // DC_GCL_FOR_FORWARDING (0x08) puts Saved Messages first and drops chats that can't receive.
-        guard let entries = try? await client.getChatlistEntries(accountId: accountId, listFlags: 0x08,
-                                                                 queryString: search.isEmpty ? nil : search),
-              let items = try? await client.getChatlistItemsByEntries(accountId: accountId, entries: entries)
+        guard
+            let entries = try? await client.getChatlistEntries(
+                accountId: accountId, listFlags: 0x08,
+                queryString: search.isEmpty ? nil : search),
+            let items = try? await client.getChatlistItemsByEntries(accountId: accountId, entries: entries)
         else { return }
+        guard !Task.isCancelled, search == query.trimmingCharacters(in: .whitespaces) else { return }
         chats = entries.compactMap {
             if case .chat(let item) = items[$0], !item.isDeviceTalk, !item.isContactRequest { item } else { nil }
         }

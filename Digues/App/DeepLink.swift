@@ -23,10 +23,11 @@ enum DeepLink: Equatable {
             self.init(qrText: url.absoluteString)
         case "digues":
             guard url.host() == "chat",
-                  let query = Self.query(url),
-                  let accountId = Self.id(query["accountId"]),
-                  let chatId = Self.id(query["chatId"]),
-                  chatId > Self.lastSpecialChatId else { return nil }
+                let query = Self.query(url),
+                let accountId = Self.id(query["accountId"]),
+                let chatId = Self.id(query["chatId"]),
+                chatId > Self.lastSpecialChatId
+            else { return nil }
             self = .chat(accountId: accountId, chatId: chatId)
         default:
             return nil
@@ -41,7 +42,8 @@ enum DeepLink: Equatable {
     /// A core id from a link: plain ASCII digits, 1 ... UInt32.max. Rejects signs, spaces, blanks and overflow.
     static func id(_ text: String?) -> Int? {
         guard let text, !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }),
-              let value = UInt32(text), value != 0 else { return nil }
+            let value = UInt32(text), value != 0
+        else { return nil }
         return Int(value)
     }
 

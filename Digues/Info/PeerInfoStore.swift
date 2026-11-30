@@ -36,7 +36,8 @@ final class PeerInfoStore {
     let chatId: Int
     private(set) var members: [PeerContact] = []
     private(set) var media: [PeerInfoPane: [ChatMessage]] = [:]
-    private(set) var links: [(message: ChatMessage, url: URL)] = []
+    /// `id` is the message and the link's place in it: stable when newer messages arrive on top.
+    private(set) var links: [(id: String, url: URL)] = []
     private let client: any CoreClient
     private let reloader = Coalescer()
     /// Set by the screen; events reload with it so group member changes aren't skipped.
@@ -80,18 +81,23 @@ final class PeerInfoStore {
     /// Loads now and returns when done: the chat awaits it before pushing the profile, so its panes are there from the first frame.
     func loadNow(isGroup: Bool) async {
         self.isGroup = isGroup
-        await load()
+        await reloader.run { await self.load() }.value
     }
 
     /// Grid thumbnails decoded before the media pane is shown: the first screenful.
     private static let preparedThumbnails = 15
 
     private func load() async {
-        if isGroup, let ids = try? await client.request("get_chat_contacts", [accountId, chatId], as: [Int].self) {
-            let found = (try? await client.request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self)) ?? [:]
-            // Self first, then by name.
-            members = ids.compactMap { found[String($0)] }.sorted {
-                ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())
+        if isGroup {
+            do {
+                let ids = try await client.request("get_chat_contacts", [accountId, chatId], as: [Int].self)
+                let found = try await client.request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self)
+                // Self first, then by name.
+                members = ids.compactMap { found[String($0)] }.sorted {
+                    ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())
+                }
+            } catch {
+                Log.warning("loading members failed: \(error)")
             }
         }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
@@ -105,18 +111,16 @@ final class PeerInfoStore {
                 if case .message(let message) = found[$0] { message } else { nil }
             }
             if pane == .links {
-                links = messages.flatMap { message in Self.urls(in: message.text).map { (message, $0) } }
+                links = messages.flatMap { message in
+                    MessageLinks.webURLs(in: message.text).enumerated().map {
+                        (id: "\(message.id)-\($0.offset)", url: $0.element)
+                    }
+                }
             } else {
                 if pane == .media { await ChatStore.prepareMedia(messages.prefix(Self.preparedThumbnails)) }
                 media[pane] = messages
             }
         }
-    }
-
-    nonisolated static func urls(in text: String) -> [URL] {
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else { return [] }
-        return detector.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap(\.url)
-            .filter { $0.scheme == "http" || $0.scheme == "https" }
     }
 
     // MARK: - Actions
@@ -128,33 +132,44 @@ final class PeerInfoStore {
 
     /// nil seconds mutes forever; 0 unmutes.
     func setMuted(seconds: Int64?) async {
-        let mute: Mute = switch seconds {
-        case .none: Mute(kind: "Forever")
-        case .some(0): Mute(kind: "NotMuted")
-        case .some(let value): Mute(kind: "Until", duration: value)
-        }
-        _ = try? await client.request("set_chat_mute_duration", [accountId, chatId, mute], as: CoreNull.self)
+        let mute: Mute =
+            switch seconds {
+            case .none: Mute(kind: "Forever")
+            case .some(0): Mute(kind: "NotMuted")
+            case .some(let value): Mute(kind: "Until", duration: value)
+            }
+        await perform("set_chat_mute_duration", [accountId, chatId, mute])
     }
 
     func setBlocked(_ contact: PeerContact, _ blocked: Bool) async {
-        _ = try? await client.request(blocked ? "block_contact" : "unblock_contact", [accountId, contact.id], as: CoreNull.self)
+        await perform(blocked ? "block_contact" : "unblock_contact", [accountId, contact.id])
     }
 
     func leaveGroup() async {
-        _ = try? await client.request("leave_group", [accountId, chatId], as: CoreNull.self)
+        await perform("leave_group", [accountId, chatId])
     }
 
     func clearHistory() async {
-        guard let ids = try? await client.getMessageIds(accountId: accountId, chatId: chatId), !ids.isEmpty else { return }
-        try? await client.deleteMessages(accountId: accountId, messageIds: ids)
+        do {
+            let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)
+            guard !ids.isEmpty else { return }
+            try await client.deleteMessages(accountId: accountId, messageIds: ids)
+        } catch {
+            Log.warning("clearing history failed: \(error)")
+        }
         reload()
+    }
+
+    private func perform(_ method: String, _ params: [any Encodable & Sendable]) async {
+        do { _ = try await client.request(method, params, as: CoreNull.self) } catch { Log.warning("\(method) failed: \(error)") }
     }
 
     func search(_ query: String) async -> [ChatMessage] {
         guard !query.isEmpty,
-              let ids = try? await client.request("search_messages", [accountId, query, chatId] as [any Encodable & Sendable],
-                                                  as: [Int].self),
-              let found = try? await client.getMessages(accountId: accountId, messageIds: Array(ids.prefix(200)))
+            let ids = try? await client.request(
+                "search_messages", [accountId, query, chatId] as [any Encodable & Sendable],
+                as: [Int].self),
+            let found = try? await client.getMessages(accountId: accountId, messageIds: Array(ids.prefix(200)))
         else { return [] }
         return ids.prefix(200).compactMap { if case .message(let message) = found[$0] { message } else { nil } }
     }

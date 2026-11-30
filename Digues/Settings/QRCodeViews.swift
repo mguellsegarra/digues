@@ -23,17 +23,24 @@ struct QRCodeImage: View {
         filter.message = Data(text.utf8)
         filter.correctionLevel = "M"
         guard let output = filter.outputImage,
-              let cg = CIContext().createCGImage(output, from: output.extent) else { return nil }
+            let cg = CIContext().createCGImage(output, from: output.extent)
+        else { return nil }
         return UIImage(cgImage: cg)
     }
 }
 
-/// Shows a QR with its text below and a copy button; `load` fetches the code.
+/// What a QR screen shows; only `code` can be copied or shared.
+private enum QRCodeState: Equatable {
+    case loading, code(String), finished, failed(String)
+
+    var code: String? { if case .code(let code) = self { code } else { nil } }
+}
+
+/// Shows a QR with its text below and a copy button.
 private struct QRCodeScreen: View {
     let title: String
     let footer: String
-    let code: String?
-    let error: String?
+    let state: QRCodeState
     /// Adds a "Scan QR Code" row when set.
     var onScan: (() -> Void)?
 
@@ -41,12 +48,15 @@ private struct QRCodeScreen: View {
         List {
             Section {
                 Group {
-                    if let code {
-                        QRCodeImage(text: code)
-                    } else if let error {
-                        Text(error).foregroundStyle(.red)
-                    } else {
-                        ProgressView()
+                    switch state {
+                    case .loading: ProgressView()
+                    case .code(let code): QRCodeImage(text: code)
+                    case .finished:  // the footer says it in words
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 72))
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                    case .failed(let message): Text(message).foregroundStyle(.red)
                     }
                 }
                 .frame(maxWidth: 280, minHeight: 280)
@@ -57,10 +67,10 @@ private struct QRCodeScreen: View {
             }
             // Always laid out (disabled while loading) so the rows don't pop in when the code arrives.
             Section {
-                Button("Copy Code", systemImage: "doc.on.doc") { UIPasteboard.general.string = code }
-                ShareLink(item: code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
+                Button("Copy Code", systemImage: "doc.on.doc") { UIPasteboard.general.string = state.code }
+                ShareLink(item: state.code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
             }
-            .disabled(code == nil)
+            .disabled(state.code == nil)
             if let onScan {
                 Section { Button("Scan QR Code", systemImage: "qrcode.viewfinder", action: onScan) }
             }
@@ -74,20 +84,22 @@ private struct QRCodeScreen: View {
 struct InviteQRView: View {
     let client: RPCClient
     let accountId: Int
-    @State private var code: String?
-    @State private var error: String?
+    @State private var state = QRCodeState.loading
     @State private var scanning = false
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        QRCodeScreen(title: "Invite QR",
-                     footer: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you.",
-                     code: code, error: error, onScan: { scanning = true })
-            .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
-            .task {
-                do { code = try await client.getChatSecurejoinQRCode(accountId: accountId) }
-                catch { self.error = error.localizedDescription }
+        QRCodeScreen(
+            title: "Invite QR",
+            footer: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you.",
+            state: state, onScan: { scanning = true }
+        )
+        .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
+        .task {
+            do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
+                state = .failed(error.localizedDescription)
             }
+        }
     }
 }
 
@@ -95,32 +107,39 @@ struct InviteQRView: View {
 struct AddSecondDeviceView: View {
     let client: RPCClient
     let accountId: Int
-    @State private var code: String?
-    @State private var error: String?
-    @State private var done = false
+    @State private var state = QRCodeState.loading
 
     var body: some View {
-        QRCodeScreen(title: "Add Second Device",
-                     footer: done
-                        ? "Transfer finished. The new device is ready."
-                        : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends.",
-                     code: done ? nil : code, error: done ? nil : error)
-            .task {
-                // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
-                async let qr: Void = { @MainActor in
-                    do { code = try await client.request("get_backup_qr", [accountId], as: String.self) }
-                    catch { self.error = error.localizedDescription }
-                }()
+        QRCodeScreen(
+            title: "Add Second Device",
+            footer: state == .finished
+                ? "Transfer finished. The new device is ready."
+                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends.",
+            state: state
+        )
+        .task {
+            // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
+            async let qr: Void = { @MainActor in
+                // A code or error that arrives after the transfer ended is ignored.
                 do {
-                    _ = try await client.request("provide_backup", [accountId], as: String?.self)
-                    done = true
+                    let code = try await client.request("get_backup_qr", [accountId], as: String.self)
+                    if state == .loading { state = .code(code) }
                 } catch {
-                    if !Task.isCancelled { self.error = error.localizedDescription }
+                    if state == .loading { state = .failed(error.localizedDescription) }
                 }
-                await qr
+            }()
+            do {
+                _ = try await client.request("provide_backup", [accountId], as: String?.self)
+                state = .finished
+            } catch {
+                if !Task.isCancelled { state = .failed(error.localizedDescription) }
             }
-            .onDisappear {
-                if !done { Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) } }
+            await qr
+        }
+        .onDisappear {
+            if state != .finished {
+                Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
             }
+        }
     }
 }

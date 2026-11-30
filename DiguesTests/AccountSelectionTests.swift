@@ -1,6 +1,7 @@
 import Chatmail
 import Foundation
 import Testing
+
 @testable import Digues
 
 struct AccountSelectionTests {
@@ -69,8 +70,10 @@ private actor Accounts: CoreClient {
         self.configured = configured
     }
 
-    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable],
-                                          as: R.Type) async throws -> R {
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable],
+        as: R.Type
+    ) async throws -> R {
         let data: Data
         switch method {
         case "get_all_account_ids":

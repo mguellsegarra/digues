@@ -18,9 +18,9 @@ extension DiguesMetrics {
 
 extension DiguesTypography {
     /// Profile header title: medium 28pt.
-    static let settingsName: Font = .system(size: 28, weight: .medium)
+    static let settingsName = DiguesFont(size: 28, weight: .medium)
     /// Profile header subtitle: regular 17pt.
-    static let settingsSubtitle: Font = .system(size: 17, weight: .regular)
+    static let settingsSubtitle = DiguesFont(size: 17)
     static let navigationTitle: Font = .system(size: 17, weight: .semibold)
 }
 

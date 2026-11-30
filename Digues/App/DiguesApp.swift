@@ -19,7 +19,8 @@ struct DiguesApp: App {
                         _ = MessageLinks.matches(in: "Hello")
                     }.value
                 }
-                .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }
+                // initial: a launch straight into the foreground has no later change to report.
+                .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhaseChanged(phase) }
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { await model.backgroundRefresh() }
     }

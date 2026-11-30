@@ -19,9 +19,11 @@ struct OnboardingView: View {
                             .resizable()
                             .scaledToFit()
                             .frame(height: 84)
-                            .foregroundStyle(LinearGradient(
-                                colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
-                                startPoint: .bottomLeading, endPoint: .topTrailing))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
+                                    startPoint: .bottomLeading, endPoint: .topTrailing)
+                            )
                             .accessibilityHidden(true)
                         Text("Welcome to Digues")
                             .font(DiguesTypography.onboardingTitle)
@@ -59,18 +61,10 @@ struct OnboardingView: View {
                 // In the form, not floating, so it never covers the relay row above the keyboard.
                 Section {
                     Button(action: create) {
-                        Group {
-                            if working { ProgressView().tint(.white) } else { Text("Create Profile") }
-                        }
-                        .font(DiguesTypography.primaryButton)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-                        .background(theme.accent, in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius,
-                                                                        style: .continuous))
+                        if working { ProgressView().tint(.white) } else { Text("Create Profile") }
                     }
-                    .buttonStyle(.plain)
-                    .disabled(working || name.trimmingCharacters(in: .whitespaces).isEmpty)
-                    .opacity(working || name.trimmingCharacters(in: .whitespaces).isEmpty ? 0.5 : 1)
+                    .buttonStyle(.primary)
+                    .disabled(createDisabled)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
                 }
@@ -78,10 +72,15 @@ struct OnboardingView: View {
                 Section {
                     NavigationLink("I Already Have a Profile") { SecondDeviceView() }
                         .foregroundStyle(theme.accent)
+                        .disabled(model.isSettingUp)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    private var createDisabled: Bool {
+        working || model.isSettingUp || name.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private func create() {
@@ -91,7 +90,7 @@ struct OnboardingView: View {
             do {
                 try await model.createChatmailProfile(name: name.trimmingCharacters(in: .whitespaces), relay: relay)
             } catch {
-                self.error = String(describing: error)
+                self.error = error.localizedDescription
             }
             working = false
         }
@@ -113,7 +112,7 @@ private struct RelayPickerView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(relay.domain).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                        Text(relay.location).font(.system(size: 14)).foregroundStyle(theme.list.secondaryText)
+                        Text(relay.location).font(DiguesTypography.listSectionFooter).foregroundStyle(theme.list.secondaryText)
                     }
                     Spacer()
                     if relay == selection {

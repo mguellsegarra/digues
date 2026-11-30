@@ -6,13 +6,13 @@ import UIKit
 public enum DiguesAvatarPalette {
     /// 7 deterministic peer avatar gradients (top lighter -> bottom saturated).
     public static let peerGradients: [(top: Color, bottom: Color)] = [
-        (Color(hex: 0xFF885E), Color(hex: 0xFF516A)), // 0 Red
-        (Color(hex: 0xFFCD6A), Color(hex: 0xFFA85C)), // 1 Orange
-        (Color(hex: 0x82B1FF), Color(hex: 0x665FFF)), // 2 Violet
-        (Color(hex: 0xA0DE7E), Color(hex: 0x54CB68)), // 3 Green
-        (Color(hex: 0x00FCFD), Color(hex: 0x4ACCCD)), // 4 Cyan
-        (Color(hex: 0x72D5FD), Color(hex: 0x2A9EF1)), // 5 Blue
-        (Color(hex: 0xE0A2F3), Color(hex: 0xD669ED)), // 6 Pink
+        (Color(hex: 0xFF885E), Color(hex: 0xFF516A)),  // 0 Red
+        (Color(hex: 0xFFCD6A), Color(hex: 0xFFA85C)),  // 1 Orange
+        (Color(hex: 0x82B1FF), Color(hex: 0x665FFF)),  // 2 Violet
+        (Color(hex: 0xA0DE7E), Color(hex: 0x54CB68)),  // 3 Green
+        (Color(hex: 0x00FCFD), Color(hex: 0x4ACCCD)),  // 4 Cyan
+        (Color(hex: 0x72D5FD), Color(hex: 0x2A9EF1)),  // 5 Blue
+        (Color(hex: 0xE0A2F3), Color(hex: 0xD669ED)),  // 6 Pink
     ]
 
     public static let accentSystemGradient: (top: Color, bottom: Color) = (
@@ -48,7 +48,8 @@ public enum DiguesAvatarPalette {
 
     /// Extracts 1–2 uppercase initials (first character of first and last word).
     public static func initials(for name: String) -> String {
-        let words = name
+        let words =
+            name
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { $0.isWhitespace })
         guard let firstWord = words.first, let firstChar = firstWord.first else {

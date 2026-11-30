@@ -154,12 +154,6 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
         let textSize = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
         let metaSize = subviews[1].sizeThatFits(.unspecified)
-        let decision = resolvePlacement(
-            textSize: textSize,
-            metaSize: metaSize,
-            maxWidth: bounds.width,
-            cache: cache
-        )
 
         subviews[0].place(
             at: bounds.origin,
@@ -199,8 +193,9 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         let available = maxWidth + 0.0001
 
         if let framesetter = cache.framesetter,
-           cache.singleLineHeight > 0,
-           textSize.height >= cache.singleLineHeight * 1.4 {
+            cache.singleLineHeight > 0,
+            textSize.height >= cache.singleLineHeight * 1.4
+        {
             if cache.endsWithNewline {
                 return PlacementDecision(
                     fitsInline: metaSize.width <= available,
@@ -375,6 +370,8 @@ public struct MediaTimestampPill: View {
                 CheckmarksView(status: status, context: .mediaOverlay)
             }
         }
+        // The pill has a fixed height over the media, so its text keeps the default size.
+        .dynamicTypeSize(.large)
         .padding(.horizontal, DiguesMetrics.Bubble.mediaOverlayPillHorizontalInset)
         // The text sits 3pt minus a pixel from the top rather than centred.
         .padding(.top, 3 - hairline)

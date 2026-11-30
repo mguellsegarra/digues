@@ -24,7 +24,8 @@ struct FileBubbleRow<Meta: View>: View {
                     if let description {
                         Text(description)
                             .font(.system(size: 13).monospacedDigit())
-                            .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
+                            .foregroundStyle(
+                                isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
                     }
                 }
                 .lineLimit(1)
@@ -88,7 +89,8 @@ private struct FileTextLayout: Layout {
         let labels = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
         let date = subviews.dropFirst().first?.sizeThatFits(.unspecified) ?? .zero
         let idealWidth = max(labels.width, date.width, hasFileSize ? Self.transferWidth : Self.unknownSizeWidth)
-        return CGSize(width: width ?? idealWidth, height: max(44, labels.height) + max(0, date.height - 10) + dateDrop(labels, date))
+        return CGSize(
+            width: width ?? idealWidth, height: max(44, labels.height) + max(0, date.height - 10) + dateDrop(labels, date))
     }
 
     /// A date wider than the labels (counting its 5pt lead and the 3pt control shift) drops 6pt and grows the row.
@@ -106,7 +108,8 @@ private struct FileTextLayout: Layout {
         subviews[0].place(at: CGPoint(x: bounds.minX, y: labelY), proposal: labelProposal)
 
         // The date paints 8pt into the outer file padding without making the bubble taller.
-        subviews.dropFirst().first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY + rowHeight - 2 + drop),
-                                         anchor: .topTrailing, proposal: .unspecified)
+        subviews.dropFirst().first?.place(
+            at: CGPoint(x: bounds.maxX, y: bounds.minY + rowHeight - 2 + drop),
+            anchor: .topTrailing, proposal: .unspecified)
     }
 }

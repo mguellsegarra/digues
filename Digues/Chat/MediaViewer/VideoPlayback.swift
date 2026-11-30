@@ -15,11 +15,14 @@ final class VideoPlayback {
     init(url: URL, durationMs: Int?) {
         player = AVPlayer(url: url)
         duration = Double(durationMs ?? 0) / 1000
-        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) { [weak self] time in
+        timeObserver = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 30), queue: .main) {
+            [weak self] time in
             MainActor.assumeIsolated { self?.tick(time) }
         }
-        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification,
-                                                             object: player.currentItem, queue: .main) { [weak self] _ in
+        endObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification,
+            object: player.currentItem, queue: .main
+        ) { [weak self] _ in
             MainActor.assumeIsolated { self?.finished() }
         }
     }
@@ -80,8 +83,8 @@ struct VideoScrubber: View {
     @State private var isScrubbing = false
 
     var body: some View {
-        let left = Self.format(playback.time)
-        let right = Self.format(Self.remaining(time: playback.time, duration: playback.duration))
+        let left = BubbleFormat.duration(seconds: playback.time)
+        let right = BubbleFormat.duration(seconds: Self.remaining(time: playback.time, duration: playback.duration))
         GeometryReader { geometry in
             let width = geometry.size.width
             ZStack(alignment: .leading) {
@@ -91,18 +94,19 @@ struct VideoScrubber: View {
             .frame(height: isScrubbing ? 10 : 8)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
-                .onChanged { value in
-                    if !isScrubbing {
-                        isScrubbing = true
-                        playback.beginScrub()
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if !isScrubbing {
+                            isScrubbing = true
+                            playback.beginScrub()
+                        }
+                        playback.scrub(to: value.location.x / max(1, width))
                     }
-                    playback.scrub(to: value.location.x / max(1, width))
-                }
-                .onEnded { _ in
-                    isScrubbing = false
-                    playback.endScrub()
-                })
+                    .onEnded { _ in
+                        isScrubbing = false
+                        playback.endScrub()
+                    })
         }
         .padding(.leading, Self.trackInset(left))
         .padding(.trailing, Self.trackInset(right))
@@ -122,7 +126,7 @@ struct VideoScrubber: View {
         .animation(.easeOut(duration: 0.15), value: isScrubbing)
         .accessibilityElement()
         .accessibilityLabel("Playback position")
-        .accessibilityValue("\(left) of \(Self.format(playback.duration))")
+        .accessibilityValue("\(left) of \(BubbleFormat.duration(seconds: playback.duration))")
         .accessibilityAdjustableAction { direction in
             let step = 5 / max(1, playback.duration)
             playback.scrub(to: playback.progress + (direction == .increment ? step : -step))
@@ -130,22 +134,15 @@ struct VideoScrubber: View {
     }
 
     /// 58pt, or min(100, 16 + text width + 8) for strings longer than 4 characters ("10:00", "1:00:00").
-    static func trackInset(_ text: String) -> CGFloat {
+    nonisolated static func trackInset(_ text: String) -> CGFloat {
         guard text.count > 4 else { return 58 }
         let width = (text as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 13)]).width
         return min(100, 16 + width + 8)
     }
 
     /// Remaining time: abs(floor(time - duration)).
-    static func remaining(time: Double, duration: Double) -> Double {
+    nonisolated static func remaining(time: Double, duration: Double) -> Double {
         guard time.isFinite, duration.isFinite else { return 0 }
         return abs((time - duration).rounded(.down))
-    }
-
-    static func format(_ seconds: Double) -> String {
-        let total = Int(seconds.isFinite ? max(0, seconds.rounded(.down)) : 0)
-        return total >= 3600
-            ? String(format: "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
-            : String(format: "%d:%02d", total / 60, total % 60)
     }
 }

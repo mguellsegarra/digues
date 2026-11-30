@@ -56,11 +56,11 @@ struct MicrophoneTouch: UIViewRepresentable {
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             guard let touch = touches.first else { return }
             let point = touch.location(in: window)
-            callbacks?.ended(CGSize(width: point.x - origin.x, height: point.y - origin.y),
-                             touch.timestamp - lastTime < 0.1 ? velocity : .zero)
+            callbacks?.ended(
+                CGSize(width: point.x - origin.x, height: point.y - origin.y),
+                touch.timestamp - lastTime < 0.1 ? velocity : .zero)
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { callbacks?.cancelled() }
     }
 }
-

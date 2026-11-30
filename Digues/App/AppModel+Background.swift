@@ -31,13 +31,15 @@ extension AppModel {
     /// The open app already shows new messages, so only post while it is not active.
     func notifyIfInactive(_ event: CoreEvent) {
         guard event.kind == .incomingMsg, scenePhase != .active, let client,
-              let chatId = event.chatId, let msgId = event.msgId else { return }
+            let chatId = event.chatId, let msgId = event.msgId
+        else { return }
         let accountId = event.contextId
         Task {
             do {
                 if try await client.getBasicChatInfo(accountId: accountId, chatId: chatId).isMuted { return }
-                let info = try await client.request("get_message_notification_info", [accountId, msgId],
-                                                    as: MessageNotificationInfo.self)
+                let info = try await client.request(
+                    "get_message_notification_info", [accountId, msgId],
+                    as: MessageNotificationInfo.self)
                 let content = UNMutableNotificationContent()
                 content.title = info.chatName
                 content.body = [info.summaryPrefix, info.summaryText].compactMap { $0 }.joined(separator: ": ")
@@ -64,8 +66,10 @@ private struct MessageNotificationInfo: Decodable, Sendable {
 final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     weak var model: AppModel?
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter,
-                                            didReceive response: UNNotificationResponse) async {
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
         let info = response.notification.request.content.userInfo
         guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int else { return }
         await open(.chat(accountId: accountId, chatId: chatId))

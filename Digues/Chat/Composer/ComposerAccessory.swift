@@ -42,4 +42,3 @@ struct ComposerAccessory: View {
         .frame(height: 52, alignment: .top)
     }
 }
-

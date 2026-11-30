@@ -21,7 +21,6 @@ private struct ChatScreenContent: View {
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     let seed: ChatListItem?
     private let store: ChatStore
-    @State private var eventToken: UUID?
     @State private var composerMode: ComposerMode?
     @State private var showsAttachments = false
     @State private var quickLookURL: URL?
@@ -34,95 +33,110 @@ private struct ChatScreenContent: View {
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
     @State private var headerShown = false
+    @State private var actions = ChatActions()
     @Environment(\.diguesTheme) private var theme
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem? = nil) {
         self.session = session
         self.seed = seed
         self.store = store
+        _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
     }
 
     var body: some View {
         GeometryReader { geometry in
-            ChatHistoryView(items: HistoryItem.build(store.messages, isGroup: store.chat?.chatType == "Group",
-                                                      rowKeys: store.rowKeys),
-                            topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
-                            actions: actions, jumpTarget: $jumpTarget)
-                .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
-                .ignoresSafeArea()
+            ChatHistoryView(
+                items: HistoryItem.build(
+                    store.messages, isGroup: store.chat?.chatType == "Group",
+                    rowKeys: store.rowKeys),
+                topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
+                actions: actions, jumpTarget: $jumpTarget, hasNewer: store.hasNewer,
+                onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() }
+            )
+            .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
+            .ignoresSafeArea()
         }
-            .background { ChatWallpaperView().ignoresSafeArea() }
-            .safeAreaInset(edge: .top, spacing: 0) { topBars }
-            .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
-            .navigationTitle(store.chat?.name ?? "")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-                ToolbarItem(placement: .principal) { header }
-                    .sharedBackgroundVisibility(.hidden)
-                ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+        .background { ChatWallpaperView().ignoresSafeArea() }
+        .safeAreaInset(edge: .top, spacing: 0) { topBars }
+        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .navigationTitle(store.chat?.name ?? "")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
+            ToolbarItem(placement: .principal) { header }
+                .sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+        }
+        .environment(\.chatActions, actions)
+        .sheet(isPresented: $showsAttachments) {
+            AttachmentSheet(library: attachmentLibrary) { items, caption in
+                let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                // The reply went with the first attachment; keep it while nothing was sent.
+                if unsent.count < items.count { composerMode = nil }
+                return unsent
             }
-            .environment(\.chatActions, actions)
-            .sheet(isPresented: $showsAttachments) {
-                AttachmentSheet(library: attachmentLibrary) { items, caption in
-                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                    // The reply went with the first attachment; keep it while nothing was sent.
-                    if unsent.count < items.count { composerMode = nil }
-                    return unsent
-                }
+        }
+        .sheet(item: $forwarding) { message in
+            ChatPicker(client: session.client, accountId: store.accountId) { chatId in
+                Task { await store.forward(message, to: chatId) }
             }
-            .sheet(item: $forwarding) { message in
-                ChatPicker(client: session.client, accountId: store.accountId) { chatId in
-                    Task { await store.forward(message, to: chatId) }
-                }
+        }
+        .quickLookPreview($quickLookURL)
+        .onChange(of: theme, initial: true) { bindActions() }
+        .onChange(of: jumpTarget) { _, id in if let id { store.include(id) } }
+        // A draft read after the push (slow preload) still restores its reply.
+        .onChange(of: store.draftReply?.id) {
+            if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
+        }
+        .coreEvents(session.events) { [store] in store.handle($0) }
+        .onAppear { store.isVisible = true }
+        .task {
+            // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
+            // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
+            if store.chat != nil {
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
             }
-            .quickLookPreview($quickLookURL)
-            .onChange(of: jumpTarget) { _, id in if let id { store.include(id) } }
-            .onAppear {
-                store.isVisible = true
-                if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
-            }
-            .task {
-                // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
-                // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
-                if store.chat != nil {
-                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                }
-                store.reload()
-            }
-            .onDisappear {
-                store.isVisible = false
-                if let eventToken { session.events.unregister(eventToken) }
-                eventToken = nil
-            }
+            store.reload()
+        }
+        .onDisappear { store.isVisible = false }
     }
 
     private var replyTarget: ChatMessage? {
         if case .reply(let message) = composerMode { message } else { nil }
     }
 
-    private var actions: ChatActions {
-        ChatActions(
-            reply: { composerMode = .reply($0) },
-            react: { message, emoji in Task { await store.react(message, emoji) } },
-            edit: { composerMode = .edit($0) },
-            forward: { UIApplication.shared.dismissKeyboard(); forwarding = $0 },
-            copy: { UIPasteboard.general.string = $0.text },
-            deleteForMe: { message in Task { await store.delete(message, forAll: false) } },
-            deleteForAll: { message in Task { await store.delete(message, forAll: true) } },
-            // The viewer grows out of the bubble itself, so the cover must not slide up.
-            openMedia: { [store, theme] message in
-                MediaViewerPresenter.present { close in
-                    MediaViewer(messages: store.messages.filter(\.isViewerMedia), initialId: message.id,
-                                source: .history, onClose: close)
-                        .environment(\.diguesTheme, theme)
-                }
-            },
-            openFile: { message in UIApplication.shared.dismissKeyboard(); quickLookURL = message.file.map(URL.init(fileURLWithPath:)) },
-            jumpTo: { jumpTarget = $0 },
-            download: { message in Task { await store.download(message) } },
-            pin: { message, pinned in Task { await store.setPinned(message, pinned) } },
-            isPinned: { [pinned = store.pinned] message in pinned.contains { $0.id == message.id } })
+    /// The closures live as long as the screen, so they hold bindings and a weak store, never the view: a view copy
+    /// holds `actions` itself. Runs again when the theme changes, which the media viewer copies.
+    private func bindActions() {
+        let (mode, forwarding, quickLook, jump) = ($composerMode, $forwarding, $quickLookURL, $jumpTarget)
+        actions.reply = { mode.wrappedValue = .reply($0) }
+        actions.react = { [weak store] message, emoji in Task { await store?.react(message, emoji) } }
+        actions.edit = { mode.wrappedValue = .edit($0) }
+        actions.forward = {
+            UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
+        }
+        actions.copy = { UIPasteboard.general.string = $0.text }
+        actions.deleteForMe = { [weak store] message in Task { await store?.delete(message, forAll: false) } }
+        actions.deleteForAll = { [weak store] message in Task { await store?.delete(message, forAll: true) } }
+        // The viewer grows out of the bubble itself, so the cover must not slide up.
+        actions.openMedia = { [weak store, theme] message in
+            guard let store else { return }
+            MediaViewerPresenter.present { close in
+                MediaViewer(
+                    messages: store.messages.filter(\.isViewerMedia), initialId: message.id,
+                    source: .history, onClose: close
+                )
+                .environment(\.diguesTheme, theme)
+            }
+        }
+        actions.openFile = { message in
+            UIApplication.shared.dismissKeyboard()
+            quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
+        }
+        actions.jumpTo = { jump.wrappedValue = $0 }
+        actions.download = { [weak store] message in Task { await store?.download(message) } }
+        actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
+        actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
     }
 
     private func historyEdgeEffects(insets: EdgeInsets) -> some View {
@@ -167,12 +181,14 @@ private struct ChatScreenContent: View {
     private func edgeMask(extent: CGFloat, ramp: CGFloat, top: Bool) -> some View {
         let height = max(100, extent)
         let direction: CGFloat = top ? -1 : 1
-        return LinearGradient(stops: [
-            .init(color: .white, location: 0), .init(color: .white.opacity(0.94), location: 0.2),
-            .init(color: .white.opacity(0.78), location: 0.35), .init(color: .white.opacity(0.48), location: 0.5),
-            .init(color: .white.opacity(0.20), location: 0.65), .init(color: .white.opacity(0.05), location: 0.8),
-            .init(color: .clear, location: 1)
-        ], startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top)
+        return LinearGradient(
+            stops: [
+                .init(color: .white, location: 0), .init(color: .white.opacity(0.94), location: 0.2),
+                .init(color: .white.opacity(0.78), location: 0.35), .init(color: .white.opacity(0.48), location: 0.5),
+                .init(color: .white.opacity(0.20), location: 0.65), .init(color: .white.opacity(0.05), location: 0.8),
+                .init(color: .clear, location: 1),
+            ], startPoint: top ? .top : .bottom, endPoint: top ? .bottom : .top
+        )
         .frame(height: ramp)
         .frame(height: height, alignment: top ? .bottom : .top)
         .background(alignment: top ? .top : .bottom) { Color.white.frame(height: height - ramp) }
@@ -182,9 +198,13 @@ private struct ChatScreenContent: View {
 
     /// The title and status sit in their own glass capsule between the back and avatar buttons.
     private var header: some View {
-        Button { openInfo(expandAvatar: false) } label: { headerLabel }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens the profile")
+        Button {
+            openInfo(expandAvatar: false)
+        } label: {
+            headerLabel
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the profile")
     }
 
     /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
@@ -193,7 +213,8 @@ private struct ChatScreenContent: View {
         UIApplication.shared.dismissKeyboard()
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard PhotoLibrary.hasUsageDescription, status == .authorized || status == .limited,
-              let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else {
+            let screen = UIApplication.shared.activeWindow?.windowScene?.screen
+        else {
             attachmentLibrary = nil
             showsAttachments = true
             return
@@ -225,11 +246,12 @@ private struct ChatScreenContent: View {
     }
 
     private func showInfo(_ info: PeerInfoStore, expandAvatar: Bool) {
-        tabRouter?.push(PeerInfoScreen(session: session, chatStore: store, store: info, expandAvatar: expandAvatar) { id in
-            jumpTarget = id
-            tabRouter?.returnHere()
-        }.environment(\.chatActions, actions)
-            .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)))
+        tabRouter?.push(
+            PeerInfoScreen(session: session, chatStore: store, store: info, expandAvatar: expandAvatar) { id in
+                jumpTarget = id
+                tabRouter?.returnHere()
+            }.environment(\.chatActions, actions)
+                .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)))
     }
 
     private var headerLabel: some View {
@@ -259,9 +281,13 @@ private struct ChatScreenContent: View {
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
-        Button { openInfo(expandAvatar: true) } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Profile")
+        Button {
+            openInfo(expandAvatar: true)
+        } label: {
+            avatar.frame(width: 44, height: 44).contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Profile")
     }
 
     /// Bars docked under the header: voice playback, then the pinned message.
@@ -295,8 +321,9 @@ private struct ChatScreenContent: View {
         } else if saved {
             AvatarView(style: .savedMessages, size: 38)
         } else {
-            AvatarView(id: id, name: name,
-                       image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
+            AvatarView(
+                id: id, name: name,
+                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
         }
     }
 
@@ -306,22 +333,34 @@ private struct ChatScreenContent: View {
             Text("Messages from Digues about your profile")
                 .font(DiguesTypography.servicePill)
                 .foregroundStyle(.primary.opacity(0.85))
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
                 .padding(.horizontal, 16)
-                .frame(height: 40)
+                .padding(.vertical, 8)
+                // 40pt at the default text size; wraps and grows at large sizes.
+                .frame(minHeight: 40)
                 .diguesGlassPill()
                 .padding(.bottom, 8)
         } else if store.chat?.canSend == true {
-            ComposerBar(mode: $composerMode,
-                        onSendText: { text, mode in await store.send(text, mode: mode) },
-                        onAttach: openAttachments,
-                        onSendVoice: { url in
-                            let quoting = replyTarget
-                            return await store.send([OutgoingAttachment(url: url, viewtype: "Voice",
-                                                                        filename: url.lastPathComponent)],
-                                                    caption: nil, quoting: quoting).isEmpty
-                        },
-                        newestMessageId: store.messages.last?.id)
+            ComposerBar(
+                mode: $composerMode, draft: store.draft ?? "",
+                onSendText: { text, mode in await store.send(text, mode: mode) },
+                onAttach: openAttachments,
+                onSendVoice: { url in
+                    let quoting = replyTarget
+                    return await store.send(
+                        [
+                            OutgoingAttachment(
+                                url: url, viewtype: "Voice",
+                                filename: url.lastPathComponent)
+                        ],
+                        caption: nil, quoting: quoting
+                    ).isEmpty
+                },
+                newestMessageId: store.messages.last?.id,
+                onLeave: { [store] text, mode in
+                    let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
+                    Task { await store.saveDraft(text, replyingTo: reply) }
+                })
         }
     }
 }
@@ -382,7 +421,8 @@ private struct ChatVoiceBar: View {
 
     var body: some View {
         let playback = VoicePlayback.shared
-        let message = messages.first { $0.id == playback.messageID }
+        // Ids repeat across profiles, so a message only matches with the same file.
+        let message = messages.first { $0.id == playback.messageID && $0.file.map(URL.init(fileURLWithPath:)) == playback.url }
         HStack(spacing: 0) {
             Button {
                 if let url = playback.url { try? playback.toggle(url, messageID: playback.messageID) }
@@ -394,13 +434,15 @@ private struct ChatVoiceBar: View {
             }
             .accessibilityLabel(playback.playing ? "Pause" : "Play")
             VStack(spacing: 0) {
-                Text(message.map { $0.isOutgoing ? "You" : $0.sender.displayName } ?? "")
+                Text(playback.sender ?? message?.voiceSenderName ?? "")
                     .font(.system(size: 13, weight: .medium))
                 Text("Voice Message").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity)
-            Button { playback.stop() } label: {
+            Button {
+                playback.stop()
+            } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 40)
             }
             .accessibilityLabel("Stop")
@@ -411,7 +453,10 @@ private struct ChatVoiceBar: View {
         .overlay(alignment: .bottomLeading) {
             GeometryReader { geometry in
                 Capsule().fill(theme.accent)
-                    .frame(width: geometry.size.width * (playback.duration > 0 ? playback.position / playback.duration : 0), height: 2)
+                    .frame(
+                        width: geometry.size.width * (playback.duration > 0 ? playback.position / playback.duration : 0),
+                        height: 2
+                    )
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .padding(.horizontal, 20)
@@ -436,7 +481,9 @@ private struct HistoryEdgeBlur: UIViewRepresentable {
 
     func makeUIView(context: Context) -> View {
         let view = View(effect: UIBlurEffect(style: .systemThinMaterial))
-        view.gradient.colors = [UIColor.black.cgColor, UIColor.black.cgColor, UIColor.black.withAlphaComponent(0.5).cgColor, UIColor.clear.cgColor]
+        view.gradient.colors = [
+            UIColor.black.cgColor, UIColor.black.cgColor, UIColor.black.withAlphaComponent(0.5).cgColor, UIColor.clear.cgColor,
+        ]
         view.gradient.locations = [0, 0.45, 0.75, 1]
         view.gradient.startPoint = CGPoint(x: 0.5, y: top ? 0 : 1)
         view.gradient.endPoint = CGPoint(x: 0.5, y: top ? 1 : 0)
@@ -464,8 +511,10 @@ enum HistoryItem: Identifiable {
         }
     }
 
-    static func build(_ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
-                      calendar: Calendar = .current) -> [HistoryItem] {
+    static func build(
+        _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
+        calendar: Calendar = .current
+    ) -> [HistoryItem] {
         var items: [HistoryItem] = []
         for (index, message) in messages.enumerated() {
             let day = message.sortDate
@@ -479,9 +528,11 @@ enum HistoryItem: Identifiable {
             let above = index > 0 && merges(messages[index - 1], message, calendar)
             let below = index + 1 < messages.count && merges(message, messages[index + 1], calendar)
             let incomingGroup = isGroup && !message.isOutgoing
-            items.append(.message(message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
-                                  showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
-                                  groupColumn: incomingGroup, key: rowKeys[message.id] ?? message.id))
+            items.append(
+                .message(
+                    message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
+                    showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
+                    groupColumn: incomingGroup, key: rowKeys[message.id] ?? message.id))
         }
         return items
     }

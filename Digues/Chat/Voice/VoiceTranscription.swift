@@ -14,36 +14,44 @@ final class VoiceTranscripts {
         case failed(String)
     }
 
+    /// Message ids repeat across profiles; the file lives in its profile's own folder, so the pair is unique.
+    struct Key: Hashable {
+        let file: URL
+        let messageID: Int
+    }
+
     /// shortcut: kept in memory per launch, persist (e.g. core message param) if re-transcribing gets annoying.
-    private(set) var states: [Int: State] = [:]
+    private(set) var states: [Key: State] = [:]
     /// Messages whose transcript is shown under the waveform.
-    private(set) var expanded: Set<Int> = []
+    private(set) var expanded: Set<Key> = []
 
     static var isAvailable: Bool { SpeechTranscriber.isAvailable }
 
     /// Transcribe button: transcribe on first tap, then collapse/expand the cached text.
-    func toggle(messageID: Int, file: URL) {
-        if expanded.contains(messageID), states[messageID] != .running {
-            expanded.remove(messageID)
+    func toggle(_ key: Key) {
+        if expanded.contains(key), states[key] != .running {
+            expanded.remove(key)
             return
         }
-        expanded.insert(messageID)
-        switch states[messageID] {
+        expanded.insert(key)
+        switch states[key] {
         case .running, .done: return
         case .failed, nil: break
         }
-        states[messageID] = .running
+        states[key] = .running
         Task {
             do {
-                states[messageID] = .done(try await Self.transcribe(file))
+                states[key] = .done(try await Self.transcribe(key.file))
             } catch {
-                states[messageID] = .failed(error.localizedDescription)
+                states[key] = .failed(error.localizedDescription)
             }
         }
     }
 
     nonisolated static func transcribe(_ file: URL) async throws -> String {
-        let status = await withCheckedContinuation { done in SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) } }
+        let status = await withCheckedContinuation { done in
+            SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) }
+        }
         guard status == .authorized else { throw TranscriptionError.notAllowed }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else {
             throw TranscriptionError.unsupportedLanguage

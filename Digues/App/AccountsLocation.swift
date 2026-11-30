@@ -10,8 +10,9 @@ enum AccountsLocation {
         let files = FileManager.default
         let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
-        let opened = try await open(support: support, group: group,
-                                    previouslyConfigured: UserDefaults.standard.bool(forKey: configuredProfileKey))
+        let opened = try await open(
+            support: support, group: group,
+            previouslyConfigured: UserDefaults.standard.bool(forKey: configuredProfileKey))
         if opened.accountId != nil { rememberConfiguredProfile() }
         return opened
     }
@@ -82,7 +83,7 @@ enum AccountsLocation {
         // filesystem operation. A concurrently created group must never be replaced.
         if renamex_np(old.path, new.path, UInt32(RENAME_EXCL)) == 0 { return new }
         let failure = errno
-        if (failure == EEXIST || failure == ENOENT), try exists(new) { return new }
+        if failure == EEXIST || failure == ENOENT, try exists(new) { return new }
         if failure == EXDEV { return old }
         throw POSIXError(POSIXErrorCode(rawValue: failure) ?? .EIO)
     }

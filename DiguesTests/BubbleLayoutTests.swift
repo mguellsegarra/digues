@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+
 @testable import Digues
 
 struct BubbleLayoutTests {
@@ -54,11 +55,17 @@ struct BubbleLayoutTests {
 
     @Test func photoFitsSizeCaps() {
         // 1600x1200 landscape → 300 wide, 225 tall.
-        #expect(MediaSizing.size(for: CGSize(width: 1600, height: 1200), isVideo: false, maxWidth: 400) == CGSize(width: 300, height: 225))
+        #expect(
+            MediaSizing.size(for: CGSize(width: 1600, height: 1200), isVideo: false, maxWidth: 400)
+                == CGSize(width: 300, height: 225))
         // Tall portrait is capped at 380 high and grown to the 170pt minimum width.
-        #expect(MediaSizing.size(for: CGSize(width: 300, height: 1200), isVideo: false, maxWidth: 400) == CGSize(width: 170, height: 380))
+        #expect(
+            MediaSizing.size(for: CGSize(width: 300, height: 1200), isVideo: false, maxWidth: 400)
+                == CGSize(width: 170, height: 380))
         // Very wide panorama keeps the 74pt minimum height.
-        #expect(MediaSizing.size(for: CGSize(width: 3000, height: 300), isVideo: false, maxWidth: 400) == CGSize(width: 300, height: 74))
+        #expect(
+            MediaSizing.size(for: CGSize(width: 3000, height: 300), isVideo: false, maxWidth: 400)
+                == CGSize(width: 300, height: 74))
     }
 
     @Test func bubbleWidthUsesTheScreenGuttersAndTheAvailableWidthClass() {
@@ -70,7 +77,9 @@ struct BubbleLayoutTests {
 
     @Test func videoUsesOrientationHeightCaps() {
         #expect(MediaSizing.size(for: CGSize(width: 640, height: 360), isVideo: true, maxWidth: 400).height <= 250)
-        #expect(MediaSizing.size(for: CGSize(width: 360, height: 640), isVideo: true, maxWidth: 400) == CGSize(width: 203, height: 360))
+        #expect(
+            MediaSizing.size(for: CGSize(width: 360, height: 640), isVideo: true, maxWidth: 400)
+                == CGSize(width: 203, height: 360))
     }
 
     @Test func dateSharesLastReactionRowWhenItFits() {

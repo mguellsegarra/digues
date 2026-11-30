@@ -1,11 +1,16 @@
 import Chatmail
 import Foundation
 import Testing
+
 @testable import Digues
 
-struct AccountsLocationTests {
+/// A class for `deinit`: each test gets its own instance and removes its directories.
+final class AccountsLocationTests {
+    private let root = FileManager.default.temporaryDirectory.appending(path: "AccountsLocationTests-\(UUID().uuidString)")
+
+    deinit { try? FileManager.default.removeItem(at: root) }
+
     private func makeDirs() throws -> (support: URL, group: URL) {
-        let root = FileManager.default.temporaryDirectory.appending(path: "AccountsLocationTests-\(UUID().uuidString)")
         let support = root.appending(path: "support"), group = root.appending(path: "group")
         try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: group, withIntermediateDirectories: true)
@@ -46,7 +51,8 @@ struct AccountsLocationTests {
         let previous = try CoreSession(directory: support.appending(path: "accounts")).client
         let id = try await previous.addAccount()
         _ = try await previous.request("add_pseudo_transport", [id, "previous@example.invalid"], as: CoreNull.self)
-        let message = try #require(try await previous.addDeviceMessage(accountId: id, label: "before-update", text: "Before the update"))
+        let message = try #require(
+            try await previous.addDeviceMessage(accountId: id, label: "before-update", text: "Before the update"))
         let shared = try CoreSession(directory: group.appending(path: "accounts")).client
         let unfinished = try await shared.addAccount()
 

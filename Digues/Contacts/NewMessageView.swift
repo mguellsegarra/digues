@@ -11,7 +11,7 @@ struct NewMessageView: View {
     @State private var searchActive = false
     @Environment(\.dismiss) private var dismiss
 
-    enum Step: Hashable { case newGroup, groupName(Set<DiguesContact>), newContact, newChannel }
+    enum Step: Hashable { case newGroup, groupName(Set<PeerContact>), newContact, newChannel }
 
     init(session: CoreSession, accountId: Int, open: @escaping (Int) -> Void) {
         self.session = session
@@ -65,8 +65,8 @@ struct NewMessageView: View {
 /// New Group step 1: pick members, then Next.
 struct NewGroupMembersView: View {
     let store: ContactsStore
-    let next: (Set<DiguesContact>) -> Void
-    @State private var selection = Set<DiguesContact>()
+    let next: (Set<PeerContact>) -> Void
+    @State private var selection = Set<PeerContact>()
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -95,7 +95,7 @@ struct NewGroupMembersView: View {
 struct NewGroupNameView: View {
     let client: any CoreClient
     let accountId: Int
-    let members: Set<DiguesContact>?
+    let members: Set<PeerContact>?
     let open: (Int) -> Void
     @State private var name = ""
     @State private var isCreating = false
@@ -114,7 +114,9 @@ struct NewGroupNameView: View {
             }
             if let members {
                 Section("\(members.count) member\(members.count == 1 ? "" : "s")") {
-                    ForEach(members.sorted { $0.displayName < $1.displayName }) { ContactRow(contact: $0).listRowInsets(EdgeInsets()) }
+                    ForEach(members.sorted { $0.displayName < $1.displayName }) {
+                        ContactRow(contact: $0).listRowInsets(EdgeInsets())
+                    }
                 }
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }
@@ -186,7 +188,9 @@ struct NewContactView: View {
             } header: {
                 Text("Invite link")
             } footer: {
-                Text("Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected.")
+                Text(
+                    "Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected."
+                )
             }
             if let error { Section { Text(error).foregroundStyle(theme.list.destructive) } }
         }

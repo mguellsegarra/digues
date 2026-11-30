@@ -18,13 +18,15 @@ struct HistoryEmojiPicker: View {
 
     private static let groups: [Group] = {
         guard let url = Bundle.main.url(forResource: "HistoryEmoji", withExtension: "txt"),
-              let source = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+            let source = try? String(contentsOf: url, encoding: .utf8)
+        else { return [] }
         var groups: [Group] = []
         for line in source.split(separator: "\n") {
             if line.hasPrefix("[") {
                 groups.append(Group(title: String(line.dropFirst().dropLast()), entries: []))
             } else if !line.hasPrefix("#"), let tab = line.firstIndex(of: "\t"), !groups.isEmpty {
-                groups[groups.count - 1].entries.append(Entry(emoji: String(line[..<tab]), name: String(line.suffix(from: line.index(after: tab)))))
+                groups[groups.count - 1].entries.append(
+                    Entry(emoji: String(line[..<tab]), name: String(line.suffix(from: line.index(after: tab)))))
             }
         }
         return groups.filter { !$0.entries.isEmpty }
@@ -35,13 +37,18 @@ struct HistoryEmojiPicker: View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 0)], spacing: 0) {
                     ForEach(Self.groups, id: \.title) { group in
-                        let entries = query.isEmpty ? group.entries : group.entries.filter {
-                            $0.name.localizedCaseInsensitiveContains(query) || $0.emoji == query
-                        }
+                        let entries =
+                            query.isEmpty
+                            ? group.entries
+                            : group.entries.filter {
+                                $0.name.localizedCaseInsensitiveContains(query) || $0.emoji == query
+                            }
                         if !entries.isEmpty {
                             Section {
                                 ForEach(entries, id: \.emoji) { entry in
-                                    Button { onSelect(entry.emoji) } label: {
+                                    Button {
+                                        onSelect(entry.emoji)
+                                    } label: {
                                         Text(entry.emoji).font(.system(size: 31)).frame(maxWidth: .infinity, minHeight: 44)
                                     }
                                     .accessibilityLabel(entry.name)

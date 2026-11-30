@@ -16,6 +16,12 @@ struct LinkPrompt: Identifiable {
     var actions: [Action] = []
 }
 
+/// A chat waiting to be shown, with the profile it belongs to.
+struct PendingChat: Equatable {
+    let accountId: Int
+    let chatId: Int
+}
+
 /// What `check_qr` returns; only the fields the prompts show. Field names are snake_case on the wire.
 struct QRScan: Decodable, Sendable {
     let kind: String
@@ -52,8 +58,9 @@ extension AppModel {
     /// Text from the scanner or clipboard, checked by core like a link.
     func handleScanned(_ text: String) {
         guard text.utf8.count <= DeepLink.maxQRLength else {
-            linkPrompt = LinkPrompt(title: String(localized: "Unsupported QR Code"),
-                                    message: String(localized: "Digues can\u{2019}t use this QR code."))
+            linkPrompt = LinkPrompt(
+                title: String(localized: "Unsupported QR Code"),
+                message: String(localized: "Digues can\u{2019}t use this QR code."))
             return
         }
         handle(.qr(text))
@@ -62,10 +69,11 @@ extension AppModel {
     func handle(_ link: DeepLink) {
         switch phase {
         case .starting:
-            queuedLink = link // start() hands it back once the profile is known
+            queuedLink = link  // start() hands it back once the profile is known
         case .onboarding, .failed:
-            linkPrompt = LinkPrompt(title: String(localized: "Set Up Digues First"),
-                                    message: String(localized: "Create or add a profile, then open the link again."))
+            linkPrompt = LinkPrompt(
+                title: String(localized: "Set Up Digues First"),
+                message: String(localized: "Create or add a profile, then open the link again."))
         case .ready(let accountId):
             Task {
                 switch link {
@@ -85,30 +93,37 @@ extension AppModel {
     /// Opens a chat only in the profile it names, and only when that profile and chat exist.
     @discardableResult
     func openChat(accountId: Int, chatId: Int) async -> Bool {
-        guard let client, case .ready(let current) = phase,
-              await Self.chatExists(client, accountId: accountId, chatId: chatId) else {
+        // The profile can change while core answers, so it is read after the await.
+        guard let client, await Self.chatExists(client, accountId: accountId, chatId: chatId),
+            case .ready(let current) = phase
+        else {
             Log.warning("chat link rejected: account \(accountId), chat \(chatId)")
             return false
         }
+        let chat = PendingChat(accountId: accountId, chatId: chatId)
         guard accountId != current else {
-            chatToOpen = chatId
+            chatToOpen = chat
             return true
         }
         // Never switch profiles because a link said so: ask first.
-        linkPrompt = LinkPrompt(title: String(localized: "Open Chat in Another Profile?"),
-                                message: String(localized: "This link opens a chat in a different profile."),
-                                actions: [LinkPrompt.Action(title: String(localized: "Switch Profile")) { [self] in
-                                    try await switchAccount(to: accountId)
-                                    chatToOpen = chatId
-                                }])
+        linkPrompt = LinkPrompt(
+            title: String(localized: "Open Chat in Another Profile?"),
+            message: String(localized: "This link opens a chat in a different profile."),
+            actions: [
+                LinkPrompt.Action(title: String(localized: "Switch Profile")) { [self] in
+                    try await switchAccount(to: accountId)
+                    chatToOpen = chat
+                }
+            ])
         return true
     }
 
     static func chatExists(_ client: any CoreClient, accountId: Int, chatId: Int) async -> Bool {
         guard chatId > DeepLink.lastSpecialChatId,
-              let accounts = try? await client.getAllAccountIds(), accounts.contains(accountId),
-              (try? await client.isConfigured(accountId: accountId)) == true,
-              let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId) else { return false }
+            let accounts = try? await client.getAllAccountIds(), accounts.contains(accountId),
+            (try? await client.isConfigured(accountId: accountId)) == true,
+            let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
+        else { return false }
         return chat.id == chatId
     }
 
@@ -142,70 +157,96 @@ extension AppModel {
         switch scan.kind {
         case "askVerifyContact":
             let name = try await contactName()
-            return LinkPrompt(title: String(localized: "Start Chat"),
-                              message: String(localized: "Start an end-to-end encrypted chat with \(name)?"),
-                              actions: [.init(title: String(localized: "Start Chat"), run: join.run)])
+            return LinkPrompt(
+                title: String(localized: "Start Chat"),
+                message: String(localized: "Start an end-to-end encrypted chat with \(name)?"),
+                actions: [.init(title: String(localized: "Start Chat"), run: join.run)])
         case "askVerifyGroup":
-            return LinkPrompt(title: String(localized: "Join Group"),
-                              message: String(localized: "Join the group \u{201C}\(scan.grpname ?? "")\u{201D}?"), actions: [join])
+            return LinkPrompt(
+                title: String(localized: "Join Group"),
+                message: String(localized: "Join the group \u{201C}\(scan.grpname ?? "")\u{201D}?"), actions: [join])
         case "askJoinBroadcast":
-            return LinkPrompt(title: String(localized: "Join Channel"),
-                              message: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"), actions: [join])
+            return LinkPrompt(
+                title: String(localized: "Join Channel"),
+                message: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"), actions: [join])
         case "fprOk", "addr":
             let name = try await contactName()
-            return LinkPrompt(title: String(localized: "Start Chat"), message: String(localized: "Start a chat with \(name)?"),
-                              actions: [.init(title: String(localized: "Start Chat")) { [self] in
-                                  guard let contactId = scan.contactId else { return }
-                                  let chatId = try await client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self)
-                                  if let draft = scan.draft, !draft.isEmpty {
-                                      try await client.setDraft(accountId: accountId, chatId: chatId, text: draft, quotedMessageId: nil)
-                                  }
-                                  await openChat(accountId: accountId, chatId: chatId)
-                              }])
+            return LinkPrompt(
+                title: String(localized: "Start Chat"), message: String(localized: "Start a chat with \(name)?"),
+                actions: [
+                    .init(title: String(localized: "Start Chat")) { [self] in
+                        guard let contactId = scan.contactId else { return }
+                        let chatId = try await client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self)
+                        if let draft = scan.draft, !draft.isEmpty {
+                            try await client.setDraft(accountId: accountId, chatId: chatId, text: draft, quotedMessageId: nil)
+                        }
+                        await openChat(accountId: accountId, chatId: chatId)
+                    }
+                ])
         case "fprMismatch":
-            return LinkPrompt(title: String(localized: "Fingerprint Mismatch"),
-                              message: String(localized: "This fingerprint doesn\u{2019}t match the key Digues has for this contact."))
+            return LinkPrompt(
+                title: String(localized: "Fingerprint Mismatch"),
+                message: String(localized: "This fingerprint doesn\u{2019}t match the key Digues has for this contact."))
         case "fprWithoutAddr":
-            return LinkPrompt(title: String(localized: "No Address"),
-                              message: String(localized: "This QR code has a fingerprint but no address. Scan the contact\u{2019}s invite QR code instead."))
+            return LinkPrompt(
+                title: String(localized: "No Address"),
+                message: String(
+                    localized: "This QR code has a fingerprint but no address. Scan the contact\u{2019}s invite QR code instead.")
+            )
         case "account", "login":
             let relay = scan.domain ?? scan.address ?? ""
-            return LinkPrompt(title: String(localized: "Add Relay"),
-                              message: String(localized: "Add \(relay) as a relay for this profile? Contacts will reach you through it too."),
-                              actions: [.init(title: String(localized: "Add Relay")) {
-                                  try await client.addTransportFromQR(accountId: accountId, qr: qr)
-                                  DiguesHaptics.success()
-                              }])
+            return LinkPrompt(
+                title: String(localized: "Add Relay"),
+                message: String(localized: "Add \(relay) as a relay for this profile? Contacts will reach you through it too."),
+                actions: [
+                    .init(title: String(localized: "Add Relay")) {
+                        try await client.addTransportFromQR(accountId: accountId, qr: qr)
+                        DiguesHaptics.success()
+                    }
+                ])
         case "backup2", "backupTooNew":
-            return LinkPrompt(title: String(localized: "Second Device"),
-                              message: String(localized: "This code copies a profile to a new device. On the new device, choose \u{201C}I Already Have a Profile\u{201D} while setting up Digues."))
+            return LinkPrompt(
+                title: String(localized: "Second Device"),
+                message: String(
+                    localized:
+                        "This code copies a profile to a new device. On the new device, choose \u{201C}I Already Have a Profile\u{201D} while setting up Digues."
+                ))
         case "withdrawVerifyContact", "withdrawVerifyGroup", "withdrawJoinBroadcast":
-            return LinkPrompt(title: String(localized: "Deactivate QR Code"),
-                              message: String(localized: "This is your own invite code. Deactivate it? Nobody can join with it afterwards."),
-                              actions: [applyConfig(String(localized: "Deactivate"), .destructive)])
+            return LinkPrompt(
+                title: String(localized: "Deactivate QR Code"),
+                message: String(localized: "This is your own invite code. Deactivate it? Nobody can join with it afterwards."),
+                actions: [applyConfig(String(localized: "Deactivate"), .destructive)])
         case "reviveVerifyContact", "reviveVerifyGroup", "reviveJoinBroadcast":
-            return LinkPrompt(title: String(localized: "Activate QR Code"),
-                              message: String(localized: "This invite code of yours is deactivated. Activate it again?"),
-                              actions: [applyConfig(String(localized: "Activate"), nil)])
+            return LinkPrompt(
+                title: String(localized: "Activate QR Code"),
+                message: String(localized: "This invite code of yours is deactivated. Activate it again?"),
+                actions: [applyConfig(String(localized: "Activate"), nil)])
         case "proxy":
-            return LinkPrompt(title: String(localized: "Use Proxy"),
-                              message: String(localized: "Connect through the proxy \(scan.host ?? ""):\(scan.port.map(String.init) ?? "")?"),
-                              actions: [applyConfig(String(localized: "Use Proxy"), nil)])
+            return LinkPrompt(
+                title: String(localized: "Use Proxy"),
+                message: String(localized: "Connect through the proxy \(scan.host ?? ""):\(scan.port.map(String.init) ?? "")?"),
+                actions: [applyConfig(String(localized: "Use Proxy"), nil)])
         case "url":
             let link = scan.url ?? qr
-            return LinkPrompt(title: String(localized: "Open Link"), message: link, actions: [
-                .init(title: String(localized: "Open")) {
-                    if let url = URL(string: link), MessageLinks.isAllowedExternal(url) { await UIApplication.shared.open(url) }
-                },
-                .init(title: String(localized: "Copy")) { UIPasteboard.general.string = link },
-            ])
+            return LinkPrompt(
+                title: String(localized: "Open Link"), message: link,
+                actions: [
+                    .init(title: String(localized: "Open")) {
+                        if let url = URL(string: link), MessageLinks.isAllowedExternal(url) {
+                            await UIApplication.shared.open(url)
+                        }
+                    },
+                    .init(title: String(localized: "Copy")) { UIPasteboard.general.string = link },
+                ])
         case "text":
             let text = scan.text ?? qr
-            return LinkPrompt(title: String(localized: "QR Code"), message: text,
-                              actions: [.init(title: String(localized: "Copy")) { UIPasteboard.general.string = text }])
+            return LinkPrompt(
+                title: String(localized: "QR Code"), message: text,
+                actions: [.init(title: String(localized: "Copy")) { UIPasteboard.general.string = text }])
         default:
-            return LinkPrompt(title: String(localized: "Unsupported QR Code"),
-                              message: String(localized: "Digues can\u{2019}t use this QR code."))
+            return LinkPrompt(
+                title: String(localized: "Unsupported QR Code"),
+                message: String(localized: "Digues can\u{2019}t use this QR code."))
         }
     }
 

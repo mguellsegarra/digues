@@ -1,6 +1,7 @@
 import Chatmail
 import Foundation
 import Testing
+
 @testable import Digues
 
 /// Hardening from deltachat-ios #3260/#3262: bad links are rejected before core, and chats open only in
@@ -19,53 +20,53 @@ struct DeepLinkTests {
         #expect(link("dclogin:bob@example.org?p=secret&v=1") == .qr("dclogin:bob@example.org?p=secret&v=1"))
         #expect(link("mailto:bob@example.org") == .qr("mailto:bob@example.org"))
         #expect(link("digues://chat?accountId=1&chatId=10") == .chat(accountId: 1, chatId: 10))
-        #expect(link("digues://chat?chatId=4294967295&accountId=4294967295") == .chat(accountId: 4_294_967_295, chatId: 4_294_967_295))
+        #expect(
+            link("digues://chat?chatId=4294967295&accountId=4294967295") == .chat(accountId: 4_294_967_295, chatId: 4_294_967_295)
+        )
     }
 
-    @Test func leavesOtherLinksToTheSystem() {
-        for string in [
-            "https://example.org/#abc",
-            "https://i.delta.chat/",              // no invite in the fragment
-            "https://i.delta.chat/#",
-            "https://i.delta.chat.evil.org/#ABC",
-            "http://i.delta.chat/#ABC",           // invites are https only
-            "tel:+447700900123",
-            "digues://settings",
-        ] {
-            #expect(link(string) == nil, "\(string)")
-        }
+    @Test(arguments: [
+        "https://example.org/#abc",
+        "https://i.delta.chat/",  // no invite in the fragment
+        "https://i.delta.chat/#",
+        "https://i.delta.chat.evil.org/#ABC",
+        "http://i.delta.chat/#ABC",  // invites are https only
+        "tel:+447700900123",
+        "digues://settings",
+    ])
+    func leavesOtherLinksToTheSystem(string: String) {
+        #expect(link(string) == nil)
     }
 
-    @Test func rejectsBadChatIds() {
-        for string in [
-            "digues://chat?accountId=-1&chatId=10",
-            "digues://chat?accountId=1&chatId=-1",
-            "digues://chat?accountId=0&chatId=10",
-            "digues://chat?accountId=1&chatId=0",
-            "digues://chat?accountId=1&chatId=4294967296",           // UInt32.max + 1
-            "digues://chat?accountId=4294967296&chatId=10",
-            "digues://chat?accountId=1&chatId=99999999999999999999999",
-            "digues://chat?accountId=1&chatId=9",                    // core's special ids
-            "digues://chat?accountId=1&chatId=6",
-            "digues://chat?accountId=1",                             // missing
-            "digues://chat?chatId=10",
-            "digues://chat?accountId=1&chaId=10",                    // misspelt
-            "digues://chat?accountId=&chatId=10",                    // empty
-            "digues://chat?accountId&chatId=10",                     // no value
-            "digues://chat?accountId=abc&chatId=10",
-            "digues://chat?accountId=1&chatId=10abc",
-            "digues://chat?accountId=1&chatId=+10",
-            "digues://chat?accountId=1&chatId=%2010",
-            "digues://chat?accountId=1&chatId=1.5",
-            "digues://chat?accountId=1&chatId=0x10",
-            "digues://chat?accountId=1&chatId=%EF%BC%91%EF%BC%90",   // full-width digits
-            "digues://chat?accountId=1&chatId=10&chatId=11",         // repeated
-            "digues://chat?accountId=1&accountId=2&chatId=10",
-            "digues://chat",
-            "digues://webxdc?accountId=1&chatId=10",
-        ] {
-            #expect(link(string) == nil, "\(string)")
-        }
+    @Test(arguments: [
+        "digues://chat?accountId=-1&chatId=10",
+        "digues://chat?accountId=1&chatId=-1",
+        "digues://chat?accountId=0&chatId=10",
+        "digues://chat?accountId=1&chatId=0",
+        "digues://chat?accountId=1&chatId=4294967296",  // UInt32.max + 1
+        "digues://chat?accountId=4294967296&chatId=10",
+        "digues://chat?accountId=1&chatId=99999999999999999999999",
+        "digues://chat?accountId=1&chatId=9",  // core's special ids
+        "digues://chat?accountId=1&chatId=6",
+        "digues://chat?accountId=1",  // missing
+        "digues://chat?chatId=10",
+        "digues://chat?accountId=1&chaId=10",  // misspelt
+        "digues://chat?accountId=&chatId=10",  // empty
+        "digues://chat?accountId&chatId=10",  // no value
+        "digues://chat?accountId=abc&chatId=10",
+        "digues://chat?accountId=1&chatId=10abc",
+        "digues://chat?accountId=1&chatId=+10",
+        "digues://chat?accountId=1&chatId=%2010",
+        "digues://chat?accountId=1&chatId=1.5",
+        "digues://chat?accountId=1&chatId=0x10",
+        "digues://chat?accountId=1&chatId=%EF%BC%91%EF%BC%90",  // full-width digits
+        "digues://chat?accountId=1&chatId=10&chatId=11",  // repeated
+        "digues://chat?accountId=1&accountId=2&chatId=10",
+        "digues://chat",
+        "digues://webxdc?accountId=1&chatId=10",
+    ])
+    func rejectsBadChatIds(string: String) {
+        #expect(link(string) == nil)
     }
 
     @Test func rejectsOversizedQRText() {
@@ -77,13 +78,16 @@ struct DeepLinkTests {
         #expect(DeepLink.id("1") == 1)
         #expect(DeepLink.id("007") == 7)
         #expect(DeepLink.id("4294967295") == Int(UInt32.max))
-        for bad in [nil, "", "0", "-0", "-1", "+1", " 1", "1 ", "4294967296", "١"] {
-            #expect(DeepLink.id(bad) == nil, "\(bad ?? "nil")")
-        }
+    }
+
+    @Test(arguments: [nil, "", "0", "-0", "-1", "+1", " 1", "1 ", "4294967296", "١"] as [String?])
+    func idRejectsAnythingElse(bad: String?) {
+        #expect(DeepLink.id(bad) == nil)
     }
 
     @Test func decodesCheckQRResult() throws {
-        let json = #"{"kind":"askVerifyGroup","grpname":"Climbing","grpid":"g1","contact_id":12,"fingerprint":"F","invitenumber":"i","authcode":"a","is_v3":true}"#
+        let json =
+            #"{"kind":"askVerifyGroup","grpname":"Climbing","grpid":"g1","contact_id":12,"fingerprint":"F","invitenumber":"i","authcode":"a","is_v3":true}"#
         let scan = try JSONDecoder().decode(QRScan.self, from: Data(json.utf8))
         #expect(scan.kind == "askVerifyGroup")
         #expect(scan.grpname == "Climbing")
@@ -95,10 +99,10 @@ struct DeepLinkTests {
         #expect(await AppModel.chatExists(core, accountId: 1, chatId: 10))
         #expect(await AppModel.chatExists(core, accountId: 2, chatId: 20))
         #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 20))  // chat of another profile
-        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 999)) // no such chat
+        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 999))  // no such chat
         #expect(await !AppModel.chatExists(core, accountId: 4, chatId: 10))  // no such profile
         #expect(await !AppModel.chatExists(core, accountId: 3, chatId: 30))  // profile not set up
-        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 6))   // special id
+        #expect(await !AppModel.chatExists(core, accountId: 1, chatId: 6))  // special id
     }
 
     @MainActor @Test func malformedLinksNeverReachTheModel() throws {
@@ -126,8 +130,10 @@ private struct FakeCore: CoreClient {
     let configured: [Int: Bool]
     let chats: [Int: Set<Int>]
 
-    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable],
-                                          as: R.Type) async throws -> R {
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable],
+        as: R.Type
+    ) async throws -> R {
         let account = params.first as? Int ?? -1
         let json: String
         switch method {
@@ -139,7 +145,8 @@ private struct FakeCore: CoreClient {
         case "get_basic_chat_info":
             let chat = params[1] as? Int ?? -1
             guard chats[account]?.contains(chat) == true else { throw CoreError.rpc(code: -1, message: "no chat") }
-            json = ##"{"id":\##(chat),"name":"C","color":"#876492","chatType":"Single","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
+            json =
+                ##"{"id":\##(chat),"name":"C","color":"#876492","chatType":"Single","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
         default:
             throw CoreError.rpc(code: -32601, message: method)
         }

@@ -22,30 +22,32 @@ struct ChatListView: View {
     private var isEditing: Bool { editMode.isEditing }
 
     var body: some View {
-        ChatListContent(store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-                        searchActive: $searchActive, open: open)
-            .environment(\.editMode, $editMode)
-            .navigationTitle("Chats")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .background { NavigationBarPassthrough(isActive: searchActive) }
-            .rootTabBarHidden(isEditing || searchActive)
-            .safeAreaBar(edge: .bottom, spacing: 0) {
-                if isEditing {
-                    editBar.transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+        ChatListContent(
+            store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
+            searchActive: $searchActive, open: open
+        )
+        .environment(\.editMode, $editMode)
+        .navigationTitle("Chats")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .background { NavigationBarPassthrough(isActive: searchActive) }
+        .rootTabBarHidden(isEditing || searchActive)
+        .safeAreaBar(edge: .bottom, spacing: 0) {
+            if isEditing {
+                editBar.transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .sheet(isPresented: $showsNewMessage) {
-                NewMessageView(session: session, accountId: store.accountId) { chatId in
-                    showsNewMessage = false
-                    open(.chat(chatId))
-                }
-            }
-            .onChange(of: model.chatToOpen) { _, chat in
-                guard chat != nil else { return }
+        }
+        .sheet(isPresented: $showsNewMessage) {
+            NewMessageView(session: session, accountId: store.accountId) { chatId in
                 showsNewMessage = false
-                if isEditing { setEditing(false) }
+                open(.chat(chatId))
             }
+        }
+        .onChange(of: model.chatToOpen) { _, chat in
+            guard chat != nil else { return }
+            showsNewMessage = false
+            if isEditing { setEditing(false) }
+        }
     }
 
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
@@ -61,7 +63,9 @@ struct ChatListView: View {
         }
         if !searchActive {
             ToolbarItem(placement: .topBarLeading) {
-                Button { setEditing(!isEditing) } label: {
+                Button {
+                    setEditing(!isEditing)
+                } label: {
                     StableTitle(isEditing ? "Done" : "Edit", among: ["Edit", "Done"])
                         .font(.system(size: 17, weight: .medium))
                         .foregroundStyle(theme.chrome.navBarPrimaryText)
@@ -77,7 +81,9 @@ struct ChatListView: View {
         }
         if !isEditing, !searchActive {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { showsNewMessage = true } label: {
+                Button {
+                    showsNewMessage = true
+                } label: {
                     Image(systemName: "square.and.pencil")
                         .font(.system(size: 19, weight: .medium))
                         .foregroundStyle(.white)
@@ -129,10 +135,12 @@ struct ChatListView: View {
             } label: {
                 StableTitle(selection.isEmpty ? "Read All" : "Read", among: ["Read All", "Read"])
             }
-            .disabled(!selection.isEmpty && !store.rows.contains { selection.contains($0.id) && ($0.chat?.freshMessageCounter ?? 0) > 0 })
+            .disabled(
+                !selection.isEmpty
+                    && !store.rows.contains { selection.contains($0.id) && ($0.chat?.freshMessageCounter ?? 0) > 0 })
             Spacer()
             Button("Archive") {
-                for id in selectedChatIds { store.setArchived(id, true) }
+                store.setArchived(selectedChatIds, true)
                 setEditing(false)
             }
             .disabled(selection.isEmpty)
@@ -171,16 +179,23 @@ struct ChatListContent: View {
     var body: some View {
         ScrollViewReader { proxy in
             list
-                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, offset in
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentOffset.y + $0.contentInsets.top
+                } action: { _, offset in
                     scrollOffset = offset
                 }
                 .onScrollPhaseChange { _, phase in
                     guard phase == .idle, searchActive?.wrappedValue == false,
-                          let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
-                          let target = reveal ? Self.searchBandID : store.rows.first?.id else { return }
+                        let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
+                        let target = reveal ? Self.searchBandID : store.rows.first?.id
+                    else { return }
                     withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(target, anchor: .top) }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { safeTop = $0 }
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.safeAreaInsets.top
+                } action: {
+                    safeTop = $0
+                }
                 // Activating removes the band row so the rows slide up under the field; from a scrolled list, go to the top.
                 .onChange(of: searchActive?.wrappedValue) { _, active in
                     if active == true, scrollOffset > 0, let first = store.rows.first?.id {
@@ -196,16 +211,17 @@ struct ChatListContent: View {
     private func searchBand(_ active: Binding<Bool>) -> some View {
         @Bindable var store = store
         let layout = SearchPillScroll.layout(offset: active.wrappedValue ? 0 : scrollOffset)
-        return SearchPill(query: $store.query, isActive: active, visibleHeight: layout.height,
-                          isEnabled: editMode?.wrappedValue.isEditing != true)
-            .offset(y: active.wrappedValue ? activeTop : layout.top)
-            .allowsHitTesting(layout.height > 0)
+        return SearchPill(
+            query: $store.query, isActive: active, visibleHeight: layout.height,
+            isEnabled: editMode?.wrappedValue.isEditing != true
+        )
+        .offset(y: active.wrappedValue ? activeTop : layout.top)
+        .allowsHitTesting(layout.height > 0)
     }
 
     /// The active field sits 8pt under the status bar, inside the emptied navigation bar.
     private var activeTop: CGFloat {
-        let window = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        let statusBar = window?.safeAreaInsets.top ?? 0
+        let statusBar = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0
         return statusBar + SearchPill.activeTopInset - safeTop
     }
 
@@ -222,7 +238,7 @@ struct ChatListContent: View {
                     .accessibilityHidden(true)
                     .id(Self.searchBandID)
             }
-            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            ForEach(rows.enumerated(), id: \.element.id) { index, row in
                 let fullWidthSeparator = Self.fullWidthSeparator(rows: rows, index: index)
                 Group {
                     switch row {
@@ -254,25 +270,32 @@ struct ChatListContent: View {
                 }
             } else if store.isLoaded, rows.isEmpty {
                 if store.query.isEmpty {
-                    ContentUnavailableView(store.archived ? "No archived chats" : "No chats yet",
-                                           systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
+                    ContentUnavailableView(
+                        store.archived ? "No archived chats" : "No chats yet",
+                        systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
                 } else {
                     ContentUnavailableView.search(text: store.query)
                 }
             }
         }
-        .confirmationDialog(deleteTitle, isPresented: Binding(get: { !pendingDelete.isEmpty },
-                                                               set: { if !$0 { pendingDelete = [] } }),
-                            titleVisibility: .visible) {
+        .confirmationDialog(
+            deleteTitle,
+            isPresented: Binding(
+                get: { !pendingDelete.isEmpty },
+                set: { if !$0 { pendingDelete = [] } }),
+            titleVisibility: .visible
+        ) {
             Button(pendingDelete.count > 1 ? "Delete \(pendingDelete.count) Chats" : "Delete Chat", role: .destructive) {
-                for id in pendingDelete { store.delete(id) }
+                store.delete(pendingDelete)
                 selection = []
                 pendingDelete = []
             }
         } message: {
-            Text(pendingDelete.count > 1
-                 ? "These chats and their messages will be deleted from this device, your other devices and the server. This can't be undone."
-                 : "The chat and its messages will be deleted from this device, your other devices and the server. This can't be undone.")
+            Text(
+                pendingDelete.count > 1
+                    ? "These chats and their messages will be deleted from this device, your other devices and the server. This can't be undone."
+                    : "The chat and its messages will be deleted from this device, your other devices and the server. This can't be undone."
+            )
         }
     }
 
@@ -294,68 +317,100 @@ struct ChatListContent: View {
 
     private func chatRow(_ item: ChatListItem) -> some View {
         let unread = item.freshMessageCounter > 0
-        return Button { open(.chat(item.id)) } label: { ChatListRow(item: item) }
-            .listRowBackground(item.isPinned ? theme.chatList.pinnedBackground : theme.chatList.background)
-            .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                Button { store.toggleRead(item) } label: {
-                    Label(unread ? "Read" : "Unread", systemImage: unread ? "checkmark.message.fill" : "message.badge.fill")
-                }
-                .tint(theme.chatList.swipeUnread)
-                Button { store.setPinned(item, !item.isPinned) } label: {
-                    Label(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill")
-                }
-                .tint(theme.chatList.swipePin)
+        return Button {
+            open(.chat(item.id))
+        } label: {
+            ChatListRow(item: item)
+        }
+        .listRowBackground(item.isPinned ? theme.chatList.pinnedBackground : theme.chatList.background)
+        .swipeActions(edge: .leading, allowsFullSwipe: true) {
+            Button {
+                store.toggleRead(item)
+            } label: {
+                Label(unread ? "Read" : "Unread", systemImage: unread ? "checkmark.message.fill" : "message.badge.fill")
             }
-            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                Button { store.setArchived(item.id, !store.archived) } label: {
-                    Label(store.archived ? "Unarchive" : "Archive",
-                          systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill")
-                }
-                .tint(theme.chatList.swipeArchive)
-                Button { pendingDelete = [item.id] } label: { Label("Delete", systemImage: "trash.fill") }
-                    .tint(theme.chatList.swipeDelete)
-                Button { store.setMuted(item, !item.isMuted) } label: {
-                    Label(item.isMuted ? "Unmute" : "Mute", systemImage: item.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                }
-                .tint(theme.chatList.swipeMute)
+            .tint(theme.chatList.swipeUnread)
+            Button {
+                store.setPinned(item, !item.isPinned)
+            } label: {
+                Label(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill")
             }
-            .background { rowMenu(item) }
+            .tint(theme.chatList.swipePin)
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button {
+                store.setArchived(item.id, !store.archived)
+            } label: {
+                Label(
+                    store.archived ? "Unarchive" : "Archive",
+                    systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill")
+            }
+            .tint(theme.chatList.swipeArchive)
+            Button {
+                pendingDelete = [item.id]
+            } label: {
+                Label("Delete", systemImage: "trash.fill")
+            }
+            .tint(theme.chatList.swipeDelete)
+            Button {
+                store.setMuted(item, !item.isMuted)
+            } label: {
+                Label(item.isMuted ? "Unmute" : "Mute", systemImage: item.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
+            }
+            .tint(theme.chatList.swipeMute)
+        }
+        .background { rowMenu(item) }
     }
 
     /// Long-press: the chat's latest messages over a menu; tapping the preview opens the chat.
     private func rowMenu(_ item: ChatListItem) -> RowContextMenu {
         let unread = item.freshMessageCounter > 0
         let store = store, session = session, open = open, pendingDelete = $pendingDelete
-        return RowContextMenu(isEnabled: editMode?.wrappedValue.isEditing != true, menu: {
-            UIMenu(children: [
-                UIAction(title: unread ? "Mark as Read" : "Mark as Unread",
-                         image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")) { _ in store.toggleRead(item) },
-                UIAction(title: item.isPinned ? "Unpin" : "Pin",
-                         image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")) { _ in store.setPinned(item, !item.isPinned) },
-                UIAction(title: item.isMuted ? "Unmute" : "Mute",
-                         image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")) { _ in store.setMuted(item, !item.isMuted) },
-                UIAction(title: store.archived ? "Unarchive" : "Archive",
-                         image: UIImage(systemName: "archivebox")) { _ in store.setArchived(item.id, !store.archived) },
-                UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
-                    pendingDelete.wrappedValue = [item.id]
-                },
-            ])
-        }, preview: { environment in
-            let card = ChatPreviewCard(session: session, accountId: store.accountId, chatId: item.id, title: item.name)
-            let controller = UIHostingController(rootView: card.environment(\.self, environment))
-            controller.preferredContentSize = ChatPreviewCard.size
-            return controller
-        }, commit: { open(.chat(item.id)) })
+        return RowContextMenu(
+            isEnabled: editMode?.wrappedValue.isEditing != true,
+            menu: {
+                UIMenu(children: [
+                    UIAction(
+                        title: unread ? "Mark as Read" : "Mark as Unread",
+                        image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
+                    ) { _ in store.toggleRead(item) },
+                    UIAction(
+                        title: item.isPinned ? "Unpin" : "Pin",
+                        image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
+                    ) { _ in store.setPinned(item, !item.isPinned) },
+                    UIAction(
+                        title: item.isMuted ? "Unmute" : "Mute",
+                        image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")
+                    ) { _ in store.setMuted(item, !item.isMuted) },
+                    UIAction(
+                        title: store.archived ? "Unarchive" : "Archive",
+                        image: UIImage(systemName: "archivebox")
+                    ) { _ in store.setArchived(item.id, !store.archived) },
+                    UIAction(title: "Delete", image: UIImage(systemName: "trash"), attributes: .destructive) { _ in
+                        pendingDelete.wrappedValue = [item.id]
+                    },
+                ])
+            },
+            preview: { environment in
+                let card = ChatPreviewCard(session: session, accountId: store.accountId, chatId: item.id, title: item.name)
+                let controller = UIHostingController(rootView: card.environment(\.self, environment))
+                controller.preferredContentSize = ChatPreviewCard.size
+                return controller
+            }, commit: { open(.chat(item.id)) })
     }
 
     private func archiveRow(unread: Int, names: [String]) -> some View {
-        Button { open(.archive) } label: { ArchivedChatsRow(unread: unread, names: names) }
-            .listRowBackground(theme.chatList.background)
-            .selectionDisabled()
-            .contextMenu {
-                Button("Mark All as Read", systemImage: "checkmark.message") { store.markArchiveRead() }
-                    .disabled(unread == 0)
-            }
+        Button {
+            open(.archive)
+        } label: {
+            ArchivedChatsRow(unread: unread, names: names)
+        }
+        .listRowBackground(theme.chatList.background)
+        .selectionDisabled()
+        .contextMenu {
+            Button("Mark All as Read", systemImage: "checkmark.message") { store.markArchiveRead() }
+                .disabled(unread == 0)
+        }
     }
 }
 
@@ -365,7 +420,6 @@ struct ArchivedChatsView: View {
     @Environment(\.tabRouter) private var router
     @State private var selection = Set<String>()
     @State private var pendingDelete: [Int] = []
-    @State private var eventToken: UUID?
 
     var body: some View {
         ChatListContent(store: store, session: session, selection: $selection, pendingDelete: $pendingDelete) { route in
@@ -374,20 +428,14 @@ struct ArchivedChatsView: View {
         }
         .navigationTitle("Archived Chats")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
-            store.reload()
-        }
-        .onDisappear {
-            if let eventToken { session.events.unregister(eventToken) }
-            eventToken = nil
-        }
+        .coreEvents(session.events) { [store] in store.handle($0) }
+        .onAppear { store.reload() }
     }
 }
 
 /// Long-press peek: the chat's newest messages over its wallpaper. Never marks them read (ChatStore stays invisible).
 struct ChatPreviewCard: View {
-    static let size = CGSize(width: 290, height: 410) // ~72% of the screen width
+    static let size = CGSize(width: 290, height: 410)  // ~72% of the screen width
     let title: String
     @State private var store: ChatStore
 
@@ -400,20 +448,22 @@ struct ChatPreviewCard: View {
     }
 
     var body: some View {
-        ChatHistoryView(items: HistoryItem.build(store.messages, isGroup: store.chat?.chatType == "Group"),
-                        topInset: 56, bottomInset: 8, actions: ChatActions(), jumpTarget: .constant(nil))
-            .background { ChatWallpaperView() }
-            .overlay(alignment: .top) {
-                Text(title)
-                    .font(DiguesTypography.navTitle)
-                    .lineLimit(1)
-                    .padding(.horizontal, 14)
-                    .frame(height: 40)
-                    .diguesGlassPill(.panel)
-                    .padding(.top, 8)
-            }
-            .frame(width: Self.size.width, height: Self.size.height)
-            .appearanceTheme(chat: chat)
+        ChatHistoryView(
+            items: HistoryItem.build(store.messages, isGroup: store.chat?.chatType == "Group"),
+            topInset: 56, bottomInset: 8, actions: ChatActions(), jumpTarget: .constant(nil)
+        )
+        .background { ChatWallpaperView() }
+        .overlay(alignment: .top) {
+            Text(title)
+                .font(DiguesTypography.navTitle)
+                .lineLimit(1)
+                .padding(.horizontal, 14)
+                .frame(height: 40)
+                .diguesGlassPill(.panel)
+                .padding(.top, 8)
+        }
+        .frame(width: Self.size.width, height: Self.size.height)
+        .appearanceTheme(chat: chat)
     }
 
     private var chat: String { AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId) }
@@ -424,41 +474,46 @@ struct ChatListRow: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        ChatListRowLayout(avatar: { avatar }, title: {
-            HStack(spacing: 4) {
-                Text(item.name)
-                    .font(DiguesTypography.chatListTitle)
-                    .foregroundStyle(theme.chatList.titleText)
-                    .lineLimit(1)
-                if item.isDeviceTalk { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
-                if item.isMuted {
-                    Image(systemName: "speaker.slash.fill")
-                        .font(.system(size: 12))
-                        .foregroundStyle(theme.chatList.mutedIcon)
+        ChatListRowLayout(
+            avatar: { avatar },
+            title: {
+                HStack(spacing: 4) {
+                    Text(item.name)
+                        .font(DiguesTypography.chatListTitle)
+                        .foregroundStyle(theme.chatList.titleText)
+                        .lineLimit(1)
+                    if item.isDeviceTalk { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+                    if item.isMuted {
+                        Image(systemName: "speaker.slash.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(theme.chatList.mutedIcon)
+                    }
+                }
+            },
+            accessory: {
+                HStack(spacing: 4) {
+                    if let status = MessageDeliveryStatus(coreState: item.summaryStatus) {
+                        CheckmarksView(status: status, context: .chatList)
+                    }
+                    if let date = item.lastUpdatedDate {
+                        Text(ChatListDate.format(date))
+                            .font(DiguesTypography.chatListTimestamp)
+                            .foregroundStyle(theme.chatList.timestampText)
+                    }
+                }
+            }, preview: { preview },
+            badge: {
+                if item.freshMessageCounter > 0 {
+                    UnreadBadgeView(count: item.freshMessageCounter, isMuted: item.isMuted)
+                        .transition(.scale.combined(with: .opacity))
+                } else if item.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 13))
+                        .rotationEffect(.degrees(45))
+                        .foregroundStyle(theme.chatList.pinnedIcon)
                 }
             }
-        }, accessory: {
-            HStack(spacing: 4) {
-                if let status = MessageDeliveryStatus(coreState: item.summaryStatus) {
-                    CheckmarksView(status: status, context: .chatList)
-                }
-                if let date = item.lastUpdatedDate {
-                    Text(ChatListDate.format(date))
-                        .font(DiguesTypography.chatListTimestamp)
-                        .foregroundStyle(theme.chatList.timestampText)
-                }
-            }
-        }, preview: { preview }, badge: {
-            if item.freshMessageCounter > 0 {
-                UnreadBadgeView(count: item.freshMessageCounter, isMuted: item.isMuted)
-                    .transition(.scale.combined(with: .opacity))
-            } else if item.isPinned {
-                Image(systemName: "pin.fill")
-                    .font(.system(size: 13))
-                    .rotationEffect(.degrees(45))
-                    .foregroundStyle(theme.chatList.pinnedIcon)
-            }
-        })
+        )
         .animation(DiguesMotion.standardSpring, value: item.freshMessageCounter)
     }
 
@@ -469,7 +524,9 @@ struct ChatListRow: View {
         } else if item.isSelfTalk {
             AvatarView(style: .savedMessages, size: size)
         } else {
-            AvatarView(id: item.id, name: item.name, image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
+            AvatarView(
+                id: item.id, name: item.name,
+                image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
         }
     }
 
@@ -478,10 +535,12 @@ struct ChatListRow: View {
         let isDraft = item.summaryText1 == "Draft"
         let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
         let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
-        return Text("\(Text(prefix).foregroundStyle(prefixColor))\(Text(item.summaryText2).foregroundStyle(theme.chatList.previewText))")
-            .font(DiguesTypography.chatListPreview)
-            .lineSpacing(2)
-            .lineLimit(2)
+        return Text(
+            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(item.summaryText2).foregroundStyle(theme.chatList.previewText))"
+        )
+        .font(DiguesTypography.chatListPreview)
+        .lineSpacing(2)
+        .lineLimit(2)
     }
 }
 
@@ -510,21 +569,25 @@ struct ArchivedChatsRow: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        ChatListRowLayout(avatar: {
-            AvatarView(style: .archived(isActive: unread > 0), size: DiguesMetrics.ChatList.avatarSize)
-        }, title: {
-            Text("Archived Chats")
-                .font(DiguesTypography.chatListTitle)
-                .foregroundStyle(theme.chatList.titleText)
-                .lineLimit(1)
-        }, accessory: { EmptyView() }, preview: {
-            Text(names.joined(separator: ", "))
-                .font(DiguesTypography.chatListPreview)
-                .foregroundStyle(theme.chatList.previewText)
-                .lineLimit(2)
-        }, badge: {
-            if unread > 0 { UnreadBadgeView(count: unread, isMuted: true) }
-        })
+        ChatListRowLayout(
+            avatar: {
+                AvatarView(style: .archived(isActive: unread > 0), size: DiguesMetrics.ChatList.avatarSize)
+            },
+            title: {
+                Text("Archived Chats")
+                    .font(DiguesTypography.chatListTitle)
+                    .foregroundStyle(theme.chatList.titleText)
+                    .lineLimit(1)
+            }, accessory: { EmptyView() },
+            preview: {
+                Text(names.joined(separator: ", "))
+                    .font(DiguesTypography.chatListPreview)
+                    .foregroundStyle(theme.chatList.previewText)
+                    .lineLimit(2)
+            },
+            badge: {
+                if unread > 0 { UnreadBadgeView(count: unread, isMuted: true) }
+            })
     }
 }
 
@@ -557,9 +620,11 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
             }
             .padding(.trailing, M.trailingInset)
             .padding(.top, M.topContentInset - 1)
-            .frame(maxHeight: .infinity, alignment: .top)
+            // Larger text sizes grow the row past 76pt; the default size never reaches the bottom inset.
+            .padding(.bottom, M.topContentInset)
+            .frame(minHeight: M.rowHeight, alignment: .top)
         }
-        .frame(height: M.rowHeight)
+        .frame(minHeight: M.rowHeight)
         // Row text swaps instantly; only row moves and the badge animate.
         .contentTransition(.identity)
         .contentShape(Rectangle())
@@ -568,23 +633,24 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
 
 enum ChatListDate {
     /// Time today, weekday within the last week, day/month this year, day/month/year before.
+    /// Format styles are cached by the system, so a row render allocates no formatter.
     static func format(_ date: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)) }
-        let startOfToday = calendar.startOfDay(for: now)
-        if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: startOfToday).day, days < 7, days > 0 {
-            return formatter("EEE", calendar, locale).string(from: date)
+        let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if calendar.isDate(date, inSameDayAs: now) {
+            return date.formatted(
+                Date.FormatStyle(
+                    date: .omitted, time: .shortened, locale: locale,
+                    calendar: calendar, timeZone: calendar.timeZone))
         }
+        let startOfToday = calendar.startOfDay(for: now)
+        if let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: startOfToday).day, days < 7,
+            days > 0
+        {
+            return date.formatted(style.weekday(.abbreviated))
+        }
+        let dayMonth = style.day(.twoDigits).month(.twoDigits)
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        return formatter(sameYear ? "ddMM" : "ddMMyy", calendar, locale).string(from: date)
-    }
-
-    private static func formatter(_ template: String, _ calendar: Calendar, _ locale: Locale) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter
+        return date.formatted(sameYear ? dayMonth : dayMonth.year(.twoDigits))
     }
 }
 

@@ -1,7 +1,8 @@
 import Foundation
 import Synchronization
+
 #if DEBUG
-import os
+    import os
 #endif
 
 /// App log: off by default; when on, keeps at most the last hour in Application Support/Logs (excluded from backup).
@@ -14,6 +15,8 @@ final class Log: Sendable {
     static let enabledKey = "loggingEnabled"
     static let segment: TimeInterval = 30 * 60
     static let exportPrefix = "Digues-log-"
+    /// Kept in memory while the file can't be written (full or locked disk).
+    private static let maxBuffer = 256 * 1024
     private static let stamp = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     static func info(_ message: @autoclosure () -> String) { shared.write(.info, message()) }
@@ -33,9 +36,9 @@ final class Log: Sendable {
     private var currentURL: URL { directory.appending(path: "current.log") }
     private var previousURL: URL { directory.appending(path: "previous.log") }
     private let state: Mutex<State>
-    nonisolated(unsafe) private let defaults: UserDefaults // documented as thread-safe
+    nonisolated(unsafe) private let defaults: UserDefaults  // documented as thread-safe
     #if DEBUG
-    private let osLog = Logger(subsystem: "dev.ondori.Digues", category: "app")
+        private let osLog = Logger(subsystem: "dev.ondori.Digues", category: "app")
     #endif
 
     init(directory: URL, defaults: UserDefaults = .standard) {
@@ -44,7 +47,8 @@ final class Log: Sendable {
         state = Mutex(State(enabled: defaults.bool(forKey: Self.enabledKey)))
         // A share sheet killed mid-way (crash, force quit) leaves its export behind; it is readable over USB.
         let tmp = FileManager.default.temporaryDirectory
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix(Self.exportPrefix) {
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix(Self.exportPrefix)
+        {
             try? FileManager.default.removeItem(at: tmp.appending(path: name))
         }
     }
@@ -65,12 +69,15 @@ final class Log: Sendable {
         }
     }
 
-    func write(_ level: Level, _ message: String, at now: Date = .now) {
+    func write(_ level: Level, _ message: @autoclosure () -> String, at now: Date = .now) {
+        guard isEnabled else { return }  // a message costs nothing while logging is off
+        let message = message()  // outside the lock: building it may log
         state.withLock { s in
             guard s.enabled else { return }
             #if DEBUG
-            osLog.log(level: level == .info ? .info : level == .warning ? .default : .error,
-                      "\(level.rawValue) \(message, privacy: .private)")
+                osLog.log(
+                    level: level == .info ? .info : level == .warning ? .default : .error,
+                    "\(level.rawValue) \(message, privacy: .private)")
             #endif
             rotateIfNeeded(&s, now: now)
             s.buffer.append(contentsOf: "\(now.formatted(Self.stamp)) \(level.rawValue) \(message)\n".utf8)
@@ -86,7 +93,9 @@ final class Log: Sendable {
             guard s.enabled else { return "" }
             rotateIfNeeded(&s, now: now)
             flushBuffer(&s)
-            return [previousURL, currentURL].compactMap { try? String(contentsOf: $0, encoding: .utf8) }.joined()
+            // Lossy decoding: a line cut short by a failed write must not hide the rest.
+            return [previousURL, currentURL].compactMap { try? Data(contentsOf: $0) }
+                .map { String(decoding: $0, as: UTF8.self) }.joined()
         }
     }
 
@@ -115,16 +124,18 @@ final class Log: Sendable {
             }
             openFile(&s, start: now)
         }
-        s.deadline = min(s.currentStart! + Self.segment, s.previousStart.map { $0 + 2 * Self.segment } ?? .distantFuture)
+        guard let start = s.currentStart else { return }  // reopening failed; the next line retries
+        s.deadline = min(start + Self.segment, s.previousStart.map { $0 + 2 * Self.segment } ?? .distantFuture)
     }
 
     private func openFile(_ s: inout State, start: Date? = nil) {
         var dir = directory
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         var values = URLResourceValues()
-        values.isExcludedFromBackup = true // covers the files inside, and survives the rename
+        values.isExcludedFromBackup = true  // covers the files inside, and survives the rename
         try? dir.setResourceValues(values)
         s.fd = open(currentURL.path, O_WRONLY | O_APPEND | O_CREAT, 0o600)
+        guard s.fd >= 0 else { return }
         s.currentStart = start ?? creationDate(currentURL) ?? .now
         s.previousStart = start == nil ? creationDate(previousURL) : s.previousStart
         s.deadline = .distantPast
@@ -137,9 +148,19 @@ final class Log: Sendable {
     }
 
     private func flushBuffer(_ s: inout State) {
-        guard s.fd >= 0, !s.buffer.isEmpty else { return }
-        s.buffer.withUnsafeBytes { _ = Darwin.write(s.fd, $0.baseAddress, $0.count) }
-        s.buffer.removeAll(keepingCapacity: true)
+        let fd = s.fd
+        while fd >= 0, !s.buffer.isEmpty {
+            let written = s.buffer.withUnsafeBytes { Darwin.write(fd, $0.baseAddress, $0.count) }
+            if written > 0 { s.buffer.removeFirst(written) } else if written == 0 || errno != EINTR { break }
+        }
+        let excess = s.buffer.count - Self.maxBuffer
+        guard excess > 0 else { return }
+        // Drop the oldest whole lines.
+        if let newline = s.buffer.dropFirst(excess).firstIndex(of: UInt8(ascii: "\n")) {
+            s.buffer.removeSubrange(...newline)
+        } else {
+            s.buffer.removeAll()
+        }
     }
 
     private func creationDate(_ url: URL) -> Date? {

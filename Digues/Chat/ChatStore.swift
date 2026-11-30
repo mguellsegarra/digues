@@ -12,16 +12,24 @@ final class ChatStore {
     private(set) var peer: PeerContact?
     /// Pinned messages, oldest first (core order).
     private(set) var pinned: [ChatMessage] = []
+    /// The draft core holds for this chat (typed earlier, or written by a link), until a send uses it.
+    private(set) var draft: String?
+    /// The message that draft replies to.
+    private(set) var draftReply: ChatMessage?
+    /// The loaded page stops short of the newest message: the reader jumped back.
+    private(set) var hasNewer = false
     private let client: any CoreClient
     private let reloader = Coalescer()
+    private let prepare: @MainActor (ArraySlice<ChatMessage>) async -> Void
     /// Only a visible chat may mark its messages noticed; late reloads after navigation must not.
     var isVisible = false
 
-    /// shortcut: loads only the newest page; page older messages if long chats need it.
+    /// shortcut: loads one page, the newest or a jump target's; page older messages if long chats need it.
     private let pageSize = 100
     /// Rows kept above a jump target, so it doesn't land on the first loaded row.
     private nonisolated static let jumpContext = 20
-    /// An older message the history must keep loaded (a pinned message or search result to jump to).
+    /// An older message whose page is loaded instead of the newest (a pinned message or search result to jump to),
+    /// until the reader returns.
     private var includedId: Int?
     /// Bumped when a sent message is shown, so a load that read the id list before it can't drop it again.
     private var localGeneration = 0
@@ -33,7 +41,11 @@ final class ChatStore {
     private var sentIds: [Int: Int] = [:]
     private var nextPendingId = -1
 
-    init(client: any CoreClient, accountId: Int, chatId: Int) {
+    init(
+        client: any CoreClient, accountId: Int, chatId: Int,
+        prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) }
+    ) {
+        prepare = prepareMedia
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
@@ -55,8 +67,9 @@ final class ChatStore {
 
     func reload() { reloader.run { await self.load() } }
 
-    /// Loads now and returns when done: the chat list awaits it before pushing the chat (ChatPreload).
-    func loadNow() async { await load() }
+    /// Like `reload`, in the same queue, but returns when it and any refresh asked for meanwhile ended: the chat list
+    /// awaits it before pushing the chat (ChatPreload).
+    func loadNow() async { await reloader.run { await self.load() }.value }
 
     /// Sends text, or applies an edit when `mode` is `.edit`. Returns false on failure so the caller keeps the text.
     /// A new message shows at once as a pending row (clock) and becomes the core message in the same row.
@@ -66,16 +79,24 @@ final class ChatStore {
         }
         let pendingId = nextPendingId
         nextPendingId -= 1
-        let placeholder = ChatMessage.pending(id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted)
-        inFlight[pendingId] = placeholder
-        localGeneration += 1
-        messages.append(placeholder)
+        let leavesJump = hasNewer
+        includedId = nil
+        if let placeholder = ChatMessage.pending(id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted) {
+            inFlight[pendingId] = placeholder
+            localGeneration += 1
+            if !leavesJump { messages.append(placeholder) }
+        }
+        // The sent message belongs after the newest one: that page arrives with the pending row in it. Not awaited,
+        // so a stream of events can't hold the send back.
+        if leavesJump { reload() }
         do {
-            let id = try await client.sendMsg(accountId: accountId, chatId: chatId,
-                                              data: MessageData(text: text, quotedMessageId: mode?.quotedId))
+            let id = try await client.sendMsg(
+                accountId: accountId, chatId: chatId,
+                data: MessageData(text: text, quotedMessageId: mode?.quotedId))
             rowKeys[id] = pendingId
             sentIds[pendingId] = id
             await showSent(id, replacing: pendingId)
+            await removeDraft()
             reload()
             return true
         } catch {
@@ -83,7 +104,7 @@ final class ChatStore {
             inFlight[pendingId] = nil
             localGeneration += 1
             messages.removeAll { $0.id == pendingId }
-            self.error = String(describing: error)
+            self.error = error.localizedDescription
             return false
         }
     }
@@ -92,12 +113,15 @@ final class ChatStore {
     /// Returns the attachments not sent (empty on success), so a retry doesn't send the first ones twice.
     func send(_ attachments: [OutgoingAttachment], caption: String?, quoting: ChatMessage? = nil) async -> [OutgoingAttachment] {
         var sent = 0
+        includedId = nil  // What is sent belongs after the newest message.
         let done = await perform {
             for (index, item) in attachments.enumerated() {
                 let isLast = index == attachments.count - 1
-                _ = try await client.sendMsg(accountId: accountId, chatId: chatId, data: MessageData(
-                    text: isLast ? caption : nil, viewtype: item.viewtype, file: item.url.path,
-                    filename: item.filename, quotedMessageId: index == 0 ? quoting?.id : nil))
+                _ = try await client.sendMsg(
+                    accountId: accountId, chatId: chatId,
+                    data: MessageData(
+                        text: isLast ? caption : nil, viewtype: item.viewtype, file: item.url.path,
+                        filename: item.filename, quotedMessageId: index == 0 ? quoting?.id : nil))
                 sent += 1
             }
         }
@@ -105,10 +129,30 @@ final class ChatStore {
         return Array(attachments.dropFirst(sent))
     }
 
-    /// Makes the next loads include `messageId` (and some rows above it) so the history can jump to it.
+    /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.
     func include(_ messageId: Int) {
         guard !messages.contains(where: { $0.id == messageId }) else { return }
         includedId = messageId
+        reload()
+    }
+
+    /// The reader scrolled to the end of the loaded rows: a jump's page that stops short moves on, keeping the rows on
+    /// screen; one that reached the newest message goes back to following it.
+    func reachedEnd() {
+        // A jump still loading is left alone.
+        guard let id = includedId, messages.contains(where: { $0.id == id }) else { return }
+        if !hasNewer {
+            includedId = nil
+        } else if let last = messages.last?.id, last != id {
+            includedId = last
+            reload()
+        }
+    }
+
+    /// Drops a jump and loads the newest page.
+    func showNewest() {
+        guard includedId != nil else { return }
+        includedId = nil
         reload()
     }
 
@@ -127,16 +171,40 @@ final class ChatStore {
         localGeneration += 1
         let alreadyLoaded = messages.contains { $0.id == id }
         guard let index = messages.firstIndex(where: { $0.id == pendingId }) else {
-            if let message, !alreadyLoaded { messages.append(message) }
+            if let message, !alreadyLoaded, !hasNewer { messages.append(message) }
             return
         }
         if let message, !alreadyLoaded { messages[index] = message } else { messages.remove(at: index) }
     }
 
+    private func removeDraft() async {
+        guard draft != nil || draftReply != nil else { return }
+        do {
+            _ = try await client.request("remove_draft", [accountId, chatId], as: CoreNull.self)
+            (draft, draftReply) = (nil, nil)
+        } catch {
+            Log.warning("removing the draft failed: \(error)")
+        }
+    }
+
+    /// Keeps unsent composer text, and the message it replies to, in core so the chat opens with it next time.
+    func saveDraft(_ text: String, replyingTo reply: ChatMessage?) async {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text != (draft ?? "") || reply?.id != draftReply?.id else { return }
+        guard !text.isEmpty || reply != nil else { return await removeDraft() }
+        do {
+            try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: reply?.id)
+            (draft, draftReply) = (text.isEmpty ? nil : text, reply)
+        } catch {
+            Log.warning("saving the draft failed: \(error)")
+        }
+    }
+
     func react(_ message: ChatMessage, _ emoji: String?) async {
         _ = await perform {
-            _ = try await client.sendReaction(accountId: accountId, messageId: message.id,
-                                              reaction: emoji.map { [$0] } ?? [])
+            _ = try await client.sendReaction(
+                accountId: accountId, messageId: message.id,
+                reaction: emoji.map { [$0] } ?? [])
         }
     }
 
@@ -170,7 +238,7 @@ final class ChatStore {
             reload()
             return true
         } catch {
-            self.error = String(describing: error)
+            self.error = error.localizedDescription
             return false
         }
     }
@@ -180,24 +248,42 @@ final class ChatStore {
             let chat = try await client.getFullChatById(accountId: accountId, chatId: chatId)
             // The header needs the peer before the history: load it first so the title pill settles once.
             if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat,
-               let contactId = chat.contactIds?.first(where: { $0 != 1 }) {
+                let contactId = chat.contactIds?.first(where: { $0 != 1 })
+            {
                 peer = try? await client.peerContact(accountId: accountId, contactId: contactId)
+            }
+            // Read before the chat is set: the composer appears with it and takes the draft as it is created.
+            if self.chat == nil, let saved = try? await client.getDraft(accountId: accountId, chatId: chatId) {
+                draft = saved.text.isEmpty ? nil : saved.text
+                if let quoted = saved.quote?.messageId,
+                    case .message(let message)? = try? await client.getMessages(accountId: accountId, messageIds: [quoted])[
+                        quoted]
+                {
+                    draftReply = message
+                }
             }
             self.chat = chat
             let generation = localGeneration
             let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)
-            let page = Array(ids[Self.pageStart(ids, pageSize: pageSize, including: includedId)...])
+            let start = Self.pageStart(ids, pageSize: pageSize, including: includedId)
+            let end = min(ids.count, start + pageSize)
+            let page = Array(ids[start..<end])
             let results = try await client.getMessages(accountId: accountId, messageIds: page)
-            // A sent message was shown while this load ran; the reload queued after the send brings the newer list.
-            guard generation == localGeneration else { return }
             let loaded = page.compactMap { id -> ChatMessage? in
                 if case .message(let message) = results[id] { message } else { nil }
             }
-            await Self.prepareMedia(loaded.suffix(Self.preparedRows))
+            await prepare(loaded.suffix(Self.preparedRows))
+            // A send changed the rows while this load was suspended: load again instead of overwriting them.
+            guard generation == localGeneration else { return reload() }
             let loadedIds = Set(loaded.map(\.id))
-            // Rows still sending stay at the end until their message is in the list.
-            messages = loaded + inFlight.values.sorted { $0.id > $1.id }
-                .filter { sentIds[$0.id].map { !loadedIds.contains($0) } ?? true }
+            hasNewer = end < ids.count
+            // Rows still sending stay at the end until their message is in the list; they follow the newest only.
+            let sending =
+                hasNewer
+                ? []
+                : inFlight.values.sorted { $0.id > $1.id }
+                    .filter { sentIds[$0.id].map { !loadedIds.contains($0) } ?? true }
+            messages = loaded + sending
             let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
             let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             let missing = pinnedIds.filter { known[$0] == nil }
@@ -210,7 +296,7 @@ final class ChatStore {
             error = nil
             if isVisible { try await client.marknoticedChat(accountId: accountId, chatId: chatId) }
         } catch {
-            self.error = String(describing: error)
+            self.error = error.localizedDescription
         }
     }
 }
@@ -223,26 +309,45 @@ extension ChatStore {
     /// with a placeholder that fills in a moment later. Cached entries return at once, so a warm reload costs nothing.
     /// Link previews come from the network and can't be waited for; they only start loading here.
     static func prepareMedia(_ messages: some Sequence<ChatMessage>) async {
+        var links: [URL] = []
         await withTaskGroup(of: Void.self) { group in
+            var running = 0
             for message in messages {
                 guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
                     if LinkPreviewStore.isEnabled, !message.text.isEmpty, let url = MessageLinks.firstWebURL(in: message.text),
-                       LinkPreviewStore.cached(url) == nil {
-                        Task { _ = await LinkPreviewStore.load(url) }
+                        LinkPreviewStore.cached(url) == nil
+                    {
+                        links.append(url)
                     }
                     continue
+                }
+                // At most four decodes at once.
+                if running == 4 {
+                    await group.next()
+                    running -= 1
                 }
                 switch BubbleContentKind(message) {
                 case .media, .sticker:
                     let isVideo = message.viewType == "Video"
-                    if BubbleImageCache.cached(file) == nil { group.addTask { _ = await BubbleImageCache.load(file, isVideo: isVideo) } }
+                    if BubbleImageCache.cached(file) == nil {
+                        group.addTask { _ = await BubbleImageCache.load(file, isVideo: isVideo) }
+                        running += 1
+                    }
                 case .voice:
                     let url = URL(fileURLWithPath: file)
-                    if VoiceWaveforms.cached(url) == nil { group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) } }
+                    if VoiceWaveforms.cached(url) == nil {
+                        group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
+                        running += 1
+                    }
                 case .text, .file, .emoji:
                     break
                 }
             }
+        }
+        guard !links.isEmpty else { return }
+        // One at a time, newest first; the caller doesn't wait for the network.
+        Task { [links] in
+            for url in links.reversed() { _ = await LinkPreviewStore.load(url) }
         }
     }
 }
@@ -254,7 +359,7 @@ private extension ComposerMode {
 
 extension ChatMessage {
     /// A local outgoing text row shown while core encrypts and stores the message (state 20 = pending, clock).
-    static func pending(id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, now: Date = .now) -> ChatMessage {
+    static func pending(id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, now: Date = .now) -> ChatMessage? {
         let time = Int64(now.timeIntervalSince1970)
         var json: [String: Any] = [
             "id": id, "chatId": chatId, "fromId": 1, "text": text, "state": 20,
@@ -263,11 +368,14 @@ extension ChatMessage {
             "viewType": "Text", "dimensionsWidth": 0, "dimensionsHeight": 0, "isInfo": false, "systemMessageType": "Unknown",
         ]
         if let quoted {
-            json["quote"] = ["kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": chatId,
-                             "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,
-                             "overrideSenderName": quoted.overrideSenderName ?? NSNull()]
+            json["quote"] = [
+                "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": chatId,
+                "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,
+                "overrideSenderName": quoted.overrideSenderName as Any? ?? NSNull(),
+            ]
         }
         // The core model has no public memberwise init; decoding keeps the row in its exact shape.
-        return try! JSONDecoder().decode(ChatMessage.self, from: JSONSerialization.data(withJSONObject: json))
+        // If the model changes and this stops decoding, the message is still sent, just without the pending row.
+        return try? JSONDecoder().decode(ChatMessage.self, from: JSONSerialization.data(withJSONObject: json))
     }
 }

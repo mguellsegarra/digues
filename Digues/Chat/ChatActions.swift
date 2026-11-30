@@ -3,7 +3,9 @@ import SwiftUI
 
 /// Shared contract between the chat pieces (history, bubbles, composer, attachments, media viewer).
 /// ChatScreen fills it from ChatStore; views only call it.
-struct ChatActions {
+/// A class so the environment value stays the same across the screen's updates: closures can't be compared, and a new
+/// value would invalidate every row that reads it.
+@MainActor final class ChatActions {
     var reply: (ChatMessage) -> Void = { _ in }
     /// nil removes the own reaction.
     var react: (ChatMessage, String?) -> Void = { _, _ in }
@@ -23,10 +25,20 @@ struct ChatActions {
     /// Pins (true) or unpins (false) a message.
     var pin: (ChatMessage, Bool) -> Void = { _, _ in }
     var isPinned: (ChatMessage) -> Bool = { _ in false }
+
+    nonisolated init() {}
+}
+
+/// Not `@Entry`: its default is computed on every read, a new instance each time.
+private struct ChatActionsKey: EnvironmentKey {
+    static let defaultValue = ChatActions()
 }
 
 extension EnvironmentValues {
-    @Entry var chatActions = ChatActions()
+    var chatActions: ChatActions {
+        get { self[ChatActionsKey.self] }
+        set { self[ChatActionsKey.self] = newValue }
+    }
 }
 
 /// What the composer is doing besides writing a new message.
@@ -35,7 +47,9 @@ enum ComposerMode: Equatable {
     case edit(ChatMessage)
 
     var message: ChatMessage {
-        switch self { case .reply(let m), .edit(let m): m }
+        switch self {
+        case .reply(let m), .edit(let m): m
+        }
     }
 
     static func == (a: ComposerMode, b: ComposerMode) -> Bool {

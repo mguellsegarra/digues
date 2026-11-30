@@ -13,24 +13,32 @@ struct ComposerTextView: UIViewRepresentable {
 
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
-    static let font = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
+    /// The placeholder's font (`DiguesTypography.composerInput`) at the current text size.
+    static func font(_ dynamicTypeSize: DynamicTypeSize) -> UIFont {
+        .systemFont(ofSize: DiguesTypography.composerInput().pointSize(for: dynamicTypeSize))
+    }
     /// 40pt minimum field height around one line of 17pt text.
     static let insets = UIEdgeInsets(top: 9.5, left: 12, bottom: 9.5, right: 4)
-    /// Lines are a fixed 20pt with 1pt between them (a 21pt pitch).
-    static let paragraph: NSParagraphStyle = {
+    /// Lines are a fixed 20pt with 1pt between them (a 21pt pitch) at the default text size.
+    static func lineHeight(_ font: UIFont) -> CGFloat {
+        (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
+    }
+
+    static func attributes(_ font: UIFont) -> [NSAttributedString.Key: Any] {
         let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = 20
-        style.maximumLineHeight = 20
+        style.minimumLineHeight = lineHeight(font)
+        style.maximumLineHeight = lineHeight(font)
         style.lineSpacing = 1
         style.paragraphSpacing = 1
-        return style
-    }()
+        return [.font: font, .paragraphStyle: style]
+    }
 
     func makeUIView(context: Context) -> InputView {
         let view = InputView()
         view.delegate = context.coordinator
-        view.font = Self.font
-        view.typingAttributes = [.font: Self.font, .paragraphStyle: Self.paragraph]
+        let font = Self.font(context.environment.dynamicTypeSize)
+        view.font = font
+        view.typingAttributes = Self.attributes(font)
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
@@ -43,8 +51,11 @@ struct ComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
-        if view.text != text {
-            view.attributedText = NSAttributedString(string: text, attributes: [.font: Self.font, .paragraphStyle: Self.paragraph])
+        let font = Self.font(context.environment.dynamicTypeSize)
+        if view.text != text || view.font?.pointSize != font.pointSize {
+            view.font = font
+            view.typingAttributes = Self.attributes(font)
+            view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
         }
         view.textColor = textColor
         view.tintColor = tint
@@ -55,8 +66,11 @@ struct ComposerTextView: UIViewRepresentable {
         // Defer: becoming first responder during a SwiftUI update re-enters the keyboard layout.
         if focused != view.isFirstResponder {
             DispatchQueue.main.async {
-                if focused, view.window != nil, !view.isFirstResponder { view.becomeFirstResponder() }
-                else if !focused, view.isFirstResponder { view.resignFirstResponder() }
+                if focused, view.window != nil, !view.isFirstResponder {
+                    view.becomeFirstResponder()
+                } else if !focused, view.isFirstResponder {
+                    _ = view.resignFirstResponder()
+                }
             }
         }
     }
@@ -64,7 +78,8 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let maxHeight = 21 * CGFloat(Self.maxLines) + Self.insets.top + Self.insets.bottom
+        let pitch = Self.lineHeight(Self.font(context.environment.dynamicTypeSize)) + 1
+        let maxHeight = pitch * CGFloat(Self.maxLines) + Self.insets.top + Self.insets.bottom
         let scrolls = fitting > maxHeight + 0.5
         if view.isScrollEnabled != scrolls {
             DispatchQueue.main.async { view.isScrollEnabled = scrolls }

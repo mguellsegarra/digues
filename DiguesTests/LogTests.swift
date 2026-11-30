@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Digues
 
 struct LogTests {
@@ -33,9 +34,9 @@ struct LogTests {
         let (log, dir) = makeLog(enabled: true)
         let t0 = Date.now
         log.write(.warning, "a", at: t0)
-        log.write(.warning, "b", at: t0 + 40 * 60) // rotates: a moves to previous.log
+        log.write(.warning, "b", at: t0 + 40 * 60)  // rotates: a moves to previous.log
         #expect(messages(log.contents(now: t0 + 40 * 60)) == ["a", "b"])
-        log.write(.warning, "c", at: t0 + 75 * 60) // rotates: a is dropped, b moves to previous.log
+        log.write(.warning, "c", at: t0 + 75 * 60)  // rotates: a is dropped, b moves to previous.log
         #expect(messages(log.contents(now: t0 + 75 * 60)) == ["b", "c"])
         // Idle for over an hour: reading drops everything older than that.
         #expect(log.contents(now: t0 + 200 * 60).isEmpty)

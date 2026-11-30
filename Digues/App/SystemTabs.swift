@@ -12,12 +12,15 @@ struct SystemTabs: UIViewControllerRepresentable {
     @Environment(AppearanceStore.self) private var appearance
 
     func makeUIViewController(context: Context) -> TabNavigationController {
-        let people = tab("Contacts", image: "person.crop.circle.fill", router: TabRouter(model: model, appearance: appearance),
-                         root: ContactsView(session: session, store: contacts))
-        let messages = tab("Chats", image: "bubble.left.and.bubble.right.fill", router: chatRouter,
-                           root: ChatListView(session: session, store: chats))
-        let settings = tab("Settings", image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
-                           root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
+        let people = tab(
+            "Contacts", image: "person.crop.circle.fill", router: TabRouter(model: model, appearance: appearance),
+            root: ContactsView(session: session, store: contacts))
+        let messages = tab(
+            "Chats", image: "bubble.left.and.bubble.right.fill", router: chatRouter,
+            root: ChatListView(session: session, store: chats))
+        let settings = tab(
+            "Settings", image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
+            root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
         return TabNavigationController(contacts: people, chats: messages, settings: settings)
     }
 
@@ -62,8 +65,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:)") }
 
-    func navigationController(_ navigationController: UINavigationController, willShow controller: UIViewController,
-                              animated: Bool) {
+    func navigationController(
+        _ navigationController: UINavigationController, willShow controller: UIViewController,
+        animated: Bool
+    ) {
         setNavigationBarHidden(controller === root, animated: animated)
     }
 
@@ -125,7 +130,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private var isCurrent: Bool { source.map { navigation?.isShowing($0) == true } ?? false }
 
     func host(_ view: some View) -> UIViewController {
-        let controller = UIHostingController(rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        let controller = UIHostingController(
+            rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
         source = controller
         return controller
     }
@@ -192,7 +198,9 @@ struct TabNavigationLink<Destination: View, Label: View>: View {
     @Environment(\.tabRouter) private var router
 
     var body: some View {
-        Button { router?.push(destination()) } label: {
+        Button {
+            router?.push(destination())
+        } label: {
             HStack {
                 label()
                 Spacer(minLength: 0)
@@ -212,5 +220,17 @@ extension UIApplication {
     /// is popped back to or a cover over it closes.
     func dismissKeyboard() {
         sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// The single scene's key window (Digues doesn't support multiple windows).
+    var activeWindow: UIWindow? {
+        connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    }
+
+    /// The view controller currently on top, to present UIKit sheets from SwiftUI.
+    var topViewController: UIViewController? {
+        var top = activeWindow?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
     }
 }

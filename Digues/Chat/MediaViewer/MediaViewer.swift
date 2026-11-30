@@ -1,5 +1,5 @@
-import Chatmail
 import AVFoundation
+import Chatmail
 import SwiftUI
 
 /// Media gallery: black, horizontal paging with a 20pt gutter, zoom, swipe up or down to dismiss,
@@ -23,8 +23,12 @@ struct MediaViewer: View {
     /// The picture flying between the bubble and the viewer; the pager is hidden while it flies.
     @State private var hero: Hero?
     @State private var isOpen: Bool
+    /// The running open or close sequence.
+    @State private var transition: Task<Void, any Error>?
 
     private struct Hero {
+        /// Its bubble stays hidden while the picture flies.
+        let message: ChatMessage
         let image: UIImage
         let source: CGRect
         var expanded: Bool
@@ -60,8 +64,12 @@ struct MediaViewer: View {
         .background(Color.black.opacity(backgroundAlpha).ignoresSafeArea())
         .animation(.linear(duration: 0.2), value: isDismissing)
         .overlay { chrome.opacity(chromeAlpha) }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeArea = $0 }
-        .environment(\.colorScheme, .dark) // the gallery always uses the dark theme
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.bottom
+        } action: {
+            bottomSafeArea = $0
+        }
+        .environment(\.colorScheme, .dark)  // the gallery always uses the dark theme
         .statusBarHidden(!showsChrome || isDismissing)
         .presentationBackground(.clear)
         .onAppear {
@@ -69,7 +77,13 @@ struct MediaViewer: View {
             open()
         }
         .onChange(of: currentId) { playCurrent() }
-        .onDisappear { playbacks.pauseAll() }
+        // A neighbour can finish downloading while the viewer is open.
+        .onChange(of: neighbourhood.map(\.file)) { playbacks.keep(neighbourhood) }
+        .onDisappear {
+            transition?.cancel()
+            endHero()
+            playbacks.pauseAll()
+        }
     }
 
     private func pager(_ size: CGSize) -> some View {
@@ -96,20 +110,29 @@ struct MediaViewer: View {
     }
 
     @ViewBuilder private func page(_ message: ChatMessage) -> some View {
-        MediaPage(message: message, playback: playbacks.playback(for: message),
-                  onTap: {
-                      withAnimation(showsChrome ? .easeInOut(duration: 0.1) : .easeInOut(duration: 0.15)) { showsChrome.toggle() }
-                  },
-                  onZoomChange: { isZoomed = $0 },
-                  onDrag: { distance, animated in
-                      if animated { withAnimation(.spring(duration: 0.3)) { dragDistance = distance } } else { dragDistance = distance }
-                  },
-                  onDismiss: close)
+        MediaPage(
+            message: message, playback: playbacks.players[message.id],
+            onTap: {
+                withAnimation(showsChrome ? .easeInOut(duration: 0.1) : .easeInOut(duration: 0.15)) { showsChrome.toggle() }
+            },
+            onZoomChange: { isZoomed = $0 },
+            onDrag: { distance, animated in
+                if animated { withAnimation(.spring(duration: 0.3)) { dragDistance = distance } } else { dragDistance = distance }
+            },
+            onDismiss: close)
+    }
+
+    /// The current page and the one on each side: the only videos that keep a player.
+    private var neighbourhood: [ChatMessage] {
+        guard let index = messages.firstIndex(where: { $0.id == currentId }) else { return [] }
+        return Array(messages[max(0, index - 1)..<min(messages.count, index + 2)])
     }
 
     private func playCurrent() {
         playbacks.pauseAll()
-        if let current, let playback = playbacks.playback(for: current) { playback.play() } // videos autoplay
+        guard let current else { return }
+        playbacks.keep(neighbourhood)
+        playbacks.players[current.id]?.play()  // videos autoplay
     }
 
     private func heroImage(_ message: ChatMessage) -> UIImage? {
@@ -120,23 +143,34 @@ struct MediaViewer: View {
     private func open() {
         guard !isOpen else { return }
         guard let message = messages.first(where: { $0.id == initialId }), let source,
-              let rect = source.frame(message), let image = heroImage(message) else {
+            let rect = source.frame(message), let image = heroImage(message)
+        else {
             withAnimation(.linear(duration: 0.2)) { isOpen = true }
             return
         }
         source.setHidden(message, true)
-        hero = Hero(image: image, source: rect, expanded: false)
+        hero = Hero(message: message, image: image, source: rect, expanded: false)
         // Insert first, animate on the next pass; a timer, not a completion, ends it (completions can be dropped).
-        Task {
-            try? await Task.sleep(for: .milliseconds(16)) // one frame at the start state
+        transition = Task {
+            try await pause(.milliseconds(16))  // one frame at the start state
             withAnimation(Self.heroSpring) {
                 hero?.expanded = true
                 isOpen = true
             }
-            try? await Task.sleep(for: Self.heroDuration)
-            hero = nil
-            source.setHidden(message, false)
+            try await pause(Self.heroDuration)
+            endHero()
         }
+    }
+
+    /// Sleeps, and throws when the sequence was cancelled meanwhile.
+    private func pause(_ duration: Duration) async throws {
+        try await Task.sleep(for: duration)
+        try Task.checkCancellation()
+    }
+
+    private func endHero() {
+        if let hero { source?.setHidden(hero.message, false) }
+        hero = nil
     }
 
     private func finish() {
@@ -147,19 +181,22 @@ struct MediaViewer: View {
 
     /// Shrinks the current picture back into its bubble when it is on screen; otherwise the old fade.
     private func close() {
+        guard !isDismissing else { return }
+        transition?.cancel()  // closing mid-open
+        endHero()
+        isDismissing = true
+        playbacks.pauseAll()
         if let current, let source, let rect = source.frame(current), let image = heroImage(current) {
-            isDismissing = true
-            playbacks.pauseAll()
             source.setHidden(current, true)
-            hero = Hero(image: image, source: rect, expanded: true, offset: dragDistance)
-            Task {
-                try? await Task.sleep(for: .milliseconds(16)) // one frame at the start state
+            hero = Hero(message: current, image: image, source: rect, expanded: true, offset: dragDistance)
+            transition = Task {
+                try await pause(.milliseconds(16))  // one frame at the start state
                 withAnimation(Self.heroSpring) {
                     hero?.expanded = false
                     hero?.offset = 0
                     dragDistance = 0
                 }
-                try? await Task.sleep(for: Self.heroDuration)
+                try await pause(Self.heroDuration)
                 source.setHidden(current, false)
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
@@ -167,10 +204,8 @@ struct MediaViewer: View {
             }
             return
         }
-        isDismissing = true
-        playbacks.pauseAll()
-        Task {
-            try? await Task.sleep(for: .milliseconds(250))
+        transition = Task {
+            try await pause(.milliseconds(250))
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) { finish() }
@@ -251,7 +286,7 @@ struct MediaViewer: View {
         .padding(.horizontal, 14)
         .frame(height: 44)
         .diguesGlassPill(.panel)
-        .padding(.horizontal, 60) // keeps clear of the back button
+        .padding(.horizontal, 60)  // keeps clear of the back button
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
     }
@@ -261,7 +296,7 @@ struct MediaViewer: View {
 
     @ViewBuilder private var bottomBar: some View {
         if let current {
-            let playback = playbacks.playback(for: current)
+            let playback = playbacks.players[current.id]
             let side = footerSideInset
             VStack(spacing: 12) {
                 if !current.text.isEmpty {
@@ -310,7 +345,9 @@ struct MediaViewer: View {
 
     private func playPauseButton(_ playback: VideoPlayback) -> some View {
         // playbackControlButton: a bare 44pt icon button, no glass.
-        Button { playback.toggle() } label: {
+        Button {
+            playback.toggle()
+        } label: {
             Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: 24))
                 .foregroundStyle(.white)
@@ -339,57 +376,88 @@ private struct MediaPage: View {
     let onDrag: (CGFloat, Bool) -> Void
     let onDismiss: () -> Void
     @State private var image: UIImage?
+    @State private var isUndecodable = false
+
+    private var isVideo: Bool { message.viewType == "Video" }
 
     var body: some View {
         Group {
             if let playback {
-                zoomable(.player(playback.player),
-                         size: CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight))
+                zoomable(
+                    .player(playback.player),
+                    size: CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight))
             } else if let image {
                 zoomable(.image(image), size: image.size)
+            } else if message.file == nil || isUndecodable {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 36))
+                    .foregroundStyle(.white.opacity(0.5))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(isVideo ? "Video unavailable" : "Photo unavailable")
+            } else if isVideo {
+                Color.clear  // off to the side: its player comes when the page gets near
             } else {
                 ProgressView().tint(.white).frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .task(id: message.id) {
-            guard playback == nil, let file = message.file else { return }
-            image = await Task.detached(priority: .userInitiated) { UIImage.gallery(contentsOfFile: file) }.value
+        .task(id: message.file) {
+            guard !isVideo, let file = message.file else {
+                image = nil
+                isUndecodable = false
+                return
+            }
+            let decoded = await Task.detached(priority: .userInitiated) { UIImage.gallery(contentsOfFile: file) }.value
+            guard !Task.isCancelled else { return }
+            image = decoded
+            isUndecodable = decoded == nil
         }
     }
 
     private func zoomable(_ content: ZoomableMediaView.Content, size: CGSize) -> some View {
-        ZoomableMediaView(content: content, naturalSize: size, onTap: onTap, onZoomChange: onZoomChange,
-                          onDrag: onDrag, onDismiss: onDismiss)
-            .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")
+        ZoomableMediaView(
+            content: content, naturalSize: size, onTap: onTap, onZoomChange: onZoomChange,
+            onDrag: onDrag, onDismiss: onDismiss
+        )
+        .accessibilityLabel(isVideo ? "Video" : "Photo")
     }
 }
 
-/// Players for the viewer's videos, created when a page first needs one.
-@MainActor
-private final class PlaybackCache {
-    private var players: [Int: VideoPlayback] = [:]
+/// Players for the videos near the current page, by message id.
+@MainActor @Observable
+final class PlaybackCache {
+    private(set) var players: [Int: VideoPlayback] = [:]
 
-    func playback(for message: ChatMessage) -> VideoPlayback? {
-        guard message.viewType == "Video", let file = message.file else { return nil }
-        if let existing = players[message.id] { return existing }
-        let playback = VideoPlayback(url: URL(fileURLWithPath: file), durationMs: message.duration)
-        players[message.id] = playback
-        return playback
+    /// Creates the missing players for `messages` and releases every other one.
+    func keep(_ messages: [ChatMessage]) {
+        var kept: [Int: VideoPlayback] = [:]
+        for message in messages where message.viewType == "Video" {
+            guard let file = message.file else { continue }
+            kept[message.id] =
+                players[message.id]
+                ?? VideoPlayback(url: URL(fileURLWithPath: file), durationMs: message.duration)
+        }
+        guard Set(kept.keys) != Set(players.keys) else { return }
+        for (id, playback) in players where kept[id] == nil { playback.pause() }
+        players = kept
     }
 
-    func pauseAll() { players.values.forEach { $0.pause() } }
+    func pauseAll() { for player in players.values { player.pause() } }
 }
 
 enum MediaViewerFormat {
     /// Gallery date: "today at 14:05", "yesterday at 9:30", otherwise the short date.
     static func date(_ date: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar,
-                                                   timeZone: calendar.timeZone))
+        let time = date.formatted(
+            Date.FormatStyle(
+                date: .omitted, time: .shortened, locale: locale, calendar: calendar,
+                timeZone: calendar.timeZone))
         if calendar.isDate(date, inSameDayAs: now) { return "today at \(time)" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return "yesterday at \(time)"
         }
-        return date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale, calendar: calendar,
-                                               timeZone: calendar.timeZone))
+        return date.formatted(
+            Date.FormatStyle(
+                date: .numeric, time: .omitted, locale: locale, calendar: calendar,
+                timeZone: calendar.timeZone))
     }
 }

@@ -17,8 +17,10 @@ struct ContactsView: View {
                 }
             }
         }
-        .searchable(text: $store.query, isPresented: $searching,
-                    placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        .searchable(
+            text: $store.query, isPresented: $searching,
+            placement: .navigationBarDrawer(displayMode: .always), prompt: "Search"
+        )
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -41,11 +43,11 @@ struct ContactsView: View {
 /// Plain list of contact rows; `header` holds quick-action rows (New Message's New Group / New Contact).
 struct ContactList<Header: View>: View {
     let store: ContactsStore
-    let select: (DiguesContact) -> Void
+    let select: (PeerContact) -> Void
     @ViewBuilder var header: Header
     @Environment(\.diguesTheme) private var theme
 
-    init(store: ContactsStore, select: @escaping (DiguesContact) -> Void, @ViewBuilder header: () -> Header = { EmptyView() }) {
+    init(store: ContactsStore, select: @escaping (PeerContact) -> Void, @ViewBuilder header: () -> Header = { EmptyView() }) {
         self.store = store
         self.select = select
         self.header = header()
@@ -55,11 +57,15 @@ struct ContactList<Header: View>: View {
         List {
             header
             ForEach(store.contacts) { contact in
-                Button { select(contact) } label: { ContactRow(contact: contact) }
-                    .listRowInsets(EdgeInsets())
-                    .listRowBackground(theme.chatList.background)
-                    .listRowSeparatorTint(theme.list.separator)
-                    .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
+                Button {
+                    select(contact)
+                } label: {
+                    ContactRow(contact: contact)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(theme.chatList.background)
+                .listRowSeparatorTint(theme.list.separator)
+                .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
             }
         }
         .listStyle(.plain)
@@ -68,8 +74,9 @@ struct ContactList<Header: View>: View {
         .overlay {
             if store.isLoaded, store.contacts.isEmpty {
                 if store.query.isEmpty {
-                    ContentUnavailableView("No contacts yet", systemImage: "person.2",
-                                           description: Text("Share your invite link or scan a friend's QR code."))
+                    ContentUnavailableView(
+                        "No contacts yet", systemImage: "person.2",
+                        description: Text("Share your invite link or scan a friend's QR code."))
                 } else {
                     ContentUnavailableView.search(text: store.query)
                 }
@@ -80,15 +87,17 @@ struct ContactList<Header: View>: View {
 
 /// Contact row: 40pt avatar at 15pt, text at 65pt, 17pt name, 13pt status.
 struct ContactRow: View {
-    let contact: DiguesContact
+    let contact: PeerContact
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 10) {
-            AvatarView(id: contact.id, name: contact.displayName,
-                       image: contact.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-                       size: DiguesMetrics.List.contactAvatarSize)
-                .padding(.leading, 15)
+            AvatarView(
+                id: contact.id, name: contact.displayName,
+                image: contact.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                size: DiguesMetrics.List.contactAvatarSize
+            )
+            .padding(.leading, 15)
             VStack(alignment: .leading, spacing: 1) {
                 Text(contact.displayName)
                     .font(DiguesTypography.contactName)

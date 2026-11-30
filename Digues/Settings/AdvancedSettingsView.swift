@@ -14,7 +14,11 @@ struct AdvancedSettingsView: View {
                     .font(DiguesTypography.listRowTitle)
                     .tint(theme.list.switchOn)
                 if loggingEnabled {
-                    TabNavigationLink { LogView() } label: { Text("View Log").font(DiguesTypography.listRowTitle) }
+                    TabNavigationLink {
+                        LogView()
+                    } label: {
+                        Text("View Log").font(DiguesTypography.listRowTitle)
+                    }
                     Button("Share Log") { confirmingShare = true }
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.accent)
@@ -22,7 +26,9 @@ struct AdvancedSettingsView: View {
             } header: {
                 Text("Debug")
             } footer: {
-                Text("Digues keeps the last hour of activity on this device to help find problems. Logs can include addresses, names and message text: check them before you share them. Turning logging off deletes the log.")
+                Text(
+                    "Digues keeps the last hour of activity on this device to help find problems. Logs can include addresses, names and message text: check them before you share them. Turning logging off deletes the log."
+                )
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -83,19 +89,16 @@ enum LogSharing {
     /// Writes the log to a temporary file and deletes it when the share sheet closes (deltachat-ios #3269).
     static func share() {
         let url = FileManager.default.temporaryDirectory
-            .appending(path: "\(Log.exportPrefix)\(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))).txt")
+            .appending(
+                path:
+                    "\(Log.exportPrefix)\(Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false).timeSeparator(.omitted))).txt"
+            )
         guard (try? Data(Log.shared.contents().utf8).write(to: url, options: [.atomic, .completeFileProtection])) != nil,
-              let presenter = topViewController() else { return }
+            let presenter = UIApplication.shared.topViewController
+        else { return }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: url) }
         sheet.popoverPresentationController?.sourceView = presenter.view
         presenter.present(sheet, animated: true)
-    }
-
-    private static func topViewController() -> UIViewController? {
-        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
-        var top = scene?.keyWindow?.rootViewController
-        while let next = top?.presentedViewController { top = next }
-        return top
     }
 }

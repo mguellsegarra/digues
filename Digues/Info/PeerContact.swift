@@ -2,7 +2,7 @@ import Chatmail
 import Foundation
 
 /// Core's full Contact object; chatmail-swift's ContactInfo leaves out last-seen and blocking.
-struct PeerContact: Decodable, Sendable, Equatable {
+struct PeerContact: Decodable, Identifiable, Hashable, Sendable {
     let id: Int
     let displayName: String
     let address: String
@@ -23,8 +23,10 @@ extension CoreClient {
 
 enum PeerStatus {
     /// "Last seen" strings, fed with core's last-seen time.
-    static func lastSeen(_ timestamp: Int64, now: Date = .now, calendar: Calendar = .current,
-                         locale: Locale = .current) -> String {
+    static func lastSeen(
+        _ timestamp: Int64, now: Date = .now, calendar: Calendar = .current,
+        locale: Locale = .current, today: String = "today at"
+    ) -> String {
         guard timestamp > 0 else { return "last seen a long time ago" }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
         let seconds = now.timeIntervalSince(date)
@@ -33,14 +35,19 @@ enum PeerStatus {
             let minutes = Int(seconds / 60)
             return minutes == 1 ? "last seen 1 minute ago" : "last seen \(minutes) minutes ago"
         }
-        let time = date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale,
-                                                   calendar: calendar, timeZone: calendar.timeZone))
-        if calendar.isDate(date, inSameDayAs: now) { return "last seen today at \(time)" }
+        let time = date.formatted(
+            Date.FormatStyle(
+                date: .omitted, time: .shortened, locale: locale,
+                calendar: calendar, timeZone: calendar.timeZone))
+        if calendar.isDate(date, inSameDayAs: now) { return "last seen \(today) \(time)" }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return "last seen yesterday at \(time)"
         }
-        return "last seen " + date.formatted(Date.FormatStyle(date: .numeric, time: .omitted, locale: locale,
-                                                              calendar: calendar, timeZone: calendar.timeZone))
+        return "last seen "
+            + date.formatted(
+                Date.FormatStyle(
+                    date: .numeric, time: .omitted, locale: locale,
+                    calendar: calendar, timeZone: calendar.timeZone))
     }
 
     /// The chat header and peer info subtitle.

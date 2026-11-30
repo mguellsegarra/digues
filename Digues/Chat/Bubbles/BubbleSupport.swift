@@ -1,6 +1,6 @@
 import AVFoundation
-import ImageIO
 import Chatmail
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -24,11 +24,12 @@ enum BubbleContentKind: Equatable {
 
     static func isLargeEmoji(_ text: String) -> Bool {
         let characters = text.filter { !$0.isWhitespace }
-        return (1...3).contains(characters.count) && characters.allSatisfy { character in
-            guard let first = character.unicodeScalars.first else { return false }
-            // Digits and # are emoji scalars too; they only count with a presentation selector or keycap.
-            return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
-        }
+        return (1...3).contains(characters.count)
+            && characters.allSatisfy { character in
+                guard let first = character.unicodeScalars.first else { return false }
+                // Digits and # are emoji scalars too; they only count with a presentation selector or keycap.
+                return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
+            }
     }
 }
 
@@ -97,8 +98,10 @@ struct OutsideReactionsLayout: Layout {
         let sizes = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
         let top = bounds.minY + bubble.height + Self.gap
         for (index, point) in Self.pack(sizes, width: bubble.width - 5).positions.enumerated() {
-            let x = isOutgoing ? bounds.minX + bubble.width - Self.edgeInset - point.x - sizes[index].width
-                               : bounds.minX + Self.edgeInset + point.x
+            let x =
+                isOutgoing
+                ? bounds.minX + bubble.width - Self.edgeInset - point.x - sizes[index].width
+                : bounds.minX + Self.edgeInset + point.x
             subviews[index + 1].place(at: CGPoint(x: x, y: top + point.y), proposal: .unspecified)
         }
     }
@@ -157,11 +160,14 @@ enum ReactionFooterPacking {
             // The date takes its own line under the last row.
             let height = topInset + packHeight + 1 + meta.height
             let w = max(widest, meta.width)
-            return Result(chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight + 3), size: CGSize(width: w, height: height))
+            return Result(
+                chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight + 3),
+                size: CGSize(width: w, height: height))
         }
         let w = max(widest, rowWidth + metaWidth)
-        return Result(chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight - meta.height + dateDrop),
-                      size: CGSize(width: w, height: topInset + packHeight + 1))
+        return Result(
+            chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight - meta.height + dateDrop),
+            size: CGSize(width: w, height: topInset + packHeight + 1))
     }
 }
 
@@ -186,7 +192,8 @@ struct ReactionFooterLayout: Layout {
         let r = pack(width: bounds.width, subviews: subviews)
         let chipStart = hasText ? 1 : 0
         for (index, point) in r.chips.enumerated() {
-            subviews[chipStart + index].place(at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + text.height + point.y), proposal: .unspecified)
+            subviews[chipStart + index].place(
+                at: CGPoint(x: bounds.minX + point.x, y: bounds.minY + text.height + point.y), proposal: .unspecified)
         }
         let meta = subviews[subviews.count - 1]
         let metaSize = meta.sizeThatFits(.unspecified)
@@ -207,7 +214,9 @@ struct ReactionFooterLayout: Layout {
 extension Color {
     /// Core colours come as "#rrggbb".
     init?(coreHex: String?) {
-        guard let coreHex, let value = UInt32(coreHex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else { return nil }
+        guard let coreHex, let value = UInt32(coreHex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else {
+            return nil
+        }
         self.init(hex: value)
     }
 }
@@ -219,6 +228,11 @@ enum BubbleFormat {
     }
 
     /// Duration string: m:ss, h:mm:ss past an hour.
+    /// "m:ss", or "h:mm:ss" from an hour; negative or non-finite input reads "0:00".
+    static func duration(seconds: Double) -> String {
+        duration(seconds: Int(exactly: min(max(0, seconds.isFinite ? seconds.rounded(.down) : 0), 1e9)) ?? 0)
+    }
+
     static func duration(seconds: Int) -> String {
         let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
@@ -237,6 +251,7 @@ enum BubbleFormat {
 /// Decoded pictures and video first frames, cached by file path.
 enum BubbleImageCache {
     struct Entry: @unchecked Sendable {
+        let file: String
         let image: UIImage
         let durationSeconds: Int?
     }
@@ -254,14 +269,20 @@ enum BubbleImageCache {
     static func pixelSize(_ path: String) -> CGSize? {
         if let hit = sizes.object(forKey: path as NSString) { return hit.cgSizeValue }
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? CGFloat, let h = props[kCGImagePropertyPixelHeight] as? CGFloat
+            let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+            let w = props[kCGImagePropertyPixelWidth] as? CGFloat, let h = props[kCGImagePropertyPixelHeight] as? CGFloat
         else { return nil }
         // EXIF orientations 5-8 are rotated by 90 degrees.
         let rotated = ((props[kCGImagePropertyOrientation] as? Int) ?? 1) >= 5
         let size = rotated ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
         sizes.setObject(NSValue(cgSize: size), forKey: path as NSString)
         return size
+    }
+
+    /// `held` while it still shows `file`, else whatever is warm for `file`: never another file's picture.
+    static func entry(_ held: Entry?, for file: String?) -> Entry? {
+        guard let file else { return nil }
+        return held?.file == file ? held : cached(file)
     }
 
     static func load(_ path: String, isVideo: Bool) async -> Entry? {
@@ -271,7 +292,9 @@ enum BubbleImageCache {
             entry = await videoFrame(path)
         } else {
             entry = await Task.detached(priority: .userInitiated) {
-                UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1280).map { Entry(image: $0, durationSeconds: nil) }
+                UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1280).map {
+                    Entry(file: path, image: $0, durationSeconds: nil)
+                }
             }.value
         }
         if let entry { cache.setObject(Box(entry), forKey: path as NSString) }
@@ -284,8 +307,13 @@ enum BubbleImageCache {
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 900, height: 900)
         guard let frame = try? await generator.image(at: .zero).image else { return nil }
-        let seconds = (try? await asset.load(.duration)).map { Int($0.seconds.rounded()) }
-        return Entry(image: UIImage(cgImage: frame), durationSeconds: seconds)
+        let seconds = (try? await asset.load(.duration)).flatMap { wholeSeconds($0.seconds) }
+        return Entry(file: path, image: UIImage(cgImage: frame), durationSeconds: seconds)
+    }
+
+    /// nil for a duration a file can report but `Int` can't hold (indefinite, NaN, huge) or that is negative.
+    static func wholeSeconds(_ seconds: Double) -> Int? {
+        Int(exactly: seconds.rounded()).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
@@ -315,8 +343,9 @@ struct BubbleColumnLayout: Layout {
         for subview in subviews {
             let fills = subview[FillsColumnKey.self]
             let size = subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
-            subview.place(at: CGPoint(x: bounds.minX, y: y),
-                          proposal: ProposedViewSize(width: fills ? bounds.width : min(size.width, bounds.width), height: size.height))
+            subview.place(
+                at: CGPoint(x: bounds.minX, y: y),
+                proposal: ProposedViewSize(width: fills ? bounds.width : min(size.width, bounds.width), height: size.height))
             y += size.height + spacing
         }
     }

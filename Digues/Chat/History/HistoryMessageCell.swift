@@ -29,7 +29,9 @@ final class HistoryMessageCell: UICollectionViewCell {
     func link(at point: CGPoint) -> URL? {
         guard let message, let frame = textFrame, frame.contains(point) else { return nil }
         let text = message.text.isEmpty ? (message.fileName ?? "") : message.text
-        return MessageLinks.link(at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: text, width: frame.width)
+        return MessageLinks.link(
+            at: CGPoint(x: point.x - frame.minX, y: point.y - frame.minY), in: text, width: frame.width,
+            fontSize: DiguesTypography.scaled(DiguesTypography.defaultBaseSize, compatibleWith: traitCollection))
     }
 
     private func findMarker<Marker: UIView>(in view: UIView) -> Marker? {
@@ -59,17 +61,23 @@ final class HistoryMessageCell: UICollectionViewCell {
         let overlay = UIView(frame: rect)
         overlay.isUserInteractionEnabled = false
         let shape = CAShapeLayer()
-        shape.path = BubbleShape(direction: message.isOutgoing ? .outgoing : .incoming,
-                                 position: message.reactionsOutsideBubble ? position.mergedBelow : position)
+        shape.path =
+            BubbleShape(
+                direction: message.isOutgoing ? .outgoing : .incoming,
+                position: message.reactionsOutsideBubble ? position.mergedBelow : position
+            )
             .path(in: overlay.bounds).cgPath
-        shape.fillColor = UIColor(message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill)
+        shape.fillColor =
+            UIColor(message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill)
             .withAlphaComponent(0.45).cgColor
         overlay.layer.addSublayer(shape)
         contentView.addSubview(overlay)
         highlight = overlay
         UIView.animate(withDuration: 0.3, delay: 0.7, options: [.allowUserInteraction]) {
             overlay.alpha = 0
-        } completion: { _ in overlay.removeFromSuperview() }
+        } completion: { _ in
+            overlay.removeFromSuperview()
+        }
     }
 
     override func prepareForReuse() {
@@ -79,7 +87,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         highlight?.removeFromSuperview()
         setExtracted(nil)
         layer.mask = nil
-        layer.removeAnimation(forKey: "height.y")
+        for key in ["height.y", "insertion.x", "insertion.y"] { layer.removeAnimation(forKey: key) }
         contentView.layer.removeAllAnimations()
         contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
     }
@@ -95,22 +103,40 @@ final class HistoryReplyBadge: UIView {
         glass.frame = bounds
         glass.cornerConfiguration = .capsule()
         addSubview(glass)
-        let arrow = UIImageView(image: UIImage(systemName: "arrowshape.turn.up.left.fill",
-                                                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
+        let arrow = UIImageView(
+            image: UIImage(
+                systemName: "arrowshape.turn.up.left.fill",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
         arrow.frame = bounds
         arrow.contentMode = .center
         arrow.tintColor = .label
         addSubview(arrow)
-        ring.path = UIBezierPath(arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 16.5,
-                                 startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath
+        ring.path =
+            UIBezierPath(
+                arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 16.5,
+                startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true
+            ).cgPath
         ring.fillColor = nil
-        ring.strokeColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
         ring.lineWidth = 2 - 1 / traitCollection.displayScale
         ring.lineCap = .round
         layer.addSublayer(ring)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (badge: HistoryReplyBadge, _) in badge.colorRing() }
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        colorRing()
+    }
+
+    /// A layer colour doesn't follow the appearance by itself.
+    private func colorRing() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.strokeColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
+        CATransaction.commit()
+    }
 
     func update(progress: CGFloat) {
         CATransaction.begin()
@@ -129,8 +155,11 @@ final class HistoryReplyBadge: UIView {
         wave.stiffness = 555.027
         wave.damping = 47.118
         wave.fromValue = ring.path
-        wave.toValue = UIBezierPath(arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 35,
-                                    startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true).cgPath
+        wave.toValue =
+            UIBezierPath(
+                arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 35,
+                startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true
+            ).cgPath
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1
         fade.toValue = 0
@@ -141,8 +170,10 @@ final class HistoryReplyBadge: UIView {
         group.duration = 0.3
         ring.opacity = 0
         ring.add(group, forKey: "threshold")
-        UIView.animate(withDuration: 0.2, animations: { self.transform = CGAffineTransform(scaleX: 1.1, y: 1.1) }) { _ in
-            UIView.animate(withDuration: 0.15) { self.transform = .identity }
-        }
+        UIView.animate(
+            withDuration: 0.2,
+            animations: { self.transform = CGAffineTransform(scaleX: 1.1, y: 1.1) },
+            completion: { _ in UIView.animate(withDuration: 0.15) { self.transform = .identity } }
+        )
     }
 }

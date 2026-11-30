@@ -10,15 +10,18 @@ enum DiguesEdgeGradient {
 
     /// Fade that is solid at `edge` and clear at the opposite side.
     static func gradient(_ color: Color, solidAt edge: VerticalEdge) -> LinearGradient {
-        LinearGradient(stops: curve.map { .init(color: color.opacity($0.1), location: $0.0) },
-                       startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
+        LinearGradient(
+            stops: curve.map { .init(color: color.opacity($0.1), location: $0.0) },
+            startPoint: edge == .top ? .top : .bottom, endPoint: edge == .top ? .bottom : .top)
     }
 
     /// Dark top edge gradient: the picker's header fade once the grid scrolls under it.
-    static let darkTop = LinearGradient(stops: [
-        .init(color: .black, location: 0), .init(color: .black, location: 0.35), .init(color: .black.opacity(0.95), location: 0.5),
-        .init(color: .black.opacity(0.86), location: 0.6), .init(color: .black.opacity(0.7), location: 0.7),
-        .init(color: .black.opacity(0.5), location: 0.8), .init(color: .black.opacity(0.27), location: 0.9),
-        .init(color: .clear, location: 1),
-    ], startPoint: .top, endPoint: .bottom)
+    static let darkTop = LinearGradient(
+        stops: [
+            .init(color: .black, location: 0), .init(color: .black, location: 0.35),
+            .init(color: .black.opacity(0.95), location: 0.5),
+            .init(color: .black.opacity(0.86), location: 0.6), .init(color: .black.opacity(0.7), location: 0.7),
+            .init(color: .black.opacity(0.5), location: 0.8), .init(color: .black.opacity(0.27), location: 0.9),
+            .init(color: .clear, location: 1),
+        ], startPoint: .top, endPoint: .bottom)
 }

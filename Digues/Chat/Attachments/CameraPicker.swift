@@ -26,8 +26,10 @@ struct CameraPicker: UIViewControllerRepresentable {
         let onFinish: (Result?) -> Void
         init(onFinish: @escaping (Result?) -> Void) { self.onFinish = onFinish }
 
-        func imagePickerController(_ picker: UIImagePickerController,
-                                   didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+        func imagePickerController(
+            _ picker: UIImagePickerController,
+            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+        ) {
             if let url = info[.mediaURL] as? URL {
                 onFinish(.video(url))
             } else if let image = info[.originalImage] as? UIImage {

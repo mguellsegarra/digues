@@ -28,8 +28,10 @@ final class HistoryMessageMenu: UIViewController {
     private var hovered: UIButton?
     private var closing = false
 
-    init(message: ChatMessage, actions: ChatActions, snapshot: UIImage,
-         originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void) {
+    init(
+        message: ChatMessage, actions: ChatActions, snapshot: UIImage,
+        originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
+    ) {
         self.message = message
         self.actions = actions
         self.originalFrame = originalFrame
@@ -52,8 +54,9 @@ final class HistoryMessageMenu: UIViewController {
         view.addSubview(backdrop)
         view.addSubview(shade)
         shade.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor.black.withAlphaComponent(0.6)
-                : UIColor(red: 0, green: 10/255, blue: 38/255, alpha: 0.2)
+            traits.userInterfaceStyle == .dark
+                ? UIColor.black.withAlphaComponent(0.6)
+                : UIColor(red: 0, green: 10 / 255, blue: 38 / 255, alpha: 0.2)
         }
         shade.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
         view.addSubview(stripContainer)
@@ -69,7 +72,10 @@ final class HistoryMessageMenu: UIViewController {
         emojiStack.distribution = .fillEqually
         var quick = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"]
         if let own = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji,
-           !quick.contains(where: { Self.sameEmoji($0, own) }) { quick[quick.count - 1] = own }
+            !quick.contains(where: { Self.sameEmoji($0, own) })
+        {
+            quick[quick.count - 1] = own
+        }
         for emoji in quick {
             let button = UIButton(type: .system)
             button.setTitle(emoji, for: .normal)
@@ -86,7 +92,9 @@ final class HistoryMessageMenu: UIViewController {
             emojiStack.addArrangedSubview(button)
         }
         let more = UIButton(type: .system)
-        more.setImage(UIImage(systemName: "chevron.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 25)), for: .normal)
+        more.setImage(
+            UIImage(systemName: "chevron.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 25)),
+            for: .normal)
         more.tintColor = .secondaryLabel
         more.accessibilityLabel = "More reactions"
         more.addAction(UIAction { [weak self] _ in self?.expand() }, for: .touchUpInside)
@@ -109,7 +117,8 @@ final class HistoryMessageMenu: UIViewController {
             addRow("Edit", icon: "square.and.pencil") { [actions, message] in actions.edit(message) }
         }
         let pinned = actions.isPinned(message)
-        addRow(pinned ? "Unpin" : "Pin", icon: pinned ? "pin.slash" : "pin") { [actions, message] in actions.pin(message, !pinned) }
+        addRow(pinned ? "Unpin" : "Pin", icon: pinned ? "pin.slash" : "pin") { [actions, message] in actions.pin(message, !pinned)
+        }
         addRow("Forward", icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
         addRow("Delete", icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
         view.addSubview(imageView)
@@ -119,7 +128,7 @@ final class HistoryMessageMenu: UIViewController {
             viewport.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
             viewport.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
             viewport.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+            viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
     }
 
@@ -142,18 +151,21 @@ final class HistoryMessageMenu: UIViewController {
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 60),
             symbol.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 36),
-            button.heightAnchor.constraint(equalToConstant: 44)
+            button.heightAnchor.constraint(equalToConstant: 44),
         ])
         // Menu action: highlight while touched, fading out over 0.3 s.
-        button.addAction(UIAction { [weak button] _ in
-            button?.backgroundColor = UIColor.label.withAlphaComponent(0.1)
-        }, for: [.touchDown, .touchDragEnter])
-        button.addAction(UIAction { [weak button] _ in
-            UIView.animate(withDuration: 0.3) { button?.backgroundColor = .clear }
-        }, for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
-        button.addAction(UIAction { [weak self] _ in
-            if destructive { action() } else { self?.close(then: action) }
-        }, for: .touchUpInside)
+        button.addAction(
+            UIAction { [weak button] _ in
+                button?.backgroundColor = UIColor.label.withAlphaComponent(0.1)
+            }, for: [.touchDown, .touchDragEnter])
+        button.addAction(
+            UIAction { [weak button] _ in
+                UIView.animate(withDuration: 0.3) { button?.backgroundColor = .clear }
+            }, for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        button.addAction(
+            UIAction { [weak self] _ in
+                if destructive { action() } else { self?.close(then: action) }
+            }, for: .touchUpInside)
         rows.addArrangedSubview(button)
     }
 
@@ -236,7 +248,9 @@ final class HistoryMessageMenu: UIViewController {
             imageView.isHidden = false
         }
         if !reduceMotion {
-            UIView.animate(springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]) {
+            UIView.animate(
+                springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]
+            ) {
                 for movingView in [self.imageView, self.card, self.stripContainer, self.smallDropContainer] {
                     movingView.transform = .identity
                 }
@@ -257,12 +271,15 @@ final class HistoryMessageMenu: UIViewController {
     private func positionAtSource() {
         let source = view.convert(originalFrame(), from: view.window)
         let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
-        imageView.transform = shift.scaledBy(x: source.width / max(1, imageView.bounds.width),
-                                             y: source.height / max(1, imageView.bounds.height))
+        imageView.transform = shift.scaledBy(
+            x: source.width / max(1, imageView.bounds.width),
+            y: source.height / max(1, imageView.bounds.height))
         card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
             .concatenating(shift)
-        stripContainer.transform = Self.grow(stripContainer.bounds.size, scale: 0.3,
-                                            anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1).concatenating(shift)
+        stripContainer.transform = Self.grow(
+            stripContainer.bounds.size, scale: 0.3,
+            anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1
+        ).concatenating(shift)
         smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01).concatenating(shift)
     }
 
@@ -280,8 +297,7 @@ final class HistoryMessageMenu: UIViewController {
         closing = true
         for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
         UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            if UIAccessibility.isReduceMotionEnabled { self.imageView.alpha = 0 }
-            else { self.positionAtSource() }
+            if UIAccessibility.isReduceMotionEnabled { self.imageView.alpha = 0 } else { self.positionAtSource() }
             self.backdrop.effect = nil
             self.shade.alpha = 0
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
@@ -319,9 +335,10 @@ final class HistoryMessageMenu: UIViewController {
 
     private func expand() {
         guard let host = parent else { return }
-        let picker = UIHostingController(rootView: HistoryEmojiPicker { [weak self, weak host] emoji in
-            host?.dismiss(animated: true) { self?.choose(emoji) }
-        })
+        let picker = UIHostingController(
+            rootView: HistoryEmojiPicker { [weak self, weak host] emoji in
+                host?.dismiss(animated: true) { self?.choose(emoji) }
+            })
         picker.sheetPresentationController?.detents = [.medium(), .large()]
         picker.sheetPresentationController?.prefersGrabberVisible = true
         host.present(picker, animated: true)
@@ -329,15 +346,17 @@ final class HistoryMessageMenu: UIViewController {
 
     private func confirmDelete() {
         let alert = UIAlertController(title: "Delete message?", message: nil, preferredStyle: .actionSheet)
-        alert.addAction(UIAlertAction(title: "Delete for me", style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            close { [actions, message] in actions.deleteForMe(message) }
-        })
-        if message.isOutgoing {
-            alert.addAction(UIAlertAction(title: "Delete for everyone", style: .destructive) { [weak self] _ in
+        alert.addAction(
+            UIAlertAction(title: "Delete for me", style: .destructive) { [weak self] _ in
                 guard let self else { return }
-                close { [actions, message] in actions.deleteForAll(message) }
+                close { [actions, message] in actions.deleteForMe(message) }
             })
+        if message.isOutgoing {
+            alert.addAction(
+                UIAlertAction(title: "Delete for everyone", style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    close { [actions, message] in actions.deleteForAll(message) }
+                })
         }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last

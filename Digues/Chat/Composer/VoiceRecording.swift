@@ -43,15 +43,18 @@ final class VoiceRecording {
         try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
         try Task.checkCancellation()
-        let input = try AVAudioRecorder(url: url, settings: [
-            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
-            AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000
-        ])
+        let input = try AVAudioRecorder(
+            url: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000,
+            ])
         input.isMeteringEnabled = true
         try Task.checkCancellation()
         guard input.record() else { throw CocoaError(.fileWriteUnknown) }
-        try FileManager.default.setAttributes([.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
-                                              ofItemAtPath: url.path)
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete],
+            ofItemAtPath: url.path)
         return input
     }
 
@@ -190,4 +193,3 @@ final class VoiceRecording {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 }
-

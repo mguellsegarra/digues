@@ -5,7 +5,8 @@ import SwiftUI
 struct SettingsProfile {
     var name: String
     var address: String
-    var bio: String
+    /// nil when core couldn't be read, so saving never mistakes that for an empty bio.
+    var bio: String?
     var avatar: UIImage?
 
     static func load(_ client: RPCClient, accountId: Int) async -> Self {
@@ -14,10 +15,13 @@ struct SettingsProfile {
         async let addresses = client.listTransports(accountId: accountId)
         async let ownContact = client.getContact(accountId: accountId, contactId: 1)
         let path = (try? await ownContact)?.profileImage
-        return Self(name: (try? await name) ?? "",
-                    address: (try? await addresses)?.map(\.addr).joined(separator: ", ") ?? "",
-                    bio: (try? await bio) ?? "",
-                    avatar: path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) })
+        var readBio: String?
+        do { readBio = try await bio ?? "" } catch { Log.warning("reading the bio failed: \(error)") }
+        return Self(
+            name: (try? await name) ?? "",
+            address: (try? await addresses)?.map(\.addr).joined(separator: ", ") ?? "",
+            bio: readBio,
+            avatar: path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) })
     }
 }
 
@@ -32,6 +36,8 @@ struct SettingsView: View {
     @State private var editing = false
     @State private var draftName = ""
     @State private var draftBio = ""
+    /// The drafts as editing began: only fields changed from these are saved.
+    @State private var original = (name: "", bio: "")
     @State private var isSaving = false
     @State private var saveError: String?
     @State private var photo: PhotosPickerItem?
@@ -52,7 +58,7 @@ struct SettingsView: View {
         } action: { _, scrolled in
             withAnimation(.easeInOut(duration: 0.2)) { headerScrolledAway = scrolled }
         }
-        .navigationTitle("Settings") // back-button menus; the principal item draws the visible title
+        .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .rootTabBarHidden(editing)
@@ -61,7 +67,11 @@ struct SettingsView: View {
             guard let item else { return }
             Task { await setPhoto(item) }
         }
-        .task { profile = await SettingsProfile.load(client, accountId: accountId) }
+        .task {
+            var loaded = await SettingsProfile.load(client, accountId: accountId)
+            loaded.bio = loaded.bio ?? profile.bio
+            profile = loaded
+        }
     }
 
     // MARK: Header
@@ -109,7 +119,9 @@ struct SettingsView: View {
     @ViewBuilder
     private var rows: some View {
         Section {
-            Button { pickingPhoto = true } label: {
+            Button {
+                pickingPhoto = true
+            } label: {
                 Label {
                     Text("Set Profile Photo").foregroundStyle(theme.accent)
                 } icon: {
@@ -118,18 +130,26 @@ struct SettingsView: View {
             }
         }
         Section {
-            TabNavigationLink { AddSecondDeviceView(client: client, accountId: accountId) } label: {
+            TabNavigationLink {
+                AddSecondDeviceView(client: client, accountId: accountId)
+            } label: {
                 SettingsRow(title: "Add Second Device", icon: "laptopcomputer.and.iphone", color: .orange)
             }
         }
         Section {
-            TabNavigationLink { AppearanceSettingsView() } label: {
+            TabNavigationLink {
+                AppearanceSettingsView()
+            } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
-            TabNavigationLink { PrivacySettingsView() } label: {
+            TabNavigationLink {
+                PrivacySettingsView()
+            } label: {
                 SettingsRow(title: "Privacy and Security", icon: "lock.fill", color: .gray)
             }
-            TabNavigationLink { AdvancedSettingsView() } label: {
+            TabNavigationLink {
+                AdvancedSettingsView()
+            } label: {
                 SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
             }
         } footer: {
@@ -183,8 +203,8 @@ struct SettingsView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
-                    draftName = profile.name
-                    draftBio = profile.bio
+                    original = (profile.name, profile.bio ?? "")
+                    (draftName, draftBio) = original
                     saveError = nil
                     withAnimation(DiguesMotion.settingsEdit) { editing = true }
                 }
@@ -195,22 +215,25 @@ struct SettingsView: View {
     // MARK: Actions
 
     private func save() {
-        let newName = draftName.trimmingCharacters(in: .whitespaces)
-        let newBio = draftBio.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newName = draftName == original.name ? nil : draftName.trimmingCharacters(in: .whitespaces)
+        let newBio = draftBio == original.bio ? nil : draftBio.trimmingCharacters(in: .whitespacesAndNewlines)
+        var changes: [String: String?] = [:]
+        if let newName { changes["displayname"] = newName }
+        if let newBio { changes["selfstatus"] = newBio }
         isSaving = true
         saveError = nil
         Task {
             defer { isSaving = false }
             do {
-                try await client.batchSetConfig(accountId: accountId, config: ["displayname": newName, "selfstatus": newBio])
+                if !changes.isEmpty { try await client.batchSetConfig(accountId: accountId, config: changes) }
             } catch {
                 // The editor stays open with the draft so nothing typed is lost.
                 saveError = String(localized: "Couldn't save your profile: \(error.localizedDescription)")
                 return
             }
             withAnimation(DiguesMotion.settingsEdit) {
-                profile.name = newName
-                profile.bio = newBio
+                profile.name = newName ?? profile.name
+                profile.bio = newBio ?? profile.bio
                 editing = false
             }
         }
@@ -219,7 +242,8 @@ struct SettingsView: View {
     private func setPhoto(_ item: PhotosPickerItem) async {
         photo = nil
         guard let data = try? await item.loadTransferable(type: Data.self),
-              let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { return }
+            let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9)
+        else { return }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")
         guard (try? jpeg.write(to: url)) != nil else { return }
         // Core copies the file into its blob dir and scales it.

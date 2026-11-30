@@ -14,7 +14,8 @@ final class AppModel {
 
     private(set) var phase: Phase = .starting
     private(set) var session: CoreSession?
-    private(set) var scenePhase: ScenePhase = .active
+    /// nil until a scene reports it; a background refresh launch may never have one.
+    private(set) var scenePhase: ScenePhase?
     /// Shared by the UI launch and a background refresh launch, so core opens once.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
@@ -22,8 +23,10 @@ final class AppModel {
     private var pendingAccountId: Int?
     /// Confirmation for an opened link or scanned QR (AppModel+Links), shown by RootView.
     var linkPrompt: LinkPrompt?
-    /// Chat a link asked to open; the chat list pushes it and clears it.
-    var chatToOpen: Int?
+    /// Chat a link asked to open; the chat list of its profile pushes it and clears it.
+    var chatToOpen: PendingChat?
+    /// One profile setup at a time: both onboarding screens share the unfinished account.
+    private(set) var isSettingUp = false
     /// Link that arrived before the profile was known.
     var queuedLink: DeepLink?
 
@@ -42,7 +45,9 @@ final class AppModel {
     }
 
     private func boot() async {
-        Log.info("Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")) on iOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        Log.info(
+            "Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")) on iOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
+        )
         do {
             // Opening the accounts directory touches disk; keep it off the main actor.
             let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
@@ -85,7 +90,9 @@ final class AppModel {
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
     func createChatmailProfile(name: String, relay: ChatmailRelay) async throws {
-        guard let client, case .onboarding = phase else { return }
+        guard let client, case .onboarding = phase, !isSettingUp else { return }
+        isSettingUp = true
+        defer { isSettingUp = false }
         let accountId = try await accountForSetup(client)
         // Configuration can finish even if saving the selection fails.
         if try await !client.isConfigured(accountId: accountId) {
@@ -102,14 +109,17 @@ final class AppModel {
 
     /// Joins an existing Delta Chat profile as a second device, from the QR the other device shows.
     func addSecondDevice(qr: String) async throws {
-        guard let client, case .onboarding = phase else { return }
+        guard let client, case .onboarding = phase, !isSettingUp else { return }
+        isSettingUp = true
+        defer { isSettingUp = false }
         let accountId = try await accountForSetup(client)
         if try await !client.isConfigured(accountId: accountId) {
             let kind = try await client.checkQR(accountId: accountId, qr: qr).kind
             guard kind == "backup2" else {
-                throw OnboardingError(kind == "backupTooNew"
-                    ? "That device runs a newer Delta Chat core than Digues. Update Digues first."
-                    : "This isn't an \u{201C}Add Second Device\u{201D} QR code.")
+                throw OnboardingError(
+                    kind == "backupTooNew"
+                        ? "That device runs a newer Delta Chat core than Digues. Update Digues first."
+                        : "This isn't an \u{201C}Add Second Device\u{201D} QR code.")
             }
             try await client.getBackup(accountId: accountId, qr: qr)
         }
@@ -147,23 +157,29 @@ final class AppModel {
     /// Test peers (scripts/test-peer) read this to secure-join the simulator profile without scanning a QR code.
     private func writeDebugInvite(_ client: any CoreClient, accountId: Int) async {
         #if DEBUG
-        if let invite = try? await client.getChatSecurejoinQRCode(accountId: accountId),
-           let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-            try? invite.write(to: docs.appending(path: "invite.txt"), atomically: true, encoding: .utf8)
-        }
+            if let invite = try? await client.getChatSecurejoinQRCode(accountId: accountId),
+                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+            {
+                try? invite.write(to: docs.appending(path: "invite.txt"), atomically: true, encoding: .utf8)
+            }
         #endif
+    }
+
+    /// Whether core's network should run; nil leaves it alone until a scene is known (a refresh uses background_fetch).
+    nonisolated static func runsIO(in scenePhase: ScenePhase?) -> Bool? {
+        scenePhase.map { $0 != .background }
     }
 
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
     private func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
-            guard case .ready = phase else { return }
-            if scenePhase == .background {
-                try? await client.stopIOForAllAccounts()
-            } else {
+            guard case .ready = phase, let runsIO = Self.runsIO(in: scenePhase) else { return }
+            if runsIO {
                 try? await client.startIOForAllAccounts()
                 requestNotificationPermission()
+            } else {
+                try? await client.stopIOForAllAccounts()
             }
         }
     }
@@ -180,19 +196,22 @@ final class AppModel {
     private func makeOfflineDemoAccount(_ client: RPCClient) async throws -> Int {
         let id = try await accountForSetup(client)
         try await client.setConfig(accountId: id, key: "displayname", value: "Digues")
-        _ = try await client.addDeviceMessage(accountId: id, label: "digues-welcome",
-                                              text: "Welcome to Digues, a Delta Chat client for iOS.")
-        _ = try await client.addDeviceMessage(accountId: id, label: "digues-demo-\(Int(Date().timeIntervalSince1970))",
-                                              text: "This message was added at \(Date().formatted(date: .omitted, time: .shortened)).")
+        _ = try await client.addDeviceMessage(
+            accountId: id, label: "digues-welcome",
+            text: "Welcome to Digues, a Delta Chat client for iOS.")
+        _ = try await client.addDeviceMessage(
+            accountId: id, label: "digues-demo-\(Int(Date().timeIntervalSince1970))",
+            text: "This message was added at \(Date().formatted(date: .omitted, time: .shortened)).")
         return id
     }
 
     /// Debug seed for screenshots of outgoing bubbles: needs a configured profile (Saved Messages needs an address).
     private func seedOutgoing(_ client: RPCClient, accountId: Int) async throws {
-        let selfChat = try await client.request("create_chat_by_contact_id", [accountId, 1], as: Int.self) // 1 = self
+        let selfChat = try await client.request("create_chat_by_contact_id", [accountId, 1], as: Int.self)  // 1 = self
         _ = try await client.miscSendTextMessage(accountId: accountId, chatId: selfChat, text: "Notes to self look like this.")
-        _ = try await client.miscSendTextMessage(accountId: accountId, chatId: selfChat,
-                                                 text: "A longer outgoing message wraps onto a second line, and the time and checks follow the last line.")
+        _ = try await client.miscSendTextMessage(
+            accountId: accountId, chatId: selfChat,
+            text: "A longer outgoing message wraps onto a second line, and the time and checks follow the last line.")
     }
 }
 

@@ -79,23 +79,6 @@ public extension View {
     }
 }
 
-/// Convenience wrapper over `GlassEffectContainer` for grouping adjacent Liquid Glass controls.
-public struct DiguesGlassContainer<Content: View>: View {
-    private let spacing: CGFloat?
-    private let content: Content
-
-    public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.spacing = spacing
-        self.content = content()
-    }
-
-    public var body: some View {
-        GlassEffectContainer(spacing: spacing) {
-            content
-        }
-    }
-}
-
 // MARK: - Previews
 
 private struct GlassModifiersPreviewContent: View {
@@ -106,7 +89,7 @@ private struct GlassModifiersPreviewContent: View {
             ChatWallpaperView()
 
             VStack(spacing: 20) {
-                DiguesGlassContainer(spacing: DiguesMetrics.Composer.elementGap) {
+                GlassEffectContainer(spacing: DiguesMetrics.Composer.elementGap) {
                     HStack(spacing: DiguesMetrics.Composer.elementGap) {
                         Image(systemName: "paperclip")
                             .font(.system(size: 18, weight: .medium))

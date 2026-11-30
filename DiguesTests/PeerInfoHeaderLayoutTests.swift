@@ -1,10 +1,12 @@
 import CoreGraphics
 import Testing
+
 @testable import Digues
 
 struct PeerInfoHeaderLayoutTests {
     private func layout(offset: CGFloat = 0, expanded: Bool = false) -> PeerInfoHeaderLayout {
-        PeerInfoHeaderLayout(width: 402, screenHeight: 874, statusBar: 54, offset: offset, isExpanded: expanded, hasSubtitle: true)
+        PeerInfoHeaderLayout(
+            width: 402, screenHeight: 874, statusBar: 54, offset: offset, isExpanded: expanded, hasSubtitle: true)
     }
 
     @Test func restingHeader() {

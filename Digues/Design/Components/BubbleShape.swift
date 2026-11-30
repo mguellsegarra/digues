@@ -181,7 +181,8 @@ public struct BubbleShape: Shape, Sendable {
             auxiliaryRadius: auxiliaryRadius
         )
 
-        let effectiveTailWidth: CGFloat = (position == .extracted || !reservesTailGutter)
+        let effectiveTailWidth: CGFloat =
+            (position == .extracted || !reservesTailGutter)
             ? 0
             : min(tailWidth, rect.width * 0.25)
 
@@ -288,8 +289,9 @@ public struct BubbleShape: Shape, Sendable {
     /// (from 4.5pt out, control 9pt in, to 8.5pt up) back to where it meets the bottom corner arc, which closes it.
     private func addCurvedTail(to path: inout Path, wallX w: CGFloat, minY: CGFloat, maxY b: CGFloat, cornerRadius br: CGFloat) {
         path.addLine(to: CGPoint(x: w, y: max(minY, b - 8.5)))
-        path.addArc(center: .zero, radius: 1, startAngle: .degrees(180), endAngle: .radians(.pi - asin(8.5 / 10.5)),
-                    clockwise: true, transform: CGAffineTransform(translationX: w + 11.5, y: b - 8.5).scaledBy(x: 11.5, y: 10.5))
+        path.addArc(
+            center: .zero, radius: 1, startAngle: .degrees(180), endAngle: .radians(.pi - asin(8.5 / 10.5)),
+            clockwise: true, transform: CGAffineTransform(translationX: w + 11.5, y: b - 8.5).scaledBy(x: 11.5, y: 10.5))
         let p0 = CGPoint(x: w - 9, y: b - 8.5), p1 = CGPoint(x: w - 9, y: b), p2 = CGPoint(x: w + 4.5, y: b)
         path.addLine(to: p2)
         let center = CGPoint(x: w - br, y: b - br)
@@ -298,8 +300,9 @@ public struct BubbleShape: Shape, Sendable {
         // The part of the curve from t to its end, reversed (de Casteljau control).
         path.addQuadCurve(to: join, control: CGPoint(x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t))
         guard br > 0 else { return }
-        path.addArc(center: center, radius: br, startAngle: .radians(atan2(join.y - center.y, join.x - center.x)),
-                    endAngle: .degrees(90), clockwise: false)
+        path.addArc(
+            center: center, radius: br, startAngle: .radians(atan2(join.y - center.y, join.x - center.x)),
+            endAngle: .degrees(90), clockwise: false)
     }
 
     static func quad(_ p0: CGPoint, _ p1: CGPoint, _ p2: CGPoint, _ t: CGFloat) -> CGPoint {

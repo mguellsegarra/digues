@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import Testing
+
 @testable import Digues
 
 @MainActor
@@ -22,12 +23,16 @@ struct AppearanceTests {
 
     @Test func storePersistsAndFallsBackOnUnreadableData() {
         let defaults = UserDefaults(suiteName: "AppearanceTests-\(UUID().uuidString)")!
-        let store = AppearanceStore(defaults: defaults)
+        // Changing settings prunes the photo directory: never the app's own.
+        let photos = FileManager.default.temporaryDirectory.appending(path: "AppearanceTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: photos) }
+        func open() -> AppearanceStore { AppearanceStore(defaults: defaults, photoDirectory: photos) }
+        let store = open()
         store.settings.accents["day"] = 0xE5484D
-        #expect(AppearanceStore(defaults: defaults).settings.accents["day"] == 0xE5484D)
+        #expect(open().settings.accents["day"] == 0xE5484D)
 
         defaults.set(Data("nonsense".utf8), forKey: AppearanceStore.defaultsKey)
-        #expect(AppearanceStore(defaults: defaults).settings == AppearanceSettings())
+        #expect(open().settings == AppearanceSettings())
     }
 
     @Test func systemModeFollowsTheAppearanceAndFixedModeDoesNot() {
@@ -101,7 +106,8 @@ struct AppearanceTests {
 
         let image = UIImage()
         settings.backgrounds["day"] = .photo(file: "here.jpg", blurred: true, dimmed: true)
-        #expect(settings.theme(.day) { $0 == "here.jpg" ? image : nil }.wallpaper.kind
+        #expect(
+            settings.theme(.day) { $0 == "here.jpg" ? image : nil }.wallpaper.kind
                 == .photo(image, blurred: true, dimmed: true))
     }
 
@@ -117,7 +123,8 @@ struct AppearanceTests {
 
     @Test func themeDefaultsConvertBackToTheirBackground() {
         // The gallery marks the theme's own wallpaper as selected through this conversion.
-        #expect(ChatBackground(DiguesTheme.classic.wallpaper)
+        #expect(
+            ChatBackground(DiguesTheme.classic.wallpaper)
                 == .pattern(id: "default", colors: [0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884], intensity: 0.5))
         #expect(ChatBackground(DiguesTheme.day.wallpaper) == .solid(0xFFFFFF))
     }

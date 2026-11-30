@@ -19,8 +19,10 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     @Environment(\.hairline) private var hairline
     @Environment(\.chatActions) private var actions
 
-    init(message: ChatMessage, maxWidth: CGFloat, clip: MediaClipShape, showsHeader: Bool, showsFooter: Bool,
-         status: MessageDeliveryStatus?, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer) {
+    init(
+        message: ChatMessage, maxWidth: CGFloat, clip: MediaClipShape, showsHeader: Bool, showsFooter: Bool,
+        status: MessageDeliveryStatus?, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer
+    ) {
         self.message = message
         self.maxWidth = maxWidth
         self.clip = clip
@@ -33,11 +35,12 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     }
 
     private var isVideo: Bool { message.viewType == "Video" }
+    private var picture: BubbleImageCache.Entry? { BubbleImageCache.entry(entry, for: message.file) }
     private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
 
     private var size: CGSize {
         var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
-        if dims.width <= 0 || dims.height <= 0, let image = entry?.image { dims = image.size }
+        if dims.width <= 0 || dims.height <= 0, let image = picture?.image { dims = image.size }
         if dims.width <= 0 || dims.height <= 0, !isVideo, let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
             dims = pixels
         }
@@ -62,10 +65,17 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         }
         .frame(width: size.width)
         .task(id: message.file) {
-            if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: isVideo) }
-            guard message.viewType == "Gif", let file = message.file else { return }
-            let frames = await Task.detached(priority: .userInitiated) { UIImage.gallery(contentsOfFile: file, maxFrameSide: 640) }.value
-            if frames?.images != nil { animated = frames }
+            guard let file = message.file else { return }
+            if entry?.file != file {
+                let loaded = await BubbleImageCache.load(file, isVideo: isVideo)
+                guard !Task.isCancelled else { return }  // a cancelled load belongs to an earlier file
+                entry = loaded
+            }
+            guard message.viewType == "Gif" else { return }
+            let frames = await Task.detached(priority: .userInitiated) {
+                UIImage.gallery(contentsOfFile: file, maxFrameSide: 640)
+            }.value
+            if !Task.isCancelled, frames?.images != nil { animated = frames }
         }
     }
 
@@ -74,7 +84,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         let drawnWidth = size.width + (clip.tail == nil ? 0 : MediaClipShape.flareWidth)
         return ZStack {
             theme.bubbles.mediaOverlayPillBackground.opacity(0.4)
-            if let image = entry?.image {
+            if let image = picture?.image {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFill()
@@ -105,6 +115,8 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                     .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
                     .background(Capsule().fill(theme.bubbles.mediaOverlayPillBackground))
                     .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+                    // Fixed-height pill over the media, like MediaTimestampPill.
+                    .dynamicTypeSize(.large)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -139,8 +151,10 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
 
     /// Duration, and the size while the video still has to be downloaded (the media download badge).
     private var videoBadge: String? {
-        let seconds = message.duration.flatMap { $0 > 0 ? $0 / 1000 : nil } ?? entry?.durationSeconds
-        let parts = [seconds.map(BubbleFormat.duration(seconds:)), needsDownload ? BubbleFormat.fileSize(message.fileBytes) : nil]
+        let seconds = message.duration.flatMap { $0 > 0 ? $0 / 1000 : nil } ?? picture?.durationSeconds
+        let parts = [
+            seconds.map(BubbleFormat.duration(seconds:)), needsDownload ? BubbleFormat.fileSize(message.fileBytes) : nil,
+        ]
         let text = parts.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? nil : text
     }
@@ -180,10 +194,11 @@ struct StickerContent: View {
     }
 
     var body: some View {
+        let picture = BubbleImageCache.entry(entry, for: message.file)
         let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
-        let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : entry?.image.size ?? .zero)
+        let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : picture?.image.size ?? .zero)
         Group {
-            if let image = entry?.image {
+            if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Color.clear
@@ -194,7 +209,9 @@ struct StickerContent: View {
             MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
         }
         .task(id: message.file) {
-            if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: false) }
+            guard let file = message.file, entry?.file != file else { return }
+            let loaded = await BubbleImageCache.load(file, isVideo: false)
+            if !Task.isCancelled { entry = loaded }
         }
         .accessibilityLabel("Sticker")
     }
@@ -227,8 +244,9 @@ struct MediaClipShape: Shape {
         var path = Path()
         path.move(to: CGPoint(x: m - 1, y: b - rise))
         path.addLine(to: CGPoint(x: m, y: b - rise))
-        path.addArc(center: .zero, radius: 1, startAngle: .degrees(180), endAngle: tipAngle, clockwise: true,
-                    transform: CGAffineTransform(translationX: m + rx, y: b - rise).scaledBy(x: rx, y: ry))
+        path.addArc(
+            center: .zero, radius: 1, startAngle: .degrees(180), endAngle: tipAngle, clockwise: true,
+            transform: CGAffineTransform(translationX: m + rx, y: b - rise).scaledBy(x: rx, y: ry))
         path.addLine(to: CGPoint(x: m - 1, y: b))
         path.closeSubpath()
         guard let midX else { return path }

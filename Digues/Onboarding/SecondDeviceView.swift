@@ -5,7 +5,6 @@ import SwiftUI
 /// "I already have a profile": copies an existing Delta Chat profile from another device.
 struct SecondDeviceView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.diguesTheme) private var theme
     @State private var code = ""
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
@@ -37,7 +36,7 @@ struct SecondDeviceView: View {
                             code = new.filter { !$0.isNewline }
                             codeFocused = false
                         } else if new.count - old.count > 1 {
-                            codeFocused = false // pasted
+                            codeFocused = false  // pasted
                         }
                     }
                 Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
@@ -52,22 +51,16 @@ struct SecondDeviceView: View {
 
             Section {
                 Button(action: transfer) {
-                    Group {
-                        if working {
-                            HStack(spacing: 8) { ProgressView().tint(.white); Text("Transferring…") }
-                        } else {
-                            Text("Add as Second Device")
+                    if working {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(.white); Text("Transferring…")
                         }
+                    } else {
+                        Text("Add as Second Device")
                     }
-                    .font(DiguesTypography.primaryButton)
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-                    .background(theme.accent, in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius,
-                                                                    style: .continuous))
                 }
-                .buttonStyle(.plain)
-                .disabled(working || trimmedCode.isEmpty)
-                .opacity(working || trimmedCode.isEmpty ? 0.5 : 1)
+                .buttonStyle(.primary)
+                .disabled(transferDisabled)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
@@ -82,11 +75,13 @@ struct SecondDeviceView: View {
     }
 
     private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var transferDisabled: Bool { working || model.isSettingUp || trimmedCode.isEmpty }
 
     private func readQR(from item: PhotosPickerItem) async {
         error = nil
         guard let data = try? await item.loadTransferable(type: Data.self),
-              let text = Self.decodeQR(data) else {
+            let text = Self.decodeQR(data)
+        else {
             error = "No QR code found in that image."
             return
         }
@@ -95,8 +90,10 @@ struct SecondDeviceView: View {
 
     static func decodeQR(_ data: Data) -> String? {
         guard let image = CIImage(data: data),
-              let detector = CIDetector(ofType: CIDetectorTypeQRCode, context: nil,
-                                        options: [CIDetectorAccuracy: CIDetectorAccuracyHigh]) else { return nil }
+            let detector = CIDetector(
+                ofType: CIDetectorTypeQRCode, context: nil,
+                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        else { return nil }
         return detector.features(in: image).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
     }
 

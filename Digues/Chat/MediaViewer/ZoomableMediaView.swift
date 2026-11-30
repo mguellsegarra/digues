@@ -137,8 +137,9 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
             let point = gesture.location(in: contentView)
             let scale = scrollView.maximumZoomScale
             let size = CGSize(width: scrollView.bounds.width / scale, height: scrollView.bounds.height / scale)
-            scrollView.zoom(to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size),
-                            animated: true)
+            scrollView.zoom(
+                to: CGRect(origin: CGPoint(x: point.x - size.width / 2, y: point.y - size.height / 2), size: size),
+                animated: true)
         }
     }
 
@@ -156,8 +157,10 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     }
 
     /// Lets the gallery's paging pan run alongside; whichever direction wins, the other fails.
-    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
         let distance = pan.translation(in: self).y
@@ -218,25 +221,42 @@ extension UIImage {
             let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
             let gif = properties?[kCGImagePropertyGIFDictionary] as? [CFString: Any]
             let delay = (gif?[kCGImagePropertyGIFUnclampedDelayTime] ?? gif?[kCGImagePropertyGIFDelayTime]) as? Double ?? 0.1
-            duration += delay < 0.02 ? 0.1 : delay // browsers' minimum frame delay
+            duration += delay < 0.02 ? 0.1 : delay  // browsers' minimum frame delay
         }
         return UIImage.animatedImage(with: frames, duration: duration)
     }
 
     /// Any image file from a peer (avatars, quotes, bubbles, link previews) is untrusted: decode it no larger than needed.
-    /// shortcut: callers on the main thread decode synchronously, move them to a cached background load if lists stutter.
+    /// Cached, because view bodies call this; a file replaced at the same path has a new date and decodes again.
+    /// shortcut: the first decode runs on the caller's (often main) thread, move it to a background load if lists stutter.
     static func downsampled(contentsOfFile path: String, maxPixelSize: Int) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL,
-                                                      [kCGImageSourceShouldCache: false] as CFDictionary) else { return nil }
-        return downsampled(source, 0, maxSide: maxPixelSize).map { UIImage(cgImage: $0) }
+        let url = URL(fileURLWithPath: path)
+        let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+        let key = "\(maxPixelSize) \(modified?.timeIntervalSinceReferenceDate ?? 0) \(path)" as NSString
+        if let hit = downsampledCache.object(forKey: key) { return hit }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+            let decoded = downsampled(source, 0, maxSide: maxPixelSize)
+        else { return nil }
+        let image = UIImage(cgImage: decoded)
+        downsampledCache.setObject(image, forKey: key, cost: decoded.bytesPerRow * decoded.height)
+        return image
     }
 
+    // NSCache is thread-safe.
+    nonisolated(unsafe) private static let downsampledCache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 64 << 20
+        return cache
+    }()
+
     private static func downsampled(_ source: CGImageSource, _ index: Int, maxSide: Int) -> CGImage? {
-        CGImageSourceCreateThumbnailAtIndex(source, index, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: maxSide,
-        ] as CFDictionary)
+        CGImageSourceCreateThumbnailAtIndex(
+            source, index,
+            [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: maxSide,
+            ] as CFDictionary)
     }
 }

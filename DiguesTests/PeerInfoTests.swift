@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Digues
 
 struct PeerInfoTests {
@@ -26,8 +27,19 @@ struct PeerInfoTests {
         #expect(lastSeen(5 * 86400).hasPrefix("last seen 25/11/2026"))
     }
 
+    @Test func lastSeenAroundMidnight() {
+        // 2026-11-30 00:10 UTC
+        let now = self.now - (11 * 3600 + 50 * 60)
+        func seen(minutesAgo: Double) -> String {
+            PeerStatus.lastSeen(Int64(now.timeIntervalSince1970 - minutesAgo * 60), now: now, calendar: calendar, locale: locale)
+        }
+        #expect(seen(minutesAgo: 20) == "last seen 20 minutes ago")  // already yesterday, still under an hour
+        #expect(seen(minutesAgo: 70) == "last seen yesterday at 23:00")
+        #expect(seen(minutesAgo: 25 * 60) == "last seen 28/11/2026")
+    }
+
     @Test func linksKeepOnlyWebURLs() {
-        let urls = PeerInfoStore.urls(in: "see https://example.com/a and mailto:x@y.z or www.delta.chat")
+        let urls = MessageLinks.webURLs(in: "see https://example.com/a and mailto:x@y.z or www.delta.chat")
         #expect(urls.map(\.host) == ["example.com", "www.delta.chat"])
     }
 }

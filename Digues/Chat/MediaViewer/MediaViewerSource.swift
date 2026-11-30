@@ -23,8 +23,9 @@ struct MediaViewerSource {
 
     /// The media part of the bubble: a caption below the picture is not part of the transition.
     private static func locate(_ message: ChatMessage) -> (HistoryMessageCell, CGRect)? {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
-              let cell = find(message.id, in: window), var rect = cell.bubbleFrame else { return nil }
+        guard let window = UIApplication.shared.activeWindow,
+            let cell = find(message.id, in: window), var rect = cell.bubbleFrame
+        else { return nil }
         if !message.text.isEmpty, message.dimensionsWidth > 0, message.dimensionsHeight > 0 {
             rect.size.height = min(rect.height, rect.width * CGFloat(message.dimensionsHeight) / CGFloat(message.dimensionsWidth))
         }
@@ -45,9 +46,7 @@ struct MediaViewerSource {
 @MainActor
 enum MediaViewerPresenter {
     static func present<Content: View>(_ content: (_ close: @escaping () -> Void) -> Content) {
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
-              var top = window.rootViewController else { return }
-        while let presented = top.presentedViewController { top = presented }
+        guard let top = UIApplication.shared.topViewController else { return }
         let host = UIHostingController<AnyView>(rootView: AnyView(EmptyView()))
         host.rootView = AnyView(content { [weak host] in host?.dismiss(animated: false) })
         host.modalPresentationStyle = .overFullScreen

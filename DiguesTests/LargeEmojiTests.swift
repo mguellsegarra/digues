@@ -1,14 +1,16 @@
 import Testing
+
 @testable import Digues
 
 struct LargeEmojiTests {
-    @Test func oneToThreeEmojiOnly() {
-        for text in ["😀", "👍🏽", "👨‍👩‍👧", "🇨🇦", "❤️", "1️⃣", "😀 😂", "😀😂🥲", " 🎉\n"] {
-            #expect(BubbleContentKind.isLargeEmoji(text), "\(text)")
-        }
-        for text in ["", "a", "1", "#", "😀😂🥲🎉", "ok 👍", "©", "😀."] {
-            #expect(!BubbleContentKind.isLargeEmoji(text), "\(text)")
-        }
+    @Test(arguments: ["😀", "👍🏽", "👨‍👩‍👧", "🇨🇦", "❤️", "1️⃣", "😀 😂", "😀😂🥲", " 🎉\n"])
+    func oneToThreeEmojiOnly(text: String) {
+        #expect(BubbleContentKind.isLargeEmoji(text))
+    }
+
+    @Test(arguments: ["", "a", "1", "#", "😀😂🥲🎉", "ok 👍", "©", "😀."])
+    func everythingElseIsNotLarge(text: String) {
+        #expect(!BubbleContentKind.isLargeEmoji(text))
     }
 }
 

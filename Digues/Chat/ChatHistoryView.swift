@@ -1,8 +1,8 @@
 import Chatmail
-import os
 import SafariServices
 import SwiftUI
 import UIKit
+import os
 
 /// Chat history as an inverted list: offset 0 is the newest message, so entering a chat, short
 /// histories and incoming messages all stay pinned to the composer without scroll fix-ups.
@@ -15,6 +15,12 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     let actions: ChatActions
     /// Set to a message id to scroll to it; the view resets it to nil when done.
     @Binding var jumpTarget: Int?
+    /// The items stop short of the newest message (a jump into older history).
+    var hasNewer = false
+    /// A user scroll ended at the items' newest end.
+    var onReachEnd: () -> Void = {}
+    /// The scroll-to-newest button was tapped.
+    var onShowNewest: () -> Void = {}
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
@@ -26,8 +32,10 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
         controller.appOpenURL = context.environment.openURL
+        controller.onReachEnd = onReachEnd
+        controller.onShowNewest = onShowNewest
         controller.setInsets(top: topInset, bottom: bottomInset)
-        controller.apply(items, jumpTarget: $jumpTarget)
+        controller.apply(items, hasNewer: hasNewer, jumpTarget: $jumpTarget)
     }
 }
 
@@ -36,11 +44,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let width: CGFloat
         let scale: CGFloat
         let regularWidth: Bool
+        /// Rows are measured off-screen, so the text size goes into the measurement and its cache key.
+        let dynamicTypeSize: DynamicTypeSize
 
         @MainActor init(_ list: UICollectionView) {
             width = list.bounds.width
             scale = max(1, list.traitCollection.displayScale)
             regularWidth = list.traitCollection.horizontalSizeClass == .regular
+            dynamicTypeSize = DynamicTypeSize(list.traitCollection.preferredContentSizeCategory) ?? .large
         }
     }
 
@@ -51,6 +62,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var sizingView: (UIView & UIContentView)?
     private var readingAnchor: (id: String, displacement: CGFloat)?
     private var scrollingToNewest = false
+    private var hasNewer = false
+    /// The button was tapped on a page that stops short: pin to the newest once it arrives.
+    private var returningToNewest = false
+    var onReachEnd: () -> Void = {}
+    var onShowNewest: () -> Void = {}
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private var itemsById: [String: HistoryItem] = [:]
     var actions = ChatActions()
@@ -89,6 +105,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // A new text size changes RowGeometry; the next layout pass re-measures every row.
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: Self, _) in
+            controller.view.setNeedsLayout()
+        }
         let layout = UICollectionViewFlowLayout()
         layout.minimumLineSpacing = 0
         layout.minimumInteritemSpacing = 0
@@ -135,10 +155,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     .ignoresSafeArea()
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
-                    .environment(\.openURL, OpenURLAction { [weak self] url in
-                        self?.open(url)
-                        return .handled
-                    })
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { [weak self] url in
+                            self?.open(url)
+                            return .handled
+                        })
             }.margins(.all, 0).minSize(width: 0, height: 0)
             cell.backgroundConfiguration = .clear()
             cell.contentView.alpha = 1
@@ -165,8 +187,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     // Measure new or edited rows at their actual width. Estimates in an inverted list can move the
     // viewport a second time after UIKit commits an insertion or centres a distant quote.
-    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
-                        sizeForItemAt indexPath: IndexPath) -> CGSize {
+    func collectionView(
+        _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
+        sizeForItemAt indexPath: IndexPath
+    ) -> CGSize {
         let geometry = RowGeometry(collectionView)
         let width = geometry.width
         if measuredGeometry != geometry {
@@ -184,6 +208,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             measurement {
                 HistoryRow(item: item, width: width, regularWidth: geometry.regularWidth)
                     .environment(\.displayScale, geometry.scale)
+                    .environment(\.dynamicTypeSize, geometry.dynamicTypeSize)
                     .environment(\.diguesTheme, theme)
             }
         }.margins(.all, 0).minSize(width: 0, height: 0)
@@ -193,8 +218,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             sizingView = config.makeContentView()
         }
         let proposal = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
-        let fit = sizingView?.systemLayoutSizeFitting(proposal, withHorizontalFittingPriority: .required,
-                                                      verticalFittingPriority: .fittingSizeLevel)
+        let fit = sizingView?.systemLayoutSizeFitting(
+            proposal, withHorizontalFittingPriority: .required,
+            verticalFittingPriority: .fittingSizeLevel)
         let height = max(1, Self.pixelHeight(measurement.contentHeight ?? fit?.height ?? 1, scale: geometry.scale))
         rowHeights[item.id] = height
         return CGSize(width: width, height: height)
@@ -210,8 +236,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let pinned = isAtNewest
         var shift: CGFloat = 0
         if !pinned, let index = dataSource.indexPath(for: id),
-           let frame = collectionView.layoutAttributesForItem(at: index)?.frame,
-           frame.maxY <= collectionView.contentOffset.y + collectionView.contentInset.top {
+            let frame = collectionView.layoutAttributesForItem(at: index)?.frame,
+            frame.maxY <= collectionView.contentOffset.y + collectionView.contentInset.top
+        {
             shift = height - previous
         }
         let visible = collectionView.indexPathsForVisibleItems.contains { dataSource.itemIdentifier(for: $0) == id }
@@ -240,7 +267,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let duration = DiguesHistoryMotion.heightChange
         let cells = collectionView.visibleCells.compactMap { cell -> (cell: HistoryMessageCell, id: String, index: Int)? in
             guard let cell = cell as? HistoryMessageCell, let id = cell.item?.id,
-                  let index = dataSource.indexPath(for: id)?.item else { return nil }
+                let index = dataSource.indexPath(for: id)?.item
+            else { return nil }
             return (cell, id, index)
         }
         var shifts: [Int: CGFloat] = [:]
@@ -256,7 +284,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let shift = bottomShift + heightChange
             // The list draws flipped, so a visual move down by d is -d along the cells' y.
             if abs(shift) > 0.5 {
-                layer.add(DiguesHistoryMotion.listSpring(keyPath: "position.y", from: -shift, duration: duration), forKey: "height.y")
+                layer.add(
+                    DiguesHistoryMotion.listSpring(keyPath: "position.y", from: -shift, duration: duration), forKey: "height.y")
             }
             guard let change = changes[rowId] else { continue }
             // A second update may shrink the row while its previous reveal is still running.
@@ -283,10 +312,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if DeepLink(url) != nil, let appOpenURL {
             appOpenURL(url)
         } else if ["http", "https"].contains(url.scheme?.lowercased()) {
-            let safari = SFSafariViewController(url: url)
-            safari.preferredControlTintColor = UIColor(theme.accent)
             UIApplication.shared.dismissKeyboard()
-            present(safari, animated: true)
+            present(SFSafariViewController(url: url), animated: true)
         } else if MessageLinks.isAllowedExternal(url) {
             UIApplication.shared.open(url)
         }
@@ -295,13 +322,19 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// The link sheet shown on a long press on a link: the URL, Open, Copy.
     private func showLinkSheet(_ url: URL, from cell: HistoryMessageCell, at point: CGPoint) {
         DiguesHaptics.impact(.light)
-        let display = url.scheme == "mailto" || url.scheme == "tel"
+        let display =
+            url.scheme == "mailto" || url.scheme == "tel"
             ? String(url.absoluteString.drop { $0 != ":" }.dropFirst()) : url.absoluteString
         let sheet = UIAlertController(title: display, message: nil, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: "Open", style: .default) { [weak self] _ in self?.open(url) })
-        sheet.addAction(UIAlertAction(title: "Copy", style: .default) { _ in
-            if url.scheme == "mailto" || url.scheme == "tel" { UIPasteboard.general.string = display } else { UIPasteboard.general.url = url }
-        })
+        sheet.addAction(
+            UIAlertAction(title: "Copy", style: .default) { _ in
+                if url.scheme == "mailto" || url.scheme == "tel" {
+                    UIPasteboard.general.string = display
+                } else {
+                    UIPasteboard.general.url = url
+                }
+            })
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         sheet.popoverPresentationController?.sourceView = cell.contentView
         sheet.popoverPresentationController?.sourceRect = CGRect(origin: point, size: .zero)
@@ -321,24 +354,30 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: bottom, left: 0, bottom: top, right: 0)
         // Keep what the reader sees glued to the composer as the keyboard or composer height changes.
         // A drag (interactive keyboard dismissal) already moves the content.
-        if pinned { scrollToNewest() } else if shift != 0, !collectionView.isTracking {
+        if pinned {
+            scrollToNewest()
+        } else if shift != 0, !collectionView.isTracking {
             collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
         }
     }
 
-    func apply(_ items: [HistoryItem], jumpTarget: Binding<Int?>) {
+    func apply(_ items: [HistoryItem], hasNewer: Bool = false, jumpTarget: Binding<Int?>) {
         generation += 1
         let currentGeneration = generation
         let ids = items.reversed().map(\.id)
         let existing = dataSource.snapshot().itemIdentifiers
         let changed = items.compactMap { item -> String? in
-            guard let previous = itemsById[item.id], (refreshPresentation || !item.matches(previous)) else { return nil }
+            guard let previous = itemsById[item.id], refreshPresentation || !item.matches(previous) else { return nil }
             return item.id
         }
         refreshPresentation = false
         let target = jumpTarget.wrappedValue
+        let leftPage = self.hasNewer || hasNewer
         if existing != ids || !changed.isEmpty {
-            let pinned = isAtNewest
+            let returned = returningToNewest && !hasNewer
+            if returned { returningToNewest = false }
+            // At the end of a page that stops short, newer rows go below what the reader sees.
+            let pinned = returned || (isAtNewest && !self.hasNewer)
             itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             if !pinned && !scrollingToNewest {
                 if readingAnchor.flatMap({ itemsById[$0.id] }) == nil {
@@ -363,7 +402,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             // New rows at the newest end while pinned: insertion motion instead of a cross-fade.
             let known = Set(existing)
             let inserted = Array(ids.prefix { !known.contains($0) })
-            let animate = didInitialApply && pinned && view.window != nil && !existing.isEmpty
+            let animate =
+                didInitialApply && pinned && view.window != nil && !existing.isEmpty
                 && !inserted.isEmpty && inserted.count <= 3
             didInitialApply = didInitialApply || !ids.isEmpty
             let before = animate ? visibleBubbleBottoms() : [:]
@@ -371,7 +411,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             // On entry the newest offset depends only on the inset. UIKit will lay out the
             // cells with the rest of the destination before it presents the first frame.
             if !existing.isEmpty || !pinned { collectionView.layoutIfNeeded() }
-            if pinned { scrollToNewest() } else { restoreAnchor() }
+            // A jump's page replaced every row on screen: start from its newest end.
+            if pinned || (leftPage && !existing.isEmpty && !scrollingToNewest && readingAnchor == nil) {
+                scrollToNewest()
+            } else {
+                restoreAnchor()
+            }
             if animate {
                 collectionView.layoutIfNeeded()
                 animateInsertion(of: Set(inserted), previous: before)
@@ -384,11 +429,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
         }
+        self.hasNewer = hasNewer
+        updateNewestButton()
         if let target {
+            // New rows with the target: scroll before this frame, so their newest end never shows.
+            let jumped = existing != ids && jump(to: target)
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == currentGeneration, jumpTarget.wrappedValue == target else { return }
                 // An older target isn't loaded yet; the store loads it (ChatStore.include) and the next apply jumps.
-                if jump(to: target) { jumpTarget.wrappedValue = nil }
+                if jumped || jump(to: target) { jumpTarget.wrappedValue = nil }
             }
         }
     }
@@ -412,8 +461,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 guard let id = cell.item?.id, let old = previous[id] else { continue }
                 return old - cell.convert(cell.bounds, to: view).maxY
             }
-            return inserted.compactMap { id in dataSource.indexPath(for: id).flatMap { collectionView.layoutAttributesForItem(at: $0)?.size.height } }
-                .reduce(0, +)
+            return inserted.compactMap { id in
+                dataSource.indexPath(for: id).flatMap { collectionView.layoutAttributesForItem(at: $0)?.size.height }
+            }
+            .reduce(0, +)
         }()
         let sent = inserted.compactMap { itemsById[$0] }.contains { item in
             if case let .message(message, _, _, _, _, _) = item { return message.isOutgoing }
@@ -429,19 +480,28 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             layer.removeAnimation(forKey: "insertion.x")
             if inserted.contains(id), sent, let frame = cell.bubbleFrame {
                 let bubble = cell.contentView.convert(frame, to: view)
-                layer.add(DiguesHistoryMotion.curve(keyPath: "position.y", from: -(fieldBottom - bubble.maxY),
-                                                    duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendVertical),
-                          forKey: "insertion.y")
-                layer.add(DiguesHistoryMotion.curve(keyPath: "position.x", from: fieldLeading - bubble.minX,
-                                                    duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendHorizontal),
-                          forKey: "insertion.x")
+                layer.add(
+                    DiguesHistoryMotion.curve(
+                        keyPath: "position.y", from: -(fieldBottom - bubble.maxY),
+                        duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendVertical),
+                    forKey: "insertion.y")
+                layer.add(
+                    DiguesHistoryMotion.curve(
+                        keyPath: "position.x", from: fieldLeading - bubble.minX,
+                        duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendHorizontal),
+                    forKey: "insertion.x")
             } else if sent {
-                layer.add(DiguesHistoryMotion.curve(keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
-                                                    timing: DiguesHistoryMotion.sendVertical), forKey: "insertion.y")
+                layer.add(
+                    DiguesHistoryMotion.curve(
+                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
+                        timing: DiguesHistoryMotion.sendVertical), forKey: "insertion.y")
             } else {
-                let offset = inserted.contains(id) ? max(shift, cell.bounds.height * DiguesHistoryMotion.insertionOffsetFactor) : shift
-                layer.add(DiguesHistoryMotion.listSpring(keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
-                          forKey: "insertion.y")
+                let offset =
+                    inserted.contains(id) ? max(shift, cell.bounds.height * DiguesHistoryMotion.insertionOffsetFactor) : shift
+                layer.add(
+                    DiguesHistoryMotion.listSpring(
+                        keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
+                    forKey: "insertion.y")
             }
         }
     }
@@ -458,7 +518,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// Self-sizing attributes can settle on a later layout pass after a new row arrives.
     private func restoreAnchor() {
         guard let anchor = readingAnchor, let index = dataSource.indexPath(for: anchor.id),
-              let frame = collectionView.layoutAttributesForItem(at: index)?.frame else { return }
+            let frame = collectionView.layoutAttributesForItem(at: index)?.frame
+        else { return }
         let offset = clampedOffset(frame.minY - anchor.displacement)
         if abs(offset - collectionView.contentOffset.y) > 0.25 { collectionView.contentOffset.y = offset }
     }
@@ -466,17 +527,20 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         readingAnchor = nil
         scrollingToNewest = false
+        returningToNewest = false
         holdStickyDate(for: nil)
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         deceleratingAfterDrag = decelerate
         holdStickyDate(for: decelerate ? nil : 0.3)
+        if !decelerate, isAtNewest { onReachEnd() }
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
         deceleratingAfterDrag = false
         holdStickyDate(for: 0.3)
+        if isAtNewest { onReachEnd() }
     }
 
     /// A user scroll shows the pinned date; it stays `delay` seconds after the list stops, then fades.
@@ -501,12 +565,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard dataSource != nil else { return }
         let days: [(id: String, date: Date, top: CGFloat)] = orderedIds.indices.reversed().compactMap { index in
             guard case .day(let date, _)? = itemsById[orderedIds[index]],
-                  let frame = collectionView.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+                let frame = collectionView.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
             else { return nil }
             return (orderedIds[index], date, collectionView.convert(frame, to: view).minY)
         }
-        let placement = StickyDatePlacement.place(dayTops: days.map(\.top), rowHeight: DiguesMetrics.Pills.dateRowHeight,
-                                                  top: navigationInset)
+        let placement = StickyDatePlacement.place(
+            dayTops: days.map(\.top), rowHeight: DiguesMetrics.Pills.dateRowHeight,
+            top: navigationInset)
         for case let cell as HistoryMessageCell in collectionView.visibleCells {
             cell.contentView.alpha = placement.map { cell.item?.id == days[$0.index].id } == true ? 0 : 1
         }
@@ -519,7 +584,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             HistoryRow(item: .day(day.date, firstMessageId: 0), width: view.bounds.width).environment(\.diguesTheme, theme)
         }.margins(.all, 0)
         let pill: UIView & UIContentView
-        if let stickyDate { pill = stickyDate } else {
+        if let stickyDate {
+            pill = stickyDate
+        } else {
             pill = configuration.makeContentView()
             pill.isUserInteractionEnabled = false
             view.insertSubview(pill, belowSubview: newest)
@@ -550,8 +617,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var isAtNewest: Bool { collectionView.contentOffset.y <= -collectionView.contentInset.top + 2 }
 
     private func clampedOffset(_ offset: CGFloat) -> CGFloat {
-        max(-collectionView.contentInset.top, min(collectionView.contentSize.height - collectionView.bounds.height
-                                                   + collectionView.contentInset.bottom, offset))
+        max(
+            -collectionView.contentInset.top,
+            min(
+                collectionView.contentSize.height - collectionView.bounds.height
+                    + collectionView.contentInset.bottom, offset))
     }
 
     private func scrollToNewest(animated: Bool = false) {
@@ -562,23 +632,29 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func configureNewestButton() {
         var config = UIButton.Configuration.glass()
-        config.image = UIImage(systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+        config.image = UIImage(
+            systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
         config.baseForegroundColor = .label
         config.contentInsets = .zero
         newest.configuration = config
         newest.accessibilityLabel = "Scroll to newest message"
-        newest.addAction(UIAction { [weak self] _ in self?.scrollToNewest(animated: true) }, for: .touchUpInside)
+        newest.addAction(UIAction { [weak self] _ in self?.showNewestRows() }, for: .touchUpInside)
         newest.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(newest)
         newestBottom = newest.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
         newestTrailing = newest.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8)
         NSLayoutConstraint.activate([
             newest.widthAnchor.constraint(equalToConstant: 40), newest.heightAnchor.constraint(equalToConstant: 40),
-            newestTrailing, newestBottom
+            newestTrailing, newestBottom,
         ])
         newest.isHidden = true
         newest.alpha = 0
         newest.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
+    }
+
+    private func showNewestRows() {
+        if hasNewer { returningToNewest = true } else { scrollToNewest(animated: true) }
+        onShowNewest()
     }
 
     private func positionNewestButton() {
@@ -589,29 +665,39 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateStickyDate(animated: true)
-        let show = scrollView.contentOffset.y + scrollView.contentInset.top >= 40
+        updateNewestButton()
+    }
+
+    private func updateNewestButton() {
+        let show = hasNewer || collectionView.contentOffset.y + collectionView.contentInset.top >= 40
         guard show != showsNewest else { return }
         showsNewest = show
         if show { positionNewestButton() }
         newest.isHidden = false
         newest.isUserInteractionEnabled = show
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-                       options: [.beginFromCurrentState, .allowUserInteraction]) {
+        UIView.animate(
+            withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+            options: [.beginFromCurrentState, .allowUserInteraction]
+        ) {
             self.newest.alpha = show ? 1 : 0
             self.newest.transform = show ? .identity : CGAffineTransform(scaleX: 0.2, y: 0.2)
-        } completion: { _ in self.newest.isHidden = !self.showsNewest }
+        } completion: { _ in
+            self.newest.isHidden = !self.showsNewest
+        }
     }
 
     @discardableResult private func jump(to id: Int) -> Bool {
         // A sent message keeps its pending row's key, so look the row up by message id.
-        let key = itemsById.first { if case .message(let message, _, _, _, _, _) = $0.value { message.id == id } else { false } }?.key
+        let key = itemsById.first { if case .message(let message, _, _, _, _, _) = $0.value { message.id == id } else { false } }?
+            .key
         guard let index = dataSource.indexPath(for: key ?? "msg-\(id)") else { return false }
         readingAnchor = nil
         scrollingToNewest = false
         collectionView.scrollToItem(at: index, at: .centeredVertically, animated: false)
         collectionView.layoutIfNeeded()
         if let frame = collectionView.layoutAttributesForItem(at: index)?.frame {
-            let viewportCenter = (collectionView.bounds.height + collectionView.contentInset.top - collectionView.contentInset.bottom) / 2
+            let viewportCenter =
+                (collectionView.bounds.height + collectionView.contentInset.top - collectionView.contentInset.bottom) / 2
             collectionView.contentOffset.y = clampedOffset(frame.midY - viewportCenter)
             collectionView.layoutIfNeeded()
         }
@@ -621,10 +707,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func bubble(at point: CGPoint) -> HistoryMessageCell? {
         guard let index = collectionView.indexPathForItem(at: point),
-              let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell,
-              // A pending row (negative id) has no core message yet: no menu or swipe-to-reply on it.
-              (cell.message?.id ?? 0) > 0, let frame = cell.bubbleFrame,
-              frame.contains(cell.contentView.convert(point, from: collectionView)) else { return nil }
+            let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell,
+            // A pending row (negative id) has no core message yet: no menu or swipe-to-reply on it.
+            (cell.message?.id ?? 0) > 0, let frame = cell.bubbleFrame,
+            frame.contains(cell.contentView.convert(point, from: collectionView))
+        else { return nil }
         return cell
     }
 
@@ -661,7 +748,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return
         }
         guard let cell = bubble(at: press.location(in: collectionView)), let message = cell.message,
-              var rect = cell.bubbleFrame, let window = view.window else { return }
+            var rect = cell.bubbleFrame, let window = view.window
+        else { return }
         let inCell = cell.contentView.convert(press.location(in: collectionView), from: collectionView)
         if let url = cell.link(at: inCell) {
             showLinkSheet(url, from: cell, at: inCell)
@@ -675,14 +763,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.contentView.layer.render(in: context.cgContext)
         }
         let source = cell.contentView.convert(rect, to: window)
-        let menu = HistoryMessageMenu(message: message, actions: actions, snapshot: snapshot,
-                                      originalFrame: { [weak cell] in
-            guard let cell, cell.message?.id == message.id else { return source }
-            return cell.contentView.convert(rect, to: window)
-        }, setExtracted: { [weak cell] extracted in
-            guard let cell, cell.message?.id == message.id else { return }
-            cell.setExtracted(extracted ? cell.bubbleFrame : nil)
-        })
+        let menu = HistoryMessageMenu(
+            message: message, actions: actions, snapshot: snapshot,
+            originalFrame: { [weak cell] in
+                guard let cell, cell.message?.id == message.id else { return source }
+                return cell.contentView.convert(rect, to: window)
+            },
+            setExtracted: { [weak cell] extracted in
+                guard let cell, cell.message?.id == message.id else { return }
+                cell.setExtracted(extracted ? cell.bubbleFrame : nil)
+            })
         DiguesHaptics.impact(.light)
         scrubbing = false
         pressOrigin = press.location(in: window)
@@ -705,7 +795,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             replyBadge = badge
         }
         guard let cell = swipeCell, let message = swipeMessage, cell.message?.id == message.id,
-              let badge = replyBadge else {
+            let badge = replyBadge
+        else {
             swipeCell?.contentView.transform = Self.flip
             replyBadge?.removeFromSuperview()
             swipeCell = nil
@@ -730,12 +821,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             swipeCell = nil
             swipeMessage = nil
             replyBadge = nil
-            UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
-                           options: [.beginFromCurrentState, .allowUserInteraction]) {
+            UIView.animate(
+                withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
+                options: [.beginFromCurrentState, .allowUserInteraction]
+            ) {
                 cell.contentView.transform = Self.flip
                 badge.alpha = 0
                 badge.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
-            } completion: { _ in badge.removeFromSuperview() }
+            } completion: { _ in
+                badge.removeFromSuperview()
+            }
             if swipe.state == .ended && -translation.x > threshold && cell.message?.id == message.id { actions.reply(message) }
         default: break
         }
@@ -790,8 +885,9 @@ struct HistoryRow: View {
                 .padding(.vertical, 4)
                 .padding(.horizontal, 16)
         case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _):
-            MessageRow(message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
-                       reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth)
+            MessageRow(
+                message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
+                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth)
         }
     }
 }

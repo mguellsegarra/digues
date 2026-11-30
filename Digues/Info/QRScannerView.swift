@@ -19,84 +19,91 @@ struct QRScannerView: View {
     var body: some View {
         // Outer reader: safe-area insets. Inner one: the full screen, which centres the viewfinder.
         GeometryReader { safe in
-        GeometryReader { geo in
-            let size = geo.size
-            let insetTop = safe.safeAreaInsets.top
-            let side = Self.viewfinderSide(size)
-            let frame = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
+            GeometryReader { geo in
+                let size = geo.size
+                let insetTop = safe.safeAreaInsets.top
+                let side = Self.viewfinderSide(size)
+                let frame = CGRect(x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side)
 
-            ZStack(alignment: .topLeading) {
-                CameraPreview(torchOn: torchOn, hasTorch: $hasTorch, denied: $cameraDenied, onCode: finish)
-                Path { path in
-                    path.addRect(CGRect(origin: .zero, size: size))
-                    path.addRect(frame)
-                }
-                .fill(.black.opacity(0.8 * 0.625), style: FillStyle(eoFill: true))
-                ViewfinderCorners()
-                    .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .frame(width: side, height: side)
-                    .offset(x: frame.minX, y: frame.minY)
+                ZStack(alignment: .topLeading) {
+                    CameraPreview(torchOn: torchOn, hasTorch: $hasTorch, denied: $cameraDenied, onCode: finish)
+                    Path { path in
+                        path.addRect(CGRect(origin: .zero, size: size))
+                        path.addRect(frame)
+                    }
+                    .fill(.black.opacity(0.8 * 0.625), style: FillStyle(eoFill: true))
+                    ViewfinderCorners()
+                        .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                        .frame(width: side, height: side)
+                        .offset(x: frame.minX, y: frame.minY)
 
-                // The title hides when it would run into the top buttons.
-                let instructions = Text(cameraDenied ? "Allow camera access in Settings, or choose a picture of the QR code."
-                                                     : "Point the camera at a Delta Chat or Digues QR code.")
+                    // The title hides when it would run into the top buttons.
+                    let instructions = Text(
+                        cameraDenied
+                            ? "Allow camera access in Settings, or choose a picture of the QR code."
+                            : "Point the camera at a Delta Chat or Digues QR code."
+                    )
                     .font(.system(size: 17))
-                ViewThatFits(in: .vertical) {
-                    VStack(spacing: 18) {
-                        Text("Scan QR Code").font(.system(size: 32, weight: .bold))
+                    ViewThatFits(in: .vertical) {
+                        VStack(spacing: 18) {
+                            Text("Scan QR Code").font(.system(size: 32, weight: .bold))
+                            instructions
+                        }
                         instructions
                     }
-                    instructions
-                }
-                .foregroundStyle(.white)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 8)
-                .frame(width: size.width, height: max(0, frame.minY - 48 - topBarBottom(insetTop)), alignment: .bottom)
-                .offset(y: topBarBottom(insetTop))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 8)
+                    .frame(width: size.width, height: max(0, frame.minY - 48 - topBarBottom(insetTop)), alignment: .bottom)
+                    .offset(y: topBarBottom(insetTop))
 
-                if let error {
-                    Text(error)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white)
-                        .multilineTextAlignment(.center)
-                        .frame(width: size.width)
-                        .offset(y: frame.maxY + 48)
-                }
-
-                HStack(spacing: 0) {
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        ScannerGlassIcon(systemName: "photo.on.rectangle")
+                    if let error {
+                        Text(error)
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .frame(width: size.width)
+                            .offset(y: frame.maxY + 48)
                     }
-                    .accessibilityLabel("Choose from Gallery")
-                    if hasTorch {
-                        Button { torchOn.toggle() } label: {
-                            ScannerGlassIcon(systemName: torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+
+                    HStack(spacing: 0) {
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            ScannerGlassIcon(systemName: "photo.on.rectangle")
                         }
-                        .accessibilityLabel("Flashlight")
+                        .accessibilityLabel("Choose from Gallery")
+                        if hasTorch {
+                            Button {
+                                torchOn.toggle()
+                            } label: {
+                                ScannerGlassIcon(systemName: torchOn ? "flashlight.on.fill" : "flashlight.off.fill")
+                            }
+                            .accessibilityLabel("Flashlight")
+                        }
                     }
-                }
-                .frame(width: size.width)
-                .offset(y: min(frame.maxY + 98, size.height - 72 - 10))
+                    .frame(width: size.width)
+                    .offset(y: min(frame.maxY + 98, size.height - 72 - 10))
 
-                HStack {
-                    Button { dismiss() } label: {
-                        Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                    HStack {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).frame(width: 44, height: 44)
+                        }
+                        .diguesGlassCircle(.clear, interactive: true)
+                        .accessibilityLabel("Close")
+                        Spacer()
+                        Button("Paste", action: paste)
+                            .font(.system(size: 17, weight: .semibold))
+                            .padding(.horizontal, 16)
+                            .frame(height: 44)
+                            .diguesGlassPill(.clear, interactive: true)
                     }
-                    .diguesGlassCircle(.clear, interactive: true)
-                    .accessibilityLabel("Close")
-                    Spacer()
-                    Button("Paste", action: paste)
-                        .font(.system(size: 17, weight: .semibold))
-                        .padding(.horizontal, 16)
-                        .frame(height: 44)
-                        .diguesGlassPill(.clear, interactive: true)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .padding(.top, insetTop + 10)
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .padding(.top, insetTop + 10)
             }
-        }
-        .ignoresSafeArea()
+            .ignoresSafeArea()
         }
         .background(.black)
         .preferredColorScheme(.dark)
@@ -160,8 +167,10 @@ private struct ViewfinderCorners: Shape {
     func path(in rect: CGRect) -> Path {
         let r: CGFloat = 6, arm: CGFloat = 24
         var path = Path()
-        for (corner, dx, dy) in [(CGPoint(x: rect.minX, y: rect.minY), 1.0, 1.0), (CGPoint(x: rect.maxX, y: rect.minY), -1.0, 1.0),
-                                 (CGPoint(x: rect.maxX, y: rect.maxY), -1.0, -1.0), (CGPoint(x: rect.minX, y: rect.maxY), 1.0, -1.0)] {
+        for (corner, dx, dy) in [
+            (CGPoint(x: rect.minX, y: rect.minY), 1.0, 1.0), (CGPoint(x: rect.maxX, y: rect.minY), -1.0, 1.0),
+            (CGPoint(x: rect.maxX, y: rect.maxY), -1.0, -1.0), (CGPoint(x: rect.minX, y: rect.maxY), 1.0, -1.0),
+        ] {
             path.move(to: CGPoint(x: corner.x, y: corner.y + dy * (r + arm)))
             path.addLine(to: CGPoint(x: corner.x, y: corner.y + dy * r))
             path.addQuadCurve(to: CGPoint(x: corner.x + dx * r, y: corner.y), control: corner)
@@ -178,12 +187,19 @@ private struct CameraPreview: UIViewRepresentable {
     @Binding var denied: Bool
     let onCode: (String) -> Void
 
+    final class Coordinator {
+        var permission: Task<Void, Never>?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
         view.backgroundColor = .black
         view.onCode = onCode
-        Task {
+        context.coordinator.permission = Task {
             guard await AVCaptureDevice.requestAccess(for: .video) else { denied = true; return }
+            guard !Task.isCancelled else { return }  // dismissed while the prompt was up
             hasTorch = view.start()
         }
         return view
@@ -194,47 +210,60 @@ private struct CameraPreview: UIViewRepresentable {
         view.setTorch(torchOn)
     }
 
-    static func dismantleUIView(_ view: PreviewView, coordinator: ()) { view.stop() }
+    static func dismantleUIView(_ view: PreviewView, coordinator: Coordinator) {
+        coordinator.permission?.cancel()
+        view.stop()
+    }
 
     final class PreviewView: UIView, AVCaptureMetadataOutputObjectsDelegate {
         override static var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         private let session = AVCaptureSession()
         private var device: AVCaptureDevice?
+        /// Serial, so a stop requested while the camera is still starting runs after it.
+        private let sessionQueue = DispatchQueue(label: "dev.ondori.Digues.camera", qos: .userInitiated)
         var onCode: ((String) -> Void)?
 
         /// Returns whether the camera has a torch.
         func start() -> Bool {
-            guard let device = AVCaptureDevice.default(for: .video),
-                  let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return false }
+            guard let device = AVCaptureDevice.default(for: .video) else { return false }
             self.device = device
-            session.addInput(input)
-            let output = AVCaptureMetadataOutput()
-            guard session.canAddOutput(output) else { return false }
-            session.addOutput(output)
-            output.setMetadataObjectsDelegate(self, queue: .main)
-            output.metadataObjectTypes = [.qr]
-            let preview = layer as! AVCaptureVideoPreviewLayer // layerClass above
+            let preview = layer as! AVCaptureVideoPreviewLayer  // layerClass above
             preview.session = session
             preview.videoGravity = .resizeAspectFill
             let session = session
-            DispatchQueue.global(qos: .userInitiated).async { session.startRunning() }
+            sessionQueue.async { [self] in
+                guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else { return }
+                session.beginConfiguration()
+                session.addInput(input)
+                let output = AVCaptureMetadataOutput()
+                if session.canAddOutput(output) {
+                    session.addOutput(output)
+                    output.setMetadataObjectsDelegate(self, queue: .main)
+                    output.metadataObjectTypes = [.qr]
+                }
+                session.commitConfiguration()
+                session.startRunning()
+            }
             return device.hasTorch
         }
 
         func stop() {
             let session = session
-            DispatchQueue.global(qos: .userInitiated).async { session.stopRunning() }
+            sessionQueue.async { session.stopRunning() }
         }
 
         func setTorch(_ on: Bool) {
             guard let device, device.hasTorch, (device.torchMode == .on) != on,
-                  (try? device.lockForConfiguration()) != nil else { return }
+                (try? device.lockForConfiguration()) != nil
+            else { return }
             device.torchMode = on ? .on : .off
             device.unlockForConfiguration()
         }
 
-        nonisolated func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
-                                        from connection: AVCaptureConnection) {
+        nonisolated func metadataOutput(
+            _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject],
+            from connection: AVCaptureConnection
+        ) {
             guard let code = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue else { return }
             MainActor.assumeIsolated { onCode?(code) }
         }

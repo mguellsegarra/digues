@@ -24,6 +24,8 @@ struct AttachmentSheet: View {
     @State private var pickerItems: [PhotosPickerItem] = []
     /// What a partly failed send of the selection left; Send retries only these. A new selection starts over.
     @State private var unsent: [OutgoingAttachment]?
+    /// What a failed send from the File tab or the camera left; the alert's Retry sends only these.
+    @State private var retryItems: [OutgoingAttachment] = []
     @State private var galleryFileItems: [PhotosPickerItem] = []
     @State private var caption = ""
     @State private var isSending = false
@@ -99,6 +101,12 @@ struct AttachmentSheet: View {
             .ignoresSafeArea()
         }
         .alert("Couldn't send", isPresented: $showsError) {
+            if !retryItems.isEmpty {
+                Button("Retry") {
+                    let items = retryItems
+                    send { items }
+                }
+            }
             Button("OK", role: .cancel) {}
         } message: {
             Text("The attachment could not be prepared. Try again.")
@@ -141,7 +149,9 @@ struct AttachmentSheet: View {
                 Spacer()
                 if isSelecting {
                     Menu {
-                        Button { send(asFile: true) } label: {
+                        Button {
+                            send(asFile: true)
+                        } label: {
                             Label(selectedCount > 1 ? "Send as Files" : "Send as File", systemImage: "doc")
                         }
                     } label: {
@@ -172,18 +182,23 @@ struct AttachmentSheet: View {
             }
             .padding(3)
             .diguesGlassPill(.panel)
-        } else if usesPhotoKit && library.albums.count > 1 {
+        } else if usesPhotoKit && showsAlbumMenu {
             albumMenu
         } else {
             Text("Recents").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         }
     }
 
+    /// While albums are still being counted, a non-empty library keeps the chevron it will almost surely have.
+    private var showsAlbumMenu: Bool { library.albums.map { $0.count > 1 } ?? !library.assets.isEmpty }
+
     /// Picker title: title with the expand chevron opens the album list.
     private var albumMenu: some View {
         Menu {
-            ForEach(library.albums, id: \.collection.localIdentifier) { album in
-                Button { library.select(album.collection) } label: {
+            ForEach(library.albums ?? [], id: \.collection.localIdentifier) { album in
+                Button {
+                    library.select(album.collection)
+                } label: {
                     Text(PhotoLibrary.title(album.collection))
                     Text("\(album.count)")
                 }
@@ -198,7 +213,7 @@ struct AttachmentSheet: View {
                     .frame(width: 24, height: 24)
                     .offset(y: 1)
             }
-            .contentShape(Rectangle()) // title + chevron are centred together
+            .contentShape(Rectangle())  // title + chevron are centred together
         }
         .accessibilityLabel("Album: \(PhotoLibrary.title(library.album))")
         .onChange(of: library.album) { gridOffset = 0 }
@@ -248,7 +263,9 @@ struct AttachmentSheet: View {
                 Text(pickerItems.isEmpty ? "Choose photos and videos to send." : "\(pickerItems.count) selected")
                     .font(.system(size: 15))
                     .foregroundStyle(theme.list.secondaryText)
-                Button { showsSystemPicker = true } label: {
+                Button {
+                    showsSystemPicker = true
+                } label: {
                     Text(pickerItems.isEmpty ? "Choose from Library" : "Change Selection")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.white)
@@ -260,13 +277,14 @@ struct AttachmentSheet: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.top, Self.headerHeight)
-            .photosPicker(isPresented: $showsSystemPicker, selection: $pickerItems, selectionBehavior: .ordered,
-                          matching: .any(of: [.images, .videos]), photoLibrary: .shared())
+            .photosPicker(
+                isPresented: $showsSystemPicker, selection: $pickerItems, selectionBehavior: .ordered,
+                matching: .any(of: [.images, .videos]), photoLibrary: .shared())
         } else {
             switch library.status {
             case .authorized, .limited:
                 MediaPickerGrid(
-                    assets: showsSelectedOnly ? selectedAssets : library.assets,
+                    assets: showsSelectedOnly ? AnyRandomAccessCollection(selectedAssets) : library.assets,
                     imageManager: library.imageManager,
                     thumbnails: library.thumbnails,
                     selection: selection,
@@ -275,8 +293,9 @@ struct AttachmentSheet: View {
                     topInset: Self.headerHeight,
                     onToggle: toggle,
                     onCamera: { if CameraPicker.isAvailable { showsCamera = true } },
-                    onScroll: { gridOffset = $0 })
-                .id(library.album?.localIdentifier) // a new album starts at the top
+                    onScroll: { gridOffset = $0 }
+                )
+                .id(library.album?.localIdentifier)  // a new album starts at the top
             case .notDetermined:
                 Color.clear
             default:
@@ -285,10 +304,7 @@ struct AttachmentSheet: View {
         }
     }
 
-    private var selectedAssets: [PHAsset] {
-        let byId = Dictionary(library.assets.map { ($0.localIdentifier, $0) }, uniquingKeysWith: { a, _ in a })
-        return selection.compactMap { byId[$0] }
-    }
+    private var selectedAssets: [PHAsset] { library.assets(withIdentifiers: selection) }
 
     private func toggle(_ asset: PHAsset) {
         if let index = selection.firstIndex(of: asset.localIdentifier) {
@@ -307,7 +323,9 @@ struct AttachmentSheet: View {
                 PhotosPicker(selection: $galleryFileItems, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
                     Self.fileRow("Select from Gallery", icon: "photo.on.rectangle", accent: accent)
                 }
-                Button { showsFileImporter = true } label: {
+                Button {
+                    showsFileImporter = true
+                } label: {
                     Self.fileRow("Select from Files", icon: "folder", accent: theme.accent)
                 }
             }
@@ -337,13 +355,15 @@ struct AttachmentSheet: View {
         .padding(3)
         .frame(width: 160, height: 62)
         .diguesGlassPill(.panel)
-        .padding(.bottom, 22) // glass panel inset
+        .padding(.bottom, 22)  // glass panel inset
         .animation(DiguesMotion.tabLiquidLens, value: tab)
     }
 
     private func tabButton(_ value: Tab, title: String, icon: String) -> some View {
         let isOn = tab == value
-        return Button { tab = value } label: {
+        return Button {
+            tab = value
+        } label: {
             VStack(spacing: 2) {
                 Image(systemName: icon)
                     .font(.system(size: 22))
@@ -375,7 +395,9 @@ struct AttachmentSheet: View {
                 .padding(.trailing, 14)
                 .padding(.vertical, 9)
                 .frame(minHeight: 40)
-            Button { send(asFile: false) } label: {
+            Button {
+                send(asFile: false)
+            } label: {
                 ZStack {
                     if isSending {
                         ProgressView().tint(theme.composer.sendButtonIcon)
@@ -443,6 +465,7 @@ struct AttachmentSheet: View {
     private func send(keepingUnsent: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]) {
         guard !isSending else { return }
         isSending = true
+        retryItems = []
         let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
@@ -452,8 +475,10 @@ struct AttachmentSheet: View {
                     dismiss()
                     return
                 }
-                if keepingUnsent { unsent = rest }
-            } catch {}
+                if keepingUnsent { unsent = rest } else { retryItems = rest }
+            } catch {
+                Log.warning("attachment send failed: \(error)")
+            }
             isSending = false
             showsError = true
         }

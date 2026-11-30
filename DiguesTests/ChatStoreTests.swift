@@ -2,17 +2,18 @@ import Chatmail
 import Foundation
 import Synchronization
 import Testing
+
 @testable import Digues
 
-@MainActor
+@MainActor @Suite(.timeLimit(.minutes(1)))
 struct ChatStoreTests {
     @Test func pageStartKeepsAJumpTargetAndContextLoaded() {
         let ids = Array(1...300)
         #expect(ChatStore.pageStart(ids, pageSize: 100, including: nil) == 200)
-        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 250) == 200) // already in the newest page
-        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 50) == 29) // 20 rows above id 50 (index 49)
+        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 250) == 200)  // already in the newest page
+        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 50) == 29)  // 20 rows above id 50 (index 49)
         #expect(ChatStore.pageStart(ids, pageSize: 100, including: 5) == 0)
-        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 999) == 200) // unknown id: newest page
+        #expect(ChatStore.pageStart(ids, pageSize: 100, including: 999) == 200)  // unknown id: newest page
         #expect(ChatStore.pageStart([1, 2], pageSize: 100, including: nil) == 0)
     }
 
@@ -20,7 +21,9 @@ struct ChatStoreTests {
         let core = FakeChatCore()
         core.failSend(call: 2)
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
-        let items = (1...3).map { OutgoingAttachment(url: URL(fileURLWithPath: "/tmp/\($0).jpg"), viewtype: "Image", filename: "\($0).jpg") }
+        let items = (1...3).map {
+            OutgoingAttachment(url: URL(fileURLWithPath: "/tmp/\($0).jpg"), viewtype: "Image", filename: "\($0).jpg")
+        }
 
         let unsent = await store.send(items, caption: "hi")
         #expect(unsent.map(\.id) == items.dropFirst().map(\.id))
@@ -28,7 +31,7 @@ struct ChatStoreTests {
 
         let retry = await store.send(unsent, caption: "hi")
         #expect(retry.isEmpty)
-        #expect(core.calls("send_msg") == 4) // items 2 and 3 only
+        #expect(core.calls("send_msg") == 4)  // items 2 and 3 only
     }
 
     @Test func staleReloadDoesNotDropAShownSentMessage() async throws {
@@ -38,25 +41,45 @@ struct ChatStoreTests {
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
 
         store.reload()
-        try await core.waitUntilHeld("get_messages#1") // the load has read ids [1]
+        try await core.waitUntilHeld("get_messages#1")  // the load has read ids [1]
         #expect(await store.send("new"))
         #expect(store.messages.map(\.id) == [2])
 
+        core.hold("get_pinned_messages#1")
         core.release("get_messages#1")
         // The reload queued by the send starts after the stale load ended; the sent message must still be there.
         try await core.waitUntilHeld("get_message_ids#2")
         #expect(store.messages.map(\.id) == [2])
         core.release("get_message_ids#2")
-        try await waitFor { store.messages.count == 2 }
+        // A load asks for pinned messages right after it assigns the list.
+        try await core.waitUntilHeld("get_pinned_messages#1")
         #expect(store.messages.map(\.id) == [1, 2])
+        core.release("get_pinned_messages#1")
+    }
+
+    @Test func messageSentDuringMediaPreparationSurvivesTheStaleLoad() async throws {
+        let core = FakeChatCore()
+        core.hold("prepare_media#1")
+        core.hold("get_pinned_messages#1")
+        let store = ChatStore(
+            client: core, accountId: 1, chatId: 10,
+            prepareMedia: { _ in await core.checkpoint("prepare_media") })
+
+        store.reload()
+        try await core.waitUntilHeld("prepare_media#1")  // the load has its messages [1] but hasn't assigned them
+        #expect(await store.send("new"))
+        core.release("prepare_media#1")
+        try await core.waitUntilHeld("get_pinned_messages#1")  // the first load that assigned a list
+        #expect(store.messages.map(\.id) == [1, 2])
+        core.release("get_pinned_messages#1")
     }
 
     @Test func sentTextShowsAsPendingRowThatBecomesTheCoreMessageInPlace() async throws {
         let core = FakeChatCore()
         core.hold("send_msg#1")
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
-        store.reload()
-        try await waitFor { store.messages.map(\.id) == [1] }
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == [1])
 
         let send = Task { await store.send("hi") }
         try await core.waitUntilHeld("send_msg#1")
@@ -67,38 +90,123 @@ struct ChatStoreTests {
         let pendingKey = HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id
 
         // A reload while core is still sending keeps the row.
+        core.hold("get_pinned_messages#2")
         store.reload()
-        try await core.waitUntilHeld("send_msg#1")
-        try await waitFor { core.calls("get_message_ids") == 2 }
-        try await Task.sleep(for: .milliseconds(20))
+        try await core.waitUntilHeld("get_pinned_messages#2")
         #expect(store.messages.map(\.id) == [1, -1])
+        core.release("get_pinned_messages#2")
 
+        core.hold("get_pinned_messages#3")
         core.release("send_msg#1")
         #expect(await send.value)
         #expect(store.messages.map(\.id) == [1, 2])
         // Same row key, so the history reconfigures the cell instead of inserting a new one.
         #expect(HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id == pendingKey)
-        try await waitFor { core.calls("get_message_ids") == 3 }
-        try await Task.sleep(for: .milliseconds(20))
+        try await core.waitUntilHeld("get_pinned_messages#3")
         #expect(store.messages.map(\.id) == [1, 2])
         #expect(HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id == pendingKey)
+        core.release("get_pinned_messages#3")
+    }
+
+    @Test func aDistantJumpLoadsOnePageAndReturningLoadsTheNewestOne() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...500))
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(401...500))
+
+        store.include(50)
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(30...129))
+        #expect(store.hasNewer)
+
+        // The end of the page moves it on, keeping the rows above the end.
+        store.reachedEnd()
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(109...208))
+
+        store.showNewest()
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(401...500))
+        #expect(!store.hasNewer)
+        core.setIds(Array(1...501))
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(402...501))
+    }
+
+    @Test func sendingFromAJumpShowsTheNewestPage() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...500))
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        store.include(50)
+        await store.loadNow()
+
+        #expect(await store.send("hi"))
+        await store.loadNow()
+        #expect(!store.hasNewer)
+        #expect(store.messages.last?.id == 501)
+        #expect(store.messages.first?.id ?? 0 > 400)
+    }
+
+    @Test func eventDuringPreloadEndsWithTheNewerState() async throws {
+        let core = FakeChatCore()
+        core.hold("get_messages#1")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        let preload = Task { await store.loadNow() }
+        try await core.waitUntilHeld("get_messages#1")  // the preload has read ids [1]
+        core.setIds([1, 2])
+        store.reload()
+        core.release("get_messages#1")
+        await preload.value
+        #expect(store.messages.map(\.id) == [1, 2])
+        #expect(core.calls("get_message_ids") == 2)  // one trailing refresh
+    }
+
+    @Test func draftSeedsOnceAndIsRemovedAfterASend() async {
+        let core = FakeChatCore()
+        core.setDraft("from a link")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(store.draft == "from a link")
+        await store.loadNow()
+        #expect(core.calls("get_draft") == 1)
+
+        core.failSend(call: 1)
+        #expect(await store.send("lost") == false)
+        #expect(core.calls("remove_draft") == 0)
+        #expect(await store.send("from a link"))
+        #expect(core.calls("remove_draft") == 1)
+        #expect(store.draft == nil)
+    }
+
+    @Test func leavingSavesTheDraftOnlyWhenItChanged() async {
+        let core = FakeChatCore()
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        await store.saveDraft("  ", replyingTo: nil)
+        #expect(core.calls("misc_set_draft") == 0 && core.calls("remove_draft") == 0)
+        await store.saveDraft("half typed ", replyingTo: nil)
+        await store.saveDraft("half typed", replyingTo: nil)
+        #expect(core.calls("misc_set_draft") == 1)
+        #expect(store.draft == "half typed")
+
+        await store.saveDraft("", replyingTo: nil)
+        #expect(core.calls("remove_draft") == 1)
+        #expect(store.draft == nil)
     }
 
     @Test func failedSendRemovesThePendingRow() async throws {
         let core = FakeChatCore()
         core.failSend(call: 1)
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
-        store.reload()
-        try await waitFor { store.messages.map(\.id) == [1] }
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == [1])
 
         #expect(await store.send("lost") == false)
         #expect(store.messages.map(\.id) == [1])
         #expect(store.error != nil)
-    }
-
-    private func waitFor(_ condition: () -> Bool) async throws {
-        for _ in 0..<2000 where !condition() { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(condition())
     }
 }
 
@@ -106,37 +214,67 @@ struct ChatStoreTests {
 final class FakeChatCore: CoreClient {
     private struct State {
         var ids = [1]
+        var draft: String?
         var calls: [String: Int] = [:]
         var failingSends: Set<Int> = []
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
+        var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
+
+        /// Yields once the call named `key` is held.
+        mutating func signal(_ key: String) -> (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) {
+            if let signal = signals[key] { return signal }
+            let signal = AsyncStream<Void>.makeStream()
+            signals[key] = signal
+            return signal
+        }
     }
     private let state = Mutex(State())
 
+    func setIds(_ ids: [Int]) { state.withLock { $0.ids = ids } }
+    func setDraft(_ text: String) { state.withLock { $0.draft = text } }
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
     func release(_ key: String) { state.withLock { $0.held.removeValue(forKey: key) }?.resume() }
 
+    /// Returns once `key` is held; the test's time limit cancels the wait and fails it if the call never runs.
     func waitUntilHeld(_ key: String) async throws {
-        for _ in 0..<2000 where state.withLock({ $0.held[key] == nil }) { try await Task.sleep(for: .milliseconds(1)) }
-        #expect(state.withLock { $0.held[key] != nil }, "\(key) never ran")
+        let stream = state.withLock { $0.signal(key).stream }
+        var iterator = stream.makeAsyncIterator()
+        try #require(await iterator.next() != nil, "\(key) never ran")
     }
 
-    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable],
-                                          as: R.Type) async throws -> R {
+    /// Counts a call named `method` and suspends it if a test holds that one. Returns the call's number.
+    @discardableResult
+    func checkpoint(_ method: String) async -> Int {
         let (call, shouldHold) = state.withLock { state in
             state.calls[method, default: 0] += 1
             let call = state.calls[method]!
             return (call, state.holds.contains("\(method)#\(call)"))
         }
         if shouldHold {
-            await withCheckedContinuation { continuation in state.withLock { $0.held["\(method)#\(call)"] = continuation } }
+            let key = "\(method)#\(call)"
+            await withCheckedContinuation { continuation in
+                state.withLock {
+                    $0.held[key] = continuation
+                    $0.signal(key).continuation.yield()
+                }
+            }
         }
+        return call
+    }
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable],
+        as: R.Type
+    ) async throws -> R {
+        let call = await checkpoint(method)
         let json: String
         switch method {
         case "get_full_chat_by_id":
-            json = ##"{"id":10,"name":"G","color":"#876492","chatType":"Group","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
+            json =
+                ##"{"id":10,"name":"G","color":"#876492","chatType":"Group","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
         case "get_message_ids":
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
@@ -146,12 +284,21 @@ final class FakeChatCore: CoreClient {
             json = Self.message(params[1] as? Int ?? 0, kind: false)
         case "get_pinned_messages":
             json = "[]"
+        case "get_draft":
+            json =
+                state.withLock { $0.draft } == nil
+                ? "null"
+                : Self.message(900, kind: false)
+                    .replacingOccurrences(of: "m900", with: state.withLock { $0.draft ?? "" })
+        case "remove_draft", "misc_set_draft":
+            json = "null"
         case "send_msg":
             if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
-            json = String(state.withLock { state in
-                state.ids.append((state.ids.last ?? 0) + 1)
-                return state.ids.last!
-            })
+            json = String(
+                state.withLock { state in
+                    state.ids.append((state.ids.last ?? 0) + 1)
+                    return state.ids.last!
+                })
         default:
             throw CoreError.rpc(code: -32601, message: method)
         }

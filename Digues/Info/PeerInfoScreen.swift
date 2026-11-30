@@ -20,8 +20,6 @@ struct PeerInfoScreen: View {
     @State private var viewerMessage: ChatMessage?
     @State private var showsSearch = false
     @State private var confirmation: Confirmation?
-    @State private var eventToken: UUID?
-    @State private var copied = false
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -33,15 +31,20 @@ struct PeerInfoScreen: View {
 
     /// `expandAvatar` opens with the photo already expanded (the chat's avatar button does that).
     /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
-    init(session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, expandAvatar: Bool = false,
-         onJump: @escaping (Int) -> Void) {
+    init(
+        session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, expandAvatar: Bool = false,
+        onJump: @escaping (Int) -> Void
+    ) {
         self.session = session
         _isExpanded = State(initialValue: expandAvatar && chatStore.chat.map(Self.hasPhoto) == true)
         _loadedPhoto = State(initialValue: Self.loadPhoto(chatStore.chat?.profileImage))
         self.chatStore = chatStore
         self.onJump = onJump
-        _store = State(initialValue: store ?? PeerInfoStore(client: session.client, accountId: chatStore.accountId,
-                                                            chatId: chatStore.chatId))
+        _store = State(
+            initialValue: store
+                ?? PeerInfoStore(
+                    client: session.client, accountId: chatStore.accountId,
+                    chatId: chatStore.chatId))
     }
 
     private var chat: ChatInfo? { chatStore.chat }
@@ -68,14 +71,15 @@ struct PeerInfoScreen: View {
     }
 
     private var layout: PeerInfoHeaderLayout {
-        PeerInfoHeaderLayout(width: scroll.size.width, screenHeight: scroll.screenHeight, statusBar: Self.statusBar,
-                             offset: scroll.offset, isExpanded: isExpanded, hasSubtitle: subtitle != nil)
+        PeerInfoHeaderLayout(
+            width: scroll.size.width, screenHeight: scroll.screenHeight, statusBar: Self.statusBar,
+            offset: scroll.offset, isExpanded: isExpanded, hasSubtitle: subtitle != nil)
     }
 
     /// The header lays out under the status bar band of Dynamic Island iPhones (54pt) rather than the 62pt safe area.
     /// shortcut: derived from the window's safe area, revisit if a device reports a band this misses.
     private static var statusBar: CGFloat {
-        let top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first?.safeAreaInsets.top ?? 20
+        let top = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 20
         return top >= 59 ? top - 8 : top
     }
 
@@ -93,7 +97,9 @@ struct PeerInfoScreen: View {
                             tabs.padding(.vertical, 16)
                                 // Pinned under the bar, the tabs hide the panes scrolling on above them.
                                 .background { theme.list.blocksBackground.padding(.top, tabsPinned ? -scroll.inset : 0) }
-                                .onGeometryChange(for: Bool.self) { $0.frame(in: .global).minY <= scroll.inset + 0.5 } action: {
+                                .onGeometryChange(for: Bool.self) { [inset = scroll.inset] in
+                                    $0.frame(in: .global).minY <= inset + 0.5
+                                } action: {
                                     tabsPinned = $0
                                 }
                         }
@@ -109,9 +115,10 @@ struct PeerInfoScreen: View {
         }
         .scrollTargetBehavior(HeaderSnapBehavior())
         .onScrollGeometryChange(for: ScrollMetrics.self) {
-            ScrollMetrics(offset: $0.contentOffset.y + $0.contentInsets.top, inset: $0.contentInsets.top,
-                          screenHeight: $0.containerSize.height + $0.contentInsets.top + $0.contentInsets.bottom,
-                          size: $0.containerSize)
+            ScrollMetrics(
+                offset: $0.contentOffset.y + $0.contentInsets.top, inset: $0.contentInsets.top,
+                screenHeight: $0.containerSize.height + $0.contentInsets.top + $0.contentInsets.bottom,
+                size: $0.containerSize)
         } action: { _, metrics in
             scroll = metrics
             updateExpansion()
@@ -137,7 +144,7 @@ struct PeerInfoScreen: View {
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(isExpanded ? .dark : nil, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
+        .toolbarVisibility(.hidden, for: .tabBar)
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
         }
@@ -147,20 +154,16 @@ struct PeerInfoScreen: View {
                 onJump(id)
             }
         }
-        .confirmationDialog(confirmationTitle, isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
-                            titleVisibility: .visible, presenting: confirmation) { kind in
+        .confirmationDialog(
+            confirmationTitle, isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
+            titleVisibility: .visible, presenting: confirmation
+        ) { kind in
             Button(confirmationAction(kind), role: .destructive) { perform(kind) }
         }
-        .onAppear {
-            if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
-            store.reload(isGroup: isGroup)
-        }
+        .coreEvents(session.events) { [store] in store.handle($0) }
+        .onAppear { store.reload(isGroup: isGroup) }
         .onChange(of: isGroup) { store.reload(isGroup: isGroup) }
         .onChange(of: chat?.profileImage) { _, path in loadedPhoto = Self.loadPhoto(path) }
-        .onDisappear {
-            if let eventToken { session.events.unregister(eventToken) }
-            eventToken = nil
-        }
     }
 
     private var subtitle: String? { chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } }
@@ -196,8 +199,10 @@ struct PeerInfoScreen: View {
                     .overlay { photoShadows(height: layout.photoHeight).opacity(isExpanded ? 1 : 0) }
                     .clipShape(RoundedRectangle(cornerRadius: isExpanded ? 0 : size / 2, style: .circular))
                     .scaleEffect(isExpanded ? 1 : layout.avatarScale)
-                    .position(isExpanded ? CGPoint(x: layout.width / 2, y: layout.photoHeight / 2)
-                                         : CGPoint(x: layout.avatarCenterRest.x, y: layout.avatarCenterY))
+                    .position(
+                        isExpanded
+                            ? CGPoint(x: layout.width / 2, y: layout.photoHeight / 2)
+                            : CGPoint(x: layout.avatarCenterRest.x, y: layout.avatarCenterY))
             } else {
                 avatar
                     .frame(width: size, height: size)
@@ -216,17 +221,23 @@ struct PeerInfoScreen: View {
     /// fractions of the frame so it scales with the photo while it grows. (No blur under the title: a blur rasterises at
     /// the old size while the frame animates and leaves a ghost of the small avatar.)
     private func photoShadows(height: CGFloat) -> some View {
-        LinearGradient(stops: [.init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: min(1, 88 / height)),
-                               .init(color: .clear, location: max(0, 1 - 188 / height)), .init(color: .black.opacity(0.4), location: 1)],
-                       startPoint: .top, endPoint: .bottom)
+        LinearGradient(
+            stops: [
+                .init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: min(1, 88 / height)),
+                .init(color: .clear, location: max(0, 1 - 188 / height)), .init(color: .black.opacity(0.4), location: 1),
+            ],
+            startPoint: .top, endPoint: .bottom)
     }
 
     /// Blurs and fades the list scrolled under the bar: solid page colour down to 60pt above the bar's bottom + 18pt,
     /// fading out over those 60pt. It fades in only once the avatar has scrolled away, so it never covers it.
     private var headerEdge: some View {
         let height = Self.statusBar + 44 + 18
-        let mask = LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: (height - 60) / height),
-                                          .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom)
+        let mask = LinearGradient(
+            stops: [
+                .init(color: .black, location: 0), .init(color: .black, location: (height - 60) / height),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
         return ZStack {
             Rectangle().fill(.ultraThinMaterial)
             theme.list.blocksBackground.opacity(0.85)
@@ -275,8 +286,9 @@ struct PeerInfoScreen: View {
             } else if chat.isSelfTalk {
                 AvatarView(style: .savedMessages, size: 100)
             } else {
-                AvatarView(id: chat.id, name: chat.name,
-                           image: chat.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 100)
+                AvatarView(
+                    id: chat.id, name: chat.name,
+                    image: chat.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 100)
             }
         }
     }
@@ -287,7 +299,11 @@ struct PeerInfoScreen: View {
         HStack(spacing: 8) {
             if let chat, !chat.isSelfTalk, !chat.isDeviceChat {
                 if chat.isMuted {
-                    actionButton("unmute", icon: "bell.slash.fill") { Task { await store.setMuted(seconds: 0); chatStore.reload() } }
+                    actionButton("unmute", icon: "bell.slash.fill") {
+                        Task {
+                            await store.setMuted(seconds: 0); chatStore.reload()
+                        }
+                    }
                 } else {
                     Menu {
                         Button("Mute for 1 Hour", systemImage: "bell.badge") { mute(3600) }
@@ -297,7 +313,7 @@ struct PeerInfoScreen: View {
                     } label: {
                         actionLabel("mute", icon: "bell.fill")
                     }
-                    .buttonStyle(PeerInfoActionStyle())
+                    .buttonStyle(.pressDim)
                 }
             }
             actionButton("search", icon: "magnifyingglass") { showsSearch = true }
@@ -309,11 +325,15 @@ struct PeerInfoScreen: View {
                     }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
-                        Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmation = .leave }
+                        Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            confirmation = .leave
+                        }
                     } else if let peer {
                         if peer.isBlocked {
                             Button("Unblock User", systemImage: "hand.raised.slash") {
-                                Task { await store.setBlocked(peer, false); chatStore.reload() }
+                                Task {
+                                    await store.setBlocked(peer, false); chatStore.reload()
+                                }
                             }
                         } else {
                             Button("Block User", systemImage: "hand.raised", role: .destructive) { confirmation = .block }
@@ -322,19 +342,21 @@ struct PeerInfoScreen: View {
                 } label: {
                     actionLabel("more", icon: "ellipsis")
                 }
-                .buttonStyle(PeerInfoActionStyle())
+                .buttonStyle(.pressDim)
             }
         }
         .padding(.horizontal, 16)
     }
 
     private func mute(_ seconds: Int64?) {
-        Task { await store.setMuted(seconds: seconds); chatStore.reload() }
+        Task {
+            await store.setMuted(seconds: seconds); chatStore.reload()
+        }
     }
 
     private func actionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) { actionLabel(title, icon: icon) }
-            .buttonStyle(PeerInfoActionStyle())
+            .buttonStyle(.pressDim)
     }
 
     /// Header action card: 58pt card, 16pt radius, 40pt icon box at the top, 11pt lowercase label.
@@ -381,8 +403,10 @@ struct PeerInfoScreen: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(row.label).font(.system(size: 15)).foregroundStyle(theme.list.primaryText)
-                            Text(row.value).font(.system(size: 17)).foregroundStyle(row.accent ? theme.accent : theme.list.primaryText)
-                                .multilineTextAlignment(.leading)
+                            Text(row.value).font(.system(size: 17)).foregroundStyle(
+                                row.accent ? theme.accent : theme.list.primaryText
+                            )
+                            .multilineTextAlignment(.leading)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 16)
@@ -393,7 +417,10 @@ struct PeerInfoScreen: View {
                     .accessibilityHint("Copies the \(row.label)")
                 }
             }
-            .background(theme.list.blockCardBackground, in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous))
+            .background(
+                theme.list.blockCardBackground,
+                in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+            )
             .padding(.horizontal, 16)
             .padding(.top, 35)
         }
@@ -424,32 +451,32 @@ struct PeerInfoScreen: View {
     }
 
     private func tabItems(fill: Bool) -> some View {
-            HStack(spacing: 2) {
-                ForEach(store.panes) { item in
-                    Button {
-                        withAnimation(.spring(duration: 0.4, bounce: 0)) { selectedPane = item }
-                    } label: {
-                        Text(item.title)
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(theme.list.primaryText)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 12)
-                            .frame(maxWidth: fill ? .infinity : nil)
-                            .frame(height: 32)
-                            .background {
-                                if pane == item {
-                                    Capsule().fill(theme.list.primaryText.opacity(theme.isDark ? 0.1 : 0.08))
-                                        .matchedGeometryEffect(id: "tab", in: tabSpace)
-                                }
+        HStack(spacing: 2) {
+            ForEach(store.panes) { item in
+                Button {
+                    withAnimation(.spring(duration: 0.4, bounce: 0)) { selectedPane = item }
+                } label: {
+                    Text(item.title)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(theme.list.primaryText)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: fill ? .infinity : nil)
+                        .frame(height: 32)
+                        .background {
+                            if pane == item {
+                                Capsule().fill(theme.list.primaryText.opacity(theme.isDark ? 0.1 : 0.08))
+                                    .matchedGeometryEffect(id: "tab", in: tabSpace)
                             }
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(pane == item ? .isSelected : [])
+                        }
+                        .contentShape(Capsule())
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(pane == item ? .isSelected : [])
             }
-            .padding(4)
+        }
+        .padding(4)
     }
 
     @Namespace private var tabSpace
@@ -477,8 +504,10 @@ struct PeerInfoScreen: View {
         VStack(spacing: 0) {
             ForEach(store.members, id: \.id) { member in
                 HStack(spacing: 12) {
-                    AvatarView(id: member.id, name: member.displayName,
-                               image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
+                    AvatarView(
+                        id: member.id, name: member.displayName,
+                        image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                        size: 40)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(member.id == 1 ? "You" : member.displayName)
                             .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)
@@ -493,15 +522,21 @@ struct PeerInfoScreen: View {
                 .accessibilityElement(children: .combine)
             }
         }
-        .background(theme.list.blockCardBackground, in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous))
+        .background(
+            theme.list.blockCardBackground,
+            in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+        )
         .padding(.horizontal, 16)
     }
 
     private func fileList(_ messages: [ChatMessage]) -> some View {
         VStack(spacing: 0) {
             ForEach(messages) { message in
-                Button { open(message) } label: {
-                    row(icon: message.viewType == "Voice" ? "waveform" : message.viewType == "Audio" ? "music.note" : "doc.fill",
+                Button {
+                    open(message)
+                } label: {
+                    row(
+                        icon: message.viewType == "Voice" ? "waveform" : message.viewType == "Audio" ? "music.note" : "doc.fill",
                         title: message.viewType == "Voice" ? message.sender.displayName : (message.fileName ?? "File"),
                         detail: fileDetail(message))
                 }
@@ -512,9 +547,13 @@ struct PeerInfoScreen: View {
 
     private var linksList: some View {
         VStack(spacing: 0) {
-            ForEach(Array(store.links.enumerated()), id: \.offset) { _, link in
-                Button { openURL(link.url) } label: {
-                    row(letter: String((link.url.host() ?? "?").replacingOccurrences(of: "www.", with: "").prefix(1)).uppercased(),
+            ForEach(store.links, id: \.id) { link in
+                Button {
+                    openURL(link.url)
+                } label: {
+                    row(
+                        letter: String((link.url.host() ?? "?").replacingOccurrences(of: "www.", with: "").prefix(1))
+                            .uppercased(),
                         title: link.url.host() ?? link.url.absoluteString, detail: link.url.absoluteString, detailAccent: true)
                 }
                 .buttonStyle(.plain)
@@ -522,8 +561,10 @@ struct PeerInfoScreen: View {
         }
     }
 
-    private func row(icon: String? = nil, letter: String? = nil, title: String, detail: String,
-                     detailAccent: Bool = false) -> some View {
+    private func row(
+        icon: String? = nil, letter: String? = nil, title: String, detail: String,
+        detailAccent: Bool = false
+    ) -> some View {
         HStack(spacing: 12) {
             ZStack {
                 RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accent)
@@ -613,23 +654,18 @@ private struct HeaderSnapBehavior: ScrollTargetBehavior {
     }
 }
 
-/// Press dims to 40%.
-private struct PeerInfoActionStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.4 : 1)
-            .animation(.easeOut(duration: configuration.isPressed ? 0 : 0.2), value: configuration.isPressed)
-    }
-}
-
 /// A square shared-media thumbnail; videos show their length bottom-right.
 private struct PeerInfoMediaCell: View {
     let message: ChatMessage
     @State private var entry: BubbleImageCache.Entry?
+    /// The file `entry` shows; the old picture stays until a replacement has decoded.
+    @State private var entryFile: String?
 
     init(message: ChatMessage) {
         self.message = message
-        _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
+        let cached = message.file.flatMap(BubbleImageCache.cached)
+        _entry = State(initialValue: cached)
+        _entryFile = State(initialValue: cached == nil ? nil : message.file)
     }
 
     var body: some View {
@@ -652,7 +688,11 @@ private struct PeerInfoMediaCell: View {
             }
             .contentShape(Rectangle())
             .task(id: message.file) {
-                if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: message.viewType == "Video") }
+                guard let file = message.file, file != entryFile else { return }
+                let loaded = await BubbleImageCache.load(file, isVideo: message.viewType == "Video")
+                guard !Task.isCancelled else { return }
+                entry = loaded
+                entryFile = loaded == nil ? nil : file
             }
             .accessibilityElement()
             .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")
@@ -672,7 +712,9 @@ private struct PeerInfoSearch: View {
     var body: some View {
         NavigationStack {
             List(results) { message in
-                Button { onSelect(message.id) } label: {
+                Button {
+                    onSelect(message.id)
+                } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(message.isOutgoing ? "You" : message.sender.displayName)
@@ -693,8 +735,9 @@ private struct PeerInfoSearch: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")
             .task(id: query) {
-                try? await Task.sleep(for: .milliseconds(200))
-                results = await store.search(query)
+                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
+                let found = await store.search(query)
+                if !Task.isCancelled { results = found }  // a newer query cancels this one
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
         }

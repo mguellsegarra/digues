@@ -1,5 +1,6 @@
 import SwiftUI
 import Testing
+
 @testable import Digues
 
 @MainActor
@@ -8,7 +9,9 @@ struct SystemTabsTests {
         let suite = "DiguesUITests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let appearance = AppearanceStore(defaults: defaults)
+        let photos = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer { try? FileManager.default.removeItem(at: photos) }
+        let appearance = AppearanceStore(defaults: defaults, photoDirectory: photos)
         appearance.settings.followsSystem = false
         appearance.settings.fixedTheme = .classic
         let router = TabRouter(model: AppModel(), appearance: appearance)

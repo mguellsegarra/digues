@@ -6,9 +6,10 @@ struct ComposerBar: View {
     let onSendText: (String, ComposerMode?) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
+    let onLeave: (String, ComposerMode?) -> Void
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
     /// bubble takes off from the field in the same frame; without it the field clears on success.
-    var newestMessageId: Int? = nil
+    var newestMessageId: Int?
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -16,11 +17,26 @@ struct ComposerBar: View {
     @Environment(\.hairline) private var hairline
     @State private var focused = false
     @State private var emoji = false
-    @State private var text = ""
+    @State private var text: String
     @State private var beforeEdit = ""
     @State private var sendingText = false
     @State private var clearOnArrival: String?
     @State private var recording = VoiceRecording()
+
+    /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
+    init(
+        mode: Binding<ComposerMode?>, draft: String = "", onSendText: @escaping (String, ComposerMode?) async -> Bool,
+        onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool, newestMessageId: Int? = nil,
+        onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
+    ) {
+        _mode = mode
+        self.onLeave = onLeave
+        _text = State(initialValue: draft)
+        self.onSendText = onSendText
+        self.onAttach = onAttach
+        self.onSendVoice = onSendVoice
+        self.newestMessageId = newestMessageId
+    }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
@@ -38,7 +54,7 @@ struct ComposerBar: View {
                         .frame(width: 40, height: 40)
                         .diguesGlassCircle(.panel, interactive: true)
                 }
-                .buttonStyle(AttachPressStyle())
+                .buttonStyle(.pressDim)
                 .disabled(isEditing)
                 .accessibilityLabel("Attach")
             }
@@ -49,8 +65,10 @@ struct ComposerBar: View {
                         // The card grows and shrinks while the keyboard moves the bar on its own curve, so the panel
                         // shows only once the card has room for it and leaves before it shrinks; otherwise its text
                         // crosses the input field's placeholder.
-                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
-                                                removal: .identity))
+                        .transition(
+                            .asymmetric(
+                                insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
+                                removal: .identity))
                 }
                 HStack(alignment: .bottom, spacing: 0) {
                     if recordingVisible {
@@ -102,27 +120,36 @@ struct ComposerBar: View {
                 interruptRecording()
             }
         }
-        .onDisappear { recording.discard() }
-        .alert("Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })) {
+        .onDisappear {
+            recording.discard()
+            // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
+            onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
+        }
+        .alert("Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } }))
+        {
             Button("OK") { recording.error = nil }
-        } message: { Text(recording.error ?? "") }
+        } message: {
+            Text(recording.error ?? "")
+        }
     }
 
     private var field: some View {
-        ComposerTextView(text: $text, focused: $focused, emoji: $emoji,
-                         textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent))
-            .overlay(alignment: .topLeading) {
-                // The placeholder goes on the first keystroke, without the field's height animation.
-                Text("Message")
-                    .font(DiguesTypography.composerInput())
-                    .foregroundStyle(theme.composer.placeholderText)
-                    .padding(.leading, ComposerTextView.insets.left)
-                    .padding(.top, ComposerTextView.insets.top + hairline)
-                    .opacity(text.isEmpty ? 1 : 0)
-                    .animation(nil, value: text.isEmpty)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+        ComposerTextView(
+            text: $text, focused: $focused, emoji: $emoji,
+            textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent)
+        )
+        .overlay(alignment: .topLeading) {
+            // The placeholder goes on the first keystroke, without the field's height animation.
+            Text("Message")
+                .font(DiguesTypography.composerInput())
+                .foregroundStyle(theme.composer.placeholderText)
+                .padding(.leading, ComposerTextView.insets.left)
+                .padding(.top, ComposerTextView.insets.top + hairline)
+                .opacity(text.isEmpty ? 1 : 0)
+                .animation(nil, value: text.isEmpty)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     /// The smiley inside the field swaps the keyboard for emoji and back.
@@ -140,7 +167,7 @@ struct ComposerBar: View {
         }
         // 32pt wide, 4pt from the edge: the icon keeps its centre 20pt in.
         .padding(.trailing, 4)
-        .buttonStyle(AttachPressStyle())
+        .buttonStyle(.pressDim)
         .accessibilityLabel(emoji ? "Show keyboard" : "Show emoji keyboard")
     }
 
@@ -182,13 +209,15 @@ struct ComposerBar: View {
             }
 
             if !locked && !showSend {
-                MicrophoneTouch(began: { recording.press() }, moved: recording.move,
-                                ended: { if recording.lift(distance: $0, velocity: $1) { sendVoice() } },
-                                cancelled: {
-                                    if recording.phase == .arming || recording.phase == .holding { recording.discard() }
-                                },
-                                accessibleStart: { recording.press(accessible: true) })
-                    .frame(width: 44, height: 44)
+                MicrophoneTouch(
+                    began: { recording.press() }, moved: recording.move,
+                    ended: { if recording.lift(distance: $0, velocity: $1) { sendVoice() } },
+                    cancelled: {
+                        if recording.phase == .arming || recording.phase == .holding { recording.discard() }
+                    },
+                    accessibleStart: { recording.press(accessible: true) }
+                )
+                .frame(width: 44, height: 44)
             }
             if holding {
                 RecordingLock(distance: recording.slide.height)
@@ -197,7 +226,9 @@ struct ComposerBar: View {
                     Color.clear.frame(width: 110, height: 110).contentShape(Rectangle())
                 }
                 .accessibilityLabel("Send voice message")
-                Button { recording.finish() } label: {
+                Button {
+                    recording.finish()
+                } label: {
                     Image(systemName: "pause.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(theme.composer.inputText)
@@ -214,8 +245,11 @@ struct ComposerBar: View {
     }
 
     private func interruptRecording() {
-        if recording.phase == .arming { recording.discard() }
-        else if recording.phase == .holding || recording.phase == .locked { recording.finish() }
+        if recording.phase == .arming {
+            recording.discard()
+        } else if recording.phase == .holding || recording.phase == .locked {
+            recording.finish()
+        }
     }
 
     private func sendText() {
@@ -259,12 +293,5 @@ struct ComposerBar: View {
     private func sendVoice() {
         let context = mode
         Task { if await recording.send(using: onSendVoice), mode == context { mode = nil } }
-    }
-}
-
-private struct AttachPressStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.4 : 1)
-            .animation(.easeOut(duration: configuration.isPressed ? 0 : 0.2), value: configuration.isPressed)
     }
 }

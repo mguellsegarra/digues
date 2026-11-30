@@ -1,5 +1,6 @@
 import AVFoundation
 import Photos
+import Synchronization
 import UIKit
 import UniformTypeIdentifiers
 
@@ -40,7 +41,7 @@ enum AttachmentExport {
     }
 
     /// Raw bytes picked through PhotosUI (the fallback picker and "Select from Gallery").
-    static func write(_ data: Data, type: UTType?, asFile: Bool) async throws -> OutgoingAttachment {
+    @concurrent static func write(_ data: Data, type: UTType?, asFile: Bool) async throws -> OutgoingAttachment {
         let viewtype = viewtype(for: type, asFile: asFile)
         let ext = type?.preferredFilenameExtension ?? "bin"
         let name = "\(viewtype == "Video" ? "VID" : "IMG")_\(stamp())"
@@ -65,7 +66,7 @@ enum AttachmentExport {
 
     // MARK: - PhotoKit
 
-    static func export(_ asset: PHAsset, asFile: Bool) async throws -> OutgoingAttachment {
+    @concurrent static func export(_ asset: PHAsset, asFile: Bool) async throws -> OutgoingAttachment {
         if asFile { return try await exportOriginal(asset) }
         if asset.mediaType == .video {
             let source = try await avAsset(for: asset)
@@ -94,7 +95,7 @@ enum AttachmentExport {
     }
 
     /// Re-encodes to the default video quality (see VideoCompressor).
-    static func compressVideo(_ asset: AVAsset, filename: String) async throws -> URL {
+    @concurrent static func compressVideo(_ asset: AVAsset, filename: String) async throws -> URL {
         let url = try privateURL(filename: filename)
         try await VideoCompressor.compress(asset, to: url)
         return url
@@ -102,8 +103,10 @@ enum AttachmentExport {
 
     private static func exportOriginal(_ asset: PHAsset) async throws -> OutgoingAttachment {
         let resources = PHAssetResource.assetResources(for: asset)
-        guard let resource = resources.first(where: { [.photo, .video, .fullSizePhoto, .fullSizeVideo].contains($0.type) })
-                ?? resources.first else { throw ExportError.noData }
+        guard
+            let resource = resources.first(where: { [.photo, .video, .fullSizePhoto, .fullSizeVideo].contains($0.type) })
+                ?? resources.first
+        else { throw ExportError.noData }
         let url = try privateURL(filename: resource.originalFilename)
         let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = true
@@ -120,9 +123,10 @@ enum AttachmentExport {
         options.isNetworkAccessAllowed = true
         options.version = .current
         options.deliveryMode = .highQualityFormat
-        return try await withCheckedThrowingContinuation { continuation in
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, uti, _, _ in
-                if let data { continuation.resume(returning: (data, uti)) } else { continuation.resume(throwing: ExportError.noData) }
+        let manager = PHImageManager.default()
+        return try await photoRequest(manager) { finish in
+            manager.requestImageDataAndOrientation(for: asset, options: options) { data, uti, _, _ in
+                finish(data.map { .success(($0, uti)) } ?? .failure(ExportError.noData))
             }
         }
     }
@@ -134,9 +138,10 @@ enum AttachmentExport {
         options.deliveryMode = .highQualityFormat
         // The asset is handed over once and only read afterwards.
         struct Handoff: @unchecked Sendable { let asset: AVAsset }
-        let handoff: Handoff = try await withCheckedThrowingContinuation { continuation in
-            PHImageManager.default().requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
-                if let avAsset { continuation.resume(returning: Handoff(asset: avAsset)) } else { continuation.resume(throwing: ExportError.noData) }
+        let manager = PHImageManager.default()
+        let handoff: Handoff = try await photoRequest(manager) { finish in
+            manager.requestAVAsset(forVideo: asset, options: options) { avAsset, _, _ in
+                finish(avAsset.map { .success(Handoff(asset: $0)) } ?? .failure(ExportError.noData))
             }
         }
         return handoff.asset
@@ -146,5 +151,65 @@ enum AttachmentExport {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyyMMdd_HHmmss"
         return formatter.string(from: .now)
+    }
+}
+
+/// One PhotoKit request as an async call. Only the first `finish` resumes the caller (PhotoKit can call a
+/// handler more than once), and cancelling the task cancels the request.
+nonisolated func photoRequest<Value: Sendable>(
+    _ manager: PHImageManager,
+    _ start: (_ finish: @escaping @Sendable (Result<Value, any Error>) -> Void) -> PHImageRequestID
+) async throws -> Value {
+    let pending = PendingPhotoRequest<Value>()
+    return try await withTaskCancellationHandler {
+        try await withCheckedThrowingContinuation { continuation in
+            guard pending.begin(continuation) else { return }
+            let id = start { pending.finish($0) }
+            if pending.started(id) { manager.cancelImageRequest(id) }
+        }
+    } onCancel: {
+        if let id = pending.cancel() { manager.cancelImageRequest(id) }
+    }
+}
+
+private nonisolated final class PendingPhotoRequest<Value: Sendable>: Sendable {
+    private struct State {
+        var continuation: CheckedContinuation<Value, any Error>?
+        var id: PHImageRequestID?
+        var isCancelled = false
+    }
+    private let state = Mutex(State())
+
+    /// False when the task was cancelled before the request could start.
+    func begin(_ continuation: CheckedContinuation<Value, any Error>) -> Bool {
+        let cancelled = state.withLock { state in
+            if !state.isCancelled { state.continuation = continuation }
+            return state.isCancelled
+        }
+        if cancelled { continuation.resume(throwing: CancellationError()) }
+        return !cancelled
+    }
+
+    /// True when the task was cancelled while the request was starting.
+    func started(_ id: PHImageRequestID) -> Bool {
+        state.withLock { state in
+            state.id = id
+            return state.isCancelled
+        }
+    }
+
+    func finish(_ result: Result<Value, any Error>) {
+        let continuation = state.withLock { $0.continuation.take() }
+        continuation?.resume(with: result)
+    }
+
+    /// Resumes the caller now (PhotoKit may stay silent after a cancel) and returns the request to cancel.
+    func cancel() -> PHImageRequestID? {
+        let id = state.withLock { state in
+            state.isCancelled = true
+            return state.id
+        }
+        finish(.failure(CancellationError()))
+        return id
     }
 }

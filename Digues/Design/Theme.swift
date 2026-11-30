@@ -405,12 +405,16 @@ public extension DiguesTheme {
             self.unreadBannerText = unreadBannerText
             self.groupAuthorPalette = groupAuthorPalette
             // Day themes derive reactions from the side's control colour (10% / 12% inactive tint).
-            self.incomingReaction = incomingReaction ?? ReactionColors(
-                inactiveBackground: incomingAccentText.opacity(0.1), inactiveForeground: incomingAccentText,
-                activeBackground: incomingAccentText, activeForeground: nil)
-            self.outgoingReaction = outgoingReaction ?? ReactionColors(
-                inactiveBackground: outgoingAccentControl.opacity(0.12), inactiveForeground: outgoingAccentControl,
-                activeBackground: outgoingAccentControl, activeForeground: nil)
+            self.incomingReaction =
+                incomingReaction
+                ?? ReactionColors(
+                    inactiveBackground: incomingAccentText.opacity(0.1), inactiveForeground: incomingAccentText,
+                    activeBackground: incomingAccentText, activeForeground: nil)
+            self.outgoingReaction =
+                outgoingReaction
+                ?? ReactionColors(
+                    inactiveBackground: outgoingAccentControl.opacity(0.12), inactiveForeground: outgoingAccentControl,
+                    activeBackground: outgoingAccentControl, activeForeground: nil)
             self.incomingFileTitle = incomingFileTitle ?? incomingAccentText
             self.incomingFileDescription = incomingFileDescription ?? incomingSecondaryText
             self.outgoingFileTitle = outgoingFileTitle ?? outgoingText
@@ -816,10 +820,12 @@ public extension DiguesTheme {
             unreadBannerBackground: Color(hex: 0x1B1B1B),
             unreadBannerStroke: nil,
             unreadBannerText: Color(hex: 0xFFFFFF),
-            incomingReaction: .init(inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
-                                    activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
-            outgoingReaction: .init(inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.10), inactiveForeground: Color(hex: 0xFFFFFF),
-                                    activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
+            incomingReaction: .init(
+                inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
+                activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
+            outgoingReaction: .init(
+                inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.10), inactiveForeground: Color(hex: 0xFFFFFF),
+                activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
             incomingFileTitle: Color(hex: 0xFFFFFF)
         ),
         composer: ComposerColors(
@@ -942,10 +948,12 @@ public extension DiguesTheme {
             unreadBannerBackground: Color(hex: 0x221821),
             unreadBannerStroke: nil,
             unreadBannerText: Color(hex: 0xA892A5),
-            incomingReaction: .init(inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
-                                    activeBackground: Color(hex: 0xD860C4), activeForeground: Color(hex: 0xFFFFFF)),
-            outgoingReaction: .init(inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.10), inactiveForeground: Color(hex: 0xFFFFFF),
-                                    activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil)
+            incomingReaction: .init(
+                inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
+                activeBackground: Color(hex: 0xD860C4), activeForeground: Color(hex: 0xFFFFFF)),
+            outgoingReaction: .init(
+                inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.10), inactiveForeground: Color(hex: 0xFFFFFF),
+                activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil)
         ),
         composer: ComposerColors(
             inputFill: Color(hex: 0x221821),
@@ -986,15 +994,8 @@ private enum DiguesThemeConfiguration: Sendable, Hashable {
     case fixed(DiguesTheme)
 }
 
-private struct DiguesThemeConfigurationKey: EnvironmentKey {
-    static let defaultValue: DiguesThemeConfiguration = .adaptive(light: .classic, dark: .night)
-}
-
 private extension EnvironmentValues {
-    var diguesThemeConfiguration: DiguesThemeConfiguration {
-        get { self[DiguesThemeConfigurationKey.self] }
-        set { self[DiguesThemeConfigurationKey.self] = newValue }
-    }
+    @Entry var diguesThemeConfiguration: DiguesThemeConfiguration = .adaptive(light: .classic, dark: .night)
 }
 
 public extension EnvironmentValues {

@@ -15,7 +15,9 @@ struct AppearanceSettingsView: View {
                     .listRowInsets(EdgeInsets())
                 themeRow
                 accentRow
-                TabNavigationLink { ChatBackgroundView() } label: {
+                TabNavigationLink {
+                    ChatBackgroundView()
+                } label: {
                     SettingsRow(title: "Chat Background", icon: "photo.fill", color: .cyan)
                 }
             }
@@ -40,9 +42,7 @@ struct AppearanceSettingsView: View {
     /// System colours and the wallpaper canvas change without animation when the theme or appearance flips,
     /// so a snapshot of the old look fades out over the new one and everything crossfades together.
     private static func crossfadeWindow(_ change: () -> Void) {
-        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            .flatMap(\.windows).first(where: \.isKeyWindow)
-        guard let window, let snapshot = window.snapshotView(afterScreenUpdates: false) else {
+        guard let window = UIApplication.shared.activeWindow, let snapshot = window.snapshotView(afterScreenUpdates: false) else {
             change()
             return
         }
@@ -62,11 +62,15 @@ struct AppearanceSettingsView: View {
         let current = appearance.settings.preset(isDark: isDark)
         return HStack(spacing: 0) {
             ForEach(DiguesThemePreset.allCases) { preset in
-                Button { update { $0.select(preset, currentlyDark: isDark) } } label: {
+                Button {
+                    update { $0.select(preset, currentlyDark: isDark) }
+                } label: {
                     VStack(spacing: 6) {
                         WallpaperThumbnail()
-                            .frame(width: DiguesMetrics.Appearance.themeThumbnailSize.width,
-                                   height: DiguesMetrics.Appearance.themeThumbnailSize.height)
+                            .frame(
+                                width: DiguesMetrics.Appearance.themeThumbnailSize.width,
+                                height: DiguesMetrics.Appearance.themeThumbnailSize.height
+                            )
                             .environment(\.diguesTheme, appearance.theme(preset))
                             .selectionRing(preset == current, color: theme.accent)
                         Text(preset.displayName)
@@ -95,7 +99,9 @@ struct AppearanceSettingsView: View {
             ForEach(choices, id: \.?.id) { choice in
                 let hex = choice?.hex(isDark: current.isDark)
                 let color = hex.map { Color(hex: $0) } ?? current.theme.accent
-                Button { update { $0.accents[current.rawValue] = hex } } label: {
+                Button {
+                    update { $0.accents[current.rawValue] = hex }
+                } label: {
                     AccentCircle(color: color, isSelected: hex == selected)
                         .frame(maxWidth: .infinity)
                 }
@@ -113,11 +119,14 @@ struct AppearanceSettingsView: View {
     private var nightModeSection: some View {
         let settings = appearance.settings
         return Section {
-            Toggle("Match System Appearance", isOn: Binding {
-                settings.followsSystem
-            } set: { on in
-                update { $0.setFollowsSystem(on, currentlyDark: isDark) }
-            })
+            Toggle(
+                "Match System Appearance",
+                isOn: Binding {
+                    settings.followsSystem
+                } set: { on in
+                    update { $0.setFollowsSystem(on, currentlyDark: isDark) }
+                }
+            )
             .font(DiguesTypography.listRowTitle)
             .tint(theme.list.switchOn)
             if settings.followsSystem {
@@ -127,19 +136,25 @@ struct AppearanceSettingsView: View {
         } header: {
             Text("Night Mode")
         } footer: {
-            Text(settings.followsSystem
-                 ? "The day theme shows in light mode and the night theme in dark mode."
-                 : "\(settings.fixedTheme.displayName) shows all the time.")
+            Text(
+                settings.followsSystem
+                    ? "The day theme shows in light mode and the night theme in dark mode."
+                    : "\(settings.fixedTheme.displayName) shows all the time.")
         }
     }
 
-    private func themePicker(_ title: LocalizedStringKey, selection: WritableKeyPath<AppearanceSettings, DiguesThemePreset>,
-                             dark: Bool) -> some View {
-        Picker(title, selection: Binding {
-            appearance.settings[keyPath: selection]
-        } set: { preset in
-            update { $0[keyPath: selection] = preset }
-        }) {
+    private func themePicker(
+        _ title: LocalizedStringKey, selection: WritableKeyPath<AppearanceSettings, DiguesThemePreset>,
+        dark: Bool
+    ) -> some View {
+        Picker(
+            title,
+            selection: Binding {
+                appearance.settings[keyPath: selection]
+            } set: { preset in
+                update { $0[keyPath: selection] = preset }
+            }
+        ) {
             ForEach(DiguesThemePreset.allCases.filter { $0.isDark == dark }) { Text($0.displayName).tag($0) }
         }
         .font(DiguesTypography.listRowTitle)
@@ -237,8 +252,9 @@ struct AccentCircle: View {
                 .opacity(isSelected ? 1 : 0)
             Circle()
                 .fill(color)
-                .frame(width: isSelected ? DiguesMetrics.Appearance.accentInnerSize : DiguesMetrics.Appearance.accentCircleSize,
-                       height: isSelected ? DiguesMetrics.Appearance.accentInnerSize : DiguesMetrics.Appearance.accentCircleSize)
+                .frame(
+                    width: isSelected ? DiguesMetrics.Appearance.accentInnerSize : DiguesMetrics.Appearance.accentCircleSize,
+                    height: isSelected ? DiguesMetrics.Appearance.accentInnerSize : DiguesMetrics.Appearance.accentCircleSize)
         }
         .frame(width: DiguesMetrics.Appearance.accentCircleSize, height: DiguesMetrics.Appearance.accentCircleSize)
     }

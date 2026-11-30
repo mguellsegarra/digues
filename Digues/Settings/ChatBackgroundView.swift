@@ -33,10 +33,14 @@ struct ChatBackgroundView: View {
                     SettingsRow(title: "Choose from Photos", icon: "photo.on.rectangle", color: .blue)
                 }
                 // Open the preview on a starting point; its colour wells do the rest.
-                Button { previewing = solids[0] } label: {
+                Button {
+                    previewing = solids[0]
+                } label: {
                     SettingsRow(title: "Set a Color", icon: "paintpalette.fill", color: .orange)
                 }
-                Button { previewing = gradients[0] } label: {
+                Button {
+                    previewing = gradients[0]
+                } label: {
                     SettingsRow(title: "Set a Gradient", icon: "circle.lefthalf.filled", color: .purple)
                 }
                 let isDefault = appearance.settings.background(preset, chat: chat) == nil
@@ -66,7 +70,7 @@ struct ChatBackgroundView: View {
                     withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(applied, preset, chat: chat) }
                 }
                 previewing = nil
-                appearance.pruneFiles() // a photo picked and then cancelled
+                appearance.pruneFiles()  // a photo picked and then cancelled
             }
         }
         .onChange(of: photoItem) { _, item in
@@ -74,28 +78,28 @@ struct ChatBackgroundView: View {
             photoItem = nil
             Task {
                 guard let data = try? await item.loadTransferable(type: Data.self),
-                      let file = appearance.importPhoto(data) else { return }
+                    let file = appearance.importPhoto(data)
+                else { return }
                 previewing = .photo(file: file, blurred: false, dimmed: preset.isDark)
             }
         }
     }
 
-    private func theme(with background: ChatBackground) -> DiguesTheme {
-        var settings = appearance.settings
-        settings.setBackground(background, preset, chat: chat)
-        return settings.theme(preset, chat: chat, photo: appearance.photo(named:))
-    }
-
     private func gallery(_ title: LocalizedStringKey, _ tiles: [ChatBackground]) -> some View {
         Section {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DiguesMetrics.Appearance.gallerySpacing),
-                                     count: 3),
-                      spacing: DiguesMetrics.Appearance.gallerySpacing) {
+            LazyVGrid(
+                columns: Array(
+                    repeating: GridItem(.flexible(), spacing: DiguesMetrics.Appearance.gallerySpacing),
+                    count: 3),
+                spacing: DiguesMetrics.Appearance.gallerySpacing
+            ) {
                 ForEach(tiles, id: \.self) { background in
-                    Button { previewing = background } label: {
+                    Button {
+                        previewing = background
+                    } label: {
                         WallpaperThumbnail()
                             .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
-                            .environment(\.diguesTheme, theme(with: background))
+                            .environment(\.diguesTheme, appearance.previewTheme(preset, chat: chat, background: background))
                             .selectionRing(background == current, color: theme.accent)
                     }
                     .buttonStyle(.plain)
@@ -184,10 +188,14 @@ struct ChatBackgroundView: View {
         [0x68AF9D, 0x8388CA, 0xA678BB, 0x6496C0],
         [0xA46880, 0xC28B93, 0xAB657C, 0x865677],
     ]
-    private static let lightSolids: [UInt32] = [0xFFFFFF, 0xF2EFE9, 0xDCEBDD, 0xD6E6F5, 0xF5DDE6, 0xE8E0F5, 0xF7EBC9,
-                                                   0xF8F6EF, 0xEAE2D4, 0xD9EBE6, 0xDBE8F1, 0xF0DADC, 0xE5DDED]
-    private static let darkSolids: [UInt32] = [0x000000, 0x1C1C1E, 0x1B2A1F, 0x14213D, 0x2A1626, 0x231B33, 0x2E2414,
-                                                  0x16191D, 0x121B30, 0x172921, 0x302321, 0x291E2C, 0x112A31]
+    private static let lightSolids: [UInt32] = [
+        0xFFFFFF, 0xF2EFE9, 0xDCEBDD, 0xD6E6F5, 0xF5DDE6, 0xE8E0F5, 0xF7EBC9,
+        0xF8F6EF, 0xEAE2D4, 0xD9EBE6, 0xDBE8F1, 0xF0DADC, 0xE5DDED,
+    ]
+    private static let darkSolids: [UInt32] = [
+        0x000000, 0x1C1C1E, 0x1B2A1F, 0x14213D, 0x2A1626, 0x231B33, 0x2E2414,
+        0x16191D, 0x121B30, 0x172921, 0x302321, 0x291E2C, 0x112A31,
+    ]
 
     static func label(for background: ChatBackground) -> String {
         switch background {
@@ -206,16 +214,21 @@ extension ChatBackground: Identifiable {
 /// Full preview of one background with sample messages and its controls. Nothing changes until Apply.
 struct ChatBackgroundPreview: View {
     let preset: DiguesThemePreset
-    var chat: String?
-    @State var draft: ChatBackground
+    let chat: String?
+    @State private var draft: ChatBackground
     /// The applied background, or nil on Cancel.
     let onFinish: (ChatBackground?) -> Void
     @Environment(AppearanceStore.self) private var appearance
 
+    init(preset: DiguesThemePreset, chat: String?, draft: ChatBackground, onFinish: @escaping (ChatBackground?) -> Void) {
+        self.preset = preset
+        self.chat = chat
+        _draft = State(initialValue: draft)
+        self.onFinish = onFinish
+    }
+
     var body: some View {
-        var settings = appearance.settings
-        settings.setBackground(draft, preset, chat: chat)
-        let theme = settings.theme(preset, chat: chat, photo: appearance.photo(named:))
+        let theme = appearance.previewTheme(preset, chat: chat, background: draft)
 
         return NavigationStack {
             AppearancePreviewCard()
@@ -246,16 +259,33 @@ struct ChatBackgroundPreview: View {
                 colorSlots(colors) { draft = .pattern(id: id, colors: $0, intensity: intensity) }
                 HStack(spacing: 12) {
                     Text("Intensity")
-                    Slider(value: Binding { intensity } set: { draft = .pattern(id: id, colors: colors, intensity: $0) },
-                           in: -1...1)
+                    Slider(
+                        value: Binding {
+                            intensity
+                        } set: {
+                            draft = .pattern(id: id, colors: colors, intensity: $0)
+                        },
+                        in: -1...1)
                 }
             case .gradient(let colors):
                 colorSlots(colors) { draft = .gradient(colors: $0) }
             case .solid(let hex):
                 colorSlots([hex], adjustable: false) { draft = .solid($0[0]) }
             case .photo(let file, let blurred, let dimmed):
-                Toggle("Blur", isOn: Binding { blurred } set: { draft = .photo(file: file, blurred: $0, dimmed: dimmed) })
-                Toggle("Dim", isOn: Binding { dimmed } set: { draft = .photo(file: file, blurred: blurred, dimmed: $0) })
+                Toggle(
+                    "Blur",
+                    isOn: Binding {
+                        blurred
+                    } set: {
+                        draft = .photo(file: file, blurred: $0, dimmed: dimmed)
+                    })
+                Toggle(
+                    "Dim",
+                    isOn: Binding {
+                        dimmed
+                    } set: {
+                        draft = .photo(file: file, blurred: blurred, dimmed: $0)
+                    })
             }
         }
         .font(DiguesTypography.listRowTitle)
@@ -267,14 +297,16 @@ struct ChatBackgroundPreview: View {
     }
 
     private func patternChooser(selected: String, colors: [UInt32], intensity: Double) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal) {
             HStack(spacing: DiguesMetrics.Appearance.gallerySpacing) {
                 ForEach(WallpaperPattern.available, id: \.self) { id in
                     let background = ChatBackground.pattern(id: id, colors: colors, intensity: intensity)
-                    Button { draft = background } label: {
+                    Button {
+                        draft = background
+                    } label: {
                         WallpaperThumbnail()
                             .frame(width: 44, height: 64)
-                            .environment(\.diguesTheme, theme(with: background))
+                            .environment(\.diguesTheme, appearance.previewTheme(preset, chat: chat, background: background))
                             .selectionRing(id == selected, color: appearanceAccent)
                     }
                     .buttonStyle(.plain)
@@ -282,31 +314,31 @@ struct ChatBackgroundPreview: View {
                 }
             }
         }
+        .scrollIndicators(.hidden)
         .scrollClipDisabled()
     }
 
     private var appearanceAccent: Color { appearance.theme(preset, chat: chat).accent }
 
-    private func theme(with background: ChatBackground) -> DiguesTheme {
-        var settings = appearance.settings
-        settings.setBackground(background, preset, chat: chat)
-        return settings.theme(preset, chat: chat, photo: appearance.photo(named:))
-    }
-
     /// One colour well per gradient colour, plus add / remove buttons (1–4 colours).
-    private func colorSlots(_ colors: [UInt32], adjustable: Bool = true,
-                            set: @escaping ([UInt32]) -> Void) -> some View {
+    private func colorSlots(
+        _ colors: [UInt32], adjustable: Bool = true,
+        set: @escaping ([UInt32]) -> Void
+    ) -> some View {
         HStack(spacing: 12) {
             Text(colors.count == 1 ? "Color" : "Colors")
             Spacer(minLength: 0)
             ForEach(colors.indices, id: \.self) { index in
-                ColorPicker("Color \(index + 1)", selection: Binding {
-                    Color(hex: colors[index])
-                } set: { color in
-                    var colors = colors
-                    colors[index] = color.rgbHex
-                    set(colors)
-                }, supportsOpacity: false)
+                ColorPicker(
+                    "Color \(index + 1)",
+                    selection: Binding {
+                        Color(hex: colors[index])
+                    } set: { color in
+                        var colors = colors
+                        colors[index] = color.rgbHex
+                        set(colors)
+                    }, supportsOpacity: false
+                )
                 .labelsHidden()
                 .frame(width: DiguesMetrics.Appearance.colorSlotSize, height: DiguesMetrics.Appearance.colorSlotSize)
             }

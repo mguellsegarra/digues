@@ -3,7 +3,7 @@ import SwiftUI
 /// Settings → Privacy and Security.
 struct PrivacySettingsView: View {
     /// The link preview renderer reads the same key; off by default.
-    @AppStorage("linkPreviewsEnabled") var linkPreviewsEnabled = false
+    @AppStorage("linkPreviewsEnabled") private var linkPreviewsEnabled = false
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -14,7 +14,9 @@ struct PrivacySettingsView: View {
                     .tint(theme.list.switchOn)
                     .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             } footer: {
-                Text("Previews are generated on this device. To build one, Digues contacts the linked website, which can see your IP address.")
+                Text(
+                    "Previews are generated on this device. To build one, Digues contacts the linked website, which can see your IP address."
+                )
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
