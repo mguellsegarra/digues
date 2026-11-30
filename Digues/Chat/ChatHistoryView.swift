@@ -120,6 +120,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.backgroundColor = .clear
         collectionView.keyboardDismissMode = .interactive
         collectionView.contentInsetAdjustmentBehavior = .never
+        // setInsets already counts the bars; the system would add the safe area on top and float the indicator.
+        collectionView.automaticallyAdjustsScrollIndicatorInsets = false
         collectionView.transform = Self.flip
         // System scroll-edge blur doesn't understand the flipped list and fogs the whole history.
         collectionView.topEdgeEffect.isHidden = true
