@@ -1,20 +1,18 @@
 import Chatmail
+import Photos
 import QuickLook
 import SwiftUI
 
 /// A conversation, drawn with its own accent and background when it has them.
 struct ChatScreen: View {
     let session: CoreSession
-    let accountId: Int
-    let chatId: Int
+    let store: ChatStore
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     var seed: ChatListItem? = nil
-    @Environment(AppearanceStore.self) private var appearance
 
     var body: some View {
-        let chat = AppearanceSettings.chatKey(accountId: accountId, chatId: chatId)
-        ChatScreenContent(session: session, accountId: accountId, chatId: chatId, seed: seed)
-            .diguesTheme(light: appearance.theme(isDark: false, chat: chat), dark: appearance.theme(isDark: true, chat: chat))
+        ChatScreenContent(session: session, store: store, seed: seed)
+            .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId))
     }
 }
 
@@ -22,23 +20,26 @@ private struct ChatScreenContent: View {
     let session: CoreSession
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     let seed: ChatListItem?
-    @State private var store: ChatStore
+    private let store: ChatStore
     @State private var eventToken: UUID?
     @State private var composerMode: ComposerMode?
     @State private var showsAttachments = false
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
-    @State private var showsInfo = false
-    @State private var infoExpandsAvatar = false
+    @Environment(\.tabRouter) private var tabRouter
+    @State private var loadingInfo = false
+    /// The profile's store, loaded before its first push and kept for later ones.
+    @State private var infoStore: PeerInfoStore?
+    /// The attachment sheet's photo library, started before the sheet shows.
+    @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
     @State private var headerShown = false
     @Environment(\.diguesTheme) private var theme
 
-    init(session: CoreSession, accountId: Int, chatId: Int, seed: ChatListItem? = nil) {
+    init(session: CoreSession, store: ChatStore, seed: ChatListItem? = nil) {
         self.session = session
         self.seed = seed
-        _store = State(initialValue: ChatPreload.take(accountId: accountId, chatId: chatId)
-                       ?? ChatStore(client: session.client, accountId: accountId, chatId: chatId))
+        self.store = store
     }
 
     var body: some View {
@@ -61,15 +62,9 @@ private struct ChatScreenContent: View {
                     .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) { headerAvatar }
             }
-            .navigationDestination(isPresented: $showsInfo) {
-                PeerInfoScreen(session: session, chatStore: store, expandAvatar: infoExpandsAvatar) { id in
-                    showsInfo = false
-                    jumpTarget = id
-                }
-            }
             .environment(\.chatActions, actions)
             .sheet(isPresented: $showsAttachments) {
-                AttachmentSheet { items, caption in
+                AttachmentSheet(library: attachmentLibrary) { items, caption in
                     let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                     // The reply went with the first attachment; keep it while nothing was sent.
                     if unsent.count < items.count { composerMode = nil }
@@ -188,14 +183,53 @@ private struct ChatScreenContent: View {
 
     /// The title and status sit in their own glass capsule between the back and avatar buttons.
     private var header: some View {
-        Button { infoExpandsAvatar = false; openInfo() } label: { headerLabel }
+        Button { openInfo(expandAvatar: false) } label: { headerLabel }
             .buttonStyle(.plain)
             .accessibilityHint("Opens the profile")
     }
 
-    private func openInfo() {
-        guard let chat = store.chat, !chat.isDeviceChat else { return }
-        showsInfo = true
+    /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
+    /// rises, so no tile fills in while it slides up.
+    private func openAttachments() {
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+        guard PhotoLibrary.hasUsageDescription, status == .authorized || status == .limited,
+              let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else {
+            attachmentLibrary = nil
+            showsAttachments = true
+            return
+        }
+        let library = PhotoLibrary()
+        attachmentLibrary = library
+        // Three columns with 1pt gaps across the sheet's width; the camera tile takes the first two rows' first column.
+        let side = (screen.bounds.width - 2) / 3
+        Task {
+            await ChatPreload.run { await library.prepare(count: 16, side: side, scale: screen.scale) }
+            showsAttachments = true
+        }
+    }
+
+    private func openInfo(expandAvatar: Bool) {
+        guard let chat = store.chat, !chat.isDeviceChat, !loadingInfo else { return }
+        if let infoStore {
+            showInfo(infoStore, expandAvatar: expandAvatar)
+            return
+        }
+        loadingInfo = true
+        let info = PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        Task {
+            await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group") }
+            infoStore = info
+            loadingInfo = false
+            showInfo(info, expandAvatar: expandAvatar)
+        }
+    }
+
+    private func showInfo(_ info: PeerInfoStore, expandAvatar: Bool) {
+        tabRouter?.push(PeerInfoScreen(session: session, chatStore: store, store: info, expandAvatar: expandAvatar) { id in
+            jumpTarget = id
+            tabRouter?.returnHere()
+        }.environment(\.chatActions, actions)
+            .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)))
     }
 
     private var headerLabel: some View {
@@ -225,7 +259,7 @@ private struct ChatScreenContent: View {
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
-        Button { infoExpandsAvatar = true; openInfo() } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
+        Button { openInfo(expandAvatar: true) } label: { avatar.frame(width: 44, height: 44).contentShape(Circle()) }
             .buttonStyle(.plain)
             .accessibilityLabel("Profile")
     }
@@ -234,9 +268,11 @@ private struct ChatScreenContent: View {
     @ViewBuilder private var topBars: some View {
         let playing = VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
         VStack(spacing: 8) {
-            if playing { ChatVoiceBar(messages: store.messages) }
+            // Glass ignores the default fade, so the bars slide in from under the navigation bar instead of popping in.
+            if playing { ChatVoiceBar(messages: store.messages).transition(.move(edge: .top).combined(with: .opacity)) }
             if let message = store.pinned.last {
                 ChatPinnedBar(message: message, count: store.pinned.count) { jumpTarget = message.id }
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .padding(.horizontal, 16)
@@ -278,7 +314,7 @@ private struct ChatScreenContent: View {
         } else if store.chat?.canSend == true {
             ComposerBar(mode: $composerMode,
                         onSendText: { text, mode in await store.send(text, mode: mode) },
-                        onAttach: { showsAttachments = true },
+                        onAttach: openAttachments,
                         onSendVoice: { url in
                             let quoting = replyTarget
                             return await store.send([OutgoingAttachment(url: url, viewtype: "Voice",

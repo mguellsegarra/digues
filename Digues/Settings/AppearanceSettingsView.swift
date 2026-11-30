@@ -15,7 +15,7 @@ struct AppearanceSettingsView: View {
                     .listRowInsets(EdgeInsets())
                 themeRow
                 accentRow
-                NavigationLink { ChatBackgroundView() } label: {
+                TabNavigationLink { ChatBackgroundView() } label: {
                     SettingsRow(title: "Chat Background", icon: "photo.fill", color: .cyan)
                 }
             }
@@ -152,8 +152,10 @@ struct AppearanceSettingsView: View {
 /// Wallpaper and three sample messages drawn with the real bubble parts, in the environment theme.
 /// The wallpaper bleeds into the safe area; callers clip it where it must stay inside a card.
 struct AppearancePreviewCard: View {
+    @Environment(\.hairline) private var hairline
+
     var body: some View {
-        VStack(spacing: DiguesMetrics.Bubble.unmergedGap) {
+        VStack(spacing: 2 * (DiguesMetrics.Bubble.clusterEndInset + hairline)) {
             SampleBubble(text: "Did you see the sunset yesterday?", direction: .incoming, time: "21:14")
             SampleBubble(text: "Yes! The whole sky turned orange 🌅", direction: .outgoing, time: "21:15", status: .read)
             SampleBubble(text: "Next time let’s watch it from the beach", direction: .incoming, time: "21:16")
@@ -179,10 +181,13 @@ struct SampleBubble: View {
         BubbleTimestampLayout(text: text) {
             Text(text)
                 .font(DiguesTypography.messageBody())
+                .lineSpacing(DiguesTypography.messageBodyLineSpacing)
+                .padding(.bottom, DiguesTypography.messageBodyLineSpacing)
                 .foregroundStyle(direction == .outgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
             BubbleTimestampView(timeText: time, isOutgoing: direction == .outgoing, status: status)
         }
         .padding(direction.textContentInsets(hairline: hairline))
+        .frame(minHeight: DiguesMetrics.Bubble.minHeight)
         .background(BubbleBackground(direction: direction, position: .standalone))
         .frame(maxWidth: .infinity, alignment: direction == .outgoing ? .trailing : .leading)
     }

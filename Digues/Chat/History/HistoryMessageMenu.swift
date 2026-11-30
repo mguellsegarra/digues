@@ -7,7 +7,7 @@ final class HistoryMessageMenu: UIViewController {
     private let actions: ChatActions
     private let imageView: UIImageView
     private let originalFrame: () -> CGRect
-    private let restore: () -> Void
+    private let setExtracted: (Bool) -> Void
     private let backdrop = UIVisualEffectView()
     private let shade = UIControl()
     private let strip = UIVisualEffectView(effect: UIGlassEffect())
@@ -22,28 +22,32 @@ final class HistoryMessageMenu: UIViewController {
     private let smallDrop = UIVisualEffectView(effect: UIGlassEffect())
     private let emojiStack = UIStackView()
     private let rows = UIStackView()
+    private let actionScroll = UIScrollView()
+    private let viewport = UILayoutGuide()
     private var buttons: [UIButton] = []
     private var hovered: UIButton?
     private var closing = false
-    private var hasOpened = false
 
-    init(message: ChatMessage, actions: ChatActions, snapshot: UIImage, fill: UIColor,
-         originalFrame: @escaping () -> CGRect, restore: @escaping () -> Void) {
+    init(message: ChatMessage, actions: ChatActions, snapshot: UIImage,
+         originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void) {
         self.message = message
         self.actions = actions
         self.originalFrame = originalFrame
-        self.restore = restore
+        self.setExtracted = setExtracted
         imageView = UIImageView(image: snapshot)
-        imageView.backgroundColor = fill
         imageView.contentMode = .scaleAspectFit
         super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .overFullScreen
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // The live conversation stays visible until its snapshot is in position.
+        view.backgroundColor = .clear
+        shade.alpha = 0
+        for panel in [card, stripContainer, smallDropContainer] { panel.alpha = 0 }
+        imageView.isHidden = true
         backdrop.isUserInteractionEnabled = false
         view.addSubview(backdrop)
         view.addSubview(shade)
@@ -52,9 +56,6 @@ final class HistoryMessageMenu: UIViewController {
                 : UIColor(red: 0, green: 10/255, blue: 38/255, alpha: 0.2)
         }
         shade.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
-        imageView.layer.cornerRadius = 16
-        imageView.clipsToBounds = true
-        view.addSubview(imageView)
         view.addSubview(stripContainer)
         largeDrop.cornerConfiguration = .capsule()
         stripContainer.contentView.addSubview(largeDrop)
@@ -96,7 +97,10 @@ final class HistoryMessageMenu: UIViewController {
         card.cornerConfiguration = .corners(radius: .fixed(30))
         card.contentView.clipsToBounds = true
         rows.axis = .vertical
-        card.contentView.addSubview(rows)
+        actionScroll.contentInsetAdjustmentBehavior = .never
+        actionScroll.delaysContentTouches = false
+        card.contentView.addSubview(actionScroll)
+        actionScroll.addSubview(rows)
         addRow("Reply", icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
         if !message.text.isEmpty {
             addRow("Copy", icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
@@ -108,7 +112,15 @@ final class HistoryMessageMenu: UIViewController {
         addRow(pinned ? "Unpin" : "Pin", icon: pinned ? "pin.slash" : "pin") { [actions, message] in actions.pin(message, !pinned) }
         addRow("Forward", icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
         addRow("Delete", icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
+        view.addSubview(imageView)
         view.accessibilityViewIsModal = true
+        view.addLayoutGuide(viewport)
+        NSLayoutConstraint.activate([
+            viewport.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            viewport.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            viewport.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor)
+        ])
     }
 
     private func addRow(_ title: String, icon: String, destructive: Bool = false, action: @escaping () -> Void) {
@@ -151,11 +163,14 @@ final class HistoryMessageMenu: UIViewController {
         shade.frame = view.bounds
         // Panels animate by transform, so they are placed by bounds and center, never by frame.
         guard !closing else { return }
-        let safe = view.bounds.inset(by: view.safeAreaInsets).insetBy(dx: 12, dy: 8)
-        let source = originalFrame()
+        let safe = viewport.layoutFrame.insetBy(dx: 12, dy: 8)
+        guard safe.width > 0, safe.height > 0 else { return }
+        let source = view.convert(originalFrame(), from: view.window)
         // Menu container: 8pt above the first and below the last 44pt row.
-        let cardHeight = rows.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height + 16
+        let fullCardHeight = rows.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height + 16
         let stripHeight: CGFloat = 46
+        let minimumPreview = min(source.height, 44, safe.height / 3)
+        let cardHeight = min(fullCardHeight, max(1, safe.height - stripHeight - 18 - 8 - minimumPreview))
         let room = max(1, safe.height - cardHeight - stripHeight - 18 - 8)
         let scale = min(1, room / max(source.height, 1), safe.width / max(source.width, 1))
         let size = CGSize(width: source.width * scale, height: source.height * scale)
@@ -185,7 +200,10 @@ final class HistoryMessageMenu: UIViewController {
 
         let cardWidth = min(220, safe.width)
         place(card, CGRect(x: alignedX(cardWidth), y: bubble.maxY + 8, width: cardWidth, height: cardHeight))
-        rows.frame = card.bounds.insetBy(dx: 0, dy: 8)
+        actionScroll.frame = card.bounds
+        actionScroll.isScrollEnabled = cardHeight < fullCardHeight
+        actionScroll.contentSize = CGSize(width: cardWidth, height: fullCardHeight)
+        rows.frame = CGRect(x: 0, y: 8, width: cardWidth, height: fullCardHeight - 16)
         stripGrowsFromLeading = !incoming
     }
 
@@ -197,36 +215,55 @@ final class HistoryMessageMenu: UIViewController {
         view.center = CGPoint(x: rect.midX, y: rect.midY)
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-        guard !hasOpened else { return }
-        hasOpened = true
+    /// Containment keeps the composer's first responder and keyboard in place while the menu is open.
+    func show(over conversation: UIViewController) {
+        var host = conversation
+        while let parent = host.parent { host = parent }
+        host.addChild(self)
+        view.frame = host.view.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.view.addSubview(view)
+        didMove(toParent: host)
         view.layoutIfNeeded()
-        shade.alpha = 0
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.performWithoutAnimation {
+            if reduceMotion {
+                imageView.alpha = 0
+            } else {
+                positionAtSource()
+                setExtracted(true)
+            }
+            imageView.isHidden = false
+        }
+        if !reduceMotion {
+            UIView.animate(springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]) {
+                for movingView in [self.imageView, self.card, self.stripContainer, self.smallDropContainer] {
+                    movingView.transform = .identity
+                }
+            }
+        }
         UIView.animate(withDuration: 0.2) {
             self.shade.alpha = 1
             self.backdrop.effect = UIBlurEffect(style: .systemUltraThinMaterial)
         }
-        UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
-        // The bubble rises from where it sat; the card grows from its top corner on the bubble's side and the
-        // strip unfolds from its end over the bubble.
-        let source = originalFrame()
-        imageView.transform = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
-            .scaledBy(x: source.width / max(1, imageView.bounds.width), y: source.height / max(1, imageView.bounds.height))
-        card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
-        stripContainer.transform = Self.grow(stripContainer.bounds.size, scale: 0.3, anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1)
-        smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01)
-        for panel in [card, stripContainer, smallDropContainer] { panel.alpha = 0 }
-        UIView.animate(springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]) {
-            self.imageView.transform = .identity
-            for panel in [self.card, self.stripContainer, self.smallDropContainer] {
-                panel.transform = .identity
-            }
-        }
         UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 1 }
+            self.imageView.alpha = 1
         }
+        UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
+    }
+
+    /// Keep the panels attached to the message throughout both the lift and its return.
+    private func positionAtSource() {
+        let source = view.convert(originalFrame(), from: view.window)
+        let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
+        imageView.transform = shift.scaledBy(x: source.width / max(1, imageView.bounds.width),
+                                             y: source.height / max(1, imageView.bounds.height))
+        card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
+            .concatenating(shift)
+        stripContainer.transform = Self.grow(stripContainer.bounds.size, scale: 0.3,
+                                            anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1).concatenating(shift)
+        smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01).concatenating(shift)
     }
 
     /// A scale about a point given in unit coordinates of the view (0,0 top-left).
@@ -241,27 +278,30 @@ final class HistoryMessageMenu: UIViewController {
     func close(reaction: Bool = false, then action: (() -> Void)? = nil) {
         guard !closing else { return }
         closing = true
-        view.isUserInteractionEnabled = false
-        let source = originalFrame()
-        // Panels ride along with the bubble while they shrink toward the corner they grew from.
-        let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
-        let cardCorner: CGFloat = message.isOutgoing ? 1 : 0
+        for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
         UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            self.imageView.transform = shift.scaledBy(x: source.width / max(1, self.imageView.bounds.width),
-                                                      y: source.height / max(1, self.imageView.bounds.height))
+            if UIAccessibility.isReduceMotionEnabled { self.imageView.alpha = 0 }
+            else { self.positionAtSource() }
             self.backdrop.effect = nil
             self.shade.alpha = 0
-            self.card.transform = Self.grow(self.card.bounds.size, scale: 0.5, anchorX: cardCorner, anchorY: 0)
-                .concatenating(shift)
-            self.stripContainer.transform = Self.grow(self.stripContainer.bounds.size, scale: 0.3,
-                                                      anchorX: self.stripGrowsFromLeading ? 0 : 1, anchorY: 1)
-                .concatenating(shift)
-            self.smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01).concatenating(shift)
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
         } completion: { _ in
-            self.restore()
-            self.dismiss(animated: false, completion: action)
+            guard self.parent != nil else { return }
+            self.removeFromConversation()
+            action?()
         }
+    }
+
+    func removeFromConversation() {
+        guard parent != nil else { return }
+        closing = true
+        willMove(toParent: nil)
+        UIView.performWithoutAnimation {
+            setExtracted(false)
+            view.removeFromSuperview()
+        }
+        removeFromParent()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
     private static func sameEmoji(_ lhs: String, _ rhs: String) -> Bool {
@@ -278,12 +318,13 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     private func expand() {
-        let picker = UIHostingController(rootView: HistoryEmojiPicker { [weak self] emoji in
-            self?.dismiss(animated: true) { self?.choose(emoji) }
+        guard let host = parent else { return }
+        let picker = UIHostingController(rootView: HistoryEmojiPicker { [weak self, weak host] emoji in
+            host?.dismiss(animated: true) { self?.choose(emoji) }
         })
         picker.sheetPresentationController?.detents = [.medium(), .large()]
         picker.sheetPresentationController?.prefersGrabberVisible = true
-        present(picker, animated: true)
+        host.present(picker, animated: true)
     }
 
     private func confirmDelete() {
@@ -300,7 +341,7 @@ final class HistoryMessageMenu: UIViewController {
         }
         alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last
-        present(alert, animated: true)
+        parent?.present(alert, animated: true)
     }
 
     @objc private func scrub(_ gesture: UIPanGestureRecognizer) {

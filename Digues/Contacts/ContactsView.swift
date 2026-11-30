@@ -4,50 +4,36 @@ import SwiftUI
 /// Contacts tab: the contact list; tapping a contact opens the chat with them.
 struct ContactsView: View {
     let session: CoreSession
-    @State private var store: ContactsStore
-    @State private var path: [Int] = []
+    @Bindable var store: ContactsStore
+    @Environment(\.tabRouter) private var router
     @State private var showsNewContact = false
-    @State private var eventToken: UUID?
-
-    init(session: CoreSession, accountId: Int) {
-        self.session = session
-        _store = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
-    }
+    @State private var searching = false
 
     var body: some View {
-        @Bindable var store = store
-        NavigationStack(path: $path) {
-            ContactList(store: store) { contact in
-                Task { if let id = try? await store.chatId(for: contact) { path.append(id) } }
-            }
-            .searchable(text: $store.query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search")
-            .navigationTitle("Contacts")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Add Contact", systemImage: "plus") { showsNewContact = true }
+        ContactList(store: store) { contact in
+            Task {
+                if let id = try? await store.chatId(for: contact) {
+                    await router?.openChat(id, session: session, accountId: store.accountId)
                 }
             }
-            .rootTabBar()
-            .navigationDestination(for: Int.self) { chatId in
-                ChatScreen(session: session, accountId: store.accountId, chatId: chatId)
+        }
+        .searchable(text: $store.query, isPresented: $searching,
+                    placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
+        .navigationTitle("Contacts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Add Contact", systemImage: "plus") { showsNewContact = true }
             }
         }
+        .rootTabBarHidden(searching)
         .sheet(isPresented: $showsNewContact) {
             NavigationStack {
-                NewContactView(client: session.client, accountId: store.accountId) { chatId in
+                NewContactView(client: session.client, accountId: store.accountId) { id in
                     showsNewContact = false
-                    path.append(chatId)
+                    Task { await router?.openChat(id, session: session, accountId: store.accountId) }
                 }
             }
-        }
-        .onAppear {
-            if eventToken == nil { eventToken = session.events.register { [store] in store.handle($0) } }
-            store.reload()
-        }
-        .onDisappear {
-            if let eventToken { session.events.unregister(eventToken) }
-            eventToken = nil
         }
     }
 }

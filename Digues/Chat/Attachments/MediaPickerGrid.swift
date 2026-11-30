@@ -13,6 +13,8 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 
     struct Album { let collection: PHAssetCollection; let count: Int }
     @ObservationIgnored let imageManager = PHCachingImageManager()
+    /// Thumbnails of the newest assets, decoded before the sheet shows so its first frame has them.
+    @ObservationIgnored private(set) var thumbnails: [String: UIImage] = [:]
 
     /// Reading the library without NSPhotoLibraryUsageDescription crashes the app, so the sheet falls back to PhotosUI.
     static var hasUsageDescription: Bool {
@@ -27,6 +29,15 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
         PHPhotoLibrary.shared().register(self)
         reload()
         reloadAlbums()
+    }
+
+    /// Starts the library and decodes the first `count` grid thumbnails at the grid's cell size.
+    func prepare(count: Int, side: CGFloat, scale: CGFloat) async {
+        await start()
+        let size = CGSize(width: side * scale, height: side * scale)
+        for asset in assets.prefix(count) {
+            thumbnails[asset.localIdentifier] = await MediaPickerCell.thumbnail(asset, manager: imageManager, size: size)
+        }
     }
 
     func select(_ collection: PHAssetCollection) {
@@ -89,6 +100,7 @@ final class PhotoLibrary: NSObject, PHPhotoLibraryChangeObserver {
 struct MediaPickerGrid: View {
     let assets: [PHAsset]
     let imageManager: PHCachingImageManager
+    var thumbnails: [String: UIImage] = [:]
     let selection: [String]
     let showsCamera: Bool
     var showsLimitedBanner = false
@@ -134,19 +146,28 @@ struct MediaPickerGrid: View {
     private func cells(_ slice: ArraySlice<PHAsset>, side: CGFloat) -> some View {
         ForEach(slice, id: \.localIdentifier) { asset in
             MediaPickerCell(asset: asset, imageManager: imageManager, side: side,
-                            number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 })
+                            number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
+                            cached: thumbnails[asset.localIdentifier])
                 .onTapGesture { onToggle(asset) }
         }
     }
 }
 
-private struct MediaPickerCell: View {
+struct MediaPickerCell: View {
     let asset: PHAsset
     let imageManager: PHCachingImageManager
     let side: CGFloat
     let number: Int?
     @State private var image: UIImage?
     @Environment(\.displayScale) private var scale
+
+    init(asset: PHAsset, imageManager: PHCachingImageManager, side: CGFloat, number: Int?, cached: UIImage? = nil) {
+        self.asset = asset
+        self.imageManager = imageManager
+        self.side = side
+        self.number = number
+        _image = State(initialValue: cached)
+    }
 
     var body: some View {
         Color(uiColor: .secondarySystemFill)
@@ -165,7 +186,12 @@ private struct MediaPickerCell: View {
             .accessibilityElement()
             .accessibilityLabel(asset.mediaType == .video ? "Video" : "Photo")
             .accessibilityAddTraits(number != nil ? [.isButton, .isSelected] : .isButton)
-            .task(id: asset.localIdentifier) { image = await thumbnail() }
+            .task(id: asset.localIdentifier) {
+                // A prepared thumbnail is replaced by the same picture at the exact cell size, never by a placeholder.
+                if let sharp = await Self.thumbnail(asset, manager: imageManager, size: CGSize(width: side * scale, height: side * scale)) {
+                    image = sharp
+                }
+            }
     }
 
     /// MediaPickerGridCellLayer: 19pt type icon at (0, 1) over a top-left corner shadow, 11pt semibold duration
@@ -193,14 +219,13 @@ private struct MediaPickerCell: View {
         .allowsHitTesting(false)
     }
 
-    private func thumbnail() async -> UIImage? {
+    static func thumbnail(_ asset: PHAsset, manager: PHCachingImageManager, size: CGSize) async -> UIImage? {
         let options = PHImageRequestOptions()
         options.deliveryMode = .highQualityFormat
         options.resizeMode = .fast
         options.isNetworkAccessAllowed = true
-        let size = CGSize(width: side * scale, height: side * scale)
         return await withCheckedContinuation { continuation in
-            imageManager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill, options: options) { image, _ in
+            manager.requestImage(for: asset, targetSize: size, contentMode: .aspectFill, options: options) { image, _ in
                 continuation.resume(returning: image)
             }
         }

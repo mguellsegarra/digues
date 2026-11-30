@@ -45,7 +45,11 @@ struct ComposerBar: View {
                 if let mode {
                     ComposerAccessory(mode: mode) { self.mode = nil }
                         .disabled(recording.phase == .sending)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                        // The card grows and shrinks while the keyboard moves the bar on its own curve, so the panel
+                        // shows only once the card has room for it and leaves before it shrinks; otherwise its text
+                        // crosses the input field's placeholder.
+                        .transition(.asymmetric(insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
+                                                removal: .identity))
                 }
                 HStack(alignment: .bottom, spacing: 0) {
                     if recordingVisible {

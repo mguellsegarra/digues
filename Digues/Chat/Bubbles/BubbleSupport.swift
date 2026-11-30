@@ -106,12 +106,14 @@ enum ReactionFooterPacking {
 /// reaction rows under it; the date is right-aligned to the final width.
 struct ReactionFooterLayout: Layout {
     var hasText = false
+    var fillsWidth = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .greatestFiniteMagnitude
         let text = textSize(subviews, width: proposal.width)
         let footer = pack(width: width, subviews: subviews).size
-        return CGSize(width: max(text.width, footer.width), height: text.height + footer.height)
+        let columnWidth = fillsWidth && width.isFinite ? proposal.width : nil
+        return CGSize(width: columnWidth ?? max(text.width, footer.width), height: text.height + footer.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -220,7 +222,7 @@ private struct FillsColumnKey: LayoutValueKey {
 
 extension View {
     /// Inside `BubbleColumnLayout`: counts with its natural width, then stretches to the column (a reply block).
-    func fillsBubbleColumn() -> some View { layoutValue(key: FillsColumnKey.self, value: true) }
+    func fillsBubbleColumn(_ fills: Bool = true) -> some View { layoutValue(key: FillsColumnKey.self, value: fills) }
 }
 
 /// Leading-aligned VStack whose width comes from its content; `fillsBubbleColumn` children then take that width

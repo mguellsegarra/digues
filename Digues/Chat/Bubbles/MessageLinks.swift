@@ -63,8 +63,9 @@ enum MessageLinks {
         let frame = CTFramesetterCreateFrame(setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width + 1, height: 100_000),
                                                                       transform: nil), nil)
         let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+        let lineStride = font.lineHeight + DiguesTypography.messageLineSpacing(for: font)
         for (index, line) in lines.enumerated() {
-            let top = CGFloat(index) * font.lineHeight
+            let top = CGFloat(index) * lineStride
             guard point.y >= top, point.y < top + font.lineHeight else { continue }
             let range = CTLineGetStringRange(line)
             var position = CTLineGetStringIndexForPosition(line, CGPoint(x: point.x, y: 0))

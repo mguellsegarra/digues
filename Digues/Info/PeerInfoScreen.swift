@@ -22,7 +22,7 @@ struct PeerInfoScreen: View {
     @State private var confirmation: Confirmation?
     @State private var eventToken: UUID?
     @State private var copied = false
-    @State private var showsBackground = false
+    @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -32,14 +32,16 @@ struct PeerInfoScreen: View {
     }
 
     /// `expandAvatar` opens with the photo already expanded (the chat's avatar button does that).
-    init(session: CoreSession, chatStore: ChatStore, expandAvatar: Bool = false, onJump: @escaping (Int) -> Void) {
+    /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
+    init(session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, expandAvatar: Bool = false,
+         onJump: @escaping (Int) -> Void) {
         self.session = session
         _isExpanded = State(initialValue: expandAvatar && chatStore.chat.map(Self.hasPhoto) == true)
         _loadedPhoto = State(initialValue: Self.loadPhoto(chatStore.chat?.profileImage))
         self.chatStore = chatStore
         self.onJump = onJump
-        _store = State(initialValue: PeerInfoStore(client: session.client, accountId: chatStore.accountId,
-                                                   chatId: chatStore.chatId))
+        _store = State(initialValue: store ?? PeerInfoStore(client: session.client, accountId: chatStore.accountId,
+                                                            chatId: chatStore.chatId))
     }
 
     private var chat: ChatInfo? { chatStore.chat }
@@ -138,9 +140,6 @@ struct PeerInfoScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
-        }
-        .navigationDestination(isPresented: $showsBackground) {
-            ChatBackgroundView(chat: AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
         }
         .sheet(isPresented: $showsSearch) {
             PeerInfoSearch(store: store) { id in
@@ -304,7 +303,10 @@ struct PeerInfoScreen: View {
             actionButton("search", icon: "magnifyingglass") { showsSearch = true }
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
                 Menu {
-                    Button("Change Background", systemImage: "paintbrush") { showsBackground = true }
+                    Button("Change Background", systemImage: "paintbrush") {
+                        let chat = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                        router?.push(ChatBackgroundView(chat: chat).appearanceTheme(chat: chat))
+                    }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
                         Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmation = .leave }
@@ -625,6 +627,11 @@ private struct PeerInfoMediaCell: View {
     let message: ChatMessage
     @State private var entry: BubbleImageCache.Entry?
 
+    init(message: ChatMessage) {
+        self.message = message
+        _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
+    }
+
     var body: some View {
         Color.gray.opacity(0.15)
             .aspectRatio(1, contentMode: .fit)
@@ -645,7 +652,7 @@ private struct PeerInfoMediaCell: View {
             }
             .contentShape(Rectangle())
             .task(id: message.file) {
-                if let file = message.file { entry = await BubbleImageCache.load(file, isVideo: message.viewType == "Video") }
+                if let file = message.file, entry == nil { entry = await BubbleImageCache.load(file, isVideo: message.viewType == "Video") }
             }
             .accessibilityElement()
             .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")

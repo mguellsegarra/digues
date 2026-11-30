@@ -2,18 +2,33 @@ import Chatmail
 import PhotosUI
 import SwiftUI
 
+struct SettingsProfile {
+    var name: String
+    var address: String
+    var bio: String
+    var avatar: UIImage?
+
+    static func load(_ client: RPCClient, accountId: Int) async -> Self {
+        async let name = client.getConfig(accountId: accountId, key: "displayname")
+        async let bio = client.getConfig(accountId: accountId, key: "selfstatus")
+        async let addresses = client.listTransports(accountId: accountId)
+        async let ownContact = client.getContact(accountId: accountId, contactId: 1)
+        let path = (try? await ownContact)?.profileImage
+        return Self(name: (try? await name) ?? "",
+                    address: (try? await addresses)?.map(\.addr).joined(separator: ", ") ?? "",
+                    bio: (try? await bio) ?? "",
+                    avatar: path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) })
+    }
+}
+
 /// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar
 /// header, inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
 struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
-    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
-    @State private var path = NavigationPath()
-    @State private var name = ""
-    @State private var address = ""
-    @State private var bio = ""
-    @State private var avatar: UIImage?
+    @Binding var profile: SettingsProfile
+    @Environment(\.tabRouter) private var router
     @State private var editing = false
     @State private var draftName = ""
     @State private var draftBio = ""
@@ -22,49 +37,31 @@ struct SettingsView: View {
     @State private var photo: PhotosPickerItem?
     @State private var pickingPhoto = false
     @State private var headerScrolledAway = false
-    @State private var savedChatId: Int?
-
-    private enum Route: Hashable { case inviteQR, addDevice, appearance, privacy, advanced, chat(Int) }
 
     var body: some View {
-        NavigationStack(path: $path) {
-            List {
-                header
-                if editing { editSections } else { rows }
-            }
-            .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-            .contentMargins(.top, DiguesMetrics.Settings.listTopMargin, for: .scrollContent)
-            .scrollContentBackground(.hidden)
-            .background(theme.list.blocksBackground)
-            .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentOffset.y + geo.contentInsets.top > DiguesMetrics.Settings.titleRevealOffset
-            } action: { _, scrolled in
-                withAnimation(.easeInOut(duration: 0.2)) { headerScrolledAway = scrolled }
-            }
-            .navigationTitle("Settings") // back-button menus; the principal item draws the visible title
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { toolbar }
-            .rootTabBar()
-            // The tab bar hides in edit mode; otherwise it rides above the keyboard.
-            .transformEnvironment(\.rootTabBar) { if editing { $0 = nil } }
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .inviteQR: InviteQRView(client: client, accountId: accountId)
-                case .addDevice: AddSecondDeviceView(client: client, accountId: accountId)
-                case .appearance: AppearanceSettingsView()
-                case .privacy: PrivacySettingsView()
-                case .advanced: AdvancedSettingsView()
-                case .chat(let chatId):
-                    if let session = model.session { ChatScreen(session: session, accountId: accountId, chatId: chatId) }
-                }
-            }
-            .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
-            .onChange(of: photo) { _, item in
-                guard let item else { return }
-                Task { await setPhoto(item) }
-            }
-            .task { await load() }
+        List {
+            header
+            if editing { editSections } else { rows }
         }
+        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .contentMargins(.top, DiguesMetrics.Settings.listTopMargin, for: .scrollContent)
+        .scrollContentBackground(.hidden)
+        .background(theme.list.blocksBackground)
+        .onScrollGeometryChange(for: Bool.self) { geo in
+            geo.contentOffset.y + geo.contentInsets.top > DiguesMetrics.Settings.titleRevealOffset
+        } action: { _, scrolled in
+            withAnimation(.easeInOut(duration: 0.2)) { headerScrolledAway = scrolled }
+        }
+        .navigationTitle("Settings") // back-button menus; the principal item draws the visible title
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { toolbar }
+        .rootTabBarHidden(editing)
+        .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            Task { await setPhoto(item) }
+        }
+        .task { profile = await SettingsProfile.load(client, accountId: accountId) }
     }
 
     // MARK: Header
@@ -72,24 +69,31 @@ struct SettingsView: View {
     private var header: some View {
         Section {
             VStack(spacing: 0) {
-                AvatarView(id: accountId, name: name, image: avatar, size: DiguesMetrics.Settings.avatarSize)
-                if editing {
+                AvatarView(id: accountId, name: profile.name, image: profile.avatar, size: DiguesMetrics.Settings.avatarSize)
+                // Both modes keep the header's height, so the avatar stays put while edit mode crossfades.
+                ZStack(alignment: .top) {
+                    VStack(spacing: 0) {
+                        Text(profile.name)
+                            .font(DiguesTypography.settingsName)
+                            .foregroundStyle(theme.list.primaryText)
+                            .lineLimit(1)
+                            .padding(.top, 11)
+                        Text(profile.address)
+                            .font(DiguesTypography.settingsSubtitle)
+                            .foregroundStyle(theme.list.secondaryText)
+                            .lineLimit(1)
+                            .padding(.top, 1)
+                    }
+                    .opacity(editing ? 0 : 1)
+                    .accessibilityHidden(editing)
                     Button("Set New Photo") { pickingPhoto = true }
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.accent)
                         .buttonStyle(.borderless)
                         .padding(.top, 14)
-                } else {
-                    Text(name)
-                        .font(DiguesTypography.settingsName)
-                        .foregroundStyle(theme.list.primaryText)
-                        .lineLimit(1)
-                        .padding(.top, 11)
-                    Text(address)
-                        .font(DiguesTypography.settingsSubtitle)
-                        .foregroundStyle(theme.list.secondaryText)
-                        .lineLimit(1)
-                        .padding(.top, 1)
+                        .opacity(editing ? 1 : 0)
+                        .disabled(!editing)
+                        .accessibilityHidden(!editing)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -114,23 +118,18 @@ struct SettingsView: View {
             }
         }
         Section {
-            if let savedChatId {
-                NavigationLink(value: Route.chat(savedChatId)) {
-                    SettingsRow(title: "Saved Messages", icon: "bookmark.fill", color: .blue)
-                }
-            }
-            NavigationLink(value: Route.addDevice) {
+            TabNavigationLink { AddSecondDeviceView(client: client, accountId: accountId) } label: {
                 SettingsRow(title: "Add Second Device", icon: "laptopcomputer.and.iphone", color: .orange)
             }
         }
         Section {
-            NavigationLink(value: Route.appearance) {
+            TabNavigationLink { AppearanceSettingsView() } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
-            NavigationLink(value: Route.privacy) {
+            TabNavigationLink { PrivacySettingsView() } label: {
                 SettingsRow(title: "Privacy and Security", icon: "lock.fill", color: .gray)
             }
-            NavigationLink(value: Route.advanced) {
+            TabNavigationLink { AdvancedSettingsView() } label: {
                 SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
             }
         } footer: {
@@ -164,7 +163,7 @@ struct SettingsView: View {
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Text(name)
+            Text(profile.name)
                 .font(DiguesTypography.navigationTitle)
                 .opacity(headerScrolledAway && !editing ? 1 : 0)
         }
@@ -180,12 +179,12 @@ struct SettingsView: View {
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
-                Button("QR Code", systemImage: "qrcode") { path.append(Route.inviteQR) }
+                Button("QR Code", systemImage: "qrcode") { router?.push(InviteQRView(client: client, accountId: accountId)) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
-                    draftName = name
-                    draftBio = bio
+                    draftName = profile.name
+                    draftBio = profile.bio
                     saveError = nil
                     withAnimation(DiguesMotion.settingsEdit) { editing = true }
                 }
@@ -194,21 +193,6 @@ struct SettingsView: View {
     }
 
     // MARK: Actions
-
-    private func load() async {
-        name = (try? await client.getConfig(accountId: accountId, key: "displayname")) ?? nil ?? ""
-        bio = (try? await client.getConfig(accountId: accountId, key: "selfstatus")) ?? nil ?? ""
-        address = (try? await client.listTransports(accountId: accountId))?.map(\.addr).joined(separator: ", ") ?? ""
-        // DC_CONTACT_ID_SELF -> the self-talk ("Saved Messages") chat, created on first use.
-        savedChatId = try? await client.request("create_chat_by_contact_id", [accountId, 1], as: Int.self)
-        await loadAvatar()
-    }
-
-    private func loadAvatar() async {
-        // Contact 1 is DC_CONTACT_ID_SELF; its profile image is the self avatar.
-        let path = (try? await client.getContact(accountId: accountId, contactId: 1))?.profileImage
-        avatar = path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
-    }
 
     private func save() {
         let newName = draftName.trimmingCharacters(in: .whitespaces)
@@ -225,8 +209,8 @@ struct SettingsView: View {
                 return
             }
             withAnimation(DiguesMotion.settingsEdit) {
-                name = newName
-                bio = newBio
+                profile.name = newName
+                profile.bio = newBio
                 editing = false
             }
         }
@@ -241,7 +225,8 @@ struct SettingsView: View {
         // Core copies the file into its blob dir and scales it.
         try? await client.setConfig(accountId: accountId, key: "selfavatar", value: url.path)
         try? FileManager.default.removeItem(at: url)
-        await loadAvatar()
+        let saved = try? await client.getContact(accountId: accountId, contactId: 1)
+        profile.avatar = saved?.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
     }
 }
 

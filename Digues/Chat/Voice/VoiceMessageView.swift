@@ -3,11 +3,17 @@ import SwiftUI
 
 struct VoiceMessageView: View {
     let message: ChatMessage
-    var constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion
+    var constrainedWidth: CGFloat
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
     @State private var envelope: VoiceEnvelope?
     private let transcripts = VoiceTranscripts.shared
+
+    init(message: ChatMessage, constrainedWidth: CGFloat = DiguesMetrics.Bubble.maxWidth(for: 390) - 21 - DiguesMetrics.Bubble.tailProtrusion) {
+        self.message = message
+        self.constrainedWidth = constrainedWidth
+        _envelope = State(initialValue: message.file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) })
+    }
 
     private var url: URL? { message.file.map { URL(fileURLWithPath: $0) } }
     private var duration: Double {
@@ -63,8 +69,8 @@ struct VoiceMessageView: View {
         }
         .frame(width: width)
         .task(id: url) {
-            envelope = nil
-            guard let url else { return }
+            guard let url else { envelope = nil; return }
+            if let cached = VoiceWaveforms.cached(url) { envelope = cached; return }
             let value = try? await VoiceWaveforms.shared.envelope(url)
             if !Task.isCancelled { envelope = value }
         }

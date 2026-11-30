@@ -14,8 +14,7 @@ struct AdvancedSettingsView: View {
                     .font(DiguesTypography.listRowTitle)
                     .tint(theme.list.switchOn)
                 if loggingEnabled {
-                    NavigationLink("View Log") { LogView() }
-                        .font(DiguesTypography.listRowTitle)
+                    TabNavigationLink { LogView() } label: { Text("View Log").font(DiguesTypography.listRowTitle) }
                     Button("Share Log") { confirmingShare = true }
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.accent)

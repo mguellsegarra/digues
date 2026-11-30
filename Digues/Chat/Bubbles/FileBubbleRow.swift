@@ -1,8 +1,7 @@
 import Chatmail
 import SwiftUI
 
-/// Document row: 44pt accent circle, 8pt gap, regular 16 name over monospaced 13 size
-/// `meta` (the date) takes its own line, riding 10pt up into the row.
+/// Document title and transfer state beside a 44pt control, with the date at the bubble's trailing edge.
 struct FileBubbleRow<Meta: View>: View {
     let message: ChatMessage
     @ViewBuilder let meta: Meta
@@ -16,29 +15,34 @@ struct FileBubbleRow<Meta: View>: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             icon
-            FileTextLayout {
-                Text(message.fileName ?? "File")
-                    .font(.system(size: 16))
-                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(description)
-                    .font(.system(size: 13).monospacedDigit())
-                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
-                    .lineLimit(1)
+            FileTextLayout(hasFileSize: message.fileBytes != nil) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(message.fileName ?? "File")
+                        .font(.system(size: 16))
+                        .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
+                    if let description {
+                        Text(description)
+                            .font(.system(size: 13).monospacedDigit())
+                            .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
+                    }
+                }
+                .lineLimit(1)
+                .truncationMode(.middle)
                 meta
             }
         }
+        // The control and date sit 3pt towards the trailing edge within the file insets.
         .padding(.leading, 3)
+        .padding(.trailing, -3)
         .contentShape(Rectangle())
         .onTapGesture { needsDownload ? actions.download(message) : actions.openFile(message) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }
 
-    private var description: String {
-        if state == "InProgress" { return "Downloading…" }
-        return BubbleFormat.fileSize(message.fileBytes) ?? (message.viewType == "Webxdc" ? "App" : "")
+    private var description: String? {
+        if state == "InProgress" { return FileTextLayout.downloadingLabel }
+        return BubbleFormat.fileSize(message.fileBytes) ?? (message.viewType == "Webxdc" ? "App" : nil)
     }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
@@ -58,40 +62,43 @@ struct FileBubbleRow<Meta: View>: View {
                     // Music plays inline (.play icon); other files get the document glyph.
                     Image(systemName: "play.fill").font(.system(size: 20)).foregroundStyle(glyph).offset(x: 1.5)
                 } else {
-                    Image(systemName: "doc.fill").font(.system(size: 18)).foregroundStyle(glyph)
+                    Image(systemName: "doc.fill").resizable().frame(width: 18, height: 18).foregroundStyle(glyph)
                 }
             }
+            .accessibilityHidden(true)
     }
 }
 
-/// Name over size, the optional date right-aligned on a line of its own under the 44pt row (the status
-/// offset of -10). Sized to its content (never stretched), so the bubble is as wide as the longer line.
-struct FileTextLayout: Layout {
+private struct FileTextLayout: Layout {
+    let hasFileSize: Bool
+    static let downloadingLabel = "Downloading…"
+
+    // Reserve a pair of byte counts, or the download label when the message carries no size.
+    private static let transferWidth = labelWidth("888.8 MB / 888.8 MB")
+    private static let unknownSizeWidth = labelWidth(downloadingLabel)
+
+    private static func labelWidth(_ text: String) -> CGFloat {
+        let font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let f = frames(width: proposal.width ?? .greatestFiniteMagnitude, subviews: subviews)
-        return CGSize(width: f.width, height: f.height)
+        let width = proposal.width.flatMap { $0.isFinite ? max(0, $0) : nil }
+        let labels = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let date = subviews.dropFirst().first?.sizeThatFits(.unspecified) ?? .zero
+        let idealWidth = max(labels.width, date.width, hasFileSize ? Self.transferWidth : Self.unknownSizeWidth)
+        return CGSize(width: width ?? idealWidth, height: max(44, labels.height) + max(0, date.height - 10))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let f = frames(width: bounds.width, subviews: subviews)
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + f.top), proposal: ProposedViewSize(width: bounds.width, height: nil))
-        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + f.top + f.title.height - 1), proposal: ProposedViewSize(width: f.description.width, height: nil))
-        if subviews.count > 2 {
-            subviews[2].place(at: CGPoint(x: bounds.maxX - f.meta.width, y: bounds.minY + f.rowHeight - Self.metaOverlap), proposal: .unspecified)
-        }
-    }
+        let labelProposal = ProposedViewSize(width: bounds.width, height: nil)
+        let labelHeight = subviews[0].sizeThatFits(labelProposal).height
+        let rowHeight = max(44, labelHeight)
+        let labelY = bounds.minY + floor((rowHeight - labelHeight) / 2)
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: labelY), proposal: labelProposal)
 
-    /// Title and size centred on the 44pt control.
-    static let metaOverlap: CGFloat = 10
-
-    private func frames(width: CGFloat, subviews: Subviews) -> (title: CGSize, description: CGSize, meta: CGSize, width: CGFloat, height: CGFloat, top: CGFloat, rowHeight: CGFloat) {
-        let meta = subviews.count > 2 ? subviews[2].sizeThatFits(.unspecified) : .zero
-        let title = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        let description = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        let w = min(width, max(title.width, description.width, meta.width))
-        let textHeight = title.height - 1 + description.height
-        let rowHeight = max(44, textHeight)
-        let height = rowHeight + (meta.height > 0 ? meta.height - Self.metaOverlap : 0)
-        return (title, description, meta, w, height, ((rowHeight - textHeight) / 2).rounded(.down), rowHeight)
+        // The date paints 8pt into the outer file padding without making the bubble taller.
+        subviews.dropFirst().first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY + rowHeight - 2),
+                                         anchor: .topTrailing, proposal: .unspecified)
     }
 }

@@ -39,19 +39,23 @@ public struct BubbleTimestampLayout: Layout, Sendable {
     public let inlineGap: CGFloat
     public let wrappedSpacing: CGFloat
     public let baselineOffset: CGFloat
+    /// A photo or a wider sibling can establish the width before the footer is placed.
+    public let fillsWidth: Bool
 
     public init(
         text: String? = nil,
         fontSize: CGFloat = DiguesTypography.defaultBaseSize,
         inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
         wrappedSpacing: CGFloat = 2,
-        baselineOffset: CGFloat = 1
+        baselineOffset: CGFloat = 1,
+        fillsWidth: Bool = false
     ) {
         self.text = text
         self.fontSize = fontSize
         self.inlineGap = inlineGap
         self.wrappedSpacing = wrappedSpacing
         self.baselineOffset = baselineOffset
+        self.fillsWidth = fillsWidth
     }
 
     public struct Cache {
@@ -115,6 +119,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache: cache
         )
 
+        let columnWidth = fillsWidth && maxWidth.isFinite ? proposal.width : nil
         if decision.fitsInline {
             let width: CGFloat
             if decision.isMultiLine {
@@ -123,11 +128,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
                 width = min(maxWidth, textSize.width + inlineGap + metaSize.width)
             }
             let height = max(textSize.height, metaSize.height)
-            return CGSize(width: width, height: height)
+            return CGSize(width: columnWidth ?? width, height: height)
         } else {
             let width = min(maxWidth, max(textSize.width, metaSize.width))
             let height = textSize.height + wrappedSpacing + metaSize.height
-            return CGSize(width: width, height: height)
+            return CGSize(width: columnWidth ?? width, height: height)
         }
     }
 
@@ -192,13 +197,16 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         guard maxWidth.isFinite, maxWidth > 0 else {
             return PlacementDecision(fitsInline: true, isMultiLine: false, lastLineWidth: textSize.width)
         }
+        // Subtracting the bubble insets can put the placement width a fraction of a pixel below
+        // the very same width we returned during measurement.
+        let available = maxWidth + 0.0001
 
         if let framesetter = cache.framesetter,
            cache.singleLineHeight > 0,
            textSize.height >= cache.singleLineHeight * 1.4 {
             if cache.endsWithNewline {
                 return PlacementDecision(
-                    fitsInline: metaSize.width <= maxWidth,
+                    fitsInline: metaSize.width <= available,
                     isMultiLine: true,
                     lastLineWidth: 0
                 )
@@ -214,12 +222,12 @@ public struct BubbleTimestampLayout: Layout, Sendable {
                 let trailingWhitespace = CGFloat(CTLineGetTrailingWhitespaceWidth(lastLine))
                 // Small 2pt kerning buffer prevents CoreText/SwiftUI glyph rounding collisions.
                 let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace) + 2)
-                let fits = lastWidth + inlineGap + metaSize.width <= maxWidth
+                let fits = lastWidth + inlineGap + metaSize.width <= available
                 return PlacementDecision(fitsInline: fits, isMultiLine: true, lastLineWidth: lastWidth)
             }
         }
 
-        let fits = textSize.width + inlineGap + metaSize.width <= maxWidth
+        let fits = textSize.width + inlineGap + metaSize.width <= available
         return PlacementDecision(fitsInline: fits, isMultiLine: false, lastLineWidth: textSize.width)
     }
 }
@@ -272,7 +280,7 @@ public struct BubbleTimestampView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -291,7 +299,7 @@ public struct BubbleTimestampView: View {
                 .foregroundStyle(secondaryColor)
 
             if isOutgoing, let status {
-                CheckmarksView(status: status, context: .bubble)
+                CheckmarksView(status: status, context: .bubble, size: DiguesTypography.bubbleTimestampSize(base: baseFontSize))
             }
         }
         .fixedSize()
@@ -349,7 +357,7 @@ public struct MediaTimestampPill: View {
     }
 
     public var body: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -370,7 +378,7 @@ public struct MediaTimestampPill: View {
                 CheckmarksView(status: status, context: .mediaOverlay)
             }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, DiguesMetrics.Bubble.mediaOverlayPillHorizontalInset)
         .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
         .background {
             if isBlurred {

@@ -77,6 +77,15 @@ final class PeerInfoStore {
         reloader.run { await self.load() }
     }
 
+    /// Loads now and returns when done: the chat awaits it before pushing the profile, so its panes are there from the first frame.
+    func loadNow(isGroup: Bool) async {
+        self.isGroup = isGroup
+        await load()
+    }
+
+    /// Grid thumbnails decoded before the media pane is shown: the first screenful.
+    private static let preparedThumbnails = 15
+
     private func load() async {
         if isGroup, let ids = try? await client.request("get_chat_contacts", [accountId, chatId], as: [Int].self) {
             let found = (try? await client.request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self)) ?? [:]
@@ -98,6 +107,7 @@ final class PeerInfoStore {
             if pane == .links {
                 links = messages.flatMap { message in Self.urls(in: message.text).map { (message, $0) } }
             } else {
+                if pane == .media { await ChatStore.prepareMedia(messages.prefix(Self.preparedThumbnails)) }
                 media[pane] = messages
             }
         }

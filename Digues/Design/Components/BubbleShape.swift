@@ -9,15 +9,15 @@ public enum BubbleDirection: Sendable, Hashable {
     /// Standard text bubble content insets (top/bottom 6pt ± hairline, horizontal 11pt, plus 6pt tail gutter).
     public func textContentInsets(
         hairline: CGFloat = 0,
-        includeTailGutter: Bool = true
+        includeTailGutter: Bool = true,
+        horizontalInset: CGFloat = DiguesMetrics.Bubble.textHorizontalInset
     ) -> EdgeInsets {
         let gutter = includeTailGutter ? DiguesMetrics.Bubble.tailProtrusion : 0
-        let horizontal = DiguesMetrics.Bubble.textHorizontalInset
         return EdgeInsets(
             top: DiguesMetrics.Bubble.textTopInset + hairline,
-            leading: horizontal + (self == .incoming ? gutter : 0),
+            leading: horizontalInset + (self == .incoming ? gutter : 0),
             bottom: max(0, DiguesMetrics.Bubble.textBottomInset - hairline),
-            trailing: horizontal + (self == .outgoing ? gutter : 0)
+            trailing: horizontalInset + (self == .outgoing ? gutter : 0)
         )
     }
 }
@@ -169,7 +169,9 @@ public struct BubbleShape: Shape, Sendable {
         self.reservesTailGutter = reservesTailGutter
     }
 
-    public func path(in rect: CGRect) -> Path {
+    public func path(in bounds: CGRect) -> Path {
+        let inset = DiguesMetrics.Bubble.backgroundInset
+        let rect = bounds.insetBy(dx: inset, dy: inset)
         guard rect.width > 0, rect.height > 0 else { return Path() }
 
         let canonicalRadii = BubbleCornerRadii.resolve(
@@ -410,14 +412,14 @@ private struct BubbleShapePreviewContent: View {
             ChatWallpaperView()
 
             VStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: DiguesMetrics.Bubble.mergedGap) {
+                VStack(alignment: .leading, spacing: 0) {
                     sampleBubble("First incoming bubble", direction: .incoming, position: .first)
                     sampleBubble("Middle merged message", direction: .incoming, position: .middle)
                     sampleBubble("Last in cluster gets the tail", direction: .incoming, position: .last)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                VStack(alignment: .trailing, spacing: DiguesMetrics.Bubble.mergedGap) {
+                VStack(alignment: .trailing, spacing: 0) {
                     sampleBubble("First outgoing", direction: .outgoing, position: .first)
                     sampleBubble("Middle outgoing message", direction: .outgoing, position: .middle)
                     sampleBubble("Tail only on the last bubble!", direction: .outgoing, position: .last)

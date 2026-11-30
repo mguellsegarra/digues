@@ -10,14 +10,17 @@ struct ReplyQuoteView: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            if let path = quote.image, let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
-                // Side = two title lines, 4pt radius.
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 34, height: 34)
+            if let path = quote.image {
+                // Keep the same slot while a quoted image is unavailable.
+                accent.opacity(0.12)
+                    .frame(width: 32, height: 32)
+                    .overlay {
+                        if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
+                            Image(uiImage: image).resizable().scaledToFill()
+                        }
+                    }
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(.vertical, 1)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let author {
@@ -28,8 +31,8 @@ struct ReplyQuoteView: View {
                     .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
             }
             .lineLimit(1)
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 9)
         .padding(.trailing, 8)
         .padding(.vertical, 3)
@@ -45,7 +48,7 @@ struct ReplyQuoteView: View {
     }
 
     private var snippet: String {
-        quote.text.replacingOccurrences(of: "\n", with: " ")
+        quote.text.split(whereSeparator: \.isNewline).joined(separator: " ")
     }
 
     private var accent: Color {

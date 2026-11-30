@@ -15,7 +15,7 @@ struct AttachmentSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
-    @State private var library = PhotoLibrary()
+    @State private var library: PhotoLibrary
     @State private var tab = Tab.gallery
     /// Local identifiers in selection order; the order gives the check numbers.
     @State private var selection: [String] = []
@@ -39,6 +39,12 @@ struct AttachmentSheet: View {
 
     /// 16 top + 44 buttons + 8 bottom; the grid scrolls beneath it.
     static let headerHeight: CGFloat = 68
+
+    /// `library` is one the chat prepared before presenting the sheet (its first thumbnails already decoded).
+    init(library: PhotoLibrary? = nil, onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]) {
+        self.onSend = onSend
+        _library = State(initialValue: library ?? PhotoLibrary())
+    }
 
     private let usesPhotoKit = PhotoLibrary.hasUsageDescription
     private var sheetBackground: Color { tab == .file ? theme.list.blocksBackground : theme.list.plainBackground }
@@ -262,6 +268,7 @@ struct AttachmentSheet: View {
                 MediaPickerGrid(
                     assets: showsSelectedOnly ? selectedAssets : library.assets,
                     imageManager: library.imageManager,
+                    thumbnails: library.thumbnails,
                     selection: selection,
                     showsCamera: !showsSelectedOnly && library.album == nil,
                     showsLimitedBanner: library.status == .limited && !showsSelectedOnly,

@@ -93,7 +93,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                     .font(DiguesTypography.bubbleTimestamp())
                     .monospacedDigit()
                     .foregroundStyle(theme.bubbles.mediaOverlayPillText)
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, DiguesMetrics.Bubble.mediaOverlayPillHorizontalInset)
                     .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
                     .background(Capsule().fill(theme.bubbles.mediaOverlayPillBackground))
                     .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)

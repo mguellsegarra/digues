@@ -1,5 +1,6 @@
 import AVFAudio
 import SwiftUI
+import Synchronization
 
 struct VoiceEnvelope: Sendable {
     let peaks: [Float]
@@ -9,11 +10,15 @@ struct VoiceEnvelope: Sendable {
 /// Core's blob paths are immutable. Serialize cache misses so reused cells share one decode.
 actor VoiceWaveforms {
     static let shared = VoiceWaveforms()
-    private var cache: [URL: VoiceEnvelope] = [:]
+    /// Readable without awaiting, so a bubble whose file was decoded before shows its duration and waveform
+    /// in its first frame instead of 0:00 and a dotted line.
+    private static let cache = Mutex<[URL: VoiceEnvelope]>([:])
     private var insertionOrder: [URL] = []
 
+    nonisolated static func cached(_ url: URL) -> VoiceEnvelope? { cache.withLock { $0[url] } }
+
     func envelope(_ url: URL) throws -> VoiceEnvelope {
-        if let existing = cache[url] { return existing }
+        if let existing = Self.cached(url) { return existing }
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)
         let format = file.processingFormat
         let frames = file.length
@@ -37,8 +42,11 @@ actor VoiceWaveforms {
         }
         let scale = max(0.001, peaks.sorted()[121])
         let result = VoiceEnvelope(peaks: peaks.map { min(1, $0 / scale) }, duration: Double(frames) / format.sampleRate)
-        if insertionOrder.count == 256 { cache.removeValue(forKey: insertionOrder.removeFirst()) }
-        cache[url] = result
+        let evicted = insertionOrder.count == 256 ? insertionOrder.removeFirst() : nil
+        Self.cache.withLock { cache in
+            if let evicted { cache.removeValue(forKey: evicted) }
+            cache[url] = result
+        }
         insertionOrder.append(url)
         return result
     }

@@ -24,6 +24,13 @@ public enum DiguesTypography {
         .system(size: base, weight: .regular)
     }
 
+    /// Extra leading between message lines and below the last one, where the date sits.
+    static func messageLineSpacing(for font: UIFont) -> CGFloat {
+        (font.ascender - font.descender) * 0.12
+    }
+
+    static let messageBodyLineSpacing = messageLineSpacing(for: .systemFont(ofSize: defaultBaseSize))
+
     public static func messageBold(base: CGFloat = defaultBaseSize) -> Font {
         .system(size: base, weight: .bold)
     }
@@ -48,8 +55,10 @@ public enum DiguesTypography {
     public static let bubbleGroupAuthor: Font = .system(size: 14, weight: .semibold)
 
     public static func bubbleTimestamp(base: CGFloat = defaultBaseSize) -> Font {
-        .system(size: (base * 11.0 / 17.0).rounded(), weight: .regular).monospacedDigit()
+        .system(size: bubbleTimestampSize(base: base), weight: .regular).monospacedDigit()
     }
+
+    static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 11 / 17).rounded() }
 
     public static let datePill: Font = .system(size: 13, weight: .medium)
     public static let servicePill: Font = .system(size: 13, weight: .medium)

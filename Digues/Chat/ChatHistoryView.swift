@@ -1,4 +1,5 @@
 import Chatmail
+import os
 import SafariServices
 import SwiftUI
 import UIKit
@@ -17,6 +18,10 @@ struct ChatHistoryView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
+    static func dismantleUIViewController(_ controller: ChatHistoryViewController, coordinator: Void) {
+        controller.removeMessageMenu()
+    }
+
     func updateUIViewController(_ controller: ChatHistoryViewController, context: Context) {
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
@@ -27,10 +32,22 @@ struct ChatHistoryView: UIViewControllerRepresentable {
 }
 
 final class ChatHistoryViewController: UIViewController, UICollectionViewDelegateFlowLayout, UIGestureRecognizerDelegate {
+    private struct RowGeometry: Equatable {
+        let width: CGFloat
+        let scale: CGFloat
+        let regularWidth: Bool
+
+        @MainActor init(_ list: UICollectionView) {
+            width = list.bounds.width
+            scale = max(1, list.traitCollection.displayScale)
+            regularWidth = list.traitCollection.horizontalSizeClass == .regular
+        }
+    }
+
     private var collectionView: HistoryCollectionView!
     private var orderedIds: [String] = []
     private var rowHeights: [String: CGFloat] = [:]
-    private var measuredWidth: CGFloat = 0
+    private var measuredGeometry: RowGeometry?
     private var sizingView: (UIView & UIContentView)?
     private var readingAnchor: (id: String, displacement: CGFloat)?
     private var scrollingToNewest = false
@@ -43,7 +60,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         didSet { if theme != oldValue { refreshPresentation = true } }
     }
     private var refreshPresentation = false
-    private var displayedWidth: CGFloat = 0
+    private var displayedGeometry: RowGeometry?
     private let newest = UIButton(type: .system)
     private var newestBottom: NSLayoutConstraint!
     private var newestTrailing: NSLayoutConstraint!
@@ -61,9 +78,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var didInitialApply = false
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
-    /// 16pt between the newest bubble and the input field (bottom inset + 11); the composer
-    /// bar here adds no top padding of its own above the field, so the list adds the difference.
-    private static let bottomGap: CGFloat = 14
+    /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
+    private static let bottomGap: CGFloat = 11
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -98,12 +114,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let cell = UICollectionView.CellRegistration<HistoryMessageCell, String> { [weak self] cell, _, id in
             guard let self, let item = itemsById[id] else { return }
             cell.item = item
-            let width = collectionView.bounds.width
+            let geometry = RowGeometry(collectionView)
             cell.contentConfiguration = UIHostingConfiguration {
-                HistoryRow(item: item, width: width)
+                HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
-                        self?.updateHeight(height, for: id, width: width)
+                        self?.updateHeight(height, for: id, geometry: geometry)
                     }
                     // The collection already insets for the bars. Its flipped coordinates can
                     // give the newest cell a navigation-bar safe area and displace its content.
@@ -127,9 +143,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         super.viewDidLayoutSubviews()
         if showsNewest { positionNewestButton() }
         guard dataSource != nil, collectionView.bounds.width > 0 else { return }
-        let previous = displayedWidth
-        displayedWidth = collectionView.bounds.width
-        guard previous > 0, displayedWidth != previous else { return }
+        let geometry = RowGeometry(collectionView)
+        let previous = displayedGeometry
+        displayedGeometry = geometry
+        guard let previous, previous != geometry else { return }
         var snapshot = dataSource.snapshot()
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
         collectionView.collectionViewLayout.invalidateLayout()
@@ -140,10 +157,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     // viewport a second time after UIKit commits an insertion or centres a distant quote.
     func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
                         sizeForItemAt indexPath: IndexPath) -> CGSize {
-        let width = collectionView.bounds.width
-        if measuredWidth != width {
+        let geometry = RowGeometry(collectionView)
+        let width = geometry.width
+        if measuredGeometry != geometry {
             rowHeights.removeAll()
-            measuredWidth = width
+            measuredGeometry = geometry
         }
         guard orderedIds.indices.contains(indexPath.item), let item = itemsById[orderedIds[indexPath.item]] else {
             return CGSize(width: width, height: 1)
@@ -151,10 +169,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if let height = rowHeights[item.id] { return CGSize(width: width, height: height) }
         // Date rows have a fixed outer frame, regardless of the label or content size category.
         if case .day = item { return CGSize(width: width, height: DiguesMetrics.Pills.dateRowHeight) }
+        let measurement = HistoryRowMeasurement(width: width)
         let config = UIHostingConfiguration {
-            HistoryRow(item: item, width: width)
-                .environment(\.diguesTheme, theme)
-                .fixedSize(horizontal: false, vertical: true)
+            measurement {
+                HistoryRow(item: item, width: width, regularWidth: geometry.regularWidth)
+                    .environment(\.displayScale, geometry.scale)
+                    .environment(\.diguesTheme, theme)
+            }
         }.margins(.all, 0).minSize(width: 0, height: 0)
         if let sizingView {
             sizingView.configuration = config
@@ -164,15 +185,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let proposal = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
         let fit = sizingView?.systemLayoutSizeFitting(proposal, withHorizontalFittingPriority: .required,
                                                       verticalFittingPriority: .fittingSizeLevel)
-        let height = max(1, ceil(fit?.height ?? 1))
+        let height = max(1, Self.pixelHeight(measurement.contentHeight ?? fit?.height ?? 1, scale: geometry.scale))
         rowHeights[item.id] = height
         return CGSize(width: width, height: height)
     }
 
     /// Media with unknown dimensions can acquire a new intrinsic height after its thumbnail loads.
-    private func updateHeight(_ measured: CGFloat, for id: String, width: CGFloat) {
-        let height = ceil(measured)
-        guard width == measuredWidth, height > 0, let previous = rowHeights[id], previous != height else { return }
+    private func updateHeight(_ measured: CGFloat, for id: String, geometry: RowGeometry) {
+        let height = Self.pixelHeight(measured, scale: geometry.scale)
+        guard geometry == measuredGeometry, height > 0, let previous = rowHeights[id], previous != height else { return }
         rowHeights[id] = height
         // A row that grows below the viewport (newer, so earlier in the flipped list) would push what the reader
         // sees; shift the offset with it. Visible rows grow upwards with the list's own animation.
@@ -184,17 +205,66 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             shift = height - previous
         }
         let visible = collectionView.indexPathsForVisibleItems.contains { dataSource.itemIdentifier(for: $0) == id }
-        let update = {
-            self.collectionView.collectionViewLayout.invalidateLayout()
-            self.collectionView.layoutIfNeeded()
-            if shift != 0 { self.collectionView.contentOffset.y += shift }
-            if pinned { self.scrollToNewest() }
+        let animate = visible && shift == 0 && view.window != nil
+        let before = animate ? visibleBubbleBottoms() : [:]
+        UIView.performWithoutAnimation {
+            collectionView.collectionViewLayout.invalidateLayout()
+            collectionView.layoutIfNeeded()
+            if shift != 0 { collectionView.contentOffset.y += shift }
+            if pinned { scrollToNewest() }
+            collectionView.layoutIfNeeded()
         }
-        if visible && shift == 0 && view.window != nil {
-            UIView.animate(withDuration: DiguesHistoryMotion.heightChange, delay: 0, usingSpringWithDamping: 1,
-                           initialSpringVelocity: 0, options: [.beginFromCurrentState, .allowUserInteraction], animations: update)
-        } else {
-            UIView.performWithoutAnimation(update)
+        if animate { animateHeightChanges([id: (previous, height)], previous: before) }
+    }
+
+    /// Adding the fractional top and bottom insets can put an exact pixel a few ulps above an integer.
+    private static func pixelHeight(_ height: CGFloat, scale: CGFloat) -> CGFloat {
+        let pixels = height * scale
+        return ceil(pixels - 4 * pixels.ulp) / scale
+    }
+
+    /// A visible row changed height: the rows it pushes slide from where they were, and a growing row is revealed
+    /// from the top of its content. The existing text stays visible while a new reaction appears underneath it.
+    private func animateHeightChanges(_ changes: [String: (from: CGFloat, to: CGFloat)], previous bottoms: [String: CGFloat]) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        let duration = DiguesHistoryMotion.heightChange
+        let cells = collectionView.visibleCells.compactMap { cell -> (cell: HistoryMessageCell, id: String, index: Int)? in
+            guard let cell = cell as? HistoryMessageCell, let id = cell.item?.id,
+                  let index = dataSource.indexPath(for: id)?.item else { return nil }
+            return (cell, id, index)
+        }
+        var shifts: [Int: CGFloat] = [:]
+        for entry in cells {
+            if let old = bottoms[entry.id] { shifts[entry.index] = old - entry.cell.convert(entry.cell.bounds, to: view).maxY }
+        }
+        for (cell, rowId, index) in cells {
+            let layer = cell.layer
+            layer.removeAnimation(forKey: "height.y")
+            // A row scrolled in by the change moves with its nearest neighbour that was already on screen.
+            let bottomShift = shifts[index] ?? shifts.min { abs($0.key - index) < abs($1.key - index) }?.value ?? 0
+            let heightChange = changes[rowId].map { $0.to - $0.from } ?? 0
+            let shift = bottomShift + heightChange
+            // The list draws flipped, so a visual move down by d is -d along the cells' y.
+            if abs(shift) > 0.5 {
+                layer.add(DiguesHistoryMotion.listSpring(keyPath: "position.y", from: -shift, duration: duration), forKey: "height.y")
+            }
+            guard let change = changes[rowId] else { continue }
+            // A second update may shrink the row while its previous reveal is still running.
+            layer.mask = nil
+            guard change.to > change.from else { continue }
+            let (previous, height) = change
+            // The list is flipped: maxY is the visual top. Move that edge with the older rows,
+            // revealing the footer at the same rate so the bubble stays within its own row.
+            let mask = CALayer()
+            mask.backgroundColor = UIColor.black.cgColor
+            mask.anchorPoint = CGPoint(x: 0, y: 1)
+            mask.frame = CGRect(x: -cell.bounds.width, y: 0, width: cell.bounds.width * 3, height: height)
+            layer.mask = mask
+            let grow = DiguesHistoryMotion.listSpring(keyPath: "bounds.size.height", from: previous - height, duration: duration)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak cell] in if cell?.layer.mask === mask { cell?.layer.mask = nil } }
+            mask.add(grow, forKey: "grow")
+            CATransaction.commit()
         }
     }
 
@@ -267,6 +337,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
 
             orderedIds = ids
+            // A reaction or an edit on a row on screen changes its height in place: animate it like a link preview.
+            let resizing = existing == ids && view.window != nil && !collectionView.isDragging && !collectionView.isDecelerating
+            let oldHeights = resizing ? changed.reduce(into: [String: CGFloat]()) { $0[$1] = rowHeights[$1] } : [:]
+            let bottomsBefore = oldHeights.isEmpty ? [:] : visibleBubbleBottoms()
             for id in changed { rowHeights.removeValue(forKey: id) }
             rowHeights = rowHeights.filter { itemsById[$0.key] != nil }
             collectionView.collectionViewLayout.invalidateLayout()
@@ -289,6 +363,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if animate {
                 collectionView.layoutIfNeeded()
                 animateInsertion(of: Set(inserted), previous: before)
+            } else if !oldHeights.isEmpty {
+                collectionView.layoutIfNeeded()
+                let changes = oldHeights.reduce(into: [String: (from: CGFloat, to: CGFloat)]()) { result, entry in
+                    if let height = rowHeights[entry.key], height != entry.value { result[entry.key] = (entry.value, height) }
+                }
+                if !changes.isEmpty { animateHeightChanges(changes, previous: bottomsBefore) }
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
         }
@@ -467,7 +547,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             point.x -= translation.x
             point.y -= translation.y
         }
-        return presentedViewController == nil && bubble(at: point) != nil
+        return menu?.parent == nil && presentedViewController == nil && bubble(at: point) != nil
+    }
+
+    func removeMessageMenu() {
+        menu?.removeFromConversation()
+        menu = nil
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        // A sheet opened from the menu may temporarily cover the conversation.
+        if menu?.parent?.presentedViewController == nil { removeMessageMenu() }
     }
 
     @objc private func holdBubble() {
@@ -486,12 +577,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             showLinkSheet(url, from: cell, at: inCell)
             return
         }
-        // Extract the bubble body without its tail gutter. Limit bitmap allocation for very tall text.
-        let kind = BubbleContentKind(message)
-        let sticker = kind == .sticker || kind == .emoji // no bubble
-        let gutter = kind == .sticker ? 0 : DiguesMetrics.Bubble.tailProtrusion
-        if !message.isOutgoing { rect.origin.x += gutter }
-        rect.size.width -= gutter
+        // Keep the visible silhouette, including its tail. Bound the snapshot by the viewport for long messages.
         rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
         guard rect.width > 0, rect.height > 0 else { return }
         let snapshot = UIGraphicsImageRenderer(size: rect.size).image { context in
@@ -500,19 +586,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         let source = cell.contentView.convert(rect, to: window)
         let menu = HistoryMessageMenu(message: message, actions: actions, snapshot: snapshot,
-                                      fill: sticker ? .clear : UIColor(message.isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill),
                                       originalFrame: { [weak cell] in
             guard let cell, cell.message?.id == message.id else { return source }
             return cell.contentView.convert(rect, to: window)
-        }, restore: { [weak cell] in
-            if cell?.message?.id == message.id { cell?.setExtracted(nil) }
+        }, setExtracted: { [weak cell] extracted in
+            guard let cell, cell.message?.id == message.id else { return }
+            cell.setExtracted(extracted ? cell.bubbleFrame : nil)
         })
-        cell.setExtracted(cell.bubbleFrame)
         DiguesHaptics.impact(.light)
         scrubbing = false
         pressOrigin = press.location(in: window)
         self.menu = menu
-        present(menu, animated: false)
+        menu.show(over: self)
     }
 
     @objc private func dragReply() {
@@ -568,9 +653,30 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
 }
 
+/// Read the row before UIHostingConfiguration rounds its intrinsic height. At 3x, its extra rounding
+/// can grow a row by a pixel between the sizing pass and the visible cell's first layout.
+private struct HistoryRowMeasurement: Layout {
+    let width: CGFloat
+    private let measurement = OSAllocatedUnfairLock<CGFloat?>(initialState: nil)
+    var contentHeight: CGFloat? { measurement.withLock { $0 } }
+
+    init(width: CGFloat) { self.width = width }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        measurement.withLock { $0 = size.height }
+        return size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: width, height: nil))
+    }
+}
+
 struct HistoryRow: View {
     let item: HistoryItem
     let width: CGFloat
+    var regularWidth = false
 
     var body: some View {
         switch item {
@@ -585,7 +691,7 @@ struct HistoryRow: View {
                 .padding(.horizontal, 16)
         case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _):
             MessageRow(message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
-                       reservesAvatarColumn: groupColumn, containerWidth: width)
+                       reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth)
         }
     }
 }

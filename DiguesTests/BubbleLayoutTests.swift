@@ -1,8 +1,57 @@
-import CoreGraphics
+import SwiftUI
 import Testing
 @testable import Digues
 
 struct BubbleLayoutTests {
+    @MainActor @Test func receiptKeepsItsSizeWhenDeliveryStatusChanges() {
+        for context in [CheckmarksContext.bubble, .mediaOverlay] {
+            for size: CGFloat in [8, 11, 17, 22] {
+                let sizes = MessageDeliveryStatus.allCases.map { status in
+                    let receipt = CheckmarksView(status: status, context: context, size: size)
+                    return UIHostingController(rootView: receipt).sizeThatFits(in: CGSize(width: 100, height: 100))
+                }
+                #expect(sizes.allSatisfy { $0 == sizes[0] }, "\(context), \(size) pt: \(sizes)")
+            }
+        }
+    }
+
+    @MainActor @Test func outgoingReceiptAdvancesThirteenPointsAfterTheTime() {
+        func width(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 180, height: 60)).width
+        }
+        let time = "12:34"
+        let text = width(BubbleTimestampView(timeText: time, isOutgoing: true))
+        let photo = width(MediaTimestampPill(timeText: time))
+        for status in [MessageDeliveryStatus.delivered, .read] {
+            #expect(abs(width(BubbleTimestampView(timeText: time, isOutgoing: true, status: status)) - text - 13) < 0.5)
+            #expect(abs(width(MediaTimestampPill(timeText: time, status: status)) - photo - 13) < 0.5)
+        }
+    }
+
+    @MainActor @Test func shortCaptionUsesThePhotoWidthWhileAPlainBubbleStaysCompact() {
+        func size(fillsWidth: Bool) -> CGSize {
+            let caption = BubbleTimestampLayout(fillsWidth: fillsWidth) {
+                Color.clear.frame(width: 30, height: 20)
+                Color.clear.frame(width: 40, height: 13)
+            }
+            return UIHostingController(rootView: caption).sizeThatFits(in: CGSize(width: 250, height: 100))
+        }
+        #expect(size(fillsWidth: false) == CGSize(width: 75, height: 20))
+        #expect(size(fillsWidth: true) == CGSize(width: 250, height: 20))
+    }
+
+    @MainActor @Test func dateStaysInlineWhenPlacementRoundsDownItsMeasuredWidth() {
+        let timeWidth: CGFloat = 133 / 3
+        let layout = BubbleTimestampLayout {
+            Color.clear.frame(width: 60, height: 20)
+            Color.clear.frame(width: timeWidth, height: 13)
+        }
+        let controller = UIHostingController(rootView: layout)
+        let exactWidth = 60 + DiguesMetrics.Bubble.timestampInlineGap + timeWidth
+        #expect(controller.sizeThatFits(in: CGSize(width: exactWidth.nextDown, height: 100)).height == 20)
+        #expect(controller.sizeThatFits(in: CGSize(width: exactWidth - 1, height: 100)).height > 30)
+    }
+
     @Test func photoFitsSizeCaps() {
         // 1600x1200 landscape → 300 wide, 225 tall.
         #expect(MediaSizing.size(for: CGSize(width: 1600, height: 1200), isVideo: false, maxWidth: 400) == CGSize(width: 300, height: 225))
@@ -10,6 +59,13 @@ struct BubbleLayoutTests {
         #expect(MediaSizing.size(for: CGSize(width: 300, height: 1200), isVideo: false, maxWidth: 400) == CGSize(width: 170, height: 380))
         // Very wide panorama keeps the 74pt minimum height.
         #expect(MediaSizing.size(for: CGSize(width: 3000, height: 300), isVideo: false, maxWidth: 400) == CGSize(width: 300, height: 74))
+    }
+
+    @Test func bubbleWidthUsesTheScreenGuttersAndTheAvailableWidthClass() {
+        #expect(DiguesMetrics.Bubble.maxWidth(for: 402) == 357)
+        #expect(DiguesMetrics.Bubble.maxWidth(for: 402, isRegular: true) == 357)
+        #expect(DiguesMetrics.Bubble.maxWidth(for: 834) == 699)
+        #expect(DiguesMetrics.Bubble.maxWidth(for: 834, isRegular: true) == 533)
     }
 
     @Test func videoUsesOrientationHeightCaps() {

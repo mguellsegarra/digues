@@ -77,6 +77,8 @@ final class HistoryMessageCell: UICollectionViewCell {
         item = nil
         highlight?.removeFromSuperview()
         setExtracted(nil)
+        layer.mask = nil
+        layer.removeAnimation(forKey: "height.y")
         contentView.layer.removeAllAnimations()
         contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
     }

@@ -7,13 +7,8 @@ struct RootView: View {
 
     var body: some View {
         content
-            // Every screen reads `\.diguesTheme`; a fixed theme also forces the matching system appearance.
-            .diguesTheme(light: appearance.theme(isDark: false), dark: appearance.theme(isDark: true))
             .preferredColorScheme(appearance.settings.colorScheme)
-            // Links tapped anywhere (messages, profiles) reach the model before the system.
-            .environment(\.openURL, OpenURLAction { url in
-                model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
-            })
+            .appEnvironment(model, appearance: appearance)
             .onOpenURL { model.open($0) }
             .alert(model.linkPrompt?.title ?? "",
                    isPresented: Binding { model.linkPrompt != nil } set: { if !$0 { model.linkPrompt = nil } },
@@ -35,12 +30,92 @@ struct RootView: View {
             OnboardingView()
         case .ready(let accountId):
             if let session = model.session {
-                MainTabView(session: session, accountId: accountId)
+                MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
                     .id(accountId) // a link may switch profiles; start the stores over
             }
         case .failed(let message):
             ContentUnavailableView("Digues couldn’t start", systemImage: "exclamationmark.triangle",
                                    description: Text(message))
+        }
+    }
+}
+
+extension View {
+    /// Each UIKit host starts a new SwiftUI tree. Give it the same live settings and link handler as the window.
+    func appEnvironment(_ model: AppModel, appearance: AppearanceStore) -> some View {
+        appearanceTheme()
+            .environment(appearance)
+            .environment(model)
+            .environment(\.openURL, OpenURLAction { url in
+                model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
+            })
+    }
+
+    func appearanceTheme(chat: String? = nil) -> some View {
+        modifier(ActiveAppearance(chat: chat))
+    }
+}
+
+private struct ActiveAppearance: ViewModifier {
+    let chat: String?
+    @Environment(AppearanceStore.self) private var appearance
+
+    func body(content: Content) -> some View {
+        content.diguesTheme(light: appearance.theme(isDark: false, chat: chat),
+                            dark: appearance.theme(isDark: true, chat: chat))
+    }
+}
+
+private struct MainTabView: View {
+    let model: AppModel
+    let session: CoreSession
+    @State private var chats: ChatListStore
+    @State private var contacts: ContactsStore
+    @State private var profile: SettingsProfile?
+    @State private var chatRouter: TabRouter
+    @State private var eventToken: UUID?
+
+    init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
+        self.model = model
+        self.session = session
+        _chats = State(initialValue: ChatListStore(client: session.client, accountId: accountId))
+        _contacts = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
+        _chatRouter = State(initialValue: TabRouter(model: model, appearance: appearance))
+    }
+
+    var body: some View {
+        Group {
+            if let profile = Binding($profile), contacts.isLoaded, chats.isLoaded || chats.error != nil {
+                SystemTabs(session: session, chats: chats, contacts: contacts, profile: profile,
+                           chatRouter: chatRouter, unread: chats.unread)
+                    .ignoresSafeArea()
+                    .task(id: model.chatToOpen) {
+                        guard let id = model.chatToOpen else { return }
+                        let store = await ChatPreload.load(session.client, accountId: chats.accountId, chatId: id)
+                        guard !Task.isCancelled, model.chatToOpen == id else { return }
+                        model.chatToOpen = nil
+                        chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(id)))
+                    }
+            } else {
+                StartingView()
+            }
+        }
+        .onAppear {
+            if eventToken == nil {
+                eventToken = session.events.register { [chats, contacts] event in
+                    chats.handle(event)
+                    contacts.handle(event)
+                }
+            }
+            chats.reload()
+            contacts.reload()
+        }
+        .task {
+            if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
+        }
+        .onDisappear {
+            if let eventToken { session.events.unregister(eventToken) }
+            eventToken = nil
         }
     }
 }
@@ -52,49 +127,5 @@ private struct StartingView: View {
 
     var body: some View {
         theme.chatList.background.ignoresSafeArea()
-    }
-}
-
-/// Contacts | Chats | Settings. The system tab bar is hidden: each tab's root draws the bar itself
-/// (`rootTabBar()`) so it moves with navigation transitions instead of popping in after them.
-struct MainTabView: View {
-    let session: CoreSession
-    let accountId: Int
-    @Environment(AppModel.self) private var model
-    @State private var selection = RootTab.chats
-    @State private var chatList: ChatListStore
-    @State private var eventToken: UUID?
-
-    init(session: CoreSession, accountId: Int) {
-        self.session = session
-        self.accountId = accountId
-        _chatList = State(initialValue: ChatListStore(client: session.client, accountId: accountId))
-    }
-
-    var body: some View {
-        // TabView only contains the tabs (state, lifecycle, accessibility); its own bar stays hidden.
-        TabView(selection: $selection) {
-            tab(.contacts) { ContactsView(session: session, accountId: accountId) }
-            tab(.chats) { ChatListView(session: session, store: chatList) }
-            tab(.settings) { SettingsView(client: session.client, accountId: accountId) }
-        }
-        .toolbarVisibility(.hidden, for: .tabBar) // hidden from the first frame, before each tab applies its own
-        .environment(\.rootTabBar,RootTabBarState(selection: $selection, chatsBadge: chatList.unread))
-        .onChange(of: model.chatToOpen) { _, chat in if chat != nil { selection = .chats } }
-        // Registered for the whole tab view so the Chats badge stays current on every tab.
-        .onAppear {
-            if eventToken == nil { eventToken = session.events.register { [chatList] in chatList.handle($0) } }
-            chatList.reload()
-        }
-        .onDisappear {
-            if let eventToken { session.events.unregister(eventToken) }
-            eventToken = nil
-        }
-    }
-
-    private func tab(_ tab: RootTab, @ViewBuilder content: () -> some View) -> some TabContent<RootTab> {
-        Tab(tab.title, systemImage: tab.systemImage, value: tab) {
-            content().toolbarVisibility(.hidden, for: .tabBar)
-        }
     }
 }

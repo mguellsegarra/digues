@@ -193,6 +193,7 @@ final class ChatStore {
             let loaded = page.compactMap { id -> ChatMessage? in
                 if case .message(let message) = results[id] { message } else { nil }
             }
+            await Self.prepareMedia(loaded.suffix(Self.preparedRows))
             let loadedIds = Set(loaded.map(\.id))
             // Rows still sending stay at the end until their message is in the list.
             messages = loaded + inFlight.values.sorted { $0.id > $1.id }
@@ -210,6 +211,38 @@ final class ChatStore {
             if isVisible { try await client.marknoticedChat(accountId: accountId, chatId: chatId) }
         } catch {
             self.error = String(describing: error)
+        }
+    }
+}
+
+extension ChatStore {
+    /// Newest rows whose pictures and voice waveforms are decoded before they are shown.
+    static let preparedRows = 30
+
+    /// Decodes what the rows' first frame needs (thumbnails, voice duration and waveform), so a row never appears
+    /// with a placeholder that fills in a moment later. Cached entries return at once, so a warm reload costs nothing.
+    /// Link previews come from the network and can't be waited for; they only start loading here.
+    static func prepareMedia(_ messages: some Sequence<ChatMessage>) async {
+        await withTaskGroup(of: Void.self) { group in
+            for message in messages {
+                guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
+                    if LinkPreviewStore.isEnabled, !message.text.isEmpty, let url = MessageLinks.firstWebURL(in: message.text),
+                       LinkPreviewStore.cached(url) == nil {
+                        Task { _ = await LinkPreviewStore.load(url) }
+                    }
+                    continue
+                }
+                switch BubbleContentKind(message) {
+                case .media, .sticker:
+                    let isVideo = message.viewType == "Video"
+                    if BubbleImageCache.cached(file) == nil { group.addTask { _ = await BubbleImageCache.load(file, isVideo: isVideo) } }
+                case .voice:
+                    let url = URL(fileURLWithPath: file)
+                    if VoiceWaveforms.cached(url) == nil { group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) } }
+                case .text, .file, .emoji:
+                    break
+                }
+            }
         }
     }
 }

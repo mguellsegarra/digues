@@ -41,6 +41,10 @@ final class ChatListStore {
     var query = "" { didSet { if query != oldValue { reload() } } }
     let client: any CoreClient
     private let reloader = Coalescer()
+    /// Newest archived chats, for the Archived Chats row.
+    private var archivedTop: [ChatListItem] = []
+    /// Bumped by each local edit of `rows`; a load that started before it is stale and dropped.
+    private var edits = 0
 
     init(client: any CoreClient, accountId: Int, archived: Bool = false) {
         self.client = client
@@ -60,37 +64,48 @@ final class ChatListStore {
 
     func reload() { reloader.run { await self.load() } }
 
-    private func load() async {
+    func item(_ id: Int) -> ChatListItem? { rows.lazy.compactMap(\.chat).first { $0.id == id } }
+
+    func load() async {
+        let edit = edits
+        let search = query.trimmingCharacters(in: .whitespaces)
         do {
-            let search = query.trimmingCharacters(in: .whitespaces)
             let flags = archived ? 0x01 : nil // DC_GCL_ARCHIVED_ONLY
             let entries = try await client.getChatlistEntries(accountId: accountId, listFlags: flags,
                                                               queryString: search.isEmpty ? nil : search)
             let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: entries)
             var archiveRow: Row?
+            var top: [ChatListItem] = []
             var chats: [Row] = []
             for id in entries {
                 switch items[id] {
                 case .chat(let item): chats.append(.chat(item))
-                case .archiveLink(let unread): archiveRow = .archive(unread: unread, names: try await archivedNames())
+                case .archiveLink(let unread):
+                    top = try await archivedItems()
+                    archiveRow = .archive(unread: unread, names: top.map(\.name))
                 case .error, nil: break
                 }
             }
             // Core appends the archive link; it goes on top of the list.
             let newRows = (archiveRow.map { [$0] } ?? []) + chats
+            let newUnread: Int
             if search.isEmpty {
-                unread = Self.unread(chats)
+                newUnread = Self.unread(chats)
             } else {
                 let all = try await client.getChatlistEntries(accountId: accountId, listFlags: flags)
                 let allItems = try await client.getChatlistItemsByEntries(accountId: accountId, entries: all)
-                unread = Self.unread(all.compactMap { if case .chat(let item) = allItems[$0] { .chat(item) } else { nil } })
+                newUnread = Self.unread(all.compactMap { if case .chat(let item) = allItems[$0] { .chat(item) } else { nil } })
             }
+            guard edit == edits, search == query.trimmingCharacters(in: .whitespaces) else { return }
+            if search.isEmpty { archivedTop = top }
+            unread = newUnread
             if newRows != rows {
                 withAnimation(isLoaded ? DiguesMotion.standardSpring : nil) { rows = newRows }
             }
             isLoaded = true
             error = nil
         } catch {
+            guard edit == edits, search == query.trimmingCharacters(in: .whitespaces) else { return }
             self.error = String(describing: error)
         }
     }
@@ -103,22 +118,54 @@ final class ChatListStore {
         }
     }
 
-    private func archivedNames() async throws -> [String] {
+    private func archivedItems() async throws -> [ChatListItem] {
         let ids = try await client.getChatlistEntries(accountId: accountId, listFlags: 0x01)
         let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: Array(ids.prefix(4)))
-        return ids.prefix(4).compactMap { if case .chat(let item) = items[$0] { item.name } else { nil } }
+        return ids.prefix(4).compactMap { if case .chat(let item) = items[$0] { item } else { nil } }
+    }
+
+    /// Takes a chat out of the list at once, so a full swipe doesn't snap the row back while core works.
+    private func remove(_ chatId: Int, archiving: Bool) {
+        guard rows.contains(where: { $0.chat?.id == chatId }) else { return }
+        edits += 1
+        let (newRows, top) = Self.removing(chatId, from: rows, archivedTop: archivedTop,
+                                           archiving: archiving && query.isEmpty) // searches show no Archived Chats row
+        archivedTop = top
+        withAnimation(DiguesMotion.standardSpring) { rows = newRows }
+        if query.isEmpty { unread = Self.unread(newRows) }
+    }
+
+    /// The list without `chatId`; archiving also puts the Archived Chats row on top the way core will draw it.
+    static func removing(_ chatId: Int, from rows: [Row], archivedTop: [ChatListItem],
+                         archiving: Bool) -> (rows: [Row], archivedTop: [ChatListItem]) {
+        var newRows = rows.filter { $0.chat?.id != chatId }
+        guard archiving, let chat = rows.lazy.compactMap(\.chat).first(where: { $0.id == chatId }) else {
+            return (newRows, archivedTop)
+        }
+        let top = Array(([chat] + archivedTop).sorted { ($0.lastUpdated ?? 0) > ($1.lastUpdated ?? 0) }.prefix(4))
+        var archiveUnread = 0
+        if case .archive(let unread, _) = newRows.first { archiveUnread = unread; newRows.removeFirst() }
+        // Archiving marks the chat's messages noticed, so the archive's unread count stays the same.
+        newRows.insert(.archive(unread: archiveUnread, names: top.map(\.name)), at: 0)
+        return (newRows, top)
     }
 
     // MARK: Actions (core JSON-RPC; chatmail-swift has no typed wrappers for these yet)
 
     func setPinned(_ chat: ChatListItem, _ pinned: Bool) { setVisibility(chat.id, pinned ? "Pinned" : "Normal") }
-    func setArchived(_ chatId: Int, _ archived: Bool) { setVisibility(chatId, archived ? "Archived" : "Normal") }
+    func setArchived(_ chatId: Int, _ archive: Bool) {
+        remove(chatId, archiving: archive && !archived)
+        setVisibility(chatId, archive ? "Archived" : "Normal")
+    }
 
     func setMuted(_ chat: ChatListItem, _ muted: Bool) {
         run("set_chat_mute_duration", [accountId, chat.id, ["kind": muted ? "Forever" : "NotMuted"]])
     }
 
-    func delete(_ chatId: Int) { run("delete_chat", [accountId, chatId]) }
+    func delete(_ chatId: Int) {
+        remove(chatId, archiving: false)
+        run("delete_chat", [accountId, chatId])
+    }
 
     func toggleRead(_ chat: ChatListItem) {
         if chat.freshMessageCounter > 0 {
@@ -160,6 +207,7 @@ final class ChatListStore {
                 reload()
             } catch {
                 self.error = String(describing: error)
+                reload() // undo a local edit the core call didn't make
             }
         }
     }

@@ -45,7 +45,14 @@ public struct CheckmarksView: View {
     }
 
     public var body: some View {
-        Group {
+        let checkWidth = size * 17 / 11
+        let checkLeadingInset: CGFloat = -2
+        let failedDiameter = max(12, size + 2)
+        let isList = context == .chatList
+        // The date advances 13pt for an 11pt receipt, including the space before it.
+        // The second stroke can draw into the bubble's trailing inset.
+        let receiptWidth = max(0, size * 13 / 11 - DiguesMetrics.Bubble.timestampItemSpacing)
+        return Group {
             switch status {
             case .sending:
                 SendingClockView(
@@ -58,8 +65,8 @@ public struct CheckmarksView: View {
                 // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
                 DoubleChecksShape(isRead: status == .read)
                     .stroke(resolvedTint, style: StrokeStyle(lineWidth: 0.99 * size / 11, lineCap: .round, lineJoin: .round))
-                    .frame(width: size * 17 / 11, height: size * 9 / 11)
-                    .padding(.leading, -2)
+                    .frame(width: checkWidth, height: size * 9 / 11)
+                    .padding(.leading, checkLeadingInset)
             case .sent, .delivered:
                 SingleCheckmarkShape()
                     .stroke(
@@ -85,10 +92,11 @@ public struct CheckmarksView: View {
             case .failed:
                 FailedIndicatorView(
                     color: theme.bubbles.failedIndicator,
-                    size: max(12, size + 2)
+                    size: failedDiameter
                 )
             }
         }
+        .frame(width: isList ? nil : receiptWidth, height: isList ? nil : failedDiameter, alignment: .leading)
         .animation(.easeInOut(duration: DiguesMotion.checkmarkCrossfadeDuration), value: status)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
