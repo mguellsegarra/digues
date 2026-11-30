@@ -62,6 +62,15 @@ struct MessageRow: View {
         switch kind {
         case .sticker:
             StickerContent(message: message, status: status)
+        case .emoji:
+            // Large emoji, no bubble, the date pill under it.
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(message.text.filter { !$0.isWhitespace })
+                    .font(DiguesTypography.standaloneEmoji)
+                MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
+            }
+            // Lines up with the bubble bodies, past the tail gutter.
+            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
         case .media:
             MediaBubbleContent(
                 message: message,

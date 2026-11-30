@@ -478,8 +478,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return
         }
         // Extract the bubble body without its tail gutter. Limit bitmap allocation for very tall text.
-        let sticker = BubbleContentKind(message) == .sticker
-        let gutter = sticker ? 0 : DiguesMetrics.Bubble.tailProtrusion
+        let kind = BubbleContentKind(message)
+        let sticker = kind == .sticker || kind == .emoji // no bubble
+        let gutter = kind == .sticker ? 0 : DiguesMetrics.Bubble.tailProtrusion
         if !message.isOutgoing { rect.origin.x += gutter }
         rect.size.width -= gutter
         rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))

@@ -6,7 +6,8 @@ import UIKit
 
 /// What a message draws inside (or instead of) its bubble.
 enum BubbleContentKind: Equatable {
-    case text, media, sticker, file, voice
+    /// `emoji`: a text of 1 to 3 emoji, drawn large without a bubble.
+    case text, media, sticker, file, voice, emoji
 
     init(_ message: ChatMessage) {
         switch message.viewType {
@@ -14,7 +15,19 @@ enum BubbleContentKind: Equatable {
         case "Sticker": self = message.file == nil ? .text : .sticker
         case "Voice": self = .voice
         case "File", "Audio", "Webxdc": self = .file
-        default: self = .text
+        default:
+            // A reply, forward or reactions keep the bubble, which draws them.
+            let plain = message.quote == nil && !(message.isForwarded ?? false) && (message.reactions?.reactions ?? []).isEmpty
+            self = plain && message.file == nil && Self.isLargeEmoji(message.text) ? .emoji : .text
+        }
+    }
+
+    static func isLargeEmoji(_ text: String) -> Bool {
+        let characters = text.filter { !$0.isWhitespace }
+        return (1...3).contains(characters.count) && characters.allSatisfy { character in
+            guard let first = character.unicodeScalars.first else { return false }
+            // Digits and # are emoji scalars too; they only count with a presentation selector or keycap.
+            return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
         }
     }
 }
