@@ -25,6 +25,7 @@ final class HistoryMessageMenu: UIViewController {
     private let actionScroll = UIScrollView()
     private let viewport = UILayoutGuide()
     private var buttons: [UIButton] = []
+    private var actionRows: [UIButton] = []
     private var hovered: UIButton?
     private var closing = false
 
@@ -109,6 +110,10 @@ final class HistoryMessageMenu: UIViewController {
         actionScroll.delaysContentTouches = false
         card.contentView.addSubview(actionScroll)
         actionScroll.addSubview(rows)
+        // Sliding across the rows after the finger was lifted; a scrollable card keeps scrolling instead.
+        let cardScrub = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
+        cardScrub.require(toFail: actionScroll.panGestureRecognizer)
+        card.addGestureRecognizer(cardScrub)
         addRow(String(localized: "Reply"), icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
@@ -167,6 +172,7 @@ final class HistoryMessageMenu: UIViewController {
             UIAction { [weak self] _ in
                 if destructive { action() } else { self?.close(then: action) }
             }, for: .touchUpInside)
+        actionRows.append(button)
         rows.addArrangedSubview(button)
     }
 
@@ -370,16 +376,28 @@ final class HistoryMessageMenu: UIViewController {
 
     func track(_ point: CGPoint, state: UIGestureRecognizer.State) {
         guard isViewLoaded, !closing else { return }
-        let button = buttons.first { $0.bounds.contains($0.convert(point, from: view)) }
+        func hit(_ target: UIView) -> Bool { target.bounds.contains(target.convert(point, from: view)) }
+        // Rows scrolled out of the card are clipped, so they only count inside it.
+        let button = buttons.first(where: hit) ?? (hit(card) ? actionRows.first(where: hit) : nil)
         if button !== hovered {
             if button != nil { DiguesHaptics.tap() }
             let previous = hovered
             hovered = button
+            if let button, actionRows.contains(button) { button.backgroundColor = UIColor.label.withAlphaComponent(0.1) }
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
+                if let previous, self.actionRows.contains(previous) { previous.backgroundColor = .clear }
                 previous?.transform = .identity
-                button?.transform = CGAffineTransform(scaleX: 1.5, y: 1.5)
+                button?.transform =
+                    self.actionRows.contains { $0 === button } ? .identity : CGAffineTransform(scaleX: 1.5, y: 1.5)
             }
         }
-        if state == .ended, let emoji = button?.currentTitle { choose(emoji) }
+        guard state == .ended || state == .cancelled || state == .failed, let button else { return }
+        if state == .ended, actionRows.contains(button) {
+            button.sendActions(for: .touchUpInside)
+        } else if state == .ended, let emoji = button.currentTitle {
+            choose(emoji)
+        } else if actionRows.contains(button) {
+            UIView.animate(withDuration: 0.3) { button.backgroundColor = .clear }
+        }
     }
 }
