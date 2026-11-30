@@ -530,13 +530,19 @@ struct ChatListRow: View {
         }
     }
 
+    /// Core joins a summary's lines with spaces, so later `>` quote markers land mid-line; drop them too.
+    /// shortcut: also drops a literal " > " (as in "a > b"), accepted to keep quotes clean.
+    private var previewText: String {
+        MessageMarkup.preview(item.summaryText2).replacingOccurrences(of: " > ", with: " ")
+    }
+
     private var preview: some View {
         // Core puts "Draft" (or the group sender) in summaryText1.
         let isDraft = item.summaryText1 == "Draft"
         let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
         let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
         return Text(
-            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(MessageMarkup.preview(item.summaryText2)).foregroundStyle(theme.chatList.previewText))"
+            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(previewText).foregroundStyle(theme.chatList.previewText))"
         )
         .font(DiguesTypography.chatListPreview)
         .lineSpacing(2)
