@@ -1,10 +1,40 @@
 import SwiftUI
 
-/// Original chat wallpaper combining an iOS 26 `MeshGradient` with a seamless `Canvas` line-art tile.
+/// Chat wallpaper patterns. `default` is the procedural line-art tile below; every other id tiles the
+/// alpha-mask PNG `WallpaperPattern-<id>` from the asset catalog, and falls back to `default` without it.
+public enum WallpaperPattern {
+    public static let defaultId = "default"
+
+    /// Every pattern, in gallery order. Add an id here and its `WallpaperPattern-<id>` image set.
+    public static let ids = [
+        defaultId, "doodles", "cats", "space", "food", "travel", "music", "botanical", "ocean", "mediterranean",
+        "geometric",
+    ]
+
+    /// The ids that can actually be drawn (their image is in the bundle).
+    public static var available: [String] { ids.filter { resolvedId($0) == $0 } }
+
+    /// The tile image, or nil for the procedural `default` tile.
+    public static func tile(for id: String) -> UIImage? {
+        guard id != defaultId, let image = UIImage(named: "WallpaperPattern-\(id)"), let cg = image.cgImage else { return nil }
+        // Every tile repeats every `tileSize` points, whatever its pixel size, so icons keep one scale.
+        return UIImage(cgImage: cg, scale: CGFloat(cg.width) / tileSize, orientation: .up)
+    }
+
+    /// Side of one repeat of an image tile, in points.
+    static let tileSize: CGFloat = 300
+
+    /// `id` when it can be drawn, otherwise `default`.
+    public static func resolvedId(_ id: String) -> String {
+        tile(for: id) == nil ? defaultId : id
+    }
+}
+
+/// Original chat wallpaper combining an iOS 26 `MeshGradient` with a seamless line-art tile.
 ///
 /// - Positive `patternIntensity` (Classic): translucent dark line-art composited over the sage/cream mesh.
 /// - Negative `patternIntensity` (Night / Night Blue): near-black base with the colorful mesh shining through the line-art.
-/// - `.solid` kind (Day): clean solid background.
+/// - `.solid` kind (Day): clean solid background. `.gradient`: the mesh alone. `.photo`: a library photo.
 public struct ChatWallpaperView: View {
     @Environment(\.diguesTheme) private var theme
 
@@ -26,6 +56,19 @@ public struct ChatWallpaperView: View {
             switch palette.kind {
             case .solid:
                 palette.baseBackground
+            case .gradient:
+                meshLayer(colors: palette.meshColors)
+            case .photo(let image, let blurred, let dimmed):
+                // A clear rectangle sizes the layer; the photo fills it and is cropped, never stretched.
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .blur(radius: blurred ? 16 : 0, opaque: true)
+                    }
+                    .overlay { if dimmed { Color.black.opacity(0.35) } }
+                    .clipped()
             case .meshWithPattern:
                 if palette.patternIntensity >= 0 {
                     positiveComposite(palette: palette)
@@ -42,7 +85,7 @@ public struct ChatWallpaperView: View {
         let lineOpacity = min(0.28, abs(palette.patternIntensity) * 0.28)
         return ZStack {
             meshLayer(colors: palette.meshColors)
-            OriginalLineArtCanvas(strokeColor: Color(hex: 0x1A3326))
+            PatternLayer(id: palette.patternId, color: Color(hex: 0x1A3326))
                 .opacity(lineOpacity)
                 .blendMode(.multiply)
         }
@@ -56,7 +99,7 @@ public struct ChatWallpaperView: View {
 
             meshLayer(colors: palette.meshColors)
                 .mask {
-                    OriginalLineArtCanvas(strokeColor: .white)
+                    PatternLayer(id: palette.patternId, color: .white)
                 }
                 .opacity(lineOpacity)
         }
@@ -86,6 +129,22 @@ public struct ChatWallpaperView: View {
             ],
             smoothsColors: true
         )
+    }
+}
+
+// MARK: - Pattern Layer
+
+/// One pattern in one colour: an image tile used as a mask, or the procedural tile.
+private struct PatternLayer: View {
+    let id: String
+    let color: Color
+
+    var body: some View {
+        if let tile = WallpaperPattern.tile(for: id) {
+            color.mask { Image(uiImage: tile).resizable(resizingMode: .tile) }
+        } else {
+            OriginalLineArtCanvas(strokeColor: color)
+        }
     }
 }
 

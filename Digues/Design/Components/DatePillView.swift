@@ -66,10 +66,10 @@ public struct DatePillView: View {
         theme.wallpaper.kind == .meshWithPattern && theme.wallpaper.patternIntensity < 0
     }
 
-    /// dateFillNeedsBlur: a positive-intensity pattern wallpaper (Classic) blurs under the date; solid and
+    /// dateFillNeedsBlur: busy wallpapers (positive pattern, gradient, photo) blur under the date; solid and
     /// inverted-pattern wallpapers don't.
     private var blursWallpaper: Bool {
-        theme.wallpaper.kind == .meshWithPattern && theme.wallpaper.patternIntensity >= 0
+        theme.wallpaper.kind != .solid && !invertedPattern
     }
 
     /// Formats chat dates (`Today`, `Yesterday`, `November 29`, `November 29, 2025`).

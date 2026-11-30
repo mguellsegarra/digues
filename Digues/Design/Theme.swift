@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Hex Color Helper
 
@@ -10,11 +11,19 @@ public extension Color {
         let blue = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
     }
+
+    /// `0xRRGGBB` in sRGB, alpha dropped; how picked colours are persisted.
+    var rgbHex: UInt32 {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        func byte(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
+        return byte(red) << 16 | byte(green) << 8 | byte(blue)
+    }
 }
 
 // MARK: - Theme Presets
 
-public enum DiguesThemePreset: String, CaseIterable, Sendable, Hashable, Identifiable {
+public enum DiguesThemePreset: String, CaseIterable, Codable, Sendable, Hashable, Identifiable {
     case classic
     case day
     case night
@@ -61,16 +70,16 @@ public enum DiguesThemePreset: String, CaseIterable, Sendable, Hashable, Identif
 // MARK: - DiguesTheme
 
 public struct DiguesTheme: Sendable, Hashable {
-    public let preset: DiguesThemePreset
-    public let isDark: Bool
-    public let accent: Color
-    public let chrome: Chrome
-    public let list: ListColors
-    public let chatList: ChatListColors
-    public let bubbles: BubbleColors
-    public let composer: ComposerColors
-    public let contextMenu: ContextMenuColors
-    public let wallpaper: WallpaperPalette
+    public var preset: DiguesThemePreset
+    public var isDark: Bool
+    public var accent: Color
+    public var chrome: Chrome
+    public var list: ListColors
+    public var chatList: ChatListColors
+    public var bubbles: BubbleColors
+    public var composer: ComposerColors
+    public var contextMenu: ContextMenuColors
+    public var wallpaper: WallpaperPalette
 
     public init(
         preset: DiguesThemePreset,
@@ -101,23 +110,23 @@ public struct DiguesTheme: Sendable, Hashable {
 
 public extension DiguesTheme {
     struct Chrome: Sendable, Hashable {
-        public let navBarBackground: Color
-        public let navBarPrimaryText: Color
-        public let navBarSecondaryText: Color
-        public let navBarDisabledText: Color
-        public let navBarSeparator: Color
-        public let tabBarBackground: Color
-        public let tabBarSeparator: Color
-        public let tabBarIconUnselected: Color
-        public let tabBarIconSelected: Color
-        public let tabBarLabelUnselected: Color
-        public let tabBarLabelSelected: Color
-        public let tabBadgeBackground: Color
-        public let tabBadgeText: Color
-        public let searchInputFill: Color
-        public let searchPlaceholder: Color
-        public let glassPanelTint: Color?
-        public let glassClearTint: Color?
+        public var navBarBackground: Color
+        public var navBarPrimaryText: Color
+        public var navBarSecondaryText: Color
+        public var navBarDisabledText: Color
+        public var navBarSeparator: Color
+        public var tabBarBackground: Color
+        public var tabBarSeparator: Color
+        public var tabBarIconUnselected: Color
+        public var tabBarIconSelected: Color
+        public var tabBarLabelUnselected: Color
+        public var tabBarLabelSelected: Color
+        public var tabBadgeBackground: Color
+        public var tabBadgeText: Color
+        public var searchInputFill: Color
+        public var searchPlaceholder: Color
+        public var glassPanelTint: Color?
+        public var glassClearTint: Color?
 
         public init(
             navBarBackground: Color,
@@ -159,19 +168,19 @@ public extension DiguesTheme {
     }
 
     struct ListColors: Sendable, Hashable {
-        public let plainBackground: Color
-        public let blocksBackground: Color
-        public let blockCardBackground: Color
-        public let modalCardBackground: Color
-        public let highlightedBackground: Color
-        public let separator: Color
-        public let primaryText: Color
-        public let secondaryText: Color
-        public let sectionHeaderText: Color
-        public let disclosureChevron: Color
-        public let destructive: Color
-        public let switchOn: Color
-        public let switchOff: Color
+        public var plainBackground: Color
+        public var blocksBackground: Color
+        public var blockCardBackground: Color
+        public var modalCardBackground: Color
+        public var highlightedBackground: Color
+        public var separator: Color
+        public var primaryText: Color
+        public var secondaryText: Color
+        public var sectionHeaderText: Color
+        public var disclosureChevron: Color
+        public var destructive: Color
+        public var switchOn: Color
+        public var switchOff: Color
 
         public init(
             plainBackground: Color,
@@ -205,29 +214,29 @@ public extension DiguesTheme {
     }
 
     struct ChatListColors: Sendable, Hashable {
-        public let background: Color
-        public let pinnedBackground: Color
-        public let selectedBackground: Color
-        public let titleText: Color
-        public let authorPrefixText: Color
-        public let previewText: Color
-        public let timestampText: Color
-        public let checkmark: Color
-        public let secretGreen: Color
-        public let verifiedSystemBlue: Color
-        public let mutedIcon: Color
-        public let pinnedIcon: Color
-        public let draftText: Color
-        public let reactionHeart: Color
-        public let onlineDot: Color
-        public let unreadBadgeActiveBackground: Color
-        public let unreadBadgeMutedBackground: Color
-        public let unreadBadgeText: Color
-        public let swipeUnread: Color
-        public let swipePin: Color
-        public let swipeMute: Color
-        public let swipeDelete: Color
-        public let swipeArchive: Color
+        public var background: Color
+        public var pinnedBackground: Color
+        public var selectedBackground: Color
+        public var titleText: Color
+        public var authorPrefixText: Color
+        public var previewText: Color
+        public var timestampText: Color
+        public var checkmark: Color
+        public var secretGreen: Color
+        public var verifiedSystemBlue: Color
+        public var mutedIcon: Color
+        public var pinnedIcon: Color
+        public var draftText: Color
+        public var reactionHeart: Color
+        public var onlineDot: Color
+        public var unreadBadgeActiveBackground: Color
+        public var unreadBadgeMutedBackground: Color
+        public var unreadBadgeText: Color
+        public var swipeUnread: Color
+        public var swipePin: Color
+        public var swipeMute: Color
+        public var swipeDelete: Color
+        public var swipeArchive: Color
 
         public init(
             background: Color,
@@ -281,49 +290,49 @@ public extension DiguesTheme {
     }
 
     struct BubbleColors: Sendable, Hashable {
-        public let incomingFill: Color
-        public let incomingStroke: Color?
-        public let incomingHighlightedFill: Color
-        public let incomingText: Color
-        public let incomingSecondaryText: Color
-        public let incomingAccentText: Color
+        public var incomingFill: Color
+        public var incomingStroke: Color?
+        public var incomingHighlightedFill: Color
+        public var incomingText: Color
+        public var incomingSecondaryText: Color
+        public var incomingAccentText: Color
 
         /// Top-to-bottom fill colors for outgoing bubbles (1 color for solid, 2+ for gradient).
-        public let outgoingFillColors: [Color]
-        public let outgoingStroke: Color?
-        public let outgoingHighlightedFill: Color
-        public let outgoingText: Color
-        public let outgoingSecondaryText: Color
-        public let outgoingAccentText: Color
-        public let outgoingCheckmark: Color
-        public let outgoingAccentControl: Color
+        public var outgoingFillColors: [Color]
+        public var outgoingStroke: Color?
+        public var outgoingHighlightedFill: Color
+        public var outgoingText: Color
+        public var outgoingSecondaryText: Color
+        public var outgoingAccentText: Color
+        public var outgoingCheckmark: Color
+        public var outgoingAccentControl: Color
 
-        public let failedIndicator: Color
-        public let unencryptedWarning: Color
-        public let mediaOverlayPillBackground: Color
-        public let mediaOverlayPillText: Color
-        public let datePillBackground: Color
-        public let servicePillBackground: Color
-        public let pillText: Color
-        public let unreadBannerBackground: Color
-        public let unreadBannerStroke: Color?
-        public let unreadBannerText: Color
-        public let groupAuthorPalette: [Color]
-        public let incomingReaction: ReactionColors
-        public let outgoingReaction: ReactionColors
+        public var failedIndicator: Color
+        public var unencryptedWarning: Color
+        public var mediaOverlayPillBackground: Color
+        public var mediaOverlayPillText: Color
+        public var datePillBackground: Color
+        public var servicePillBackground: Color
+        public var pillText: Color
+        public var unreadBannerBackground: Color
+        public var unreadBannerStroke: Color?
+        public var unreadBannerText: Color
+        public var groupAuthorPalette: [Color]
+        public var incomingReaction: ReactionColors
+        public var outgoingReaction: ReactionColors
         /// Document name and size line colours.
-        public let incomingFileTitle: Color
-        public let incomingFileDescription: Color
-        public let outgoingFileTitle: Color
-        public let outgoingFileDescription: Color
+        public var incomingFileTitle: Color
+        public var incomingFileDescription: Color
+        public var outgoingFileTitle: Color
+        public var outgoingFileDescription: Color
 
         /// Reaction button colours (inactive/active background and foreground).
         public struct ReactionColors: Sendable, Hashable {
-            public let inactiveBackground: Color
-            public let inactiveForeground: Color
-            public let activeBackground: Color
+            public var inactiveBackground: Color
+            public var inactiveForeground: Color
+            public var activeBackground: Color
             /// nil means clear: the count is cut out of the pill and shows the bubble.
-            public let activeForeground: Color?
+            public var activeForeground: Color?
         }
 
         public var outgoingFill: Color {
@@ -420,14 +429,14 @@ public extension DiguesTheme {
     }
 
     struct ComposerColors: Sendable, Hashable {
-        public let inputFill: Color
-        public let inputStroke: Color
-        public let placeholderText: Color
-        public let inputText: Color
-        public let buttonTint: Color
-        public let sendButtonBackground: Color
-        public let sendButtonIcon: Color
-        public let recordingDot: Color
+        public var inputFill: Color
+        public var inputStroke: Color
+        public var placeholderText: Color
+        public var inputText: Color
+        public var buttonTint: Color
+        public var sendButtonBackground: Color
+        public var sendButtonIcon: Color
+        public var recordingDot: Color
 
         public init(
             inputFill: Color,
@@ -451,12 +460,12 @@ public extension DiguesTheme {
     }
 
     struct ContextMenuColors: Sendable, Hashable {
-        public let dimBackdrop: Color
-        public let cardBackground: Color
-        public let separator: Color
-        public let groupDivider: Color
-        public let itemText: Color
-        public let destructiveText: Color
+        public var dimBackdrop: Color
+        public var cardBackground: Color
+        public var separator: Color
+        public var groupDivider: Color
+        public var itemText: Color
+        public var destructiveText: Color
 
         public init(
             dimBackdrop: Color,
@@ -479,15 +488,21 @@ public extension DiguesTheme {
         public enum Kind: Sendable, Hashable {
             case meshWithPattern
             case solid
+            /// The mesh alone, no pattern.
+            case gradient
+            /// A photo from the library filling the chat.
+            case photo(UIImage, blurred: Bool, dimmed: Bool)
         }
 
-        public let kind: Kind
-        public let baseBackground: Color
-        /// Four-point palette for the chat wallpaper `MeshGradient`.
-        public let meshColors: [Color]
+        public var kind: Kind
+        public var baseBackground: Color
+        /// One to four colours for the chat wallpaper `MeshGradient`.
+        public var meshColors: [Color]
         /// Positive values draw translucent dark line-art over the mesh (Classic: `0.50`);
         /// negative values shine the mesh through line-art over `baseBackground` (Night: `-0.34`, Night Blue: `-0.40`).
-        public let patternIntensity: Double
+        public var patternIntensity: Double
+        /// `WallpaperPattern` id drawn by `.meshWithPattern`.
+        public var patternId: String
 
         public var hasWallpaper: Bool {
             kind != .solid
@@ -497,12 +512,14 @@ public extension DiguesTheme {
             kind: Kind,
             baseBackground: Color,
             meshColors: [Color],
-            patternIntensity: Double
+            patternIntensity: Double,
+            patternId: String = WallpaperPattern.defaultId
         ) {
             self.kind = kind
             self.baseBackground = baseBackground
             self.meshColors = meshColors
             self.patternIntensity = patternIntensity
+            self.patternId = patternId
         }
     }
 }

@@ -105,11 +105,15 @@ struct ChatScreen: View {
         let palette = theme.wallpaper
         return ZStack(alignment: .top) {
             Group {
-                if palette.kind == .solid || palette.patternIntensity < 0 {
-                    palette.kind == .solid ? palette.baseBackground : Color.black
-                } else {
-                    ChatWallpaperView(wallpaper: .init(kind: palette.kind, baseBackground: palette.baseBackground,
-                                                      meshColors: palette.meshColors, patternIntensity: 0))
+                switch palette.kind {
+                case .solid:
+                    palette.baseBackground
+                case .meshWithPattern where palette.patternIntensity < 0:
+                    Color.black
+                case .meshWithPattern:
+                    ChatWallpaperView(wallpaper: withoutPattern(palette))
+                case .gradient, .photo:
+                    ChatWallpaperView(wallpaper: palette)
                 }
             }
             .mask {
@@ -129,6 +133,12 @@ struct ChatScreen: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    private func withoutPattern(_ palette: DiguesTheme.WallpaperPalette) -> DiguesTheme.WallpaperPalette {
+        var palette = palette
+        palette.kind = .gradient
+        return palette
     }
 
     private func edgeMask(extent: CGFloat, ramp: CGFloat, top: Bool) -> some View {

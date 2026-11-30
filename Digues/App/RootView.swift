@@ -3,9 +3,13 @@ import SwiftUI
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
 
     var body: some View {
         content
+            // Every screen reads `\.diguesTheme`; a fixed theme also forces the matching system appearance.
+            .diguesTheme(light: appearance.theme(isDark: false), dark: appearance.theme(isDark: true))
+            .preferredColorScheme(appearance.settings.colorScheme)
             // Links tapped anywhere (messages, profiles) reach the model before the system.
             .environment(\.openURL, OpenURLAction { url in
                 model.open(url) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded

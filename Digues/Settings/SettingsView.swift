@@ -24,7 +24,7 @@ struct SettingsView: View {
     @State private var headerScrolledAway = false
     @State private var savedChatId: Int?
 
-    private enum Route: Hashable { case inviteQR, addDevice, privacy, advanced, chat(Int) }
+    private enum Route: Hashable { case inviteQR, addDevice, appearance, privacy, advanced, chat(Int) }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -51,6 +51,7 @@ struct SettingsView: View {
                 switch route {
                 case .inviteQR: InviteQRView(client: client, accountId: accountId)
                 case .addDevice: AddSecondDeviceView(client: client, accountId: accountId)
+                case .appearance: AppearanceSettingsView()
                 case .privacy: PrivacySettingsView()
                 case .advanced: AdvancedSettingsView()
                 case .chat(let chatId):
@@ -123,6 +124,9 @@ struct SettingsView: View {
             }
         }
         Section {
+            NavigationLink(value: Route.appearance) {
+                SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+            }
             NavigationLink(value: Route.privacy) {
                 SettingsRow(title: "Privacy and Security", icon: "lock.fill", color: .gray)
             }
