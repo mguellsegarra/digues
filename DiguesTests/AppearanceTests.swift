@@ -125,7 +125,7 @@ struct AppearanceTests {
         // The gallery marks the theme's own wallpaper as selected through this conversion.
         #expect(
             ChatBackground(DiguesTheme.classic.wallpaper)
-                == .pattern(id: "default", colors: [0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884], intensity: 0.5))
+                == .pattern(id: WallpaperPattern.defaultId, colors: [0xDBDDBB, 0x6BA587, 0xD5D88D, 0x88B884], intensity: 0.5))
         #expect(ChatBackground(DiguesTheme.day.wallpaper) == .solid(0xFFFFFF))
     }
 
