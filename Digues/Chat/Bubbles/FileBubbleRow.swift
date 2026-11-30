@@ -16,7 +16,8 @@ struct FileBubbleRow<Meta: View>: View {
         HStack(alignment: .top, spacing: 8) {
             icon
             FileTextLayout(hasFileSize: message.fileBytes != nil) {
-                VStack(alignment: .leading, spacing: 1) {
+                // The size line starts 1pt above the title's bottom.
+                VStack(alignment: .leading, spacing: -1) {
                     Text(message.fileName ?? "File")
                         .font(.system(size: 16))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
@@ -87,18 +88,25 @@ private struct FileTextLayout: Layout {
         let labels = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
         let date = subviews.dropFirst().first?.sizeThatFits(.unspecified) ?? .zero
         let idealWidth = max(labels.width, date.width, hasFileSize ? Self.transferWidth : Self.unknownSizeWidth)
-        return CGSize(width: width ?? idealWidth, height: max(44, labels.height) + max(0, date.height - 10))
+        return CGSize(width: width ?? idealWidth, height: max(44, labels.height) + max(0, date.height - 10) + dateDrop(labels, date))
+    }
+
+    /// A date wider than the labels (counting its 5pt lead and the 3pt control shift) drops 6pt and grows the row.
+    private func dateDrop(_ labels: CGSize, _ date: CGSize) -> CGFloat {
+        date.width > 0 && date.width + 8 > max(labels.width, hasFileSize ? Self.transferWidth : Self.unknownSizeWidth) ? 6 : 0
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let labelProposal = ProposedViewSize(width: bounds.width, height: nil)
-        let labelHeight = subviews[0].sizeThatFits(labelProposal).height
+        let labelSize = subviews[0].sizeThatFits(labelProposal)
+        let labelHeight = labelSize.height
         let rowHeight = max(44, labelHeight)
+        let drop = dateDrop(labelSize, subviews.dropFirst().first?.sizeThatFits(.unspecified) ?? .zero)
         let labelY = bounds.minY + floor((rowHeight - labelHeight) / 2)
         subviews[0].place(at: CGPoint(x: bounds.minX, y: labelY), proposal: labelProposal)
 
         // The date paints 8pt into the outer file padding without making the bubble taller.
-        subviews.dropFirst().first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY + rowHeight - 2),
+        subviews.dropFirst().first?.place(at: CGPoint(x: bounds.maxX, y: bounds.minY + rowHeight - 2 + drop),
                                          anchor: .topTrailing, proposal: .unspecified)
     }
 }

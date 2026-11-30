@@ -55,13 +55,13 @@ public enum DiguesTypography {
     public static let bubbleGroupAuthor: Font = .system(size: 14, weight: .semibold)
 
     public static func bubbleTimestamp(base: CGFloat = defaultBaseSize) -> Font {
-        .system(size: bubbleTimestampSize(base: base), weight: .regular).monospacedDigit()
+        .system(size: bubbleTimestampSize(base: base), weight: .regular)
     }
 
     static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 11 / 17).rounded() }
 
     public static let datePill: Font = .system(size: 13, weight: .medium)
-    public static let servicePill: Font = .system(size: 13, weight: .medium)
+    public static let servicePill: Font = .system(size: 13, weight: .regular)
     public static let unreadBanner: Font = .system(size: 13, weight: .regular)
     public static let replyAuthor: Font = .system(size: 14, weight: .semibold)
     public static let replySnippet: Font = .system(size: 14, weight: .regular)
@@ -116,6 +116,8 @@ public enum DiguesTypography {
     public static let composerTimer: Font = .system(size: 15, weight: .regular, design: .monospaced)
 
     public static func avatarInitials(diameter: CGFloat) -> Font {
-        .system(size: max(8, (diameter * 0.40).rounded()), weight: .bold, design: .rounded)
+        // Chat avatars beside group bubbles use a larger fixed size than the 0.4 ratio gives.
+        let size = diameter == DiguesMetrics.Bubble.groupAvatarSize ? 16 : max(8, (diameter * 0.40).rounded())
+        return .system(size: size, weight: .bold, design: .rounded)
     }
 }

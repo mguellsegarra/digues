@@ -13,6 +13,7 @@ struct ComposerBar: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.hairline) private var hairline
     @State private var focused = false
     @State private var emoji = false
     @State private var text = ""
@@ -116,7 +117,7 @@ struct ComposerBar: View {
                     .font(DiguesTypography.composerInput())
                     .foregroundStyle(theme.composer.placeholderText)
                     .padding(.leading, ComposerTextView.insets.left)
-                    .padding(.top, ComposerTextView.insets.top)
+                    .padding(.top, ComposerTextView.insets.top + hairline)
                     .opacity(text.isEmpty ? 1 : 0)
                     .animation(nil, value: text.isEmpty)
                     .allowsHitTesting(false)
@@ -134,9 +135,11 @@ struct ComposerBar: View {
                 .font(.system(size: 22))
                 .foregroundStyle(theme.composer.placeholderText)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 40, height: 40)
+                .frame(width: 32, height: 40)
                 .contentShape(Rectangle())
         }
+        // 32pt wide, 4pt from the edge: the icon keeps its centre 20pt in.
+        .padding(.trailing, 4)
         .buttonStyle(AttachPressStyle())
         .accessibilityLabel(emoji ? "Show keyboard" : "Show emoji keyboard")
     }

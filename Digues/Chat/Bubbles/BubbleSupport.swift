@@ -57,6 +57,68 @@ enum MediaSizing {
     }
 }
 
+extension ChatMessage {
+    /// A captionless photo, GIF or video draws its reactions under the bubble instead of inside it.
+    var reactionsOutsideBubble: Bool {
+        BubbleContentKind(self) == .media && text.isEmpty && !(reactions?.reactions.isEmpty ?? true)
+    }
+}
+
+extension BubbleMergePosition {
+    /// Reactions under the bubble take the tail's place: the bottom corner on that side merges.
+    var mergedBelow: BubbleMergePosition {
+        switch self {
+        case .standalone: .first
+        case .last: .middle
+        default: self
+        }
+    }
+}
+
+/// Reactions under a captionless media bubble: 4pt below it, rows starting 7pt in from the bubble's leading
+/// edge (incoming, past the tail) or ending 7pt in from its trailing edge (outgoing, first chip rightmost), wrapped
+/// at the bubble width - 5, with 4pt more under the last row. Subviews: the bubble, then the chips.
+struct OutsideReactionsLayout: Layout {
+    var isOutgoing = false
+    static let gap: CGFloat = 4
+    static let edgeInset: CGFloat = 7
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let bubble = subviews[0].sizeThatFits(proposal)
+        guard subviews.count > 1 else { return bubble }
+        let rows = Self.pack(subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }, width: bubble.width - 5).height
+        return CGSize(width: bubble.width, height: bubble.height + Self.gap + rows + Self.gap)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let bubble = subviews[0].sizeThatFits(proposal)
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bubble))
+        guard subviews.count > 1 else { return }
+        let sizes = subviews.dropFirst().map { $0.sizeThatFits(.unspecified) }
+        let top = bounds.minY + bubble.height + Self.gap
+        for (index, point) in Self.pack(sizes, width: bubble.width - 5).positions.enumerated() {
+            let x = isOutgoing ? bounds.minX + bubble.width - Self.edgeInset - point.x - sizes[index].width
+                               : bounds.minX + Self.edgeInset + point.x
+            subviews[index + 1].place(at: CGPoint(x: x, y: top + point.y), proposal: .unspecified)
+        }
+    }
+
+    /// Row positions from the leading edge of a span `width` wide, 6pt apart, and the rows' total height.
+    static func pack(_ sizes: [CGSize], width: CGFloat) -> (positions: [CGPoint], height: CGFloat) {
+        var positions: [CGPoint] = [], x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0
+        for size in sizes {
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + ReactionFooterPacking.spacing
+            }
+            positions.append(CGPoint(x: x, y: y))
+            x += size.width + ReactionFooterPacking.spacing
+            rowHeight = size.height
+        }
+        return (positions, sizes.isEmpty ? 0 : y + rowHeight)
+    }
+}
+
 /// Reaction rows plus the date, packed together.
 enum ReactionFooterPacking {
     static let spacing: CGFloat = 6
@@ -71,7 +133,8 @@ enum ReactionFooterPacking {
         var size: CGSize
     }
 
-    static func pack(_ chips: [CGSize], meta: CGSize, width: CGFloat) -> Result {
+    /// `dateDrop` lowers the date only when it shares the last reaction row.
+    static func pack(_ chips: [CGSize], meta: CGSize, width: CGFloat, dateDrop: CGFloat = 0) -> Result {
         var positions: [CGPoint] = []
         var x = leadingBleed, y = topInset
         var widest: CGFloat = 0, rowWidth: CGFloat = 0, rowHeight: CGFloat = 0
@@ -97,7 +160,7 @@ enum ReactionFooterPacking {
             return Result(chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight + 3), size: CGSize(width: w, height: height))
         }
         let w = max(widest, rowWidth + metaWidth)
-        return Result(chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight - meta.height),
+        return Result(chips: positions, meta: CGPoint(x: w - meta.width, y: topInset + packHeight - meta.height + dateDrop),
                       size: CGSize(width: w, height: topInset + packHeight + 1))
     }
 }
@@ -107,6 +170,7 @@ enum ReactionFooterPacking {
 struct ReactionFooterLayout: Layout {
     var hasText = false
     var fillsWidth = false
+    var dateDrop: CGFloat = 0
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .greatestFiniteMagnitude
@@ -136,7 +200,7 @@ struct ReactionFooterLayout: Layout {
     private func pack(width: CGFloat, subviews: Subviews) -> ReactionFooterPacking.Result {
         guard let last = subviews.last else { return .init(chips: [], meta: .zero, size: .zero) }
         let chips = subviews.dropFirst(hasText ? 1 : 0).dropLast().map { $0.sizeThatFits(.unspecified) }
-        return ReactionFooterPacking.pack(chips, meta: last.sizeThatFits(.unspecified), width: width)
+        return ReactionFooterPacking.pack(chips, meta: last.sizeThatFits(.unspecified), width: width, dateDrop: dateDrop)
     }
 }
 
@@ -158,6 +222,15 @@ enum BubbleFormat {
     static func duration(seconds: Int) -> String {
         let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
+    }
+
+    /// Reaction count: 1234 -> "1.2K", 2_000_000 -> "2M". Truncates, so the count never reads higher than it is.
+    static func compactCount(_ count: Int) -> String {
+        for (unit, suffix) in [(1_000_000, "M"), (1000, "K")] where count >= unit {
+            let tenth = count % unit / (unit / 10)
+            return "\(count / unit)" + (tenth == 0 ? "" : ".\(tenth)") + suffix
+        }
+        return "\(count)"
     }
 }
 

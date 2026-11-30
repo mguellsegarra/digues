@@ -76,6 +76,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var pressOrigin = CGPoint.zero
     private var scrubbing = false
     private var didInitialApply = false
+    /// The day pill pinned under the navigation bar while that day's in-list pill is scrolled above it.
+    private var stickyDate: (UIView & UIContentView)?
+    private var stickyDay: (id: String, theme: DiguesTheme)?
+    private var navigationInset: CGFloat = 0
+    private var deceleratingAfterDrag = false
+    private var stickyFlashTimer: Timer?
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
     /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
@@ -98,7 +104,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.bottomEdgeEffect.isHidden = true
         view.addSubview(collectionView)
 
-        collectionView.didLayout = { [weak self] in self?.restoreAnchor() }
+        collectionView.didLayout = { [weak self] in
+            self?.restoreAnchor()
+            self?.updateStickyDate()
+        }
         collectionView.delegate = self
         swipe.addTarget(self, action: #selector(dragReply))
         swipe.delegate = self
@@ -132,6 +141,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     })
             }.margins(.all, 0).minSize(width: 0, height: 0)
             cell.backgroundConfiguration = .clear()
+            cell.contentView.alpha = 1
             if cell !== swipeCell { cell.contentView.transform = Self.flip }
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
@@ -301,6 +311,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// The list is flipped, so its content top is the visual bottom.
     func setInsets(top: CGFloat, bottom: CGFloat) {
         loadViewIfNeeded()
+        navigationInset = top
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap, right: 0)
         guard collectionView.contentInset != insets else { return }
         let pinned = isAtNewest
@@ -455,6 +466,83 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         readingAnchor = nil
         scrollingToNewest = false
+        holdStickyDate(for: nil)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        deceleratingAfterDrag = decelerate
+        holdStickyDate(for: decelerate ? nil : 0.3)
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        deceleratingAfterDrag = false
+        holdStickyDate(for: 0.3)
+    }
+
+    /// A user scroll shows the pinned date; it stays `delay` seconds after the list stops, then fades.
+    private func holdStickyDate(for delay: TimeInterval?) {
+        stickyFlashTimer?.invalidate()
+        stickyFlashTimer = delay.map { delay in
+            let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.stickyFlashTimer = nil
+                    self?.updateStickyDate(animated: true)
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            return timer
+        }
+        updateStickyDate(animated: true)
+    }
+
+    /// Pins the day of the topmost visible message under the navigation bar; the next day's pill pushes it up.
+    /// Away from its own place in the list it shows only while the user scrolls.
+    private func updateStickyDate(animated: Bool = false) {
+        guard dataSource != nil else { return }
+        let days: [(id: String, date: Date, top: CGFloat)] = orderedIds.indices.reversed().compactMap { index in
+            guard case .day(let date, _)? = itemsById[orderedIds[index]],
+                  let frame = collectionView.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame
+            else { return nil }
+            return (orderedIds[index], date, collectionView.convert(frame, to: view).minY)
+        }
+        let placement = StickyDatePlacement.place(dayTops: days.map(\.top), rowHeight: DiguesMetrics.Pills.dateRowHeight,
+                                                  top: navigationInset)
+        for case let cell as HistoryMessageCell in collectionView.visibleCells {
+            cell.contentView.alpha = placement.map { cell.item?.id == days[$0.index].id } == true ? 0 : 1
+        }
+        guard let placement else {
+            stickyDate?.isHidden = true
+            return
+        }
+        let day = days[placement.index]
+        let configuration = UIHostingConfiguration {
+            HistoryRow(item: .day(day.date, firstMessageId: 0), width: view.bounds.width).environment(\.diguesTheme, theme)
+        }.margins(.all, 0)
+        let pill: UIView & UIContentView
+        if let stickyDate { pill = stickyDate } else {
+            pill = configuration.makeContentView()
+            pill.isUserInteractionEnabled = false
+            view.insertSubview(pill, belowSubview: newest)
+            stickyDate = pill
+            stickyDay = (day.id, theme)
+        }
+        if stickyDay?.id != day.id || stickyDay?.theme != theme {
+            stickyDay = (day.id, theme)
+            pill.configuration = configuration
+        }
+        pill.isHidden = false
+        pill.frame = CGRect(x: 0, y: placement.y, width: view.bounds.width, height: DiguesMetrics.Pills.dateRowHeight)
+        let scrolling = collectionView.isDragging || deceleratingAfterDrag || stickyFlashTimer != nil
+        let shows = scrolling || (placement.y - day.top) / DiguesMetrics.Pills.dateRowHeight < 0.5
+        let alpha: CGFloat = shows ? 1 : 0
+        guard pill.alpha != alpha else { return }
+        if animated {
+            UIView.animate(withDuration: shows ? 0.3 : 0.4, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction]) {
+                pill.alpha = alpha
+            }
+        } else {
+            pill.alpha = alpha
+        }
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { scrollingToNewest = false }
@@ -500,6 +588,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        updateStickyDate(animated: true)
         let show = scrollView.contentOffset.y + scrollView.contentInset.top >= 40
         guard show != showsNewest else { return }
         showsNewest = show
@@ -652,6 +741,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
+}
+
+enum StickyDatePlacement {
+    /// `dayTops`: the day rows' visual tops, top to bottom. The last one above `top` sticks there, pushed up by the
+    /// next one; nil while every day row is at or below `top`.
+    static func place(dayTops: [CGFloat], rowHeight: CGFloat, top: CGFloat) -> (index: Int, y: CGFloat)? {
+        guard let index = dayTops.lastIndex(where: { $0 < top }) else { return nil }
+        let next = dayTops.indices.contains(index + 1) ? dayTops[index + 1] : .infinity
+        return (index, min(top, next - rowHeight))
+    }
 }
 
 /// Read the row before UIHostingConfiguration rounds its intrinsic height. At 3x, its extra rounding

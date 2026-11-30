@@ -178,7 +178,7 @@ struct SampleBubble: View {
     @Environment(\.hairline) private var hairline
 
     var body: some View {
-        BubbleTimestampLayout(text: text) {
+        BubbleTimestampLayout(text: text, baselineOffset: 1 - hairline) {
             Text(text)
                 .font(DiguesTypography.messageBody())
                 .lineSpacing(DiguesTypography.messageBodyLineSpacing)

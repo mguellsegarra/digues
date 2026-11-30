@@ -74,7 +74,7 @@ public enum DiguesMetrics {
         public static let mediaInset: CGFloat = 2
         public static let mediaOuterRadius: CGFloat = 15
         public static let mediaInnerRadius: CGFloat = 7
-        public static let mediaOverlayPillHeight: CGFloat = 18
+        public static let mediaOverlayPillHeight: CGFloat = 17
         public static let mediaOverlayPillHorizontalInset: CGFloat = 7
         public static let mediaOverlayPillInset: CGFloat = 6
         public static let strokeExtraWidth: CGFloat = 0.25
@@ -96,8 +96,9 @@ public enum DiguesMetrics {
         public static let dateRowHeight: CGFloat = 34
         public static let datePillHeight: CGFloat = 22
         public static let datePillHorizontalPadding: CGFloat = 6
-        public static let servicePillHorizontalPadding: CGFloat = 10
-        public static let servicePillVerticalPadding: CGFloat = 4
+        public static let servicePillHorizontalPadding: CGFloat = 7
+        /// Each service line is 22pt tall, its 13pt text centred.
+        public static let servicePillVerticalPadding = (22 - UIFont.systemFont(ofSize: 13).lineHeight) / 2
         public static let unreadBannerHeight: CGFloat = 25
         public static let unreadBannerTopMargin: CGFloat = 6
         public static let unreadBannerBottomMargin: CGFloat = 5

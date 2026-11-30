@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Centered translucent chat service/system notice pill (`13pt` medium white, `10x4pt` padding, spec §3.5).
+/// Centered translucent chat service/system notice pill (`13pt` regular white, 7pt sides, 22pt per line).
 public struct ServicePillView: View {
     @Environment(\.diguesTheme) private var theme
 

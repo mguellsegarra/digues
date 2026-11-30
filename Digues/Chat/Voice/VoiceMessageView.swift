@@ -50,12 +50,14 @@ struct VoiceMessageView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.leading, 2)
-                    .padding(.top, 1)
+                    // The transcript starts 50pt down; the bubble keeps its height, the date runs into the bottom inset.
+                    .padding(.top, 12)
                 if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                     BubbleTimestampView(date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
                                         status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state))
                         .fixedSize()
                         .padding(.top, 4)
+                        .padding(.bottom, -11)
                 }
             } else if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                 // 10pt of overlap is measured, then the status is placed relative to
@@ -63,7 +65,8 @@ struct VoiceMessageView: View {
                 BubbleTimestampView(date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
                                     status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state))
                     .fixedSize()
-                    .offset(y: 11)
+                    // Like files, the date ends 3pt past the row.
+                    .offset(x: 3, y: 11)
                     .padding(.top, -10)
             }
         }

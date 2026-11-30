@@ -60,6 +60,8 @@ public struct CheckmarksView: View {
                     size: size,
                     animate: !reduceMotion
                 )
+                // Clock centre 8.5pt past the date: 3pt item spacing + half the 13pt slot - 1.
+                .padding(.leading, -1)
             case .sent where context != .chatList, .delivered where context != .chatList, .read where context != .chatList:
                 // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
                 // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.

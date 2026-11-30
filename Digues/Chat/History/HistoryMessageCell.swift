@@ -59,7 +59,8 @@ final class HistoryMessageCell: UICollectionViewCell {
         let overlay = UIView(frame: rect)
         overlay.isUserInteractionEnabled = false
         let shape = CAShapeLayer()
-        shape.path = BubbleShape(direction: message.isOutgoing ? .outgoing : .incoming, position: position)
+        shape.path = BubbleShape(direction: message.isOutgoing ? .outgoing : .incoming,
+                                 position: message.reactionsOutsideBubble ? position.mergedBelow : position)
             .path(in: overlay.bounds).cgPath
         shape.fillColor = UIColor(message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill)
             .withAlphaComponent(0.45).cgColor

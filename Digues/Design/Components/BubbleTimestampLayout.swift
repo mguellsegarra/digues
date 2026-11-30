@@ -46,7 +46,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         text: String? = nil,
         fontSize: CGFloat = DiguesTypography.defaultBaseSize,
         inlineGap: CGFloat = DiguesMetrics.Bubble.timestampInlineGap,
-        wrappedSpacing: CGFloat = 2,
+        wrappedSpacing: CGFloat = 0,
         baselineOffset: CGFloat = 1,
         fillsWidth: Bool = false
     ) {
@@ -168,12 +168,9 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         )
 
         let metaX = bounds.maxX - metaSize.width
-        let metaY: CGFloat
-        if decision.fitsInline {
-            metaY = bounds.maxY - metaSize.height + baselineOffset
-        } else {
-            metaY = bounds.maxY - metaSize.height
-        }
+        // Inline, the date ends `baselineOffset` under the text; wrapped, it starts that far under it and runs
+        // into the bubble's bottom inset by the same amount.
+        let metaY = bounds.maxY - metaSize.height + baselineOffset
 
         subviews[1].place(
             at: CGPoint(x: metaX, y: metaY),
@@ -220,8 +217,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             if lines.count > 1, let lastLine = lines.last {
                 let rawWidth = CGFloat(CTLineGetTypographicBounds(lastLine, nil, nil, nil))
                 let trailingWhitespace = CGFloat(CTLineGetTrailingWhitespaceWidth(lastLine))
-                // Small 2pt kerning buffer prevents CoreText/SwiftUI glyph rounding collisions.
-                let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace) + 2)
+                let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace))
                 let fits = lastWidth + inlineGap + metaSize.width <= available
                 return PlacementDecision(fitsInline: fits, isMultiLine: true, lastLineWidth: lastWidth)
             }
@@ -319,6 +315,7 @@ public struct BubbleTimestampView: View {
 /// Translucent dark capsule timestamp overlay for photos, videos, albums, and stickers (spec §3.4).
 public struct MediaTimestampPill: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.hairline) private var hairline
 
     private let timeText: String
     private let isEdited: Bool
@@ -379,7 +376,9 @@ public struct MediaTimestampPill: View {
             }
         }
         .padding(.horizontal, DiguesMetrics.Bubble.mediaOverlayPillHorizontalInset)
-        .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight)
+        // The text sits 3pt minus a pixel from the top rather than centred.
+        .padding(.top, 3 - hairline)
+        .frame(height: DiguesMetrics.Bubble.mediaOverlayPillHeight, alignment: .top)
         .background {
             if isBlurred {
                 Capsule()

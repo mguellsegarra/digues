@@ -15,12 +15,22 @@ struct ComposerTextView: UIViewRepresentable {
     static let maxLines = 12
     static let font = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
     /// 40pt minimum field height around one line of 17pt text.
-    static let insets = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 4)
+    static let insets = UIEdgeInsets(top: 9.5, left: 12, bottom: 9.5, right: 4)
+    /// Lines are a fixed 20pt with 1pt between them (a 21pt pitch).
+    static let paragraph: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = 20
+        style.maximumLineHeight = 20
+        style.lineSpacing = 1
+        style.paragraphSpacing = 1
+        return style
+    }()
 
     func makeUIView(context: Context) -> InputView {
         let view = InputView()
         view.delegate = context.coordinator
         view.font = Self.font
+        view.typingAttributes = [.font: Self.font, .paragraphStyle: Self.paragraph]
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
@@ -33,7 +43,9 @@ struct ComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
-        if view.text != text { view.text = text }
+        if view.text != text {
+            view.attributedText = NSAttributedString(string: text, attributes: [.font: Self.font, .paragraphStyle: Self.paragraph])
+        }
         view.textColor = textColor
         view.tintColor = tint
         if view.wantsEmoji != emoji {
@@ -52,7 +64,7 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let maxHeight = Self.font.lineHeight * CGFloat(Self.maxLines) + Self.insets.top + Self.insets.bottom
+        let maxHeight = 21 * CGFloat(Self.maxLines) + Self.insets.top + Self.insets.bottom
         let scrolls = fitting > maxHeight + 0.5
         if view.isScrollEnabled != scrolls {
             DispatchQueue.main.async { view.isScrollEnabled = scrolls }

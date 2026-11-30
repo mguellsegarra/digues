@@ -286,19 +286,13 @@ struct LinkPreviewBlock: View {
 
     private var accent: Color { isOutgoing ? theme.bubbles.outgoingAccentText : theme.bubbles.incomingAccentText }
     private var text: Color { isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText }
-    /// Wide og:images go on top; small ones (icons, square logos) go beside the text.
+    /// Wide og:images go under the text; small ones (icons, square logos) go beside it.
     private var isLargeImage: Bool { preview.imageWidth >= 200 && preview.imageWidth >= preview.imageHeight * 0.9 }
 
     var body: some View {
+        // Text 3pt from the top and bottom; a small image 6pt in (66pt minimum height); a large image under the
+        // text, 6pt from it and from the bottom.
         VStack(alignment: .leading, spacing: 0) {
-            if isLargeImage, let image = preview.image {
-                Color.clear
-                    .aspectRatio(max(1, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
-                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .padding(.top, 6)
-                    .padding(.bottom, 3)
-            }
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(preview.site).font(.system(size: 14, weight: .semibold)).foregroundStyle(accent).lineLimit(2)
@@ -309,18 +303,26 @@ struct LinkPreviewBlock: View {
                         Text(description).font(.system(size: 14)).foregroundStyle(text).lineLimit(12)
                     }
                 }
+                .padding(.vertical, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if !isLargeImage, let image = preview.image {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: 54, height: 54)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .padding(.vertical, 6)
                 }
             }
-            .padding(.vertical, 3)
+            if isLargeImage, let image = preview.image {
+                Color.clear
+                    .aspectRatio(max(1, preview.imageWidth / max(1, preview.imageHeight)), contentMode: .fit)
+                    .overlay { Image(uiImage: image).resizable().scaledToFill() }
+                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .padding(.top, 3)
+                    .padding(.bottom, 6)
+            }
         }
         .padding(.leading, 9)
         .padding(.trailing, 6)
-        .padding(.bottom, 3)
         .background(InlineBlockBackground(color: accent))
         .contentShape(Rectangle())
         .onTapGesture { openURL(preview.url) }

@@ -37,9 +37,11 @@ struct MessageRow: View {
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
             }
-            bubble
-                .background(HistoryBubbleMarker())
-                .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
+            OutsideReactionsLayout(isOutgoing: message.isOutgoing) {
+                bubble.background(HistoryBubbleMarker())
+                if message.reactionsOutsideBubble { reactionChips }
+            }
+            .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
             if isFailed {
                 // 24pt column, the 22pt marker 2pt off the bubble edge.
                 DeliveryFailedMarker().padding(.leading, 2)
@@ -92,7 +94,7 @@ struct MessageRow: View {
                 maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
                 clip: mediaClip,
                 showsHeader: hasHeader,
-                showsFooter: !message.text.isEmpty || !reactions.isEmpty,
+                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !message.reactionsOutsideBubble),
                 status: status
             ) {
                 header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
@@ -102,7 +104,7 @@ struct MessageRow: View {
             .padding(DiguesMetrics.Bubble.mediaInset)
             // Keep media out of the tail gutter that BubbleShape reserves on the tail side.
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: position))
+            .background(BubbleBackground(direction: direction, position: mediaPosition))
         case .file:
             // A file caption uses the same text edges and final baseline as an ordinary message.
             BubbleColumnLayout {
@@ -136,24 +138,24 @@ struct MessageRow: View {
                 VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
                 if !message.text.isEmpty || !reactions.isEmpty {
                     bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
-                        .padding(.top, 5)
+                        .padding(message.text.isEmpty ? EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0) : fileFooterInsets)
                         .fillsBubbleColumn()
                 }
             }
-            .padding(EdgeInsets(top: 15, leading: 9, bottom: 15, trailing: 12))
+            .padding(EdgeInsets(top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline, trailing: 12))
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
         case .text:
             textColumn {
                 if let preview = shownPreview {
-                    // Link preview layout: text, the block 6pt under it, the date on its own line.
-                    // The block takes the full column, so a preview widens the bubble to its maximum.
+                    // Link preview layout: text, the block 3pt (less a pixel) under it, the date on its own line
+                    // 3pt (plus a pixel) under the block. The block takes the full column, so a preview widens the
+                    // bubble to its maximum.
                     VStack(alignment: .leading, spacing: 0) {
                         textView(bodyText).fixedSize(horizontal: false, vertical: true)
                         LinkPreviewBlock(preview: preview, isOutgoing: message.isOutgoing)
-                            .padding(.top, 6).padding(.bottom, 4)
-                        reactionsAndMeta(hasText: false) { EmptyView() }
-                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, 3 - hairline).padding(.bottom, 3 + hairline)
+                        bodyAndFooter(text: nil)
                     }
                 } else {
                     bodyAndFooter(text: bodyText, fillsWidth: hasHeader)
@@ -178,7 +180,7 @@ struct MessageRow: View {
         return BubbleColumnLayout {
             if hasHeader { header.padding(.top, headerTop).padding(.bottom, headerBottomGap).fillsBubbleColumn() }
             content()
-                .padding(.top, hasHeader ? (message.quote != nil ? bodyTop : 1) : 0)
+                .padding(.top, hasHeader ? (message.quote != nil ? bodyTop : 1 + hairline) : 0)
                 .fillsBubbleColumn(hasHeader && shownPreview == nil)
         }
         .padding(insets)
@@ -196,6 +198,8 @@ struct MessageRow: View {
                     .font(DiguesTypography.bubbleGroupAuthor)
                     .foregroundStyle(theme.bubbles.groupAuthorColor(for: message.sender.id))
                     .lineLimit(1)
+                    // A name widens the bubble to its width + 8 + the side insets.
+                    .padding(.trailing, 8)
             }
             if isForwarded { ForwardedHeaderView(isOutgoing: message.isOutgoing) }
             if let quote = message.quote { ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing).frame(maxWidth: .infinity, alignment: .leading) }
@@ -204,7 +208,8 @@ struct MessageRow: View {
 
     /// Bubble header: a name or forward line starts 7pt down, a reply alone 11pt.
     private var headerTop: CGFloat { showsName || isForwarded ? 7 : 11 }
-    private var headerBottomGap: CGFloat { kind == .media ? 6 : 0 }
+    /// Media starts 4pt under a name or forward line, 9pt under a reply.
+    private var headerBottomGap: CGFloat { kind == .media ? (message.quote != nil ? 9 : 4) : 0 }
 
     // MARK: Body + footer
 
@@ -213,7 +218,7 @@ struct MessageRow: View {
     @ViewBuilder private func bodyAndFooter(text: String?, fillsWidth: Bool = true) -> some View {
         if reactions.isEmpty {
             if let text {
-                BubbleTimestampLayout(text: text, fillsWidth: fillsWidth) {
+                BubbleTimestampLayout(text: text, baselineOffset: 1 - hairline, fillsWidth: fillsWidth) {
                     textView(text)
                     meta
                 }
@@ -221,19 +226,26 @@ struct MessageRow: View {
                 meta.frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .trailing)
             }
         } else {
-            reactionsAndMeta(hasText: text != nil, fillsWidth: fillsWidth) { if let text { textView(text) } }
+            // Beside the reactions of a captionless file or voice message the date sits 1pt lower.
+            let drop: CGFloat = text == nil && (kind == .file || kind == .voice) ? 1 : 0
+            reactionsAndMeta(hasText: text != nil, fillsWidth: fillsWidth, dateDrop: drop) { if let text { textView(text) } }
         }
     }
 
-    private func reactionsAndMeta<Lead: View>(hasText: Bool, fillsWidth: Bool = false, @ViewBuilder lead: () -> Lead) -> some View {
-        ReactionFooterLayout(hasText: hasText, fillsWidth: fillsWidth) {
+    private func reactionsAndMeta<Lead: View>(hasText: Bool, fillsWidth: Bool = false, dateDrop: CGFloat = 0,
+                                              @ViewBuilder lead: () -> Lead) -> some View {
+        ReactionFooterLayout(hasText: hasText, fillsWidth: fillsWidth, dateDrop: dateDrop) {
             lead()
-            ForEach(reactions, id: \.emoji) { reaction in
-                ReactionChip(reaction: reaction, isOutgoing: message.isOutgoing) {
-                    actions.react(message, reaction.isFromSelf ? nil : reaction.emoji)
-                }
-            }
+            reactionChips
             meta
+        }
+    }
+
+    private var reactionChips: some View {
+        ForEach(reactions, id: \.emoji) { reaction in
+            ReactionChip(reaction: reaction, isOutgoing: message.isOutgoing) {
+                actions.react(message, reaction.isFromSelf ? nil : reaction.emoji)
+            }
         }
     }
 
@@ -271,18 +283,20 @@ struct MessageRow: View {
     /// Media corners: bubble corner minus 1 (15 / 7), square where the media meets a header or caption, and
     /// on the tail side a square corner that flares into the tail (MediaClipShape).
     private var mediaClip: MediaClipShape {
-        let r = BubbleCornerRadii.resolve(direction: direction, position: position,
+        let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition,
                                           mainRadius: DiguesMetrics.Bubble.mainRadius,
                                           auxiliaryRadius: DiguesMetrics.Bubble.auxiliaryRadius)
         let outer = DiguesMetrics.Bubble.mediaOuterRadius, merged = DiguesMetrics.Bubble.mediaInnerRadius
         func corner(_ radius: CGFloat) -> CGFloat { radius >= DiguesMetrics.Bubble.mainRadius ? outer : merged }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
-        let bottomOpen = message.text.isEmpty && reactions.isEmpty
+        let bottomOpen = message.text.isEmpty && (reactions.isEmpty || message.reactionsOutsideBubble)
         let radii = RectangleCornerRadii(topLeading: top(r.topLeft),
                                          bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
                                          bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
                                          topTrailing: top(r.topRight))
-        let tail: HorizontalEdge? = bottomOpen && position.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
+        let tail: HorizontalEdge? = bottomOpen && mediaPosition.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
         return MediaClipShape(radii: radii, tail: tail)
     }
+
+    private var mediaPosition: BubbleMergePosition { message.reactionsOutsideBubble ? position.mergedBelow : position }
 }

@@ -91,5 +91,35 @@ struct BubbleLayoutTests {
         // 106 + 45 > 120: the date gets its own line.
         #expect(full.meta.y == CGFloat(36))
         #expect(full.size.height == CGFloat(47))
+        // The drop lowers only a date that shares the reaction row.
+        #expect(ReactionFooterPacking.pack([chip, chip], meta: meta, width: 300, dateDrop: 1).meta.y == CGFloat(21))
+        #expect(ReactionFooterPacking.pack([chip, chip], meta: meta, width: 120, dateDrop: 1).meta.y == CGFloat(36))
+    }
+
+    @Test func stickyDatePinsUnderTheBarAndIsPushedByTheNextDay() {
+        // Every day row still at or below the bar: nothing pinned.
+        #expect(StickyDatePlacement.place(dayTops: [100, 400], rowHeight: 34, top: 100) == nil)
+        // The older day scrolled under the bar sticks at the bar.
+        #expect(StickyDatePlacement.place(dayTops: [-300, 400], rowHeight: 34, top: 100)! == (0, 100))
+        // The next day's row 20pt under the bar pushes it up by 14pt.
+        #expect(StickyDatePlacement.place(dayTops: [-300, 120], rowHeight: 34, top: 100)! == (0, 86))
+        // Once the next day passes the bar, it takes over.
+        #expect(StickyDatePlacement.place(dayTops: [-300, 90], rowHeight: 34, top: 100)! == (1, 100))
+    }
+
+    @Test func outsideReactionsWrapAtTheBubbleWidth() {
+        let chip = CGSize(width: 50, height: 30)
+        let r = OutsideReactionsLayout.pack([chip, chip, chip], width: 115)
+        #expect(r.positions == [CGPoint(x: 0, y: 0), CGPoint(x: 56, y: 0), CGPoint(x: 0, y: 36)])
+        #expect(r.height == 66)
+        #expect(OutsideReactionsLayout.pack([], width: 115).height == 0)
+    }
+
+    @Test func reactionCountsUseCompactNotation() {
+        #expect(BubbleFormat.compactCount(999) == "999")
+        #expect(BubbleFormat.compactCount(1000) == "1K")
+        #expect(BubbleFormat.compactCount(1234) == "1.2K")
+        #expect(BubbleFormat.compactCount(1999) == "1.9K")
+        #expect(BubbleFormat.compactCount(2_500_000) == "2.5M")
     }
 }

@@ -93,15 +93,19 @@ struct ReactionChip: View {
             HStack(spacing: 2) {
                 Text(reaction.emoji)
                     .font(.system(size: 17))
+                    // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
+                    .fixedSize()
                     .frame(width: 20, height: 20)
                 if reaction.count > 0 {
-                    Text("\(reaction.count)")
+                    Text(BubbleFormat.compactCount(Int(reaction.count)))
                         .font(DiguesTypography.reactionCount)
                         .monospacedDigit()
                         .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
                 }
             }
-            .padding(.horizontal, 11)
+            .padding(.leading, 11)
+            // Without a count the chip is 41pt wide.
+            .padding(.trailing, reaction.count > 0 ? 11 : 10)
             .frame(height: 30)
             .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
         }
