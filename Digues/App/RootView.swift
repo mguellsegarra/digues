@@ -30,7 +30,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .starting:
-            ProgressView()
+            StartingView()
         case .onboarding:
             OnboardingView()
         case .ready(let accountId):
@@ -42,6 +42,16 @@ struct RootView: View {
             ContentUnavailableView("Digues couldn’t start", systemImage: "exclamationmark.triangle",
                                    description: Text(message))
         }
+    }
+}
+
+/// While the core opens: the chat list's plain background, the same colour as the launch screen, so the
+/// list arrives complete over it with nothing to swap out.
+private struct StartingView: View {
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        theme.chatList.background.ignoresSafeArea()
     }
 }
 

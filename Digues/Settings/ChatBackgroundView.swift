@@ -32,6 +32,13 @@ struct ChatBackgroundView: View {
                 PhotosPicker(selection: $photoItem, matching: .images) {
                     SettingsRow(title: "Choose from Photos", icon: "photo.on.rectangle", color: .blue)
                 }
+                // Open the preview on a starting point; its colour wells do the rest.
+                Button { previewing = solids[0] } label: {
+                    SettingsRow(title: "Set a Color", icon: "paintpalette.fill", color: .orange)
+                }
+                Button { previewing = gradients[0] } label: {
+                    SettingsRow(title: "Set a Gradient", icon: "circle.lefthalf.filled", color: .purple)
+                }
                 let isDefault = appearance.settings.background(preset, chat: chat) == nil
                 Button {
                     withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(nil, preset, chat: chat) }
@@ -41,27 +48,12 @@ struct ChatBackgroundView: View {
                         .foregroundStyle(isDefault ? theme.list.secondaryText : theme.list.destructive)
                 }
                 .disabled(isDefault)
-            }
-            Section {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DiguesMetrics.Appearance.gallerySpacing),
-                                         count: 3),
-                          spacing: DiguesMetrics.Appearance.gallerySpacing) {
-                    ForEach(tiles, id: \.self) { background in
-                        Button { previewing = background } label: {
-                            WallpaperThumbnail()
-                                .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
-                                .environment(\.diguesTheme, theme(with: background))
-                                .selectionRing(background == current, color: theme.accent)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Self.label(for: background))
-                        .accessibilityAddTraits(background == current ? .isSelected : [])
-                    }
-                }
-                .padding(.vertical, 12)
             } header: {
                 Text(chat == nil ? "\(preset.displayName) Theme" : "This Chat")
             }
+            gallery("Patterns", patterns)
+            gallery("Gradients", gradients)
+            gallery("Solid Colors", solids)
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -94,6 +86,29 @@ struct ChatBackgroundView: View {
         return settings.theme(preset, chat: chat, photo: appearance.photo(named:))
     }
 
+    private func gallery(_ title: LocalizedStringKey, _ tiles: [ChatBackground]) -> some View {
+        Section {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DiguesMetrics.Appearance.gallerySpacing),
+                                     count: 3),
+                      spacing: DiguesMetrics.Appearance.gallerySpacing) {
+                ForEach(tiles, id: \.self) { background in
+                    Button { previewing = background } label: {
+                        WallpaperThumbnail()
+                            .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
+                            .environment(\.diguesTheme, theme(with: background))
+                            .selectionRing(background == current, color: theme.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Self.label(for: background))
+                    .accessibilityAddTraits(background == current ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 12)
+        } header: {
+            Text(title)
+        }
+    }
+
     /// The conversation's accent: its circle wins over the global accent ("Default" follows it).
     private func accentSection(chat: String) -> some View {
         let selected = appearance.settings.chats[chat]?.accent
@@ -120,19 +135,23 @@ struct ChatBackgroundView: View {
         }
     }
 
-    /// Patterns over this theme's gradient, then plain gradients, then solid colours.
-    private var tiles: [ChatBackground] {
-        let isDark = preset.isDark
-        var colors = isDark ? Self.darkGradients[0] : Self.lightGradients[0]
-        var intensity = isDark ? -0.35 : 0.5
+    /// Every pattern over this theme's own gradient.
+    private var patterns: [ChatBackground] {
+        var colors = preset.isDark ? Self.darkGradients[0] : Self.lightGradients[0]
+        var intensity = preset.isDark ? -0.35 : 0.5
         if case .pattern(_, let own, let ownIntensity) = ChatBackground(defaultWallpaper) {
             colors = own
             intensity = ownIntensity
         }
-        let patterns = WallpaperPattern.available.map { ChatBackground.pattern(id: $0, colors: colors, intensity: intensity) }
-        let gradients = (isDark ? Self.darkGradients : Self.lightGradients).map { ChatBackground.gradient(colors: $0) }
-        let solids = (isDark ? Self.darkSolids : Self.lightSolids).map { ChatBackground.solid($0) }
-        return patterns + gradients + solids
+        return WallpaperPattern.available.map { .pattern(id: $0, colors: colors, intensity: intensity) }
+    }
+
+    private var gradients: [ChatBackground] {
+        (preset.isDark ? Self.darkGradients : Self.lightGradients).map { .gradient(colors: $0) }
+    }
+
+    private var solids: [ChatBackground] {
+        (preset.isDark ? Self.darkSolids : Self.lightSolids).map { .solid($0) }
     }
 
     private static let lightGradients: [[UInt32]] = [
