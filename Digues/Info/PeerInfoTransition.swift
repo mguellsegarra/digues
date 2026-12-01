@@ -194,7 +194,7 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
 struct ProfileCardPose: Equatable {
     var offset = CGSize.zero
     var anchor = CGPoint.zero
-    /// How far the finger went toward the trailing edge.
+    /// How far the finger went toward the trailing swipe.
     var travel: CGFloat = 0
 
     func scale(width: CGFloat, weight: CGFloat) -> CGFloat {
@@ -482,7 +482,7 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
 /// UIKit's standard back gesture drives its slide. A profile pop holds the page as a card under the finger.
 @MainActor final class ProfileBackSwipe: NSObject, UIGestureRecognizerDelegate {
     private weak var navigation: UINavigationController?
-    private let edge = UIPanGestureRecognizer()
+    private let swipe = UIPanGestureRecognizer()
     private var tracking = false
     private var anchor = CGPoint.zero
     private weak var animator: ProfileArrivalAnimator?
@@ -492,11 +492,11 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
     init(navigation: UINavigationController) {
         self.navigation = navigation
         super.init()
-        edge.maximumNumberOfTouches = 1
-        edge.isEnabled = false
-        edge.delegate = self
-        edge.addTarget(self, action: #selector(pan(_:)))
-        navigation.view.addGestureRecognizer(edge)
+        swipe.maximumNumberOfTouches = 1
+        swipe.isEnabled = false
+        swipe.delegate = self
+        swipe.addTarget(self, action: #selector(pan(_:)))
+        navigation.view.addGestureRecognizer(swipe)
     }
 
     /// The pop this swipe started is interactive; a tap on the back button is not.
@@ -509,27 +509,38 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
     func update(enabled: Bool) {
         tracking = false
         animator = nil
-        guard let navigation, edge.isEnabled != enabled else { return }
+        guard let navigation, swipe.isEnabled != enabled else { return }
         if enabled {
             previousEdge = navigation.interactivePopGestureRecognizer?.isEnabled ?? true
             previousContent = navigation.interactiveContentPopGestureRecognizer?.isEnabled ?? true
         }
         navigation.interactivePopGestureRecognizer?.isEnabled = enabled ? false : previousEdge
         navigation.interactiveContentPopGestureRecognizer?.isEnabled = enabled ? false : previousContent
-        edge.isEnabled = enabled
+        swipe.isEnabled = enabled
     }
 
     private var direction: CGFloat { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1 }
 
+    /// Anywhere on the page, like the system back swipe, except over a row that can still scroll back itself.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = navigation?.view else { return false }
-        let x = touch.location(in: view).x
-        return direction > 0 ? x <= 24 : x >= view.bounds.width - 24
+        var view = touch.view
+        while let current = view, current !== navigation?.view {
+            if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 {
+                let inset = scroll.adjustedContentInset
+                let canScrollBack =
+                    direction > 0
+                    ? scroll.contentOffset.x > -inset.left + 0.5
+                    : scroll.contentOffset.x < scroll.contentSize.width - scroll.bounds.width + inset.right - 0.5
+                if canScrollBack { return false }
+            }
+            view = current.superview
+        }
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard let navigation, navigation.transitionCoordinator == nil, navigation.viewControllers.count > 1 else { return false }
-        let velocity = edge.velocity(in: navigation.view)
+        let velocity = swipe.velocity(in: navigation.view)
         return direction * velocity.x > abs(velocity.y)
     }
 
