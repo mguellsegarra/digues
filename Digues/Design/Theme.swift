@@ -217,6 +217,9 @@ public extension DiguesTheme {
         public var background: Color
         public var pinnedBackground: Color
         public var selectedBackground: Color
+        /// A row while it is pressed or swiped open, plain and pinned.
+        public var highlightedBackground: Color
+        public var pinnedHighlightedBackground: Color
         public var titleText: Color
         public var authorPrefixText: Color
         public var previewText: Color
@@ -242,6 +245,8 @@ public extension DiguesTheme {
             background: Color,
             pinnedBackground: Color,
             selectedBackground: Color,
+            highlightedBackground: Color,
+            pinnedHighlightedBackground: Color,
             titleText: Color,
             authorPrefixText: Color,
             previewText: Color,
@@ -266,6 +271,8 @@ public extension DiguesTheme {
             self.background = background
             self.pinnedBackground = pinnedBackground
             self.selectedBackground = selectedBackground
+            self.highlightedBackground = highlightedBackground
+            self.pinnedHighlightedBackground = pinnedHighlightedBackground
             self.titleText = titleText
             self.authorPrefixText = authorPrefixText
             self.previewText = previewText
@@ -575,6 +582,8 @@ public extension DiguesTheme {
             background: Color(hex: 0xFFFFFF),
             pinnedBackground: Color(hex: 0xF7F7F7),
             selectedBackground: Color(hex: 0xF6ECF4),
+            highlightedBackground: Color(hex: 0xE5E5EA),
+            pinnedHighlightedBackground: Color(hex: 0xE5E5EA),
             titleText: Color(hex: 0x000000),
             authorPrefixText: Color(hex: 0x000000),
             previewText: Color(hex: 0x8E8E93),
@@ -668,6 +677,8 @@ public extension DiguesTheme {
             background: Color(hex: 0xFFFFFF),
             pinnedBackground: Color(hex: 0xF7F7F7),
             selectedBackground: Color(hex: 0xF6ECF4),
+            highlightedBackground: Color(hex: 0xE5E5EA),
+            pinnedHighlightedBackground: Color(hex: 0xE5E5EA),
             titleText: Color(hex: 0x000000),
             authorPrefixText: Color(hex: 0x000000),
             previewText: Color(hex: 0x8E8E93),
@@ -774,6 +785,8 @@ public extension DiguesTheme {
             background: Color(hex: 0x000000),
             pinnedBackground: Color(hex: 0x1C1C1D),
             selectedBackground: Color(hex: 0x1C1C1D),
+            highlightedBackground: Color(hex: 0x121212),
+            pinnedHighlightedBackground: Color(hex: 0x2B2B2C),
             titleText: Color(hex: 0xFFFFFF),
             authorPrefixText: Color(hex: 0xFFFFFF),
             previewText: Color(hex: 0x8D8E93),
@@ -902,6 +915,8 @@ public extension DiguesTheme {
             background: Color(hex: 0x1B131A),
             pinnedBackground: Color(hex: 0x221821),
             selectedBackground: Color(hex: 0x2E202C),
+            highlightedBackground: Color(hex: 0x2E202C),
+            pinnedHighlightedBackground: Color(hex: 0x2E202C),
             titleText: Color(hex: 0xFFFFFF),
             authorPrefixText: Color(hex: 0xFFFFFF),
             previewText: Color(hex: 0x9C8499),

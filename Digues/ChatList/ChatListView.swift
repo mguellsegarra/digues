@@ -794,7 +794,12 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
                     accessory
                 }
                 HStack(alignment: .bottom, spacing: M.trailingFirstBadgeGap) {
-                    preview.frame(maxWidth: .infinity, alignment: .topLeading)
+                    // Two preview lines always, so the pin and the counter sit in the same slot on one-line rows.
+                    ZStack(alignment: .topLeading) {
+                        Text(verbatim: " \n ").font(DiguesTypography.chatListPreview).lineSpacing(2).hidden()
+                        preview
+                    }
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
                     badge.padding(.bottom, 2)
                 }
             }

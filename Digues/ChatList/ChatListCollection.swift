@@ -60,6 +60,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var archiveHidden = false
     private var theme = DiguesTheme.classic
     private var hasApplied = false
+    /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
+    private let pinnedBand = UIView()
 
     override func loadView() {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -76,6 +78,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         collectionView.keyboardDismissMode = .onDrag
         collectionView.allowsMultipleSelectionDuringEditing = true
         collectionView.delegate = self
+        collectionView.backgroundView = UIView()
+        collectionView.backgroundView?.addSubview(pinnedBand)
         view = collectionView
 
         let band = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
@@ -110,15 +114,17 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         }
         .margins(.all, 0)
         .minSize(width: 0, height: 0)
-        let pinned =
-            switch row {
-            case .chat(let item): item.isPinned
-            case .archive: !archiveHidden
-            }
+        let pinned = looksPinned(row)
         let fill = UIColor(pinned ? theme.chatList.pinnedBackground : theme.chatList.background)
+        // A swiped row lifts off the band in the highlight shade.
+        let swiped = UIColor(pinned ? theme.chatList.pinnedHighlightedBackground : theme.chatList.highlightedBackground)
         cell.configurationUpdateHandler = { cell, state in
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
-            if !state.isHighlighted, !(state.isSelected && !state.isEditing) { background.backgroundColor = fill }
+            if state.isSwiped {
+                background.backgroundColor = swiped
+            } else if !state.isHighlighted, !(state.isSelected && !state.isEditing) {
+                background.backgroundColor = fill
+            }
             cell.backgroundConfiguration = background
         }
         cell.accessories = row.chat == nil ? [] : [.multiselect(displayed: .whenEditing)]
@@ -128,7 +134,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     func update(
         rows newRows: [ChatListStore.Row], showsSearchBand: Bool, archiveHidden: Bool, theme: DiguesTheme
     ) {
-        let restyle = theme != self.theme || archiveHidden != self.archiveHidden
+        let restyle =
+            theme != self.theme || archiveHidden != self.archiveHidden || Self.hasPinned(newRows) != Self.hasPinned(rows)
         guard restyle || newRows != rows || showsSearchBand != self.showsSearchBand || !hasApplied else { return }
         let changed = Set(newRows.filter { row in rowsById[row.id].map { $0 != row } ?? false }.map(\.id))
         let removedAbove = removedHeightAboveViewport(keeping: Set(newRows.map(\.id)))
@@ -155,6 +162,31 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         }
         hasApplied = true
     }
+
+    private func looksPinned(_ row: ChatListStore.Row) -> Bool {
+        switch row {
+        case .chat(let item): item.isPinned
+        // A hidden archive looks pinned only above pinned chats, so it doesn't stand out from plain ones.
+        case .archive: !archiveHidden || Self.hasPinned(rows)
+        }
+    }
+
+    // Runs inside the list's update animation too, so the band moves with the rows.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let frames = rows.lazy.filter(looksPinned).compactMap { [self] row in
+            dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
+        }
+        guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else {
+            pinnedBand.frame.size.height = 0
+            return
+        }
+        pinnedBand.backgroundColor = UIColor(theme.chatList.pinnedBackground)
+        pinnedBand.frame = CGRect(
+            x: 0, y: top - collectionView.contentOffset.y, width: collectionView.bounds.width, height: bottom - top)
+    }
+
+    private static func hasPinned(_ rows: [ChatListStore.Row]) -> Bool { rows.contains { $0.chat?.isPinned == true } }
 
     /// Total height of the rows that are about to go and sit wholly above the visible area.
     private func removedHeightAboveViewport(keeping ids: Set<String>) -> CGFloat {
