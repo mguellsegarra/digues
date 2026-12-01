@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Keys of the local media switches under Appearance, stored in UserDefaults. All start on.
+/// Keys of local media preferences stored in UserDefaults. All start on.
 enum MediaPreferences {
     static let largeEmoji = "largeEmoji"
     static let tapToShowNextMedia = "tapToShowNextMedia"
@@ -9,19 +9,8 @@ enum MediaPreferences {
     static var showsLargeEmoji: Bool { UserDefaults.standard.object(forKey: largeEmoji) as? Bool ?? true }
 }
 
-/// Appearance's media row; place inside a `Section`.
-struct AppearanceMediaRows: View {
-    var body: some View {
-        TabNavigationLink {
-            AnimationSettingsView()
-        } label: {
-            Text("Animations")
-        }
-    }
-}
-
-/// Settings → Stickers and Emoji, also opened as a sheet from the composer panel's settings button: large emoji, pack
-/// order, the sticker packs on this iPhone (Edit selects, reorders, deletes and shares them) and the GIF search keys.
+/// Settings → Stickers and GIFs, also opened as a sheet from the composer panel's settings button: large emoji, pack
+/// order, sticker packs on this iPhone (which Edit selects, reorders, deletes and shares), and GIF search keys.
 struct StickerSettingsView: View {
     /// In the panel's sheet: a close button, and packs open inside the sheet.
     var isSheet = false
@@ -103,9 +92,10 @@ struct StickerSettingsView: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .appearanceList()
         .environment(\.editMode, $editMode)
-        .navigationTitle("Stickers and Emoji")
+        .navigationTitle("Stickers and GIFs")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isSheet {

@@ -37,7 +37,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// Appearance's App Icon and Other sections; place inside a `List`.
+/// Appearance's App Icon and Media Viewer sections; place inside a `List`.
 struct AppearanceExtrasSections: View {
     @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
     @Environment(\.diguesTheme) private var theme
@@ -48,7 +48,7 @@ struct AppearanceExtrasSections: View {
             Toggle("Tap to Show Next Media", isOn: $tapToShowNextMedia)
                 .tint(theme.list.switchOn)
         } header: {
-            AppearanceHeading(title: "Other")
+            AppearanceHeading(title: "Media Viewer")
         } footer: {
             Text("Tap near the left or right edge of a photo or video to move to the one beside it.")
                 .font(DiguesTypography.listSectionFooter)
