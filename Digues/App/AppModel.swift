@@ -82,6 +82,11 @@ final class AppModel {
     private static func removeOldLogs() {
         UserDefaults.standard.removeObject(forKey: "loggingEnabled")
         try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Logs"))
+        // A share sheet killed mid-way left its export in tmp.
+        let tmp = FileManager.default.temporaryDirectory
+        for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("Digues-log-") {
+            try? FileManager.default.removeItem(at: tmp.appending(path: name))
+        }
     }
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
