@@ -12,4 +12,9 @@ struct ScenePhaseIOTests {
     func aKnownSceneDecidesTheNetwork(phase: ScenePhase, runs: Bool) {
         #expect(AppModel.runsIO(in: phase) == runs)
     }
+
+    @Test(arguments: [ScenePhase?.none, .active, .background])
+    func aCallKeepsTheNetworkRunning(phase: ScenePhase?) {
+        #expect(AppModel.runsIO(in: phase, inCall: true) == true)
+    }
 }

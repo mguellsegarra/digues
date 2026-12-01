@@ -1,13 +1,22 @@
 {
-  "originHash" : "b737cfda9751fd52048d44b64488bb966d362a70e2afcc326b1eb587b550d51e",
+  "originHash" : "d5659da28c1491f13c1e38cf11f8156b1bfd86044c93a7246c7eee0eaa4e7e05",
   "pins" : [
     {
       "identity" : "chatmail-swift",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mguellsegarra/chatmail-swift",
       "state" : {
-        "revision" : "d4f67e95c92ce4b363c6da94709e45fbf1c7ef4f",
-        "version" : "0.1.1"
+        "revision" : "f0283e48b0ef42960853025287c6d42ccc93f28a",
+        "version" : "0.1.2"
+      }
+    },
+    {
+      "identity" : "webrtc",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/stasel/WebRTC",
+      "state" : {
+        "revision" : "86dbb5cb57e4da009b859a6245b1c10d610f215a",
+        "version" : "140.0.0"
       }
     }
   ],

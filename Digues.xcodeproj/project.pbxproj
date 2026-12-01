@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000011 /* Chatmail */; };
+		A10000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* WebRTC */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -27,6 +28,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000010 /* Chatmail in Frameworks */,
+				A10000000000000000000013 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -80,6 +82,7 @@
 			name = Digues;
 			packageProductDependencies = (
 				A10000000000000000000011 /* Chatmail */,
+				A10000000000000000000014 /* WebRTC */,
 			);
 			productName = Digues;
 			productReference = A10000000000000000000020 /* Digues.app */;
@@ -159,6 +162,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A10000000000000000000012 /* XCRemoteSwiftPackageReference "chatmail-swift" */,
+				A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000051 /* Products */;
@@ -254,8 +258,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Digues-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to take photos and videos you send and to scan QR codes.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to take photos and videos you send, to scan QR codes and for video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages and for calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Digues turns voice messages into text on your iPhone. The audio never leaves the device.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Digues shows your photos and videos so you can send them.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -294,8 +298,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Digues-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to take photos and videos you send and to scan QR codes.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to take photos and videos you send, to scan QR codes and for video calls.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages and for calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Digues turns voice messages into text on your iPhone. The audio never leaves the device.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Digues shows your photos and videos so you can send them.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
@@ -387,7 +391,15 @@
 			repositoryURL = "https://github.com/mguellsegarra/chatmail-swift";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.1.1;
+				minimumVersion = 0.1.2;
+			};
+		};
+		A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/stasel/WebRTC";
+			requirement = {
+				kind = exactVersion;
+				version = 140.0.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -397,6 +409,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000012 /* XCRemoteSwiftPackageReference "chatmail-swift" */;
 			productName = Chatmail;
+		};
+		A10000000000000000000014 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

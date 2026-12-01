@@ -67,6 +67,20 @@ What the receiver gets (checked peer to peer with core 2.69.0):
 - Audio, voice and video arrive with `duration = 0`, and video with 0x0 dimensions, because the JSON-RPC API can't set them. The app should read them from the file.
 - Large attachments (here, the video) arrive first as a placeholder text such as `[Video – 251.01 KiB]` with a `downloadState` other than `Done`, then turn into the media message.
 
+## Calls
+
+A voice call with the app over WebRTC ([aiortc](https://github.com/aiortc/aiortc)), on the same protocol as Delta
+Chat's other clients. The peer plays `fixtures/voice.m4a` in a loop and counts the frames it receives.
+
+```sh
+$peer call place               # rings the app; answer it there
+$peer call answer              # waits for the app to call the peer, then answers
+$peer call place --hold 30     # stays connected 30 s (default 15), then hangs up
+```
+
+It prints the connection state, the app's camera/microphone state and, at the end, how many audio and video frames
+arrived. If the app hangs up first, it says so.
+
 ## Echo mode
 
 Runs until Ctrl-C or SIGTERM. For every incoming message it marks it as seen, reacts 👍, and replies quoting it with `echo: <text>`, sending the same file back if there was one. `--chat N` limits it to one chat. It keeps its data directory locked, so use a separate `PEER_DATA` if you also want to run other commands.

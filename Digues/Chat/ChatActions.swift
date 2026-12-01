@@ -29,6 +29,10 @@ import SwiftUI
     var addSticker: (ChatMessage) -> Void = { _ in }
     /// The message was sent with its link preview removed.
     var hidesLinkPreview: (ChatMessage) -> Bool = { _ in false }
+    /// How a call message's call went, once loaded.
+    var callInfo: (ChatMessage) -> CallInfo? = { _ in nil }
+    /// Calls the chat's peer back, by voice or video like the call message.
+    var call: (ChatMessage) -> Void = { _ in }
 
     nonisolated init() {}
 }

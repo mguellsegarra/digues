@@ -208,6 +208,108 @@ def echo(account, only_chat):
             print(f"echo of msg {message.id} failed: {e}", file=sys.stderr, flush=True)
 
 
+def call(account, chat, args):
+    """WebRTC call with the app through aiortc, speaking calls-webapp's protocol: SDP through core, ICE candidates
+    and the camera state on the negotiated data channels 1 (iceTrickling) and 3 (mutedState)."""
+    import asyncio
+
+    from aiortc import RTCConfiguration, RTCIceServer, RTCPeerConnection, RTCSessionDescription
+    from aiortc.contrib.media import MediaPlayer
+    from aiortc.sdp import candidate_from_sdp
+
+    rpc, queue = account._rpc, account._rpc.get_queue(account.id)
+
+    async def next_event(kinds, timeout, msg_id=None):
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            try:
+                event = queue.get_nowait()
+            except Empty:
+                await asyncio.sleep(0.2)
+                continue
+            # Earlier calls still end while this one runs; core writes call events in snake_case.
+            if event["kind"] in kinds and msg_id in (None, event.get("msg_id")):
+                return event
+        sys.exit(f"timeout after {timeout}s waiting for {' or '.join(kinds)}")
+
+    async def main():
+        servers = [RTCIceServer(**s) for s in json.loads(rpc.ice_servers(account.id))]
+        pc = RTCPeerConnection(RTCConfiguration(iceServers=servers))
+        ice = pc.createDataChannel("iceTrickling", negotiated=True, id=1)
+        muted = pc.createDataChannel("mutedState", negotiated=True, id=3)
+        frames = {"audio": 0, "video": 0}
+        connected = asyncio.Event()
+
+        @ice.on("message")
+        async def on_candidate(message):
+            data = json.loads(message)
+            if data.get("candidate"):
+                candidate = candidate_from_sdp(data["candidate"].removeprefix("candidate:"))
+                candidate.sdpMid, candidate.sdpMLineIndex = data.get("sdpMid"), data.get("sdpMLineIndex")
+                await pc.addIceCandidate(candidate)
+
+        @muted.on("open")
+        def on_muted_open():
+            muted.send(json.dumps({"audioEnabled": True, "videoEnabled": False}))
+
+        @muted.on("message")
+        def on_muted(message):
+            print(f"app muted state: {message}", flush=True)
+
+        @pc.on("connectionstatechange")
+        def on_state():
+            print(f"connection {pc.connectionState}", flush=True)
+            if pc.connectionState == "connected":
+                connected.set()
+
+        @pc.on("track")
+        def on_track(track):
+            async def count():
+                while True:
+                    try:
+                        await track.recv()
+                    except Exception:  # noqa: BLE001  the track ended
+                        return
+                    frames[track.kind] += 1
+
+            asyncio.ensure_future(count())
+
+        pc.addTrack(MediaPlayer(str(HERE / "fixtures/voice.m4a"), loop=True).audio)
+        pc.addTransceiver("video", direction="recvonly")
+        if args.action == "place":
+            await pc.setLocalDescription(await pc.createOffer())
+            msg_id = rpc.place_outgoing_call(account.id, chat.id, pc.localDescription.sdp, False)
+            print(f"calling, msg {msg_id}; answer it in the app", flush=True)
+            event = await next_event({"OutgoingCallAccepted", "CallEnded"}, args.timeout, msg_id)
+            if event["kind"] == "CallEnded":
+                return print("the app declined or the call timed out")
+            await pc.setRemoteDescription(RTCSessionDescription(event["accept_call_info"], "answer"))
+        else:
+            print("waiting for a call from the app ...", flush=True)
+            event = await next_event({"IncomingCall"}, args.timeout)
+            msg_id = event["msg_id"]
+            print(f"incoming {'video ' if event['has_video'] else ''}call, msg {msg_id}", flush=True)
+            await pc.setRemoteDescription(RTCSessionDescription(event["place_call_info"], "offer"))
+            await pc.setLocalDescription(await pc.createAnswer())
+            rpc.accept_incoming_call(account.id, msg_id, pc.localDescription.sdp)
+        try:
+            await asyncio.wait_for(connected.wait(), 30)
+        except TimeoutError:
+            sys.exit(f"no media connection after 30s (state {pc.connectionState})")
+        hangup = asyncio.ensure_future(next_event({"CallEnded"}, args.hold, msg_id))
+        done, _ = await asyncio.wait([hangup], timeout=args.hold)
+        print(f"received {frames['audio']} audio and {frames['video']} video frames", flush=True)
+        if done:
+            print("the app hung up")
+        else:
+            hangup.cancel()
+            rpc.end_call(account.id, msg_id)
+            print("hung up")
+        await pc.close()
+
+    asyncio.run(main())
+
+
 def run(account, args):
     if args.cmd == "init":
         print(f"peer ready: <{address(account)}> in {DATA}")
@@ -251,6 +353,8 @@ def run(account, args):
         target = latest(chat, mine=True, text_only=True)
         account._rpc.send_edit_request(account.id, target.id, args.text)
         wait_sent(account)
+    elif args.cmd == "call":
+        call(account, chat, args)
     elif args.cmd == "delete-for-all":
         account._rpc.delete_messages_for_all(account.id, [latest(chat, mine=True).id])
         wait_sent(account)
@@ -278,6 +382,10 @@ def main():
     command("delete-for-all", "delete the peer's last message for everyone")
     command("echo", "react to and echo every incoming message until stopped")
     command("status", "address, chats and the last 10 messages")
+    call_cmd = command("call", "WebRTC voice call with the app: `place` calls it, `answer` waits for its call")
+    call_cmd.add_argument("action", choices=["place", "answer"])
+    call_cmd.add_argument("--hold", type=float, default=15, help="seconds to stay connected before hanging up")
+    call_cmd.add_argument("--timeout", type=float, default=90, help="seconds to wait for the other side")
     args = parser.parse_args()
 
     def interrupt(*_):

@@ -8,97 +8,97 @@
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues fa servir la càmera per fer fotos i vídeos que pots enviar als xats i per escanejar codis QR."
+            "value" : "Digues fa servir la càmera per fer fotos i vídeos que pots enviar als xats, escanejar codis QR i fer videotrucades."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues verwendet die Kamera, um Fotos und Videos zum Versenden aufzunehmen und QR-Codes zu scannen."
+            "value" : "Digues verwendet die Kamera, um Fotos und Videos zum Versenden aufzunehmen, QR-Codes zu scannen und Videoanrufe zu führen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues uses the camera to take photos and videos you send and to scan QR codes."
+            "value" : "Digues uses the camera to take photos and videos you send, to scan QR codes and for video calls."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa la cámara para hacer las fotos y grabar los vídeos que envías y para escanear códigos QR."
+            "value" : "Digues usa la cámara para hacer las fotos y grabar los vídeos que envías, para escanear códigos QR y para las videollamadas."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diguesek kamera erabiltzen du bidaltzen dituzun argazkiak eta bideoak egiteko eta QR kodeak eskaneatzeko."
+            "value" : "Diguesek kamera erabiltzen du bidaltzen dituzun argazkiak eta bideoak egiteko, QR kodeak eskaneatzeko eta bideodeietarako."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues utilise l’appareil photo pour prendre les photos et filmer les vidéos que tu envoies, ainsi que pour scanner les codes QR."
+            "value" : "Digues utilise l’appareil photo pour prendre les photos et filmer les vidéos que tu envoies, pour scanner les codes QR et pour les appels vidéo."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa a cámara para facer as fotos e gravar os vídeos que envías e para escanear códigos QR."
+            "value" : "Digues usa a cámara para facer as fotos e gravar os vídeos que envías, para escanear códigos QR e para as videochamadas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa la fotocamera per scattare le foto e registrare i video che invii e per scansionare i codici QR."
+            "value" : "Digues usa la fotocamera per scattare le foto e registrare i video che invii, per scansionare i codici QR e per le videochiamate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diguesは送信する写真やビデオの撮影とQRコードのスキャンにカメラを使用します。"
+            "value" : "Diguesは送信する写真やビデオの撮影、QRコードのスキャン、ビデオ通話にカメラを使用します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues는 보낼 사진과 비디오를 촬영하고 QR 코드를 스캔하는 데 카메라를 사용합니다."
+            "value" : "Digues는 보낼 사진과 비디오를 촬영하거나 QR 코드를 스캔하거나 영상 통화를 할 때 카메라를 사용합니다."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues use era camèra entà hèr es fòtos e enregistrar es vidèos qu’envies e entà escanejar còdis QR."
+            "value" : "Digues use era camèra entà hèr es fòtos e enregistrar es vidèos qu’envies, entà escanejar còdis QR e entàs telefonades de vidèo."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Digues usa a câmara para tirar as fotografias e gravar os vídeos que envias e para ler códigos QR."
+            "value" : "O Digues usa a câmara para tirar as fotografias e gravar os vídeos que envias, para ler códigos QR e para as videochamadas."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues folosește camera pentru a face pozele și clipurile video pe care le trimiți și pentru a scana coduri QR."
+            "value" : "Digues folosește camera pentru a face pozele și clipurile video pe care le trimiți, pentru a scana coduri QR și pentru apeluri video."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues использует камеру для съёмки фото и видео, которые ты отправляешь, и для сканирования QR-кодов."
+            "value" : "Digues использует камеру для съёмки фото и видео, которые ты отправляешь, для сканирования QR-кодов и для видеозвонков."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues використовує камеру, щоб знімати фото й відео для надсилання та сканувати QR-коди."
+            "value" : "Digues використовує камеру, щоб знімати фото й відео для надсилання, сканувати QR-коди та здійснювати відеодзвінки."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues 使用相机拍摄要发送的照片和视频，以及扫描 QR 码。"
+            "value" : "Digues 使用相机拍摄要发送的照片和视频、扫描 QR 码和进行视频通话。"
           }
         }
       }
@@ -110,97 +110,97 @@
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues fa servir el micròfon per gravar missatges de veu."
+            "value" : "Digues fa servir el micròfon per gravar missatges de veu i fer trucades."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues verwendet das Mikrofon, um Sprachnachrichten aufzunehmen."
+            "value" : "Digues verwendet das Mikrofon, um Sprachnachrichten aufzunehmen und zu telefonieren."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues uses the microphone to record voice messages."
+            "value" : "Digues uses the microphone to record voice messages and for calls."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa el micrófono para grabar mensajes de voz."
+            "value" : "Digues usa el micrófono para grabar mensajes de voz y para las llamadas."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diguesek mikrofonoa erabiltzen du ahots-mezuak grabatzeko."
+            "value" : "Diguesek mikrofonoa erabiltzen du ahots-mezuak grabatzeko eta deietarako."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues utilise le micro pour enregistrer les messages vocaux."
+            "value" : "Digues utilise le micro pour enregistrer les messages vocaux et pour les appels."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa o micrófono para gravar mensaxes de voz."
+            "value" : "Digues usa o micrófono para gravar mensaxes de voz e para as chamadas."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa il microfono per registrare messaggi vocali."
+            "value" : "Digues usa il microfono per registrare messaggi vocali e per le chiamate."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diguesはボイスメッセージの録音にマイクを使用します。"
+            "value" : "Diguesはボイスメッセージの録音と通話にマイクを使用します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues는 음성 메시지를 녹음하는 데 마이크를 사용합니다."
+            "value" : "Digues는 음성 메시지를 녹음하거나 통화할 때 마이크를 사용합니다."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues use eth microfòn entà enregistrar messatges de votz."
+            "value" : "Digues use eth microfòn entà enregistrar messatges de votz e entàs telefonades."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "O Digues usa o microfone para gravar mensagens de voz."
+            "value" : "O Digues usa o microfone para gravar mensagens de voz e para as chamadas."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues folosește microfonul pentru a înregistra mesaje vocale."
+            "value" : "Digues folosește microfonul pentru a înregistra mesaje vocale și pentru apeluri."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues использует микрофон для записи голосовых сообщений."
+            "value" : "Digues использует микрофон для записи голосовых сообщений и для звонков."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues використовує мікрофон для запису голосових повідомлень."
+            "value" : "Digues використовує мікрофон для запису голосових повідомлень і для дзвінків."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues 使用麦克风录制语音消息。"
+            "value" : "Digues 使用麦克风录制语音消息和进行通话。"
           }
         }
       }

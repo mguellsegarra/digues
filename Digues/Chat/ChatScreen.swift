@@ -48,6 +48,7 @@ private struct ChatScreenContent: View {
     @State private var actions = ChatActions()
     @State private var keyboardHold = KeyboardHold()
     @Environment(\.diguesTheme) private var theme
+    @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
@@ -329,6 +330,11 @@ private struct ChatScreenContent: View {
         actions.hidesLinkPreview = { [weak store] message in
             guard let store else { return false }
             return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)
+        }
+        actions.callInfo = { [weak store] message in store?.calls[message.id] }
+        actions.call = { [weak store, model] message in
+            guard let store, let chat = store.chat else { return }
+            model.calls.start(accountId: store.accountId, chat: chat, video: store.calls[message.id]?.hasVideo ?? false)
         }
     }
 

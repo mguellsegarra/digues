@@ -21,6 +21,9 @@ if ! "$venv/bin/python" -c 'import deltachat_rpc_client' 2>/dev/null; then
   "$venv/bin/pip" install --quiet "$copy"
 fi
 
+# WebRTC for `peer call`.
+"$venv/bin/python" -c 'import aiortc' 2>/dev/null || "$venv/bin/pip" install --quiet aiortc
+
 [ -f "$here/fixtures/voice.m4a" ] || python3 "$here/fixtures.py"
 
 "$venv/bin/python" "$here/peer" init

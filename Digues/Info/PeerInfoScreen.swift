@@ -24,6 +24,7 @@ struct PeerInfoScreen: View {
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(AppModel.self) private var model
 
     private enum Confirmation: Identifiable {
         case clear, block, leave
@@ -301,6 +302,16 @@ struct PeerInfoScreen: View {
     private func actionButtons(expansion: CGFloat, height: CGFloat, width: CGFloat) -> some View {
         let narrow = width < 375
         return HStack(spacing: narrow ? 4 : 8) {
+            if let chat, chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat, peer?.isBlocked != true {
+                actionButton(String(localized: "call"), icon: "phone.fill", expansion: expansion, height: height) {
+                    model.calls.start(accountId: chatStore.accountId, chat: chat, video: false)
+                }
+                .disabled(model.calls.call != nil)
+                actionButton(String(localized: "video"), icon: "video.fill", expansion: expansion, height: height) {
+                    model.calls.start(accountId: chatStore.accountId, chat: chat, video: true)
+                }
+                .disabled(model.calls.call != nil)
+            }
             if let chat, !chat.isSelfTalk, !chat.isDeviceChat {
                 if chat.isMuted {
                     actionButton(String(localized: "unmute"), icon: "bell.slash.fill", expansion: expansion, height: height) {

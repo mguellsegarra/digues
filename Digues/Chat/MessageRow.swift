@@ -141,6 +141,9 @@ struct MessageRow: View {
             )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
+        case .call:
+            textColumn { CallBubbleRow(message: message, info: actions.callInfo(message)) }
+                .background(BubbleBackground(direction: direction, position: position))
         case .voice:
             BubbleColumnLayout {
                 if hasHeader {

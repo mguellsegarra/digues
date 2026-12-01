@@ -6,6 +6,7 @@
 	     synchronized group doesn't copy it as a resource. -->
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>audio</string>
 		<string>fetch</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>

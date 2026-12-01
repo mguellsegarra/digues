@@ -31,6 +31,7 @@ final class AppModel {
     var queuedLink: DeepLink?
 
     var client: RPCClient? { session?.client }
+    let calls = CallManager()
     /// Set up at init, so a tap that cold-launches the app still reaches it.
     private let notificationTaps = NotificationTaps()
 
@@ -56,6 +57,8 @@ final class AppModel {
             await StockStrings.apply(to: session.client)
             session.events.register(Self.logCoreEvent)
             session.events.register { [weak self] in self?.notifyIfInactive($0) }
+            calls.attach(session)
+            calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             session.events.start()
             let client = session.client
 
@@ -168,15 +171,16 @@ final class AppModel {
     }
 
     /// Whether core's network should run; nil leaves it alone until a scene is known (a refresh uses background_fetch).
-    nonisolated static func runsIO(in scenePhase: ScenePhase?) -> Bool? {
-        scenePhase.map { $0 != .background }
+    /// A call needs it in the background too, to hear that the peer hung up.
+    nonisolated static func runsIO(in scenePhase: ScenePhase?, inCall: Bool = false) -> Bool? {
+        inCall ? true : scenePhase.map { $0 != .background }
     }
 
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
     private func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
-            guard case .ready = phase, let runsIO = Self.runsIO(in: scenePhase) else { return }
+            guard case .ready = phase, let runsIO = Self.runsIO(in: scenePhase, inCall: calls.call != nil) else { return }
             if runsIO {
                 try? await client.startIOForAllAccounts()
                 requestNotificationPermission()

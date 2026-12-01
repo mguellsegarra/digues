@@ -20,6 +20,8 @@ final class ChatStore {
     private(set) var draftReply: ChatMessage?
     /// The loaded page stops short of the newest message: the reader jumped back.
     private(set) var hasNewer = false
+    /// `call_info` of the loaded call messages, by message id.
+    private(set) var calls: [Int: CallInfo] = [:]
     private let client: any CoreClient
     private let reloader = Coalescer()
     private let prepare: @MainActor (ArraySlice<ChatMessage>) async -> Void
@@ -317,6 +319,18 @@ final class ChatStore {
                 }
             }
             let loadedIds = Set(loaded.map(\.id))
+            // Before the rows, so a call bubble's first frame already says how the call went.
+            var calls: [Int: CallInfo] = [:]
+            for message in loaded where message.viewType == "Call" {
+                do {
+                    calls[message.id] = try await client.request("call_info", [accountId, message.id], as: CallInfo.self)
+                } catch {
+                    Log.warning("call_info \(message.id): \(error.localizedDescription)")
+                    calls[message.id] = self.calls[message.id]
+                }
+            }
+            guard generation == localGeneration else { return reload() }
+            self.calls = calls
             hasNewer = end < ids.count
             // Rows still sending stay at the end until their message is in the list; they follow the newest only.
             let sending =
@@ -400,7 +414,7 @@ extension ChatStore {
                         group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
                         running += 1
                     }
-                case .text, .file, .emoji:
+                case .text, .file, .emoji, .call:
                     break
                 }
             }

@@ -7,7 +7,7 @@ import UIKit
 /// What a message draws inside (or instead of) its bubble.
 enum BubbleContentKind: Equatable {
     /// `emoji`: a text of 1 to 3 emoji, drawn large without a bubble.
-    case text, media, sticker, file, voice, emoji
+    case text, media, sticker, file, voice, emoji, call
 
     /// The preference is read as rows are built: a chat isn't on screen while Settings changes it.
     init(_ message: ChatMessage, showsLargeEmoji: Bool = MediaPreferences.showsLargeEmoji) {
@@ -15,6 +15,7 @@ enum BubbleContentKind: Equatable {
         case "Image", "Gif", "Video": self = .media
         case "Sticker": self = message.file == nil ? .text : .sticker
         case "Voice": self = .voice
+        case "Call": self = .call
         case "File", "Audio", "Webxdc": self = .file
         default:
             // A reply, forward or reactions keep the bubble, which draws them.

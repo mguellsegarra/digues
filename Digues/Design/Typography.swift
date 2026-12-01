@@ -171,6 +171,15 @@ public enum DiguesTypography {
     public static let onboardingTitle = DiguesFont(size: 28, weight: .bold)
     public static let onboardingSubtitle = DiguesFont(size: 16)
 
+    // MARK: Calls
+
+    public static let callName = DiguesFont(size: 28, weight: .semibold)
+    public static let callBubbleTitle = DiguesFont(size: 16, weight: .medium)
+    public static let callBubbleSubtitle = DiguesFont(size: 13)
+    public static let callStatus = DiguesFont(size: 17, monospacedDigit: true)
+    /// Under the fixed 64pt call buttons.
+    public static let callButtonLabel: Font = .system(size: 12, weight: .medium)
+
     // MARK: Composer & Avatars
 
     public static func composerInput(base: CGFloat = defaultBaseSize) -> DiguesFont {

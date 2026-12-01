@@ -27,6 +27,18 @@ struct RootView: View {
             } message: { prompt in
                 if let message = prompt.message { Text(message) }
             }
+            .alert(
+                "Call Failed",
+                isPresented: Binding {
+                    model.calls.failure != nil
+                } set: {
+                    if !$0 { model.calls.failure = nil }
+                }
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.calls.failure ?? "")
+            }
     }
 
     @ViewBuilder private var content: some View {
