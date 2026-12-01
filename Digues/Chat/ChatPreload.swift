@@ -5,10 +5,10 @@ import Chatmail
 @MainActor enum ChatPreload {
     /// Every route owns its store. After the time limit the same store keeps loading on screen.
     static func load(
-        _ client: any CoreClient, accountId: Int, chatId: Int,
+        _ client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
         timeout: Duration = .milliseconds(150)
     ) async -> ChatStore {
-        let store = ChatStore(client: client, accountId: accountId, chatId: chatId)
+        let store = ChatStore(client: client, accountId: accountId, chatId: chatId, including: messageId)
         await run(store.loadNow, timeout: timeout)
         return store
     }

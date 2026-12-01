@@ -78,6 +78,130 @@ struct ChatListTests {
         #expect(status(minutesAgo: 25 * 60) == "last seen 28/11/2026")
     }
 
+    @Test(.timeLimit(.minutes(1))) func replacingHomeSearchRejectsStaleHitsAndKeepsOlderMatchesReachable() async throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let core = HomeSearchCore()
+        let search = ChatListSearch(client: core, accountId: 7, defaults: defaults)
+        core.messages.hold("oldSearch#1")
+        search.query = "old"
+        let old = Task { await search.load() }
+        try await core.messages.waitUntilHeld("oldSearch#1")
+        defer { core.messages.release("oldSearch#1") }
+
+        search.query = "new"
+        await search.load()
+        let first = try #require(search.hits.first)
+        #expect(first.id == 40)
+        #expect(first.chat.id == first.message.chatId)
+        #expect(search.chats?.map(\.id) == [10])
+        #expect(!search.remaining.isEmpty)
+        await search.loadNextPage()
+        core.messages.release("oldSearch#1")
+        await old.value
+        #expect(search.failure == nil)
+        #expect(search.remaining.isEmpty)
+        #expect(search.hits.map(\.id) == Array((1...40).reversed()))
+    }
+
+    @Test func refiningHomeSearchKeepsVerifiedRowsAndTheSelectedScope() async throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let search = ChatListSearch(client: HomeSearchCore(), accountId: 7, defaults: defaults)
+        search.query = "1"
+        await search.load()
+        search.scope = .messages
+
+        search.query = "10"
+        #expect(search.hits.map(\.id) == [10])
+        #expect(search.chats?.map(\.id) == [10])
+        #expect(search.scope == .messages)
+        #expect(!search.finished)
+        await search.load()
+        #expect(search.hits.map(\.id) == [10])
+        #expect(search.scope == .messages)
+        search.query = "unrelated"
+        #expect(search.hits.isEmpty && search.scope == .messages)
+        search.query = ""
+        #expect(search.scope == .messages)
+    }
+
+    @Test func homeSearchDeduplicatesPeopleAndKeepsRecentChatContactAndMessageRowsDistinct() async throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let core = HomeSearchCore()
+        let home = ChatListStore(client: core, accountId: 7)
+        let search = ChatListSearch(client: core, accountId: 7, defaults: defaults)
+        search.remember(try #require(chat(10, pinned: false).chat))
+        let recent = try #require(search.recents(in: home).first)
+        search.query = "shared"
+        await search.load()
+        #expect(search.failure == nil)
+        #expect(search.chats?.map(\.id) == [10])
+        #expect(search.contacts.map(\.id) == [10])
+        #expect(search.hits.map(\.id) == [10])
+        let match = try #require(search.chats?.first)
+        let contact = try #require(search.contacts.first)
+        let hit = try #require(search.hits.first)
+        #expect(
+            Set([recent.suggestionID, recent.recentID, match.chatResultID, contact.contactResultID, hit.messageResultID]).count
+                == 5)
+    }
+
+    @Test func aContactAndItsChatUseTheSameAvatarGradientDespiteDifferentLocalIDs() {
+        let contact = DiguesAvatarPalette.gradient(for: 11, coreColor: "#2a9ef1")
+        let chat = DiguesAvatarPalette.gradient(for: 12, coreColor: "#2A9EF1")
+        #expect(contact.top == chat.top && contact.bottom == chat.bottom)
+        #expect(contact.bottom == DiguesAvatarPalette.peerGradients[5].bottom)
+        #expect(DiguesAvatarPalette.gradient(for: 11, coreColor: nil).bottom == DiguesAvatarPalette.gradient(for: 11).bottom)
+    }
+
+    @Test func changedMessagesRefreshOnlyTheProfileBeingSearched() async throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let core = HomeSearchCore()
+        let search = ChatListSearch(client: core, accountId: 7, defaults: defaults)
+        func changed(account: Int) throws -> CoreEvent {
+            let json = #"{"contextId":\#(account),"event":{"kind":"MsgsChanged","chatId":10,"msgId":1}}"#
+            return try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8))
+        }
+
+        core.messages.setIds([1])
+        search.query = "1"
+        await search.load()
+        try #require(search.hits.map(\.id) == [1])
+        search.handle(try changed(account: 8))
+        #expect(search.finished)
+        core.messages.setIds([21])
+        search.handle(try changed(account: 7))
+        #expect(!search.finished)
+        await search.load()
+        #expect(search.hits.map(\.id) == [21])
+    }
+
+    @Test func recentSearchDestinationsStayInTheirProfileAndCanBeCleared() throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let core = HomeSearchCore()
+        func search(_ account: Int) -> ChatListSearch { ChatListSearch(client: core, accountId: account, defaults: defaults) }
+        let first = search(1), other = search(2)
+        let a = try #require(chat(7, pinned: false).chat)
+        let b = try #require(chat(8, pinned: false).chat)
+        first.remember(a)
+        first.remember(b)
+        first.remember(a)
+        other.remember(b)
+        #expect(search(1).recentIDs == [7, 8])
+        first.clearRecent()
+        #expect(search(1).recentIDs.isEmpty)
+        #expect(search(2).recentIDs == [8])
+    }
+
     @Test(.timeLimit(.minutes(1))) func aBatchHidesItsChatsAndRestoresOnlyWhatCoreKept() async throws {
         let store = ChatListStore(client: ListCore(ids: [1, 2, 3], failing: 2), accountId: 1)
         await store.load()
@@ -113,7 +237,7 @@ private actor ListCore: CoreClient {
                 "{"
                 + ids.map { id in
                     """
-                    "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single",\
+                    "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single","dmChatContact":\(id + 4),\
                     "summaryText1":"","summaryText2":"","summaryStatus":0,"freshMessageCounter":0,"lastUpdated":0,"isGroup":false,\
                     "isDeviceTalk":false,"isSelfTalk":false,"isArchived":false,"isPinned":false,"isMuted":false,"isContactRequest":false}
                     """
@@ -128,5 +252,42 @@ private actor ListCore: CoreClient {
             throw CoreError.rpc(code: -32601, message: method)
         }
         return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
+}
+
+private struct HomeSearchCore: CoreClient {
+    let messages = FakeChatCore()
+    let list = ListCore(ids: [10], failing: -1)
+
+    init() { messages.setIds(Array(1...40)) }
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        switch method {
+        case "get_contacts":
+            let ids = params[2] as? String == "shared" ? [14, 10] : []
+            let entries = ids.map { id in
+                """
+                {"id":\(id),"displayName":"Shared name","address":"peer\(id)@example.org","status":"","isBlocked":false,\
+                "isBot":false,"e2eeAvail":true,"lastSeen":0}
+                """
+            }
+            let json = "[" + entries.joined(separator: ",") + "]"
+            return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+        case "search_messages":
+            if params[1] as? String == "old" {
+                await messages.checkpoint("oldSearch")
+                throw CoreError.rpc(code: -1, message: "old failure")
+            }
+            let query = params[1] as? String ?? ""
+            let all = try await messages.request("get_message_ids", [], as: [Int].self)
+            let ids = query == "shared" ? [10] : all.reversed().filter { query == "new" || "m\($0)".contains(query) }
+            return try JSONDecoder().decode(R.self, from: JSONEncoder().encode(ids))
+        case "get_messages":
+            return try await messages.request(method, params, as: R.self)
+        default:
+            return try await list.request(method, params, as: R.self)
+        }
     }
 }

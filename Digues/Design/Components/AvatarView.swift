@@ -46,6 +46,26 @@ public enum DiguesAvatarPalette {
         return peerGradients[index]
     }
 
+    private static let paletteHues = peerGradients.map { hue(of: $0.bottom) }
+
+    /// A person's key has the same colour in contact, chat and message records, even when their local IDs differ.
+    static func gradient(for id: Int, coreColor: String?) -> (top: Color, bottom: Color) {
+        guard let color = Color(coreHex: coreColor) else { return gradient(for: id) }
+        let target = hue(of: color)
+        func distance(_ index: Int) -> CGFloat {
+            let difference = abs(paletteHues[index] - target)
+            return min(difference, 1 - difference)
+        }
+        guard let index = paletteHues.indices.min(by: { distance($0) < distance($1) }) else { return gradient(for: id) }
+        return peerGradients[index]
+    }
+
+    private static func hue(of color: Color) -> CGFloat {
+        var hue: CGFloat = 0
+        UIColor(color).getHue(&hue, saturation: nil, brightness: nil, alpha: nil)
+        return hue
+    }
+
     /// Extracts 1–2 uppercase initials (first character of first and last word).
     public static func initials(for name: String) -> String {
         let words =
@@ -81,6 +101,7 @@ public struct AvatarView: View {
     @Environment(\.diguesTheme) private var theme
 
     private let style: DiguesAvatarStyle
+    private let coreColor: String?
     private let name: String
     private let image: UIImage?
     private let size: CGFloat
@@ -90,12 +111,14 @@ public struct AvatarView: View {
     public init(
         id: Int,
         name: String,
+        coreColor: String? = nil,
         image: UIImage? = nil,
         size: CGFloat = DiguesMetrics.ChatList.avatarSize,
         isOnline: Bool = false,
         onlineRingColor: Color? = nil
     ) {
         self.style = .peer(id: id)
+        self.coreColor = coreColor
         self.name = name
         self.image = image
         self.size = size
@@ -112,6 +135,7 @@ public struct AvatarView: View {
         onlineRingColor: Color? = nil
     ) {
         self.style = style
+        self.coreColor = nil
         self.name = name
         self.image = image
         self.size = size
@@ -187,7 +211,7 @@ public struct AvatarView: View {
     private var gradientColors: (top: Color, bottom: Color) {
         switch style {
         case .peer(let id):
-            DiguesAvatarPalette.gradient(for: id)
+            DiguesAvatarPalette.gradient(for: id, coreColor: coreColor)
         case .deviceMessages, .savedMessages:
             DiguesAvatarPalette.accentSystemGradient
         case .contactRequests:

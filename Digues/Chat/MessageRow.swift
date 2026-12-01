@@ -27,12 +27,14 @@ struct MessageRow: View {
     /// A failed message drops the check from its date and shows the red marker instead.
     private var status: MessageDeliveryStatus? { isFailed ? nil : MessageDeliveryStatus(coreState: message.state) }
 
+    @Environment(\.historySearchQuery) private var searchQuery
+
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if showsAvatar {
                 AvatarView(
-                    id: message.sender.id, name: senderName,
+                    id: message.sender.id, name: senderName, coreColor: message.sender.color,
                     image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                     size: DiguesMetrics.Bubble.groupAvatarSize
                 )
@@ -85,7 +87,9 @@ struct MessageRow: View {
         case .emoji:
             // Large emoji, no bubble, the date pill under it.
             VStack(alignment: .trailing, spacing: 2) {
-                Text(message.text.filter { !$0.isWhitespace })
+                let emoji = message.text.filter { !$0.isWhitespace }
+                AttributedString(emoji).markingSearch(searchQuery)
+                    .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                     .font(DiguesTypography.standaloneEmoji)
                 MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
             }

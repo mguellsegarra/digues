@@ -8,17 +8,18 @@ struct PeerInfoScreen: View {
     let chatStore: ChatStore
     /// Pops back to the chat and scrolls to a message.
     let onJump: (Int) -> Void
+    let onSearch: () -> Void
 
     @State private var store: PeerInfoStore
     @State private var selectedPane: PeerInfoPane?
-    /// The list's offset from rest (negative while pulled down), its top inset and size.
-    @State private var scroll = ScrollMetrics()
+    @State private var offset: CGFloat = 0
     @State private var scrollPhase: ScrollPhase = .idle
     @State private var isExpanded: Bool
-    @State private var tabsPinned = false
-    @State private var loadedPhoto: (path: String, image: UIImage)?
+    @State private var tabPinFraction: CGFloat = 0
+    @State private var loadedPhoto: PeerInfoPhoto?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var viewerMessage: ChatMessage?
-    @State private var showsSearch = false
     @State private var confirmation: Confirmation?
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
@@ -32,14 +33,17 @@ struct PeerInfoScreen: View {
     /// `expandAvatar` opens with the photo already expanded (the chat's avatar button does that).
     /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
     init(
-        session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, expandAvatar: Bool = false,
-        onJump: @escaping (Int) -> Void
+        session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, photo: PeerInfoPhoto? = nil,
+        expandAvatar: Bool = false,
+        onSearch: @escaping () -> Void, onJump: @escaping (Int) -> Void
     ) {
         self.session = session
-        _isExpanded = State(initialValue: expandAvatar && chatStore.chat.map(Self.hasPhoto) == true)
-        _loadedPhoto = State(initialValue: Self.loadPhoto(chatStore.chat?.profileImage))
+        let currentPhoto = photo.flatMap { $0.path == PeerInfoPhoto.path(chat: chatStore.chat, peer: chatStore.peer) ? $0 : nil }
+        _isExpanded = State(initialValue: expandAvatar && currentPhoto != nil)
+        _loadedPhoto = State(initialValue: currentPhoto)
         self.chatStore = chatStore
         self.onJump = onJump
+        self.onSearch = onSearch
         _store = State(
             initialValue: store
                 ?? PeerInfoStore(
@@ -55,104 +59,57 @@ struct PeerInfoScreen: View {
         return selectedPane.flatMap { panes.contains($0) ? $0 : nil } ?? panes.first
     }
 
-    private static func loadPhoto(_ path: String?) -> (path: String, image: UIImage)? {
-        path.flatMap { path in UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1200).map { (path, $0) } }
-    }
+    private var photoPath: String? { PeerInfoPhoto.path(chat: chat, peer: peer) }
 
-    private static func hasPhoto(_ chat: ChatInfo) -> Bool {
-        chat.profileImage != nil && !chat.isSelfTalk && !chat.isDeviceChat
-    }
-
-    /// The peer's photo, if it has one. Loaded once per file: a new UIImage on every render would make SwiftUI
-    /// crossfade the photo while it grows.
-    private var photo: UIImage? {
-        guard let chat, Self.hasPhoto(chat), loadedPhoto?.path == chat.profileImage else { return nil }
-        return loadedPhoto?.image
-    }
-
-    private var layout: PeerInfoHeaderLayout {
-        PeerInfoHeaderLayout(
-            width: scroll.size.width, screenHeight: scroll.screenHeight, statusBar: Self.statusBar,
-            offset: scroll.offset, isExpanded: isExpanded, hasSubtitle: subtitle != nil)
-    }
-
-    /// The header lays out under the status bar band of Dynamic Island iPhones (54pt) rather than the 62pt safe area.
-    /// shortcut: derived from the window's safe area, revisit if a device reports a band this misses.
-    private static var statusBar: CGFloat {
-        let top = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 20
-        return top >= 59 ? top - 8 : top
+    private var photo: PeerInfoPhoto? {
+        guard loadedPhoto?.path == photoPath else { return nil }
+        return loadedPhoto
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                Color.clear.frame(height: max(0, layout.buttonsTop - scroll.inset))
-                actionButtons
-                infoCard
-                if !store.panes.isEmpty {
-                    LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                        Section {
-                            paneContent
-                        } header: {
-                            tabs.padding(.vertical, 16)
-                                // Pinned under the bar, the tabs hide the panes scrolling on above them.
-                                .background { theme.list.blocksBackground.padding(.top, tabsPinned ? -scroll.inset : 0) }
-                                .onGeometryChange(for: Bool.self) { [inset = scroll.inset] in
-                                    $0.frame(in: .global).minY <= inset + 0.5
-                                } action: {
-                                    tabsPinned = $0
-                                }
-                        }
-                    }
-                    // The panes fill the height under the bar, so the list can always scroll the tabs up to it.
-                    .frame(minHeight: scroll.size.height, alignment: .top)
-                    .padding(.top, 1)
+        GeometryReader { safe in
+            GeometryReader { viewport in
+                // Only the top edge extends: the height difference is the native bar inset, even during a navigation zoom.
+                let navInset = max(safe.safeAreaInsets.top, viewport.size.height - safe.size.height)
+                let safeTop = UIApplication.shared.activeWindow?.safeAreaInsets.top ?? max(0, navInset - 44)
+                let statusBar = safeTop >= 59 ? safeTop - 8 : safeTop
+                let screenHeight = viewport.size.height + viewport.safeAreaInsets.bottom
+                let base = PeerInfoHeaderLayout(
+                    width: viewport.size.width, screenHeight: screenHeight, statusBar: statusBar, offset: offset,
+                    expansion: 0, hasSubtitle: chat?.isSelfTalk == false,
+                    titleHeight: ceil(DiguesTypography.peerInfoName.pointSize(for: typeSize) * 34 / 28),
+                    subtitleHeight: ceil(DiguesTypography.peerInfoSubtitle.pointSize(for: typeSize) * 20 / 17),
+                    actionHeight: max(58, 45 + ceil(DiguesTypography.peerActionLabel.pointSize(for: typeSize) * 1.18)))
+                ProfileExpansion(fraction: isExpanded && base.expansionFits && photo != nil ? 1 : 0) { fraction in
+                    var layout = base
+                    layout.expansion = fraction
+                    return profile(layout, navInset: navInset, height: viewport.size.height)
                 }
-            }
-            .padding(.bottom, 24)
-            // With no panes the header can still collapse into the bar.
-            .frame(minHeight: scroll.size.height + PeerInfoHeaderLayout.snapDistance, alignment: .top)
-        }
-        .scrollTargetBehavior(HeaderSnapBehavior())
-        .onScrollGeometryChange(for: ScrollMetrics.self) {
-            ScrollMetrics(
-                offset: $0.contentOffset.y + $0.contentInsets.top, inset: $0.contentInsets.top,
-                screenHeight: $0.containerSize.height + $0.contentInsets.top + $0.contentInsets.bottom,
-                size: $0.containerSize)
-        } action: { _, metrics in
-            scroll = metrics
-            updateExpansion()
-        }
-        .onScrollPhaseChange { _, phase in scrollPhase = phase }
-        // The header draws its own edge under the title (headerEdge).
-        .scrollEdgeEffectHidden(true, for: .top)
-        .background {
-            ZStack(alignment: .topLeading) {
-                theme.list.blocksBackground
-                if scroll.size.width > 0 { avatarLayer }
-            }
-            .ignoresSafeArea()
-        }
-        .overlay {
-            if scroll.size.width > 0 {
-                ZStack(alignment: .top) {
-                    headerEdge
-                    titleLayer
+                .task(id: PhotoRequest(path: photoPath, width: viewport.size.width)) {
+                    let path = photoPath, width = viewport.size.width
+                    guard loadedPhoto?.path != path || loadedPhoto?.width != width else { return }
+                    let image = await PeerInfoPhoto.load(path: path, width: width)
+                    guard !Task.isCancelled, path == photoPath else { return }
+                    loadedPhoto = image
+                    if image == nil { isExpanded = false }
                 }
-                .ignoresSafeArea()
+                .onChange(of: base.expansionFits) { if !base.expansionFits { isExpanded = false } }
             }
+            .ignoresSafeArea(.container, edges: .top)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarColorScheme(isExpanded ? .dark : nil, for: .navigationBar)
         .toolbarVisibility(.hidden, for: .tabBar)
+        .toolbar {
+            if let peer, let chat, chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PeerInfoEditButton(
+                        client: session.client, accountId: chatStore.accountId, peer: peer, onSave: chatStore.reload)
+                }
+            }
+        }
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
-        }
-        .sheet(isPresented: $showsSearch) {
-            PeerInfoSearch(store: store) { id in
-                showsSearch = false
-                onJump(id)
-            }
         }
         .confirmationDialog(
             confirmationTitle, isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
@@ -163,76 +120,129 @@ struct PeerInfoScreen: View {
         .coreEvents(session.events) { [store] in store.handle($0) }
         .onAppear { store.reload(isGroup: isGroup) }
         .onChange(of: isGroup) { store.reload(isGroup: isGroup) }
-        .onChange(of: chat?.profileImage) { _, path in loadedPhoto = Self.loadPhoto(path) }
     }
 
     private var subtitle: String? { chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } }
 
     // MARK: - Header
 
-    /// Expands the photo when the list is pulled 32pt past the top while the finger is down, and collapses it as soon
-    /// as the list scrolls up again. Without a photo the pull just rubber-bands.
-    private func updateExpansion() {
-        let expand: Bool
-        if scroll.offset <= PeerInfoHeaderLayout.expandOffset, scrollPhase == .interacting, photo != nil {
-            expand = true
-        } else if scroll.offset >= PeerInfoHeaderLayout.collapseOffset {
-            expand = false
-        } else {
-            return
+    private struct PhotoRequest: Equatable { let path: String?; let width: CGFloat }
+
+    private func profile(_ layout: PeerInfoHeaderLayout, navInset: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            avatarLayer(layout, navInset: navInset)
+            ProfileArrivalCanvas().allowsHitTesting(false).accessibilityHidden(true)
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear
+                        .frame(height: max(0, layout.buttonsTop - navInset))
+                        .overlay(alignment: .top) {
+                            if photo != nil, layout.expansionFits, !isExpanded {
+                                Button {
+                                    setExpanded(true)
+                                } label: {
+                                    Color.clear.frame(width: 100, height: 100).contentShape(Circle())
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Avatar")
+                                .offset(y: layout.statusBar + 22 - navInset)
+                            }
+                        }
+                    actionButtons(expansion: layout.expansion, height: layout.actionHeight)
+                    infoCard
+                    if !store.panes.isEmpty {
+                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            Section {
+                                paneContent
+                            } header: {
+                                tabs.padding(.vertical, 16)
+                                    .background { theme.list.blocksBackground.padding(.top, -navInset * tabPinFraction) }
+                                    .onGeometryChange(for: CGFloat.self) {
+                                        max(0, min(1, 1 - ($0.frame(in: .named("peerInfoScreen")).minY - navInset) / 32))
+                                    } action: {
+                                        tabPinFraction = $0
+                                    }
+                            }
+                        }
+                        .frame(minHeight: max(0, height - navInset), alignment: .top)
+                    }
+                }
+                .padding(.bottom, 24)
+                .frame(minHeight: max(0, height - navInset) + PeerInfoHeaderLayout.snapDistance, alignment: .top)
+            }
+            .safeAreaPadding(.top, navInset)
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(HeaderSnapBehavior())
+            .scrollEdgeEffectHidden(true, for: .top)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentOffset.y + $0.contentInsets.top
+            } action: { _, value in
+                offset = value
+                if scrollPhase == .interacting, value <= PeerInfoHeaderLayout.expandOffset, layout.expansionFits, photo != nil {
+                    setExpanded(true)
+                } else if value >= PeerInfoHeaderLayout.collapseOffset {
+                    setExpanded(false)
+                }
+            }
+            .onScrollPhaseChange { _, phase in scrollPhase = phase }
+            headerEdge(layout, navInset: navInset)
+            titleLayer(layout)
         }
-        guard expand != isExpanded else { return }
-        if expand { DiguesHaptics.impact(.medium) } else { DiguesHaptics.tap() }
-        withAnimation(DiguesMotion.legacySlideSpring) { isExpanded = expand }
+        .coordinateSpace(name: "peerInfoScreen")
+        .background { theme.list.blocksBackground.ignoresSafeArea() }
     }
 
-    /// The round avatar, or the photo it grows into, drawn behind the list so the action buttons sit on the photo.
-    @ViewBuilder private var avatarLayer: some View {
-        let layout = layout
-        let size = PeerInfoHeaderLayout.avatarSize
-        Group {
+    private func setExpanded(_ expanded: Bool) {
+        guard isExpanded != expanded else { return }
+        if expanded { DiguesHaptics.impact(.medium) } else { DiguesHaptics.tap() }
+        withAnimation(reduceMotion ? nil : .timingCurve(0.38, 0.7, 0.125, 1, duration: 0.35)) {
+            isExpanded = expanded
+        }
+    }
+
+    private func avatarLayer(_ layout: PeerInfoHeaderLayout, navInset: CGFloat) -> some View {
+        let frame = layout.portraitFrame
+        return Group {
             if let photo {
-                Image(uiImage: photo)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: isExpanded ? layout.width : size, height: isExpanded ? layout.photoHeight : size)
-                    .overlay { photoShadows(height: layout.photoHeight).opacity(isExpanded ? 1 : 0) }
-                    .clipShape(RoundedRectangle(cornerRadius: isExpanded ? 0 : size / 2, style: .circular))
-                    .scaleEffect(isExpanded ? 1 : layout.avatarScale)
-                    .position(
-                        isExpanded
-                            ? CGPoint(x: layout.width / 2, y: layout.photoHeight / 2)
-                            : CGPoint(x: layout.avatarCenterRest.x, y: layout.avatarCenterY))
+                Color.clear
+                    .overlay {
+                        Image(uiImage: photo.image).resizable().scaledToFill()
+                        Image(uiImage: photo.shadedImage).resizable().scaledToFill().opacity(layout.expansion)
+                    }
+                    .overlay { photoShadows(height: frame.height, topShade: navInset + 20).opacity(layout.expansion) }
             } else {
                 avatar
-                    .frame(width: size, height: size)
                     .scaleEffect(layout.avatarScale)
-                    .position(x: layout.avatarCenterRest.x, y: layout.avatarCenterY)
             }
         }
-        // The shrinking avatar slides up under the Dynamic Island and is cut off just above it.
+        .frame(width: frame.width, height: frame.height)
+        .clipShape(RoundedRectangle(cornerRadius: layout.portraitRadius, style: .circular))
+        .profileArrivalElement(.avatar, image: photo?.image, landingImage: photo?.shadedImage)
+        .position(x: frame.midX, y: frame.midY)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .mask(alignment: .top) {
-            Rectangle().padding(.top, isExpanded || Self.statusBar < 54 ? 0 : Self.statusBar - 7)
+            Rectangle().padding(.top, layout.statusBar >= 54 ? (layout.statusBar - 7) * (1 - layout.expansion) : 0)
         }
+        .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
-    /// The expanded photo's shading: 40% black fading down over the top 88pt and up over the bottom 188pt, laid out as
-    /// fractions of the frame so it scales with the photo while it grows. (No blur under the title: a blur rasterises at
-    /// the old size while the frame animates and leaves a ghost of the small avatar.)
-    private func photoShadows(height: CGFloat) -> some View {
-        LinearGradient(
-            stops: [
-                .init(color: .black.opacity(0.4), location: 0), .init(color: .clear, location: min(1, 88 / height)),
-                .init(color: .clear, location: max(0, 1 - 188 / height)), .init(color: .black.opacity(0.4), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom)
+    private func photoShadows(height: CGFloat, topShade: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.black.opacity(0.4), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: min(height, topShade))
+            Spacer(minLength: 0)
+        }
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.clear, .black.opacity(0.32)], startPoint: .top, endPoint: .bottom)
+                .frame(height: min(height, PeerInfoHeaderLayout.bottomShade))
+        }
     }
 
     /// Blurs and fades the list scrolled under the bar: solid page colour down to 60pt above the bar's bottom + 18pt,
     /// fading out over those 60pt. It fades in only once the avatar has scrolled away, so it never covers it.
-    private var headerEdge: some View {
-        let height = Self.statusBar + 44 + 18
+    private func headerEdge(_ layout: PeerInfoHeaderLayout, navInset: CGFloat) -> some View {
+        let height = navInset + 18
         let mask = LinearGradient(
             stops: [
                 .init(color: .black, location: 0), .init(color: .black, location: (height - 60) / height),
@@ -244,36 +254,30 @@ struct PeerInfoScreen: View {
         }
         .mask(mask)
         .frame(height: height)
-        .opacity(isExpanded ? 0 : max(0, min(1, (scroll.offset - 120) / 30)))
+        .opacity((1 - layout.expansion) * max(0, min(1, (layout.offset - 120) / 30)))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 
     /// Name and status: centred under the avatar and locking into the bar as the list scrolls up, or at the expanded
     /// photo's lower left.
-    private var titleLayer: some View {
-        let layout = layout
-        let anchor: UnitPoint = isExpanded ? .leading : .center
-        let alignment: Alignment = isExpanded ? .leading : .center
-        return ZStack(alignment: .topLeading) {
+    private func titleLayer(_ layout: PeerInfoHeaderLayout) -> some View {
+        ProfileLabelLayout(header: layout) {
             Text(chat?.name ?? "")
-                .font(.system(size: 28, weight: .medium))
-                .foregroundStyle(isExpanded ? .white : theme.list.primaryText)
+                .font(DiguesTypography.peerInfoName)
+                .foregroundStyle(theme.list.primaryText.mix(with: .white, by: layout.expansion))
                 .lineLimit(1)
-                .frame(width: layout.width - 32, height: PeerInfoHeaderLayout.titleHeight, alignment: alignment)
-                .scaleEffect(layout.titleScale, anchor: anchor)
-                .position(x: layout.width / 2, y: layout.titleCenterY)
+                .scaleEffect(layout.titleScale)
+                .profileArrivalElement(.name, text: chat?.name)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 17))
-                    .foregroundStyle(isExpanded ? .white : theme.list.secondaryText)
+                    .font(DiguesTypography.peerInfoSubtitle)
+                    .foregroundStyle(theme.list.secondaryText.mix(with: .white, by: layout.expansion))
                     .lineLimit(1)
-                    .frame(width: layout.width - 32, height: PeerInfoHeaderLayout.subtitleHeight, alignment: alignment)
-                    .scaleEffect(layout.subtitleScale, anchor: anchor)
-                    .position(x: layout.width / 2, y: layout.subtitleCenterY)
+                    .scaleEffect(layout.subtitleScale)
+                    .profileArrivalElement(.status, text: subtitle)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
@@ -287,19 +291,18 @@ struct PeerInfoScreen: View {
                 AvatarView(style: .savedMessages, size: 100)
             } else {
                 AvatarView(
-                    id: chat.id, name: chat.name,
-                    image: chat.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 100)
+                    id: chat.id, name: chat.name, coreColor: chat.avatarContactColor, size: PeerInfoHeaderLayout.avatarSize)
             }
         }
     }
 
     // MARK: - Action buttons
 
-    private var actionButtons: some View {
+    private func actionButtons(expansion: CGFloat, height: CGFloat) -> some View {
         HStack(spacing: 8) {
             if let chat, !chat.isSelfTalk, !chat.isDeviceChat {
                 if chat.isMuted {
-                    actionButton(String(localized: "unmute"), icon: "bell.slash.fill") {
+                    actionButton(String(localized: "unmute"), icon: "bell.slash.fill", expansion: expansion, height: height) {
                         Task {
                             await store.setMuted(seconds: 0); chatStore.reload()
                         }
@@ -311,12 +314,13 @@ struct PeerInfoScreen: View {
                         Button("Mute for 2 Days", systemImage: "calendar") { mute(2 * 86400) }
                         Button("Mute Forever", systemImage: "bell.slash", role: .destructive) { mute(nil) }
                     } label: {
-                        actionLabel(String(localized: "mute"), icon: "bell.fill")
+                        actionLabel(String(localized: "mute"), icon: "bell.fill", expansion: expansion, height: height)
                     }
                     .buttonStyle(.pressDim)
                 }
             }
-            actionButton(String(localized: "search"), icon: "magnifyingglass") { showsSearch = true }
+            actionButton(
+                String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
                 Menu {
                     Button("Change Background", systemImage: "paintbrush") {
@@ -340,7 +344,7 @@ struct PeerInfoScreen: View {
                         }
                     }
                 } label: {
-                    actionLabel(String(localized: "more"), icon: "ellipsis")
+                    actionLabel(String(localized: "more"), icon: "ellipsis", expansion: expansion, height: height)
                 }
                 .buttonStyle(.pressDim)
             }
@@ -354,35 +358,34 @@ struct PeerInfoScreen: View {
         }
     }
 
-    private func actionButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { actionLabel(title, icon: icon) }
+    private func actionButton(_ title: String, icon: String, expansion: CGFloat, height: CGFloat, action: @escaping () -> Void)
+        -> some View
+    {
+        Button(action: action) { actionLabel(title, icon: icon, expansion: expansion, height: height) }
             .buttonStyle(.pressDim)
     }
 
     /// Header action card: 58pt card, 16pt radius, 40pt icon box at the top, 11pt lowercase label.
-    private func actionLabel(_ title: String, icon: String) -> some View {
-        VStack(spacing: 0) {
+    private func actionLabel(_ title: String, icon: String, expansion: CGFloat, height: CGFloat) -> some View {
+        ZStack(alignment: .top) {
             Image(systemName: icon)
                 .font(.system(size: 21, weight: .medium))
                 .frame(width: 40, height: 40)
                 .padding(.top, 1)
             Text(title)
-                .font(.system(size: 11))
+                .font(DiguesTypography.peerActionLabel)
                 .lineLimit(1)
-            Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 9)
         }
-        .foregroundStyle(isExpanded ? .white : theme.accent)
+        .foregroundStyle(theme.accent.mix(with: .white, by: expansion))
         .frame(maxWidth: .infinity)
-        .frame(height: 58)
+        .frame(height: height)
         .background {
-            // On the expanded photo the cards turn to a 10% white tint over a blur of the photo.
+            // The portrait beneath the cards already has the progressive lower blur.
             let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            ZStack {
-                shape.fill(.ultraThinMaterial).environment(\.colorScheme, .dark)
-                shape.fill(.white.opacity(0.1))
-            }
-            .opacity(isExpanded ? 1 : 0)
-            shape.fill(theme.list.blockCardBackground).opacity(isExpanded ? 0 : 1)
+            shape.fill(.white.opacity(0.1 * expansion))
+            shape.fill(theme.list.blockCardBackground).opacity(1 - expansion)
         }
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
@@ -395,15 +398,15 @@ struct PeerInfoScreen: View {
         let rows = infoRows
         if !rows.isEmpty {
             VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                ForEach(Array(rows.enumerated()), id: \.element.label) { index, row in
                     if index > 0 { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
                     Button {
                         UIPasteboard.general.string = row.value
                         DiguesHaptics.tap()
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(row.label).font(.system(size: 15)).foregroundStyle(theme.list.primaryText)
-                            Text(row.value).font(.system(size: 17)).foregroundStyle(
+                            Text(row.label).font(DiguesTypography.chatListPreview).foregroundStyle(theme.list.primaryText)
+                            Text(row.value).font(DiguesTypography.peerInfoSubtitle).foregroundStyle(
                                 row.accent ? theme.accent : theme.list.primaryText
                             )
                             .multilineTextAlignment(.leading)
@@ -422,7 +425,7 @@ struct PeerInfoScreen: View {
                 in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
             )
             .padding(.horizontal, 16)
-            .padding(.top, 35)
+            .padding(.top, 32)
         }
     }
 
@@ -437,36 +440,35 @@ struct PeerInfoScreen: View {
 
     // MARK: - Panes
 
-    /// Pane tab strip: a 40pt glass capsule, selected item on a lighter inner capsule.
     private var tabs: some View {
-        // The strip spreads the items over the capsule when they fit, otherwise it scrolls.
-        ViewThatFits(in: .horizontal) {
-            tabItems(fill: true)
-            ScrollView(.horizontal) { tabItems(fill: false) }
+        let height = max(40, 22 + ceil(DiguesTypography.peerPaneTab.pointSize(for: typeSize) * 1.2))
+        return ViewThatFits(in: .horizontal) {
+            tabItems(height: height).fixedSize(horizontal: true, vertical: false)
+            ScrollView(.horizontal) { tabItems(height: height) }
                 .scrollIndicators(.hidden)
         }
-        .frame(height: 40)
+        .frame(height: height)
         .diguesGlassPill()
         .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity)
     }
 
-    private func tabItems(fill: Bool) -> some View {
-        HStack(spacing: 2) {
+    private func tabItems(height: CGFloat) -> some View {
+        HStack(spacing: 0) {
             ForEach(store.panes) { item in
                 Button {
-                    withAnimation(.spring(duration: 0.4, bounce: 0)) { selectedPane = item }
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { selectedPane = item }
                 } label: {
                     Text(item.title)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(DiguesTypography.peerPaneTab)
                         .foregroundStyle(theme.list.primaryText)
                         .lineLimit(1)
                         .fixedSize()
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: fill ? .infinity : nil)
-                        .frame(height: 32)
+                        .padding(.horizontal, 16)
+                        .frame(height: height - 6)
                         .background {
-                            if pane == item {
-                                Capsule().fill(theme.list.primaryText.opacity(theme.isDark ? 0.1 : 0.08))
+                            if store.panes.count > 1, pane == item {
+                                Capsule().fill(Color.black.opacity(theme.isDark ? 0.45 : 0.08))
                                     .matchedGeometryEffect(id: "tab", in: tabSpace)
                             }
                         }
@@ -476,7 +478,7 @@ struct PeerInfoScreen: View {
                 .accessibilityAddTraits(pane == item ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(3)
     }
 
     @Namespace private var tabSpace
@@ -505,7 +507,7 @@ struct PeerInfoScreen: View {
             ForEach(store.members, id: \.id) { member in
                 HStack(spacing: 12) {
                     AvatarView(
-                        id: member.id, name: member.displayName,
+                        id: member.id, name: member.displayName, coreColor: member.color,
                         image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                         size: 40)
                     VStack(alignment: .leading, spacing: 1) {
@@ -640,12 +642,43 @@ struct PeerInfoScreen: View {
     }
 }
 
-private struct ScrollMetrics: Equatable {
-    var offset: CGFloat = 0
-    var inset: CGFloat = 0
-    var screenHeight: CGFloat = 0
-    /// The visible size between the bars.
-    var size: CGSize = .zero
+private struct ProfileExpansion<Content: View>: View, Animatable {
+    nonisolated var fraction: CGFloat
+    let content: (CGFloat) -> Content
+
+    nonisolated var animatableData: CGFloat {
+        get { fraction }
+        set { fraction = newValue }
+    }
+
+    var body: some View { content(fraction) }
+}
+
+/// Place the actual text bounds: the same title can move from a centered label to the photo's leading inset.
+private struct ProfileLabelLayout: Layout {
+    let header: PeerInfoHeaderLayout
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (index, label) in subviews.enumerated() {
+            let scale = index == 0 ? header.titleScale : header.subtitleScale
+            let limit = max(1, header.width - 32 - 96 * header.collapseFraction * (1 - header.expansion))
+            let size = label.sizeThatFits(ProposedViewSize(width: limit / scale, height: nil))
+            label.place(
+                at: CGPoint(
+                    x: bounds.minX + header.labelCenterX(width: size.width, scale: scale),
+                    y: bounds.minY + (index == 0 ? header.titleCenterY : header.subtitleCenterY)),
+                anchor: .center, proposal: ProposedViewSize(size))
+        }
+    }
+}
+
+private extension DiguesTypography {
+    static let peerActionLabel = DiguesFont(size: 11)
+    static let peerPaneTab = DiguesFont(size: 15, weight: .medium)
 }
 
 /// A drag released near the top settles at the top or with the title in the bar, never in between.
@@ -699,50 +732,5 @@ private struct PeerInfoMediaCell: View {
             .accessibilityElement()
             .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")
             .accessibilityAddTraits(.isButton)
-    }
-}
-
-/// The search button searches the chat: it lists core's matches and jumps to the one tapped.
-private struct PeerInfoSearch: View {
-    let store: PeerInfoStore
-    let onSelect: (Int) -> Void
-    @State private var query = ""
-    @State private var results: [ChatMessage] = []
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.diguesTheme) private var theme
-
-    var body: some View {
-        NavigationStack {
-            List(results) { message in
-                Button {
-                    onSelect(message.id)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(message.isOutgoing ? String(localized: "You") : message.sender.displayName)
-                                .font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText)
-                            Spacer()
-                            Text(message.date.formatted(date: .abbreviated, time: .omitted))
-                                .font(.system(size: 14)).foregroundStyle(theme.list.secondaryText)
-                        }
-                        Text(message.text).font(.system(size: 15)).foregroundStyle(theme.list.secondaryText).lineLimit(2)
-                    }
-                }
-            }
-            .listStyle(.plain)
-            .overlay {
-                if !query.isEmpty && results.isEmpty { ContentUnavailableView.search(text: query) }
-            }
-            .scrollDismissesKeyboard(.immediately)
-            .navigationTitle("Search")
-            .navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search messages")
-            .task(id: query) {
-                do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
-                let found = await store.search(query)
-                if !Task.isCancelled { results = found }  // a newer query cancels this one
-            }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
     }
 }

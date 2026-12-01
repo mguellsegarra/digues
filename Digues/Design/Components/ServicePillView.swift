@@ -4,6 +4,8 @@ import SwiftUI
 public struct ServicePillView: View {
     @Environment(\.diguesTheme) private var theme
 
+    @Environment(\.historySearchQuery) private var searchQuery
+
     private let text: String
     private let systemImage: String?
     private let useBlur: Bool
@@ -26,7 +28,8 @@ public struct ServicePillView: View {
                     .foregroundStyle(theme.bubbles.pillText)
             }
 
-            Text(text)
+            AttributedString(text).markingSearch(searchQuery)
+                .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                 .font(DiguesTypography.servicePill)
                 .foregroundStyle(theme.bubbles.pillText)
                 .multilineTextAlignment(.center)
@@ -46,6 +49,7 @@ public struct ServicePillView: View {
                 shape.fill(theme.bubbles.servicePillBackground)
             }
         }
+        .background(HistoryBubbleMarker())
         .frame(maxWidth: .infinity)
     }
 }

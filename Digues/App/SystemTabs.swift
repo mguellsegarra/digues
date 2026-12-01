@@ -18,7 +18,7 @@ struct SystemTabs: UIViewControllerRepresentable {
             root: ContactsView(session: session, store: contacts))
         let messages = tab(
             String(localized: "Chats"), image: "bubble.left.and.bubble.right.fill", router: chatRouter,
-            root: ChatListView(session: session, store: chats))
+            root: ChatListView(session: session, store: chats, contacts: contacts))
         let settings = tab(
             String(localized: "Settings"), image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
@@ -45,6 +45,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let chats: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
+    let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+    private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
         self.chats = chats
@@ -76,6 +78,32 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
         root.title = tab.tabBarItem.title
         if let detail = suspended.removeValue(forKey: tab) { setViewControllers([root] + detail, animated: false) }
+    }
+
+    func navigationController(
+        _ navigationController: UINavigationController, animationControllerFor operation: UINavigationController.Operation,
+        from fromController: UIViewController, to toController: UIViewController
+    ) -> (any UIViewControllerAnimatedTransitioning)? {
+        guard !UIAccessibility.isReduceMotionEnabled else { return nil }
+        let opening = operation == .push
+        guard let route = profileRoutes.object(forKey: opening ? toController : fromController),
+            route.source === (opening ? fromController : toController)
+        else { return nil }
+        return ProfileArrivalAnimator(arrival: route, opening: opening)
+    }
+
+    func navigationController(
+        _ navigationController: UINavigationController,
+        interactionControllerFor animator: any UIViewControllerAnimatedTransitioning
+    ) -> (any UIViewControllerInteractiveTransitioning)? {
+        animator is ProfileArrivalAnimator ? profileSwipe.interaction : nil
+    }
+
+    func navigationController(
+        _ navigationController: UINavigationController, didShow controller: UIViewController, animated: Bool
+    ) {
+        let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
+        profileSwipe.update(enabled: canSwipe)
     }
 
     func showUnreadCount(_ count: Int) {
@@ -117,6 +145,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let appearance: AppearanceStore
     private weak var source: UIViewController?
     private var preparingChat = false
+    let profileSources = ProfileSources()
 
     init(model: AppModel, appearance: AppearanceStore) {
         self.model = model
@@ -147,13 +176,22 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         navigation?.pushViewController(detail(view()), animated: true)
     }
 
-    func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil) async {
+    func push<V: View>(_ view: @autoclosure () -> V, zoomFrom kind: ProfileSourceKind, needsInitials: Bool) {
+        guard isCurrent, let source, let navigation else { return }
+        let arrival = ProfileArrival(source: source, sources: profileSources, kind: kind, needsInitials: needsInitials)
+        let controller = detail(view().environment(\.profileArrival, arrival))
+        navigation.profileRoutes.setObject(arrival, forKey: controller)
+        UIApplication.shared.dismissKeyboard()
+        navigation.pushViewController(controller, animated: true)
+    }
+
+    func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil, messageId: Int? = nil) async {
         guard isCurrent, !preparingChat else { return }
         preparingChat = true
         defer { preparingChat = false }
-        let store = await ChatPreload.load(session.client, accountId: accountId, chatId: id)
-        guard !Task.isCancelled else { return }
-        push(ChatScreen(session: session, store: store, seed: seed))
+        let store = await ChatPreload.load(session.client, accountId: accountId, chatId: id, including: messageId)
+        guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == accountId else { return }
+        push(ChatScreen(session: session, store: store, seed: seed, initialMessageId: messageId))
     }
 
     /// A link selects Chats and replaces its detail, preserving the other tabs' stacks.
@@ -162,9 +200,21 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         navigation?.openLinkedChat(detail(view))
     }
 
-    func returnHere() {
+    func returnHere(completion: (() -> Void)? = nil) {
         guard let source, let navigation, navigation.viewControllers.contains(source) else { return }
+        if navigation.topViewController === source {
+            completion?()
+            return
+        }
         navigation.popToViewController(source, animated: true)
+        guard let completion else { return }
+        if let transition = navigation.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { context in
+                if !context.isCancelled, navigation.topViewController === source { completion() }
+            }
+        } else if navigation.topViewController === source {
+            completion()
+        }
     }
 
     func setRootBarHidden(_ hidden: Bool, animated: Bool) {

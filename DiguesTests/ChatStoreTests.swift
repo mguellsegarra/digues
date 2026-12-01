@@ -34,6 +34,16 @@ struct ChatStoreTests {
         #expect(core.calls("send_msg") == 4)  // items 2 and 3 only
     }
 
+    @Test func aFailedContactRefreshKeepsTheLoadedProfile() async throws {
+        let core = FakeChatCore(singleContactId: 7, failingContactReads: [2])
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        let peer = try #require(store.peer)
+        await store.loadNow()
+        #expect(core.calls("get_contact") == 2)
+        #expect(store.peer == peer)
+    }
+
     @Test func staleReloadDoesNotDropAShownSentMessage() async throws {
         let core = FakeChatCore()
         core.hold("get_messages#1")
@@ -212,6 +222,14 @@ struct ChatStoreTests {
 
 /// Core double for one group chat (id 10): `send_msg` appends a new message id.
 final class FakeChatCore: CoreClient {
+    private let singleContactId: Int?
+    private let failingContactReads: Set<Int>
+
+    init(singleContactId: Int? = nil, failingContactReads: Set<Int> = []) {
+        self.singleContactId = singleContactId
+        self.failingContactReads = failingContactReads
+    }
+
     private struct State {
         var ids = [1]
         var draft: String?
@@ -273,9 +291,19 @@ final class FakeChatCore: CoreClient {
         let json: String
         switch method {
         case "get_full_chat_by_id":
+            let type = singleContactId == nil ? "Group" : "Single"
+            let contacts = singleContactId.map(String.init) ?? ""
             json =
-                ##"{"id":10,"name":"G","color":"#876492","chatType":"Group","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
-        case "get_message_ids":
+                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[\##(contacts)],"canSend":true}"##
+        case "get_contact":
+            guard let singleContactId, !failingContactReads.contains(call) else {
+                throw CoreError.rpc(code: -1, message: "contact read failed")
+            }
+            json = """
+                {"id":\(singleContactId),"displayName":"Guest","address":"guest@example.org","status":"","isBlocked":false,
+                 "isBot":false,"e2eeAvail":true,"lastSeen":0}
+                """
+        case "get_message_ids", "search_messages":
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []

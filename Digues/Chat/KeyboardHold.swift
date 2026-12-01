@@ -6,6 +6,7 @@ import UIKit
     /// Bottom room the keyboard took beyond the home indicator, while held.
     private(set) var held: CGFloat?
     @ObservationIgnored private var keyboard: CGFloat = 0
+    private(set) var isPresented = false
     @ObservationIgnored private var release: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
@@ -23,6 +24,7 @@ import UIKit
                     let window = UIApplication.shared.activeWindow
                 else { return }
                 keyboard = max(0, window.bounds.maxY - end.minY - window.safeAreaInsets.bottom)
+                if isPresented != (keyboard > 0) { isPresented = keyboard > 0 }
             },
             on(UIApplication.willResignActiveNotification) { [weak self] _ in
                 guard let self, keyboard > 0 else { return }

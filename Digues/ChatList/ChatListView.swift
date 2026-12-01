@@ -3,28 +3,41 @@ import SwiftUI
 
 enum ChatListRoute {
     case chat(Int)
+    case search(ChatListItem, messageId: Int?)
+    case contact(PeerContact)
     case archive
 }
 
 struct ChatListView: View {
     let session: CoreSession
-    @Bindable var store: ChatListStore
+    let store: ChatListStore
+    let contacts: ContactsStore
     @Environment(AppModel.self) private var model
     @Environment(\.tabRouter) private var router
     @State private var editMode = EditMode.inactive
     @State private var selection = Set<String>()
     @State private var showsNewMessage = false
     @State private var searchActive = false
+    @State private var search: ChatListSearch
+    @State private var openingSearchResult: Task<Void, Never>?
+    @State private var openError: String?
     @State private var pendingDelete: [Int] = []
     @State private var openingArchive = false
     @Environment(\.diguesTheme) private var theme
+
+    init(session: CoreSession, store: ChatListStore, contacts: ContactsStore) {
+        self.session = session
+        self.store = store
+        self.contacts = contacts
+        _search = State(initialValue: ChatListSearch(client: store.client, accountId: store.accountId))
+    }
 
     private var isEditing: Bool { editMode.isEditing }
 
     var body: some View {
         ChatListContent(
             store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-            searchActive: $searchActive, open: open
+            searchActive: $searchActive, search: search, open: open
         )
         .environment(\.editMode, $editMode)
         .navigationTitle("Chats")
@@ -36,6 +49,22 @@ struct ChatListView: View {
             if isEditing {
                 editBar.transition(.move(edge: .bottom).combined(with: .opacity))
             }
+        }
+        .onChange(of: search.term) { openingSearchResult?.cancel() }
+        .onChange(of: searchActive) {
+            if !searchActive {
+                openingSearchResult?.cancel()
+                search.scope = .all
+            }
+        }
+        .task(id: search.revision) {
+            if search.term.isEmpty { await search.loadRecentItems() }
+        }
+        .onDisappear { openingSearchResult?.cancel() }
+        .alert("Search", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
+            Button("OK") { openError = nil }
+        } message: {
+            Text(openError ?? "")
         }
         .sheet(isPresented: $showsNewMessage) {
             NewMessageView(session: session, accountId: store.accountId) { chatId in
@@ -104,6 +133,29 @@ struct ChatListView: View {
         switch route {
         case .chat(let id):
             Task { await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) }
+        case .search(let item, let messageId):
+            guard openingSearchResult == nil else { return }
+            if let messageId, !search.hits.contains(where: { $0.id == messageId && $0.chat.id == item.id }) { return }
+            search.remember(item)
+            openingSearchResult = Task {
+                defer { openingSearchResult = nil }
+                await router?.openChat(item.id, session: session, accountId: store.accountId, seed: item, messageId: messageId)
+            }
+        case .contact(let contact):
+            guard openingSearchResult == nil, search.contacts.contains(where: { $0.id == contact.id }) else { return }
+            openingSearchResult = Task {
+                defer { openingSearchResult = nil }
+                do {
+                    let id = try await contacts.chatId(for: contact)
+                    guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == store.accountId else {
+                        return
+                    }
+                    search.remember(id)
+                    await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id))
+                } catch {
+                    if !Task.isCancelled { openError = error.localizedDescription }
+                }
+            }
         case .archive:
             guard !openingArchive else { return }
             openingArchive = true
@@ -171,9 +223,11 @@ struct ChatListContent: View {
     @Binding var pendingDelete: [Int]
     /// Non-nil shows the search band above the rows.
     var searchActive: Binding<Bool>? = nil
+    var search: ChatListSearch? = nil
     let open: (ChatListRoute) -> Void
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Distance scrolled from the top of the content (0 at rest, negative while pulled down).
     @State private var scrollOffset: CGFloat = 0
     /// The list's top safe area (status bar + navigation bar), to pin the active field under the status bar.
@@ -184,43 +238,58 @@ struct ChatListContent: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            list
-                .onScrollGeometryChange(for: CGFloat.self) {
-                    $0.contentOffset.y + $0.contentInsets.top
-                } action: { _, offset in
-                    scrollOffset = offset
+            ZStack {
+                if searchActive?.wrappedValue == true, let search {
+                    ChatListSearchResults(search: search, home: store, open: open)
+                        .coreEvents(session.events) { [search] in search.handle($0) }
+                        .onAppear { if search.finished { search.restart() } }
+                        // The field crosses the first row as it rises; let it clear the avatars before they appear.
+                        .transition(
+                            reduceMotion
+                                ? .identity
+                                : .asymmetric(
+                                    insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.12)),
+                                    removal: .opacity.animation(.easeOut(duration: 0.12))))
+                } else {
+                    list
+                        .onScrollGeometryChange(for: CGFloat.self) {
+                            $0.contentOffset.y + $0.contentInsets.top
+                        } action: { _, offset in
+                            scrollOffset = offset
+                        }
+                        .onScrollPhaseChange { _, phase in
+                            guard phase == .idle, searchActive?.wrappedValue == false,
+                                let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
+                                let target = reveal ? Self.searchBandID : store.rows.first?.id
+                            else { return }
+                            withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(target, anchor: .top) }
+                        }
+                        .transition(
+                            reduceMotion
+                                ? .identity
+                                : .asymmetric(
+                                    insertion: .opacity,
+                                    removal: .opacity.animation(.easeOut(duration: 0.16))))
                 }
-                .onScrollPhaseChange { _, phase in
-                    guard phase == .idle, searchActive?.wrappedValue == false,
-                        let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
-                        let target = reveal ? Self.searchBandID : store.rows.first?.id
-                    else { return }
-                    withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(target, anchor: .top) }
-                }
-                .onGeometryChange(for: CGFloat.self) {
-                    $0.safeAreaInsets.top
-                } action: {
-                    safeTop = $0
-                }
-                // Activating removes the band row so the rows slide up under the field; from a scrolled list, go to the top.
-                .onChange(of: searchActive?.wrappedValue) { _, active in
-                    if active == true, scrollOffset > 0, let first = store.rows.first?.id {
-                        withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(first, anchor: .top) }
-                    }
-                }
-                .overlay(alignment: .top) {
-                    if let searchActive { searchBand(searchActive) }
-                }
-                .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
-                .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
+            }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.safeAreaInsets.top
+            } action: {
+                safeTop = $0
+            }
+            .overlay(alignment: .top) {
+                if let searchActive, let search { searchBand(searchActive, search: search) }
+            }
+            .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
+            .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         }
     }
 
-    private func searchBand(_ active: Binding<Bool>) -> some View {
-        @Bindable var store = store
+    private func searchBand(_ active: Binding<Bool>, search: ChatListSearch) -> some View {
+        @Bindable var search = search
         let layout = SearchPillScroll.layout(offset: active.wrappedValue ? 0 : scrollOffset)
         return SearchPill(
-            query: $store.query, isActive: active, visibleHeight: layout.height,
+            query: $search.query, isActive: active, visibleHeight: layout.height,
             isEnabled: editMode?.wrappedValue.isEditing != true
         )
         .offset(y: active.wrappedValue ? activeTop : layout.top)
@@ -236,7 +305,7 @@ struct ChatListContent: View {
     private var list: some View {
         let rows = store.rows
         return List(selection: $selection) {
-            if let searchActive, !searchActive.wrappedValue {
+            if searchActive != nil {
                 Color.clear
                     .frame(height: SearchPill.bandHeight)
                     .listRowInsets(EdgeInsets())
@@ -277,13 +346,9 @@ struct ChatListContent: View {
                     Button("Retry", action: store.reload)
                 }
             } else if store.isLoaded, rows.isEmpty {
-                if store.query.isEmpty {
-                    ContentUnavailableView(
-                        store.archived ? "No archived chats" : "No chats yet",
-                        systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
-                } else {
-                    ContentUnavailableView.search(text: store.query)
-                }
+                ContentUnavailableView(
+                    store.archived ? "No archived chats" : "No chats yet",
+                    systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
             }
         }
         .confirmationDialog(
@@ -484,7 +549,7 @@ struct ChatListRow: View {
 
     var body: some View {
         ChatListRowLayout(
-            avatar: { avatar },
+            avatar: { ChatListAvatar(item: item) },
             title: {
                 HStack(spacing: 4) {
                     Text(item.name)
@@ -526,19 +591,6 @@ struct ChatListRow: View {
         .animation(DiguesMotion.standardSpring, value: item.freshMessageCounter)
     }
 
-    @ViewBuilder private var avatar: some View {
-        let size = DiguesMetrics.ChatList.avatarSize
-        if item.isDeviceTalk {
-            AvatarView(style: .deviceMessages, size: size)
-        } else if item.isSelfTalk {
-            AvatarView(style: .savedMessages, size: size)
-        } else {
-            AvatarView(
-                id: item.id, name: item.name,
-                image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
-        }
-    }
-
     /// Core joins a summary's lines with spaces, so later `>` quote markers land mid-line; drop them too.
     /// shortcut: also drops a literal " > " (as in "a > b"), accepted to keep quotes clean.
     private var previewText: String {
@@ -556,6 +608,23 @@ struct ChatListRow: View {
         .font(DiguesTypography.chatListPreview)
         .lineSpacing(2)
         .lineLimit(2)
+    }
+}
+
+struct ChatListAvatar: View {
+    let item: ChatListItem
+    var size = DiguesMetrics.ChatList.avatarSize
+
+    var body: some View {
+        if item.isDeviceTalk {
+            AvatarView(style: .deviceMessages, size: size)
+        } else if item.isSelfTalk {
+            AvatarView(style: .savedMessages, size: size)
+        } else {
+            AvatarView(
+                id: item.id, name: item.name, coreColor: item.avatarContactColor,
+                image: item.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
+        }
     }
 }
 

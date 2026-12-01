@@ -5,6 +5,7 @@ import Foundation
 struct PeerContact: Decodable, Identifiable, Hashable, Sendable {
     let id: Int
     let displayName: String
+    let color: String?
     let address: String
     let status: String
     let profileImage: String?
@@ -15,7 +16,23 @@ struct PeerContact: Decodable, Identifiable, Hashable, Sendable {
     let lastSeen: Int64
 }
 
+extension ChatListItem {
+    var avatarContactColor: String? { chatType == "Single" ? color : nil }
+}
+
+extension ChatInfo {
+    var avatarContactColor: String? { chatType == "Single" ? color : nil }
+}
+
 extension CoreClient {
+    func chatMembers(accountId: Int, chatId: Int) async throws -> [PeerContact] {
+        let ids = try await request("get_chat_contacts", [accountId, chatId], as: [Int].self)
+        let found = try await request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self)
+        return ids.compactMap { found[String($0)] }.sorted {
+            ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())
+        }
+    }
+
     func peerContact(accountId: Int, contactId: Int) async throws -> PeerContact {
         try await request("get_contact", [accountId, contactId], as: PeerContact.self)
     }

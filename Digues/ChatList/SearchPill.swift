@@ -9,13 +9,20 @@ struct SearchPill: View {
     @Binding var isActive: Bool
     var visibleHeight: CGFloat = SearchPill.fieldHeight
     var isEnabled = true
+    var placeholder: LocalizedStringKey = "Search"
+    var token: String?
+    var removeToken: (() -> Void)?
+    var focusReady = true
+    var clearTint: Color?
+    @State private var activatingFromList = false
+    @State private var requestedFocus = false
     @FocusState private var focused: Bool
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static let fieldHeight: CGFloat = 44
     nonisolated static let topInset: CGFloat = 3
-    /// Under the status bar while searching.
-    static let activeTopInset: CGFloat = 8
+    static var activeTopInset: CGFloat { (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) >= 59 ? 0 : 8 }
     nonisolated static let bandHeight: CGFloat = topInset + fieldHeight + 8
     static let sideInset: CGFloat = 16
     private static let iconWidth: CGFloat = 20
@@ -25,44 +32,92 @@ struct SearchPill: View {
         let innerAlpha = max(0, progress - 0.77) / 0.23
         let outerAlpha = min(0.3, progress) / 0.3
         HStack(spacing: 8) {
-            ZStack(alignment: isActive ? .leading : .center) {
-                HStack(spacing: isActive ? 2 : 4) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 17, weight: .medium))
-                        .frame(width: Self.iconWidth)
-                    Text("Search").opacity(query.isEmpty ? 1 : 0)
-                }
-                .padding(.leading, isActive ? 8 : 0)
-                .accessibilityHidden(isActive)
-                if isActive {
-                    TextField("Search", text: $query, prompt: Text(""))
-                        .focused($focused)
-                        .submitLabel(.search)
-                        .autocorrectionDisabled()
-                        .foregroundStyle(theme.chrome.navBarPrimaryText)
-                        .padding(.leading, 8 + Self.iconWidth + 2)
-                        .padding(.trailing, 12)
-                        // Focus once the field has moved: bringing up the keyboard stalls the main thread for a
-                        // few frames, which would freeze the move while the rows keep animating.
-                        .task {
-                            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-                            focused = true
+            HStack(spacing: 4) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: Self.iconWidth)
+                    .accessibilityHidden(true)
+                if isActive, let token, let removeToken {
+                    Button(action: removeToken) {
+                        HStack(spacing: 3) {
+                            Text(verbatim: token).lineLimit(1)
+                            Image(systemName: "xmark.circle.fill").imageScale(.small)
                         }
-                        // The caret appears once the placeholder has slid to the leading edge.
-                        .transition(.opacity.animation(.easeOut(duration: 0.15).delay(0.2)))
+                        .font(DiguesTypography.navSubtitle)
+                        .padding(.horizontal, 8)
+                        .frame(height: 28)
+                        .background(theme.accent.opacity(0.13), in: Capsule())
+                        .foregroundStyle(theme.accent)
+                        .frame(height: Self.fieldHeight)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Remove sender \(token)")
+                    .padding(.horizontal, 2)
+                }
+                ZStack(alignment: .leading) {
+                    // The same placeholder travels with the glass while the field becomes editable.
+                    Text(placeholder)
+                        .lineLimit(1)
+                        .opacity(query.isEmpty ? 1 : 0)
+                        .accessibilityHidden(true)
+                    if isActive {
+                        TextField(placeholder, text: $query, prompt: Text(""))
+                            .focused($focused)
+                            .submitLabel(.search)
+                            .onSubmit { focused = false }
+                            .accessibilityLabel(Text(placeholder))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .foregroundStyle(theme.chrome.navBarPrimaryText)
+                            .frame(minWidth: 48)
+                            .task(id: focusReady) {
+                                guard focusReady else { return }
+                                if activatingFromList, !reduceMotion {
+                                    do { try await Task.sleep(for: .milliseconds(130)) } catch { return }
+                                } else {
+                                    await Task.yield()
+                                }
+                                guard !Task.isCancelled, isActive, !requestedFocus else { return }
+                                requestedFocus = true
+                                focused = true
+                            }
+                    }
                 }
             }
-            .font(.system(size: 17))
+            .padding(.leading, isActive ? 12 : 0)
+            .padding(.trailing, isActive ? (query.isEmpty ? 12 : Self.fieldHeight) : 0)
+            .font(DiguesTypography.listRowTitle.font(for: .large))
             .foregroundStyle(theme.chrome.searchPlaceholder)
             .frame(maxWidth: .infinity)
             .frame(height: visibleHeight)
+            .clipped()
             .opacity(innerAlpha)
             .background { Color.clear.diguesGlassPill(.panel, interactive: true).opacity(outerAlpha) }
-            .contentShape(Capsule())
-            .onTapGesture { if !isActive { setActive(true) } }
-            .accessibilityElement(children: isActive ? .contain : .ignore)
-            .accessibilityLabel(isActive ? "" : "Search")
-            .accessibilityAddTraits(isActive ? [] : .isButton)
+            .overlay(alignment: .trailing) {
+                if !isActive {
+                    Button {
+                        setActive(true)
+                    } label: {
+                        Color.clear.contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(placeholder))
+                } else if !query.isEmpty {
+                    Button {
+                        query = ""
+                        focused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(clearTint ?? theme.chrome.searchPlaceholder)
+                            .frame(width: Self.fieldHeight, height: Self.fieldHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear Search")
+                }
+            }
 
             if isActive {
                 Button {
@@ -85,8 +140,10 @@ struct SearchPill: View {
     }
 
     private func setActive(_ active: Bool) {
+        activatingFromList = active
+        requestedFocus = false
         if !active { focused = false }
-        withAnimation(DiguesMotion.standardSpring) {
+        withAnimation(reduceMotion ? nil : DiguesMotion.standardSpring) {
             if !active { query = "" }
             isActive = active
         }

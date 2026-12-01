@@ -58,22 +58,30 @@ final class HistoryMessageCell: UICollectionViewCell {
     }
 
     func flash(theme: DiguesTheme) {
-        guard let rect = bubbleFrame, case let .message(message, position, _, _, _, _) = item else { return }
+        guard let rect = bubbleFrame else { return }
         highlight?.removeFromSuperview()
-        let overlay = UIView(frame: rect)
+        // The hosting configuration owns contentView. Its sibling uses the same visual rect and vertical flip.
+        let overlay = UIView(frame: contentView.convert(rect, to: self))
+        overlay.transform = CGAffineTransform(scaleX: 1, y: contentView.transform.d)
         overlay.isUserInteractionEnabled = false
         let shape = CAShapeLayer()
-        shape.path =
-            BubbleShape(
-                direction: message.isOutgoing ? .outgoing : .incoming,
-                position: message.reactionsOutsideBubble ? position.mergedBelow : position
-            )
-            .path(in: overlay.bounds).cgPath
-        shape.fillColor =
-            UIColor(message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill)
-            .withAlphaComponent(0.45).cgColor
+        let fill: Color
+        switch item {
+        case .message(let message, let position, _, _, _, _):
+            shape.path =
+                BubbleShape(
+                    direction: message.isOutgoing ? .outgoing : .incoming,
+                    position: message.reactionsOutsideBubble ? position.mergedBelow : position
+                ).path(in: overlay.bounds).cgPath
+            fill = message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill
+        case .service:
+            shape.path = UIBezierPath(roundedRect: overlay.bounds, cornerRadius: DiguesMetrics.Pills.datePillHeight / 2).cgPath
+            fill = theme.accent
+        default: return
+        }
+        shape.fillColor = UIColor(fill).withAlphaComponent(0.45).cgColor
         overlay.layer.addSublayer(shape)
-        contentView.addSubview(overlay)
+        addSubview(overlay)
         highlight = overlay
         UIView.animate(withDuration: 0.3, delay: 0.7, options: [.allowUserInteraction]) {
             overlay.alpha = 0
