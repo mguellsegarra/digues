@@ -70,7 +70,46 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController, willShow controller: UIViewController,
         animated: Bool
     ) {
-        setNavigationBarHidden(controller === root, animated: animated)
+        if controller === root, animated, !isNavigationBarHidden, let coordinator = transitionCoordinator,
+            let from = coordinator.viewController(forKey: .from), from !== root
+        {
+            hideBarMovingWith(from, coordinator: coordinator)
+        } else if controller !== root, animated, isNavigationBarHidden, let coordinator = transitionCoordinator {
+            showBarMovingIn(coordinator: coordinator)
+        } else {
+            setNavigationBarHidden(controller === root, animated: animated)
+        }
+    }
+
+    /// An animated hide lets iOS slide the back button and the title apart. A still copy of the bar rides on the
+    /// leaving screen instead, which keeps its layout by holding the bar's height as extra safe area.
+    private func hideBarMovingWith(_ from: UIViewController, coordinator: UIViewControllerTransitionCoordinator) {
+        guard let copy = navigationBar.snapshotView(afterScreenUpdates: false) else {
+            setNavigationBarHidden(true, animated: true)
+            return
+        }
+        copy.frame = from.view.convert(navigationBar.bounds, from: navigationBar)
+        from.view.addSubview(copy)
+        let inset = from.additionalSafeAreaInsets
+        from.additionalSafeAreaInsets.top += navigationBar.frame.height
+        setNavigationBarHidden(true, animated: false)
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            copy.removeFromSuperview()
+            from.additionalSafeAreaInsets = inset
+            if context.isCancelled { self?.setNavigationBarHidden(false, animated: false) }
+        }
+    }
+
+    /// The bar enters on the push's own curve, so the back button stays on the arriving screen.
+    private func showBarMovingIn(coordinator: UIViewControllerTransitionCoordinator) {
+        setNavigationBarHidden(false, animated: false)
+        navigationBar.transform = CGAffineTransform(translationX: navigationBar.bounds.width, y: 0)
+        coordinator.animate { [weak self] _ in
+            self?.navigationBar.transform = .identity
+        } completion: { [weak self] context in
+            self?.navigationBar.transform = .identity
+            if context.isCancelled { self?.setNavigationBarHidden(true, animated: false) }
+        }
     }
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
