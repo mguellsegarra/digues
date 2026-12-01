@@ -8,13 +8,15 @@ extension AppModel {
 
     func scheduleRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskId)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: PowerSaving.shared.refreshInterval)
         do { try BGTaskScheduler.shared.submit(request) } catch { Log.warning("refresh not scheduled: \(error)") }
     }
 
     /// Runs from the app refresh task, maybe after a cold launch in the background.
     func backgroundRefresh() async {
+        PowerSaving.shared.update()
         scheduleRefresh()
+        guard PowerSaving.shared.allows(.backgroundUpdates) else { return }
         await start()
         guard let client, case .ready = phase else { return }
         // iOS gives a refresh task about 30 s; core stops by itself after the timeout.

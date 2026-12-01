@@ -14,6 +14,7 @@ struct MessageRow: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.chatActions) private var actions
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @State private var linkPreview: LinkPreview?
@@ -302,15 +303,11 @@ struct MessageRow: View {
         message.text.isEmpty ? (message.fileName ?? "") : message.text
     }
 
-    /// Media corners: bubble corner minus 1 (15 / 7), square where the media meets a header or caption, and
-    /// on the tail side a square corner that flares into the tail (MediaClipShape).
+    /// Media corners: bubble corner minus 1 (15 / 7 by default), square where the media meets a header or caption,
+    /// and on the tail side a square corner that flares into the tail (MediaClipShape).
     private var mediaClip: MediaClipShape {
-        let r = BubbleCornerRadii.resolve(
-            direction: direction, position: mediaPosition,
-            mainRadius: DiguesMetrics.Bubble.mainRadius,
-            auxiliaryRadius: DiguesMetrics.Bubble.auxiliaryRadius)
-        let outer = DiguesMetrics.Bubble.mediaOuterRadius, merged = DiguesMetrics.Bubble.mediaInnerRadius
-        func corner(_ radius: CGFloat) -> CGFloat { radius >= DiguesMetrics.Bubble.mainRadius ? outer : merged }
+        let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition, mainRadius: cornerRadius)
+        func corner(_ radius: CGFloat) -> CGFloat { radius - 1 }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
         let bottomOpen = message.text.isEmpty && (reactions.isEmpty || message.reactionsOutsideBubble)
         let radii = RectangleCornerRadii(

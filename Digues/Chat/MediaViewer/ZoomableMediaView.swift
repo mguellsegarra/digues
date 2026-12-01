@@ -4,14 +4,18 @@ import SwiftUI
 import UIKit
 
 /// One gallery item: pinch and double-tap zoom
-/// (1x to max(aspect fill, 3x)), single tap for the chrome, and a vertical drag that follows the finger to dismiss.
+/// (1x to max(aspect fill, 3x)), single tap for the chrome or the next page, and a vertical drag that follows the
+/// finger to dismiss.
 struct ZoomableMediaView: UIViewRepresentable {
     enum Content { case image(UIImage), player(AVPlayer) }
 
     let content: Content
     /// Natural pixel size, used for aspect fit; zero fills the screen (the player letterboxes itself).
     let naturalSize: CGSize
-    var onTap: () -> Void = {}
+    /// `step` is -1 or 1 for a tap that turns the page, 0 otherwise.
+    var onTap: (_ step: Int) -> Void = { _ in }
+    /// Taps near the side edges turn the page.
+    var turnsPages = false
     var onZoomChange: (Bool) -> Void = { _ in }
     /// Signed vertical distance from rest; `animated` when it springs back.
     var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
@@ -21,6 +25,7 @@ struct ZoomableMediaView: UIViewRepresentable {
 
     func updateUIView(_ view: ZoomContainerView, context: Context) {
         view.onTap = onTap
+        view.turnsPages = turnsPages
         view.onZoomChange = onZoomChange
         view.onDrag = onDrag
         view.onDismiss = onDismiss
@@ -29,7 +34,8 @@ struct ZoomableMediaView: UIViewRepresentable {
 }
 
 final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    var onTap: () -> Void = {}
+    var onTap: (Int) -> Void = { _ in }
+    var turnsPages = false
     var onZoomChange: (Bool) -> Void = { _ in }
     var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
     var onDismiss: () -> Void = {}
@@ -42,6 +48,7 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     private var isZoomed = false
     private var lastBounds = CGRect.zero
     private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(panned(_:)))
+    private lazy var doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -63,10 +70,10 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         imageView.contentMode = .scaleAspectFit
         imageView.accessibilityIgnoresInvertColors = true
 
-        let doubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
         doubleTap.numberOfTapsRequired = 2
+        doubleTap.delegate = self
         scrollView.addGestureRecognizer(doubleTap)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
         tap.require(toFail: doubleTap)
         scrollView.addGestureRecognizer(tap)
         dismissPan.delegate = self
@@ -143,7 +150,22 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         }
     }
 
-    @objc private func tapped() { onTap() }
+    @objc private func tapped(_ gesture: UITapGestureRecognizer) { onTap(step(atX: gesture.location(in: self).x)) }
+
+    /// A zoomed picture keeps its taps.
+    private func step(atX x: CGFloat) -> Int {
+        turnsPages && !isZoomed ? Self.edgeStep(x: x, width: bounds.width) : 0
+    }
+
+    /// -1 in the left fifth, 1 in the right fifth, 0 between them.
+    nonisolated static func edgeStep(x: CGFloat, width: CGFloat) -> Int {
+        x < width / 5 ? -1 : x > width * 4 / 5 ? 1 : 0
+    }
+
+    /// Where taps turn the page there is no double tap, so quick taps don't zoom and each counts at once.
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        gesture !== doubleTap || step(atX: touch.location(in: self).x) == 0
+    }
 
     // MARK: Swipe to dismiss
 
@@ -160,7 +182,7 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-    ) -> Bool { true }
+    ) -> Bool { gestureRecognizer === dismissPan }
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
         let distance = pan.translation(in: self).y

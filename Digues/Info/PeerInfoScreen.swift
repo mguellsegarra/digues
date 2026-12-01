@@ -148,7 +148,7 @@ struct PeerInfoScreen: View {
                                 .offset(y: layout.statusBar + 22 - navInset)
                             }
                         }
-                    actionButtons(expansion: layout.expansion, height: layout.actionHeight)
+                    actionButtons(expansion: layout.expansion, height: layout.actionHeight, width: layout.width)
                     infoCard
                     if !store.panes.isEmpty {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -298,8 +298,9 @@ struct PeerInfoScreen: View {
 
     // MARK: - Action buttons
 
-    private func actionButtons(expansion: CGFloat, height: CGFloat) -> some View {
-        HStack(spacing: 8) {
+    private func actionButtons(expansion: CGFloat, height: CGFloat, width: CGFloat) -> some View {
+        let narrow = width < 375
+        return HStack(spacing: narrow ? 4 : 8) {
             if let chat, !chat.isSelfTalk, !chat.isDeviceChat {
                 if chat.isMuted {
                     actionButton(String(localized: "unmute"), icon: "bell.slash.fill", expansion: expansion, height: height) {
@@ -322,11 +323,14 @@ struct PeerInfoScreen: View {
             actionButton(
                 String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
+                actionButton(
+                    String(localized: "wallpaper", comment: "Profile action under a small button: use the shortest word"),
+                    icon: "photo.fill", expansion: expansion, height: height
+                ) {
+                    let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                    router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                }
                 Menu {
-                    Button("Change Background", systemImage: "paintbrush") {
-                        let chat = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                        router?.push(ChatBackgroundView(chat: chat).appearanceTheme(chat: chat))
-                    }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
                         Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
@@ -349,7 +353,7 @@ struct PeerInfoScreen: View {
                 .buttonStyle(.pressDim)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, narrow ? 12 : 16)
     }
 
     private func mute(_ seconds: Int64?) {
@@ -375,6 +379,7 @@ struct PeerInfoScreen: View {
             Text(title)
                 .font(DiguesTypography.peerActionLabel)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 9)
         }

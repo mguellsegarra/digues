@@ -12,6 +12,7 @@ struct DiguesApp: App {
                 .environment(model)
                 .environment(appearance)
                 .task {
+                    await appearance.prepareWallpapers()
                     await model.start()
                     guard case .ready = model.phase else { return }
                     // The first message would otherwise initialize the link and phone number detector during layout.

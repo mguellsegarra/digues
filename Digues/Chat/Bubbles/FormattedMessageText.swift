@@ -144,7 +144,8 @@ private struct InlineMarkupText: View {
     @Binding var revealed: Bool
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historySearchQuery) private var searchQuery
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
         let text = Self.text(

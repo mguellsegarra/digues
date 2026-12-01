@@ -93,6 +93,8 @@ public enum DiguesAvatarStyle: Sendable, Hashable {
     case archived(isActive: Bool)
     case deletedAccount
     case symbol(systemName: String, top: Color, bottom: Color)
+    /// Initials on a gradient other than the one the id picks.
+    case initials(top: Color, bottom: Color)
 }
 
 // MARK: - AvatarView
@@ -226,14 +228,14 @@ public struct AvatarView: View {
             }
         case .deletedAccount:
             DiguesAvatarPalette.deletedAccountGradient
-        case .symbol(_, let top, let bottom):
+        case .symbol(_, let top, let bottom), .initials(let top, let bottom):
             (top, bottom)
         }
     }
 
     private var symbolName: String? {
         switch style {
-        case .peer:
+        case .peer, .initials:
             nil
         case .deviceMessages:
             "iphone"
@@ -253,7 +255,7 @@ public struct AvatarView: View {
     private var accessibilityTitle: String {
         if !name.isEmpty { return name }
         switch style {
-        case .peer:
+        case .peer, .initials:
             return String(localized: "Avatar")
         case .deviceMessages:
             return String(localized: "Device Messages")

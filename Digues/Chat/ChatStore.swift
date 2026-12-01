@@ -405,7 +405,7 @@ extension ChatStore {
                 }
             }
         }
-        guard !links.isEmpty else { return }
+        guard !links.isEmpty, PowerSaving.shared.allows(.preloadMedia) else { return }
         // One at a time, newest first; the caller doesn't wait for the network.
         Task { [links] in
             for url in links.reversed() { _ = await LinkPreviewStore.load(url) }

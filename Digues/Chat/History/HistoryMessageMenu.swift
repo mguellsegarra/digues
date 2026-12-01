@@ -238,6 +238,10 @@ final class HistoryMessageMenu: UIViewController {
         view.center = CGPoint(x: rect.midX, y: rect.midY)
     }
 
+    private static var reducesMotion: Bool {
+        UIAccessibility.isReduceMotionEnabled || !PowerSaving.shared.allows(.interfaceEffects)
+    }
+
     /// Containment keeps the composer's first responder and keyboard in place while the menu is open.
     func show(over conversation: UIViewController) {
         var host = conversation
@@ -248,7 +252,7 @@ final class HistoryMessageMenu: UIViewController {
         host.view.addSubview(view)
         didMove(toParent: host)
         view.layoutIfNeeded()
-        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        let reduceMotion = Self.reducesMotion
         UIView.performWithoutAnimation {
             if reduceMotion {
                 imageView.alpha = 0
@@ -308,7 +312,7 @@ final class HistoryMessageMenu: UIViewController {
         closing = true
         for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
         UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
-            if UIAccessibility.isReduceMotionEnabled { self.imageView.alpha = 0 } else { self.positionAtSource() }
+            if Self.reducesMotion { self.imageView.alpha = 0 } else { self.positionAtSource() }
             self.backdrop.effect = nil
             self.shade.alpha = 0
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }

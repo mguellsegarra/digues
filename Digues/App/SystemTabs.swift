@@ -261,6 +261,12 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         }
     }
 
+    /// Leaves this screen, for its own Cancel or Done buttons.
+    func pop() {
+        guard isCurrent else { return }
+        navigation?.popViewController(animated: true)
+    }
+
     func setRootBarHidden(_ hidden: Bool, animated: Bool) {
         guard let source, let navigation, source.navigationController === navigation.tabs.selectedViewController else { return }
         navigation.setRootModeHidden(hidden, animated: animated)
@@ -297,8 +303,7 @@ struct TabNavigationLink<Destination: View, Label: View>: View {
             router?.push(destination())
         } label: {
             HStack {
-                label()
-                Spacer(minLength: 0)
+                HStack { label() }.frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)

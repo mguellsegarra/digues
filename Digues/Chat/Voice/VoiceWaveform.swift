@@ -17,6 +17,9 @@ actor VoiceWaveforms {
 
     nonisolated static func cached(_ url: URL) -> VoiceEnvelope? { cache.withLock { $0[url] } }
 
+    /// A made-up waveform for a message with no audio behind it (the appearance preview).
+    nonisolated static func seed(_ envelope: VoiceEnvelope, for url: URL) { cache.withLock { $0[url] = envelope } }
+
     func envelope(_ url: URL) throws -> VoiceEnvelope {
         if let existing = Self.cached(url) { return existing }
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)

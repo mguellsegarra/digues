@@ -1,115 +1,203 @@
 import PhotosUI
 import SwiftUI
 
-/// Settings → Appearance → Chat Background: choose the background of the theme on screen. Light and dark
+/// Settings → Appearance → Chat Wallpaper: choose the wallpaper of the theme on screen. Light and dark
 /// themes keep their own choice. Tapping a tile opens a preview to adjust it before applying.
-/// With `chat` set it styles that one conversation instead: its accent and one background for both appearances.
+/// With `chat` set it styles that one conversation instead: its accent and one wallpaper for both appearances.
 struct ChatBackgroundView: View {
     var chat: String?
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
-    @State private var previewing: ChatBackground?
+    private struct Draft: Identifiable {
+        let id = UUID()
+        let background: ChatBackground
+        let preset: DiguesThemePreset
+        let styleID: String
+    }
+
+    @State private var previewing: Draft?
     @State private var photoItem: PhotosPickerItem?
+    @State private var photoError: String?
+    @State private var imported: String?
+    @State private var editing = false
+    @State private var marked: Set<ChatBackground> = []
+    @State private var confirmingReset = false
 
     private var preset: DiguesThemePreset { appearance.settings.preset(isDark: colorScheme == .dark) }
 
-    private var current: ChatBackground {
-        appearance.settings.background(preset, chat: chat) ?? ChatBackground(defaultWallpaper)
-    }
-
-    /// The theme's own wallpaper with the accent applied, ignoring any custom background.
-    private var defaultWallpaper: DiguesTheme.WallpaperPalette {
-        var settings = appearance.settings
-        settings.setBackground(nil, preset, chat: chat)
-        return settings.theme(preset, chat: chat).wallpaper
-    }
-
     var body: some View {
-        List {
+        let gallery = Self.gallery(appearance.settings, preset, chat: chat)
+        return List {
             if let chat { accentSection(chat: chat) }
             Section {
-                PhotosPicker(selection: $photoItem, matching: .images) {
-                    SettingsRow(title: "Choose from Photos", icon: "photo.on.rectangle", color: .blue)
-                }
                 // Open the preview on a starting point; its colour wells do the rest.
                 Button {
-                    previewing = solids[0]
+                    preview(Self.solids(preset)[0])
                 } label: {
-                    SettingsRow(title: "Set a Color", icon: "paintpalette.fill", color: .orange)
+                    Text("Set a Color").foregroundStyle(theme.accent)
                 }
-                Button {
-                    previewing = gradients[0]
-                } label: {
-                    SettingsRow(title: "Set a Gradient", icon: "circle.lefthalf.filled", color: .purple)
-                }
-                let isDefault = appearance.settings.background(preset, chat: chat) == nil
-                Button {
-                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(nil, preset, chat: chat) }
-                } label: {
-                    Text("Reset to Default")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(isDefault ? theme.list.secondaryText : theme.list.destructive)
-                }
-                .disabled(isDefault)
-            } header: {
-                Text(chat == nil ? "\(preset.displayName) Theme" : "This Chat")
+                PhotosPicker("Choose from Photos", selection: $photoItem, matching: .images)
+                    .foregroundStyle(theme.accent)
+            } footer: {
+                Text(
+                    chat == nil
+                        ? "To change just one chat, open its profile and tap Wallpaper."
+                        : "This wallpaper applies only to this chat on this device."
+                )
+                .font(DiguesTypography.listSectionFooter)
             }
-            gallery("Patterns", patterns)
-            gallery("Gradients", gradients)
-            gallery("Solid Colors", solids)
+            .listRowInsets(.horizontal, 16)
+            gallerySection(gallery)
+            resetSection(hasCustom: !gallery.custom.isEmpty || !appearance.settings.savedWallpapers(preset, chat: chat).isEmpty)
         }
-        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(theme.list.blocksBackground)
-        .navigationTitle("Chat Background")
+        .appearanceList(topInset: 30, sectionSpacing: 10)
+        .navigationTitle("Chat Wallpaper")
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $previewing) { background in
-            ChatBackgroundPreview(preset: preset, chat: chat, draft: background) { applied in
-                if let applied {
-                    withAnimation(DiguesMotion.themeSwitch) { appearance.settings.setBackground(applied, preset, chat: chat) }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    withAnimation(DiguesMotion.standardSpring) { setEditing(!editing) }
+                } label: {
+                    Text(editing ? "Done" : "Edit")
+                }
+                .disabled(!editing && gallery.custom.isEmpty)
+            }
+        }
+        .safeAreaBar(edge: .bottom) {
+            if editing {
+                Button("Delete", role: .destructive) {
+                    // Read before the settings are borrowed for writing.
+                    let preset = preset
+                    withAnimation(DiguesMotion.themeSwitch) {
+                        Self.remove(marked, from: &appearance.settings, preset, chat: chat)
+                        setEditing(false)
+                    }
+                }
+                .buttonStyle(.glass)
+                .controlSize(.extraLarge)
+                .disabled(marked.isDisjoint(with: gallery.custom))
+                .padding(.bottom, 8)
+            }
+        }
+        // A change of appearance or style shows another gallery: the marks and the question belong to the old one.
+        .onChange(of: appearance.settings.themeKey(preset)) {
+            setEditing(false)
+            confirmingReset = false
+        }
+        .confirmationDialog("Reset Wallpaper?", isPresented: $confirmingReset, titleVisibility: .visible) {
+            Button("Reset", role: .destructive) { reset() }
+        } message: {
+            Text("The custom wallpapers saved here will be removed.")
+        }
+        .sheet(item: $previewing, onDismiss: discardDraft) { draft in
+            ChatBackgroundPreview(preset: draft.preset, chat: chat, draft: draft.background) { applied in
+                if chat != nil || appearance.settings.currentStyleID == draft.styleID {
+                    try await appearance.persistPhoto(in: applied)
+                    try Task.checkCancellation()
+                    guard previewing?.id == draft.id else { return }
+                    Self.apply(applied, to: &appearance.settings, draft.preset, chat: chat)
                 }
                 previewing = nil
-                appearance.pruneFiles()  // a photo picked and then cancelled
             }
         }
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            photoItem = nil
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self),
-                    let file = appearance.importPhoto(data)
-                else { return }
-                previewing = .photo(file: file, blurred: false, dimmed: preset.isDark)
+        // A newer pick, or leaving the screen, cancels the load in flight.
+        .task(id: photoItem) {
+            guard let item = photoItem else { return }
+            let sourcePreset = preset
+            let sourceStyle = appearance.settings.currentStyleID
+            defer { if photoItem == item { photoItem = nil } }
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadUnknown) }
+                try Task.checkCancellation()
+                let file = try await appearance.importPhoto(data)
+                guard !Task.isCancelled, photoItem == item, previewing == nil, sourcePreset == preset,
+                    sourceStyle == appearance.settings.currentStyleID
+                else {
+                    appearance.discardPhotos([file])
+                    return
+                }
+                imported = file
+                preview(.photo(file: file, blurred: false, dimmed: sourcePreset.isDark))
+            } catch {
+                guard !Task.isCancelled, photoItem == item else { return }
+                photoError = error.localizedDescription
             }
+        }
+        .onDisappear { if previewing == nil { discardDraft() } }
+        .alert("Couldn't Open Photo", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(photoError ?? "")
         }
     }
 
-    private func gallery(_ title: LocalizedStringKey, _ tiles: [ChatBackground]) -> some View {
-        Section {
+    private func discardDraft() {
+        guard let imported else { return }
+        appearance.discardPhotos([imported])
+        self.imported = nil
+    }
+
+    private func preview(_ background: ChatBackground) {
+        photoItem = nil
+        previewing = Draft(background: background, preset: preset, styleID: appearance.settings.currentStyleID)
+    }
+
+    private func gallerySection(_ gallery: Gallery) -> some View {
+        let spacing = DiguesMetrics.Appearance.gallerySpacing
+        return Section {
             LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: DiguesMetrics.Appearance.gallerySpacing),
-                    count: 3),
-                spacing: DiguesMetrics.Appearance.gallerySpacing
+                columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3), spacing: spacing
             ) {
-                ForEach(tiles, id: \.self) { background in
+                ForEach(gallery.tiles, id: \.self) { background in
+                    let removable = gallery.custom.contains(background)
+                    let isSelected = editing ? marked.contains(background) : background == gallery.selected
                     Button {
-                        previewing = background
+                        if editing {
+                            marked.formSymmetricDifference([background])
+                        } else {
+                            preview(background)
+                        }
                     } label: {
-                        WallpaperThumbnail()
-                            .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
-                            .environment(\.diguesTheme, appearance.previewTheme(preset, chat: chat, background: background))
-                            .selectionRing(background == current, color: theme.accent)
+                        WallpaperTile(
+                            wallpaper: appearance.previewTheme(preset, chat: chat, background: background).wallpaper,
+                            isSelected: !editing && isSelected, isMarked: editing && removable ? isSelected : nil)
                     }
                     .buttonStyle(.plain)
+                    .disabled(editing && !removable)
+                    .opacity(editing && !removable ? 0.4 : 1)
                     .accessibilityLabel(Self.label(for: background))
-                    .accessibilityAddTraits(background == current ? .isSelected : [])
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 12)
-        } header: {
-            Text(title)
+            .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
+        }
+    }
+
+    private func resetSection(hasCustom: Bool) -> some View {
+        let isDefault = !hasCustom && appearance.settings.background(preset, chat: chat) == nil
+        return Section {
+            Button {
+                if hasCustom { confirmingReset = true } else { reset() }
+            } label: {
+                Text("Reset to Default")
+                    .font(DiguesTypography.listRowTitle)
+                    .foregroundStyle(isDefault ? theme.list.secondaryText : theme.accent)
+            }
+            .disabled(isDefault)
+        }
+    }
+
+    private func setEditing(_ on: Bool) {
+        editing = on
+        marked = []
+    }
+
+    private func reset() {
+        let preset = preset
+        withAnimation(DiguesMotion.themeSwitch) {
+            Self.reset(&appearance.settings, preset, chat: chat)
+            setEditing(false)
         }
     }
 
@@ -139,23 +227,76 @@ struct ChatBackgroundView: View {
         }
     }
 
-    /// Every pattern over this theme's own gradient.
-    private var patterns: [ChatBackground] {
-        var colors = preset.isDark ? Self.darkGradients[0] : Self.lightGradients[0]
-        var intensity = preset.isDark ? -0.35 : 0.5
-        if case .pattern(_, let own, let ownIntensity) = ChatBackground(defaultWallpaper) {
-            colors = own
-            intensity = ownIntensity
+    /// `custom` are the tiles Edit can remove: this theme's or chat's own, never a built-in or an inherited one.
+    typealias Gallery = (tiles: [ChatBackground], selected: ChatBackground, custom: [ChatBackground])
+
+    /// The wallpapers on offer and the one in use. Custom ones lead the gallery, so they can be picked again.
+    static func gallery(_ settings: AppearanceSettings, _ preset: DiguesThemePreset, chat: String?) -> Gallery {
+        let (own, presets) = builtIns(settings, preset, chat: chat)
+        let stored = settings.background(preset, chat: chat)
+        // A chat without its own follows the theme's, which may be a photo (only the stored value says which).
+        let selected = stored ?? settings.background(preset, chat: nil) ?? own
+
+        var custom = settings.savedWallpapers(preset, chat: chat)
+        // One applied before the gallery existed isn't saved yet.
+        if let stored, !custom.contains(stored) { custom.insert(stored, at: 0) }
+        custom.removeAll { $0 == own || presets.contains($0) }
+        let tiles = custom + presets
+        return (tiles.contains(selected) ? tiles : [selected] + tiles, selected, custom)
+    }
+
+    /// Applies `background` and keeps it, and the custom one it replaces, in the gallery.
+    static func apply(
+        _ background: ChatBackground, to settings: inout AppearanceSettings, _ preset: DiguesThemePreset, chat: String?
+    ) {
+        let (own, presets) = builtIns(settings, preset, chat: chat)
+        var saved = settings.savedWallpapers(preset, chat: chat)
+        for wallpaper in [settings.background(preset, chat: chat), background].compactMap(\.self)
+        where wallpaper != own && !presets.contains(wallpaper) && !saved.contains(wallpaper) {
+            saved.insert(wallpaper, at: 0)
         }
-        return WallpaperPattern.available.map { .pattern(id: $0, colors: colors, intensity: intensity) }
+        settings.setSavedWallpapers(saved, preset, chat: chat)
+        settings.setBackground(background, preset, chat: chat)
     }
 
-    private var gradients: [ChatBackground] {
-        (preset.isDark ? Self.darkGradients : Self.lightGradients).map { .gradient(colors: $0) }
+    static func remove(
+        _ wallpapers: Set<ChatBackground>, from settings: inout AppearanceSettings, _ preset: DiguesThemePreset,
+        chat: String?
+    ) {
+        let kept = settings.savedWallpapers(preset, chat: chat).filter { !wallpapers.contains($0) }
+        settings.setSavedWallpapers(kept, preset, chat: chat)
+        if let used = settings.background(preset, chat: chat), wallpapers.contains(used) {
+            settings.setBackground(nil, preset, chat: chat)
+        }
     }
 
-    private var solids: [ChatBackground] {
-        (preset.isDark ? Self.darkSolids : Self.lightSolids).map { .solid($0) }
+    static func reset(_ settings: inout AppearanceSettings, _ preset: DiguesThemePreset, chat: String?) {
+        settings.setSavedWallpapers([], preset, chat: chat)
+        settings.setBackground(nil, preset, chat: chat)
+    }
+
+    /// The theme's own wallpaper and the presets every gallery offers.
+    private static func builtIns(
+        _ settings: AppearanceSettings, _ preset: DiguesThemePreset, chat: String?
+    ) -> (own: ChatBackground, presets: [ChatBackground]) {
+        // The theme's own wallpaper with the accent applied, ignoring any custom background.
+        var plain = settings
+        plain.setBackground(nil, preset, chat: chat)
+        plain.setBackground(nil, preset, chat: nil)
+        let own = ChatBackground(plain.theme(preset, chat: chat).wallpaper)
+
+        let palettes = preset.isDark ? Array(darkGradients.suffix(8)) : lightGradients
+        let patterns = WallpaperPattern.available.enumerated().compactMap { index, id -> ChatBackground? in
+            if case .pattern(let current, _, _) = own, current == id { return nil }
+            return .pattern(id: id, colors: palettes[index % palettes.count], intensity: preset.isDark ? -0.50 : 0.50)
+        }
+        let gradients = (preset.isDark ? darkGradients : lightGradients).map { ChatBackground.gradient(colors: $0) }
+        let photos = ChatBackground.Scenery.allCases.map { ChatBackground.scenery($0, blurred: false, dimmed: preset.isDark) }
+        return (own, [own] + (patterns + photos + gradients + solids(preset)).filter { $0 != own })
+    }
+
+    private static func solids(_ preset: DiguesThemePreset) -> [ChatBackground] {
+        (preset.isDark ? darkSolids : lightSolids).map { .solid($0) }
     }
 
     private static let lightGradients: [[UInt32]] = [
@@ -199,10 +340,11 @@ struct ChatBackgroundView: View {
 
     static func label(for background: ChatBackground) -> String {
         switch background {
-        case .pattern(let id, _, _): String(localized: "Pattern \(id)")
+        case .pattern(let id, _, _): WallpaperPattern.label(for: id)
         case .gradient: String(localized: "Gradient")
         case .solid: String(localized: "Solid Color")
         case .photo: String(localized: "Photo")
+        case .scenery(let scene, _, _): String(localized: scene.name)
         }
     }
 }
@@ -211,16 +353,61 @@ extension ChatBackground: Identifiable {
     var id: Self { self }
 }
 
+/// A wallpaper alone, with the same pattern scale as the preview.
+private struct WallpaperTile: View {
+    let wallpaper: DiguesTheme.WallpaperPalette
+    let isSelected: Bool
+    /// Non-nil while editing, on the tiles that can be removed.
+    let isMarked: Bool?
+
+    var body: some View {
+        // Concentric with the card around the grid.
+        let shape = RoundedRectangle(
+            cornerRadius: DiguesMetrics.List.insetGroupedCardRadius - DiguesMetrics.Appearance.gallerySpacing,
+            style: .continuous)
+        Color.clear
+            .aspectRatio(DiguesMetrics.Appearance.galleryTileAspect, contentMode: .fit)
+            .overlay { ChatWallpaperView(wallpaper: wallpaper) }
+            .overlay {
+                if isSelected {
+                    // The disc keeps the white mark readable on pale wallpapers.
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(.black.opacity(0.35), in: Circle())
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if let isMarked {
+                    Image(systemName: isMarked ? "checkmark.circle.fill" : "circle")
+                        .font(.system(size: 24))
+                        .foregroundStyle(.white)
+                        .background(.black.opacity(0.35), in: Circle())
+                        .padding(8)
+                }
+            }
+            .clipShape(shape)
+            // Keeps a white or black tile visible on a card of the same colour.
+            .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1) }
+            .contentShape(shape)
+    }
+}
+
 /// Full preview of one background with sample messages and its controls. Nothing changes until Apply.
 struct ChatBackgroundPreview: View {
     let preset: DiguesThemePreset
     let chat: String?
     @State private var draft: ChatBackground
-    /// The applied background, or nil on Cancel.
-    let onFinish: (ChatBackground?) -> Void
+    let onFinish: (ChatBackground) async throws -> Void
+    @State private var applying = false
+    @State private var failure: String?
+    @Environment(\.dismiss) private var dismiss
     @Environment(AppearanceStore.self) private var appearance
 
-    init(preset: DiguesThemePreset, chat: String?, draft: ChatBackground, onFinish: @escaping (ChatBackground?) -> Void) {
+    init(
+        preset: DiguesThemePreset, chat: String?, draft: ChatBackground, onFinish: @escaping (ChatBackground) async throws -> Void
+    ) {
         self.preset = preset
         self.chat = chat
         _draft = State(initialValue: draft)
@@ -237,15 +424,29 @@ struct ChatBackgroundPreview: View {
                 .navigationTitle("Background Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { onFinish(nil) } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Apply") { onFinish(draft) }.fontWeight(.semibold)
+                        Button("Apply") { applying = true }.fontWeight(.semibold)
                     }
                 }
         }
         .environment(\.diguesTheme, theme)
         .tint(theme.accent)
-        .interactiveDismissDisabled()
+        .disabled(applying)
+        .interactiveDismissDisabled(applying)
+        .task(id: applying) {
+            guard applying else { return }
+            do { try await onFinish(draft) } catch {
+                guard !Task.isCancelled else { return }
+                failure = error.localizedDescription
+                applying = false
+            }
+        }
+        .alert("Couldn't Save Wallpaper", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(failure ?? "")
+        }
     }
 
     @ViewBuilder
@@ -257,35 +458,33 @@ struct ChatBackgroundPreview: View {
                     patternChooser(selected: id, colors: colors, intensity: intensity)
                 }
                 colorSlots(colors) { draft = .pattern(id: id, colors: $0, intensity: intensity) }
-                HStack(spacing: 12) {
-                    Text("Intensity")
-                    Slider(
-                        value: Binding {
-                            intensity
-                        } set: {
-                            draft = .pattern(id: id, colors: colors, intensity: $0)
-                        },
-                        in: -1...1)
+                let slider = Slider(
+                    value: Binding {
+                        intensity
+                    } set: {
+                        draft = .pattern(id: id, colors: colors, intensity: $0)
+                    },
+                    in: -1...1
+                )
+                .accessibilityLabel("Intensity")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        Text("Intensity").fixedSize()
+                        slider.frame(minWidth: 160)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Intensity")
+                        slider
+                    }
                 }
             case .gradient(let colors):
                 colorSlots(colors) { draft = .gradient(colors: $0) }
             case .solid(let hex):
                 colorSlots([hex], adjustable: false) { draft = .solid($0[0]) }
             case .photo(let file, let blurred, let dimmed):
-                Toggle(
-                    "Blur",
-                    isOn: Binding {
-                        blurred
-                    } set: {
-                        draft = .photo(file: file, blurred: $0, dimmed: dimmed)
-                    })
-                Toggle(
-                    "Dim",
-                    isOn: Binding {
-                        dimmed
-                    } set: {
-                        draft = .photo(file: file, blurred: blurred, dimmed: $0)
-                    })
+                photoControls(blurred: blurred, dimmed: dimmed) { .photo(file: file, blurred: $0, dimmed: $1) }
+            case .scenery(let scene, let blurred, let dimmed):
+                photoControls(blurred: blurred, dimmed: dimmed) { .scenery(scene, blurred: $0, dimmed: $1) }
             }
         }
         .font(DiguesTypography.listRowTitle)
@@ -294,6 +493,13 @@ struct ChatBackgroundPreview: View {
         .diguesGlassCard(cornerRadius: DiguesMetrics.Appearance.controlsRadius)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private func photoControls(
+        blurred: Bool, dimmed: Bool, background: @escaping (Bool, Bool) -> ChatBackground
+    ) -> some View {
+        Toggle("Blur", isOn: Binding(get: { blurred }, set: { draft = background($0, dimmed) }))
+        Toggle("Dim", isOn: Binding(get: { dimmed }, set: { draft = background(blurred, $0) }))
     }
 
     private func patternChooser(selected: String, colors: [UInt32], intensity: Double) -> some View {
@@ -325,9 +531,8 @@ struct ChatBackgroundPreview: View {
         _ colors: [UInt32], adjustable: Bool = true,
         set: @escaping ([UInt32]) -> Void
     ) -> some View {
-        HStack(spacing: 12) {
-            Text(colors.count == 1 ? "Color" : "Colors")
-            Spacer(minLength: 0)
+        let title = Text(colors.count == 1 ? "Color" : "Colors")
+        let slots = Group {
             ForEach(colors.indices, id: \.self) { index in
                 ColorPicker(
                     "Color \(index + 1)",
@@ -347,6 +552,18 @@ struct ChatBackgroundPreview: View {
                     .disabled(colors.count <= 1)
                 Button("Add Color", systemImage: "plus.circle.fill") { set(colors + [colors.last ?? 0xFFFFFF]) }
                     .disabled(colors.count >= 4)
+            }
+        }
+        // Four colours don't fit beside the title on narrow screens or at large text sizes.
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title.fixedSize()
+                Spacer(minLength: 0)
+                slots
+            }
+            VStack(alignment: .leading, spacing: 12) {
+                title
+                HStack(spacing: 12) { slots }
             }
         }
         .labelStyle(.iconOnly)

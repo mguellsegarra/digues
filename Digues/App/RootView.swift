@@ -8,6 +8,7 @@ struct RootView: View {
     var body: some View {
         content
             .preferredColorScheme(appearance.settings.colorScheme)
+            .modifier(AutoNightUpdates())
             .appEnvironment(model, appearance: appearance)
             .onOpenURL { model.open($0) }
             .alert(

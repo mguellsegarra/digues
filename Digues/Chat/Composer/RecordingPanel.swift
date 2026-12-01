@@ -3,7 +3,8 @@ import SwiftUI
 struct RecordingPanel: View {
     let recording: VoiceRecording
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @State private var envelope: VoiceEnvelope?
 
     var body: some View {
@@ -101,7 +102,8 @@ struct RecordingBlob: View {
     let level: CGFloat
     let time: Double
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
         Canvas { context, size in

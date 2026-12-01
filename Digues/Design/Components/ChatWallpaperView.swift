@@ -5,10 +5,17 @@ import SwiftUI
 public enum WallpaperPattern {
     public static let defaultId = "doodles"
 
-    /// Every pattern, in gallery order. Add an id here and its `WallpaperPattern-<id>` image set.
-    public static let ids = [
-        defaultId, "cats", "space", "food", "travel", "music", "botanical", "ocean", "mediterranean", "geometric",
+    /// Gallery order and VoiceOver labels; each id has a matching image set.
+    private static let patterns: [(id: String, name: LocalizedStringResource)] = [
+        (defaultId, "Doodle pattern"), ("cats", "Cat pattern"), ("space", "Space pattern"), ("food", "Food pattern"),
+        ("travel", "Travel pattern"), ("music", "Music pattern"), ("botanical", "Botanical pattern"),
+        ("ocean", "Ocean pattern"), ("mediterranean", "Mediterranean pattern"), ("geometric", "Geometric pattern"),
     ]
+    public static let ids = patterns.map(\.id)
+
+    static func label(for id: String) -> String {
+        String(localized: patterns.first { $0.id == id }?.name ?? "Doodle pattern")
+    }
 
     /// The ids that can actually be drawn (their image is in the bundle).
     public static var available: [String] { ids.filter { resolvedId($0) == $0 } }

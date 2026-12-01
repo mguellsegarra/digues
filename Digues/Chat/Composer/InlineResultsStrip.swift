@@ -133,7 +133,7 @@ private struct InlineResultCell: View {
         ZStack {
             theme.composer.placeholderText.opacity(0.15)
             if let image {
-                AnimatedImageView(image: image)
+                AnimatedImageView(image: PowerSaving.shared.allows(.autoplayGifs) ? image : image.images?.first ?? image)
             }
         }
         .frame(width: width, height: Self.side)

@@ -57,7 +57,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         contentView.layer.mask = mask
     }
 
-    func flash(theme: DiguesTheme) {
+    func flash(theme: DiguesTheme, cornerRadius: CGFloat) {
         guard let rect = bubbleFrame else { return }
         highlight?.removeFromSuperview()
         // The hosting configuration owns contentView. Its sibling uses the same visual rect and vertical flip.
@@ -71,7 +71,8 @@ final class HistoryMessageCell: UICollectionViewCell {
             shape.path =
                 BubbleShape(
                     direction: message.isOutgoing ? .outgoing : .incoming,
-                    position: message.reactionsOutsideBubble ? position.mergedBelow : position
+                    position: message.reactionsOutsideBubble ? position.mergedBelow : position,
+                    mainRadius: cornerRadius
                 ).path(in: overlay.bounds).cgPath
             fill = message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill
         case .service:

@@ -34,6 +34,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         _entry = State(initialValue: message.file.flatMap(BubbleImageCache.cached))
     }
 
+    private var playsGifs: Bool { PowerSaving.shared.allows(.autoplayGifs) }
     private var isVideo: Bool { message.viewType == "Video" }
     private var picture: BubbleImageCache.Entry? { BubbleImageCache.entry(entry, for: message.file) }
     private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
@@ -64,14 +65,14 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
             }
         }
         .frame(width: size.width)
-        .task(id: message.file) {
+        .task(id: [message.file, String(playsGifs)]) {
             guard let file = message.file else { return }
             if entry?.file != file {
                 let loaded = await BubbleImageCache.load(file, isVideo: isVideo)
                 guard !Task.isCancelled else { return }  // a cancelled load belongs to an earlier file
                 entry = loaded
             }
-            guard message.viewType == "Gif" else { return }
+            guard message.viewType == "Gif", playsGifs else { return }
             let frames = await Task.detached(priority: .userInitiated) {
                 UIImage.gallery(contentsOfFile: file, maxFrameSide: 640)
             }.value
@@ -91,7 +92,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
                     .frame(width: drawnWidth, height: size.height)
                     .clipped()
             }
-            if let animated {
+            if playsGifs, let animated {
                 AnimatedImageView(image: animated).frame(width: drawnWidth, height: size.height)
             }
         }
@@ -101,7 +102,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         .overlay {
             if needsDownload {
                 overlayButton(message.downloadState == "InProgress" ? nil : "arrow.down")
-            } else if isVideo {
+            } else if isVideo || (message.viewType == "Gif" && !playsGifs) {
                 overlayButton("play.fill")
             }
         }
@@ -187,6 +188,7 @@ struct StickerContent: View {
     let status: MessageDeliveryStatus?
     @State private var entry: BubbleImageCache.Entry?
     @State private var animated: (file: String, image: UIImage)?
+    private var animates: Bool { PowerSaving.shared.allows(.stickerAnimations) }
 
     init(message: ChatMessage, status: MessageDeliveryStatus?) {
         self.message = message
@@ -199,7 +201,7 @@ struct StickerContent: View {
         let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
         let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : picture?.image.size ?? .zero)
         Group {
-            if let animated, animated.file == message.file {
+            if animates, let animated, animated.file == message.file {
                 AnimatedImageView(image: animated.image)
             } else if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()
@@ -211,13 +213,14 @@ struct StickerContent: View {
         .overlay(alignment: .bottomTrailing) {
             MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
         }
-        .task(id: message.file) {
+        .task(id: [message.file, String(animates)]) {
             guard let file = message.file else { return }
             if entry?.file != file {
                 let loaded = await BubbleImageCache.load(file, isVideo: false)
                 guard !Task.isCancelled else { return }
                 entry = loaded
             }
+            guard animates else { return }
             // Two points per side keep the frames small; the sticker is at most 184pt.
             let frames = await Task.detached(priority: .userInitiated) { () -> UIImage? in
                 guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),

@@ -329,6 +329,7 @@ public struct BubbleShape: Shape, Sendable {
 public struct BubbleBackground: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
+    @Environment(\.bubbleCornerRadius) private var cornerRadius
 
     private let direction: BubbleDirection
     private let position: BubbleMergePosition
@@ -351,6 +352,7 @@ public struct BubbleBackground: View {
         let shape = BubbleShape(
             direction: direction,
             position: position,
+            mainRadius: cornerRadius,
             reservesTailGutter: reservesTailGutter
         )
 

@@ -73,7 +73,6 @@ public enum DiguesMetrics {
         public static let groupAvatarColumnWidth = groupAvatarLeadingInset + groupAvatarSize
         public static let mediaInset: CGFloat = 2
         public static let mediaOuterRadius: CGFloat = 15
-        public static let mediaInnerRadius: CGFloat = 7
         public static let mediaOverlayPillHeight: CGFloat = 17
         public static let mediaOverlayPillHorizontalInset: CGFloat = 7
         public static let mediaOverlayPillInset: CGFloat = 6

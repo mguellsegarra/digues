@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -16,21 +17,47 @@ struct AppearanceSettings: Codable, Hashable {
     /// Per-conversation overrides, keyed by `chatKey(accountId:chatId:)`. Only on this device.
     var chats: [String: ChatStyle] = [:]
 
+    /// Optional so preferences saved before the theme gallery still decode.
+    var selectedStyle: String?
+    var savedStyles: [SavedChatTheme]? {
+        didSet {
+            // A deleted style takes its wallpaper gallery with it, so its photos can be pruned.
+            for id in Set((oldValue ?? []).map(\.id)).subtracting((savedStyles ?? []).map(\.id)) {
+                for preset in DiguesThemePreset.allCases { wallpaperGallery?["\(id)/\(preset.rawValue)"] = nil }
+            }
+        }
+    }
+    /// Applied custom wallpapers kept for reuse, newest first, keyed by chat key or theme key.
+    var wallpaperGallery: [String: [ChatBackground]]?
+    var messageColors: [String: [UInt32]]?
+    var nightRule: NightRule?
+    var profileColors: [Int: ProfileColors]?
+
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 
     /// The stored background for a theme, or for one chat when `chat` is set.
     func background(_ preset: DiguesThemePreset, chat: String?) -> ChatBackground? {
         if let chat { return chats[chat]?.background }
-        return backgrounds[preset.rawValue]
+        return backgrounds[themeKey(preset)]
     }
 
     mutating func setBackground(_ background: ChatBackground?, _ preset: DiguesThemePreset, chat: String?) {
         if let chat {
             chats[chat, default: ChatStyle()].background = background
         } else {
-            backgrounds[preset.rawValue] = background
+            backgrounds[themeKey(preset)] = background
         }
         if let chat, chats[chat] == ChatStyle() { chats[chat] = nil }
+    }
+
+    func savedWallpapers(_ preset: DiguesThemePreset, chat: String?) -> [ChatBackground] {
+        wallpaperGallery?[chat ?? themeKey(preset)] ?? []
+    }
+
+    mutating func setSavedWallpapers(_ wallpapers: [ChatBackground], _ preset: DiguesThemePreset, chat: String?) {
+        var gallery = wallpaperGallery ?? [:]
+        gallery[chat ?? themeKey(preset)] = wallpapers.isEmpty ? nil : wallpapers
+        wallpaperGallery = gallery.isEmpty ? nil : gallery
     }
 
     mutating func setChatAccent(_ id: String?, chat: String) {
@@ -76,9 +103,11 @@ struct AppearanceSettings: Codable, Hashable {
         photo: (String) -> UIImage? = { _ in nil }
     ) -> DiguesTheme {
         var theme = preset.theme
+        baseStyle(for: currentStyleID).apply(to: &theme)
+        let key = themeKey(preset)
         let style = chat.flatMap { chats[$0] }
         let chatAccent = style?.accent.flatMap { id in AccentChoice.all.first { $0.id == id } }
-        if let accent = chatAccent?.hex(isDark: preset.isDark) ?? accents[preset.rawValue] {
+        if let accent = chatAccent?.hex(isDark: preset.isDark) ?? accents[key] {
             theme.applyAccent(Color(hex: accent))
             // Pattern wallpapers take the accent's colours and pattern; plain ones (Day) stay as they are.
             if let choice = AccentChoice.all.first(where: { $0.hex(isDark: preset.isDark) == accent }),
@@ -88,7 +117,10 @@ struct AppearanceSettings: Codable, Hashable {
                 theme.wallpaper.patternId = WallpaperPattern.resolvedId(choice.pattern)
             }
         }
-        if let palette = (style?.background ?? backgrounds[preset.rawValue])?.palette(over: theme.wallpaper, photo: photo) {
+        if chatAccent == nil, let colors = messageColors?[key] {
+            theme.setMessageColors(colors.map { Color(hex: $0) })
+        }
+        if let palette = (style?.background ?? backgrounds[key])?.palette(over: theme.wallpaper, photo: photo) {
             theme.wallpaper = palette
         }
         return theme
@@ -105,6 +137,19 @@ struct ChatStyle: Codable, Hashable {
 
 /// A chat background as the user configured it. Colours are `0xRRGGBB`.
 enum ChatBackground: Codable, Hashable {
+    enum Scenery: String, Codable, CaseIterable {
+        case nebula, forest, coffee
+
+        var name: LocalizedStringResource {
+            switch self {
+            case .nebula: "Nebula"
+            case .forest: "Forest"
+            case .coffee: "Coffee"
+            }
+        }
+    }
+
+    case scenery(Scenery, blurred: Bool, dimmed: Bool)
     /// Pattern over a 1–4 colour gradient. Intensity is -1…1 like `WallpaperPalette.patternIntensity`.
     case pattern(id: String, colors: [UInt32], intensity: Double)
     case gradient(colors: [UInt32])
@@ -147,6 +192,11 @@ enum ChatBackground: Codable, Hashable {
                 patternIntensity: 0)
         case .solid(let hex):
             return .init(kind: .solid, baseBackground: Color(hex: hex), meshColors: [Color(hex: hex)], patternIntensity: 0)
+        case .scenery(let scene, let blurred, let dimmed):
+            guard let image = UIImage(named: "WallpaperPhoto-\(scene.rawValue)") else { return nil }
+            return .init(
+                kind: .photo(image, blurred: blurred, dimmed: dimmed), baseBackground: base.baseBackground,
+                meshColors: base.meshColors, patternIntensity: 0)
         case .photo(let file, let blurred, let dimmed):
             guard let image = photo(file) else { return nil }
             return .init(
@@ -212,6 +262,34 @@ private extension Color {
 }
 
 extension DiguesTheme {
+    /// Custom bubble fills keep legible text and timestamps at either end of the colour picker.
+    mutating func setMessageColors(_ colors: [Color]) {
+        guard let color = colors.last else { return }
+        func linear(_ byte: UInt32) -> Double {
+            let c = Double(byte & 0xFF) / 255
+            return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        let luminances = colors.map { color in
+            let hex = color.rgbHex
+            return 0.2126 * linear(hex >> 16) + 0.7152 * linear(hex >> 8) + 0.0722 * linear(hex)
+        }
+        let blackContrast = ((luminances.min() ?? 0) + 0.05) / 0.05
+        let whiteContrast = 1.05 / ((luminances.max() ?? 1) + 0.05)
+        let ink: Color = blackContrast > whiteContrast ? .black : .white
+        bubbles.outgoingFillColors = colors
+        bubbles.outgoingHighlightedFill = color.mix(with: ink, by: 0.15)
+        bubbles.outgoingText = ink
+        bubbles.outgoingSecondaryText = ink.opacity(0.75)
+        bubbles.outgoingCheckmark = ink
+        bubbles.outgoingAccentText = ink
+        bubbles.outgoingAccentControl = ink
+        bubbles.outgoingFileTitle = ink
+        bubbles.outgoingFileDescription = ink.opacity(0.75)
+        bubbles.outgoingReaction = .init(
+            inactiveBackground: ink.opacity(0.12), inactiveForeground: ink,
+            activeBackground: ink, activeForeground: color)
+    }
+
     /// Swaps every token that used the theme's accent. Light themes also tint the outgoing bubble from it;
     /// dark themes keep their bubbles.
     mutating func applyAccent(_ new: Color) {
@@ -277,7 +355,11 @@ final class AppearanceStore {
         didSet {
             guard settings != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(settings), forKey: Self.defaultsKey)
-            pruneFiles()
+            if settings.backgrounds != oldValue.backgrounds || settings.chats != oldValue.chats
+                || settings.wallpaperGallery != oldValue.wallpaperGallery
+            {
+                discardPhotos(oldValue.wallpaperFiles.subtracting(settings.wallpaperFiles))
+            }
         }
     }
 
@@ -285,6 +367,7 @@ final class AppearanceStore {
     /// Pruning deletes unknown files here, so tests pass their own directory.
     @ObservationIgnored private let photoDirectory: URL
     @ObservationIgnored private var photos: [String: UIImage] = [:]
+    @ObservationIgnored private var draftPhotos: [String: Data] = [:]
 
     init(defaults: UserDefaults = .standard, photoDirectory: URL = AppearanceStore.photoDirectory) {
         self.defaults = defaults
@@ -309,44 +392,102 @@ final class AppearanceStore {
         theme(settings.preset(isDark: isDark), chat: chat)
     }
 
-    /// Decoded once per file; the wallpaper redraws far more often than it changes.
-    func photo(named file: String) -> UIImage? {
-        if let cached = photos[file] { return cached }
-        let image = UIImage(contentsOfFile: photoDirectory.appending(path: file).path)
-        photos[file] = image
-        return image
+    func photo(named file: String) -> UIImage? { photos[file] }
+
+    /// Keep persisted photo handles ready before a chat or theme tile asks for its first frame.
+    func prepareWallpapers() async {
+        let needed = settings.wallpaperFiles.subtracting(photos.keys)
+        guard !needed.isEmpty else { return }
+        let loaded = await Self.readPhotos(needed, directory: photoDirectory)
+        guard !Task.isCancelled else { return }
+        let current = settings.wallpaperFiles
+        for (file, image) in loaded where current.contains(file) { photos[file] = image }
     }
 
-    /// Saves a picked photo, scaled down to at most 2048 px on its long side, and returns its file name.
-    func importPhoto(_ data: Data) -> String? {
-        guard let image = UIImage(data: data) else { return nil }
-        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
-        let factor = min(1, 2048 / max(pixels.width, pixels.height, 1))
-        let scaled =
-            image.preparingThumbnail(of: CGSize(width: pixels.width * factor, height: pixels.height * factor))
-            ?? image
-        guard let jpeg = scaled.jpegData(compressionQuality: 0.85) else { return nil }
-        let file = "\(UUID().uuidString).jpg"
-        do {
-            try FileManager.default.createDirectory(at: photoDirectory, withIntermediateDirectories: true)
-            try jpeg.write(to: photoDirectory.appending(path: file))
-        } catch {
-            return nil
+    @concurrent private static func readPhotos(_ files: Set<String>, directory: URL) async -> [String: UIImage] {
+        var images: [String: UIImage] = [:]
+        for file in files where !Task.isCancelled && isFileName(file) {
+            images[file] = UIImage(contentsOfFile: directory.appending(path: file).path)
         }
+        return images
+    }
+
+    func importPhoto(_ data: Data) async throws -> String {
+        let (image, jpeg) = try await Self.preparePhoto(data)
+        try Task.checkCancellation()
+        let file = "\(UUID().uuidString).jpg"
+        photos[file] = image
+        draftPhotos[file] = jpeg
         return file
     }
 
-    /// Deletes photos no background uses any more (replaced, reset, or picked and then cancelled).
-    func pruneFiles() {
-        let all = Array(settings.backgrounds.values) + settings.chats.values.compactMap(\.background)
-        let used = Set(
-            all.compactMap { background -> String? in
-                if case .photo(let file, _, _) = background { file } else { nil }
-            })
-        let files = (try? FileManager.default.contentsOfDirectory(at: photoDirectory, includingPropertiesForKeys: nil)) ?? []
-        for url in files where !used.contains(url.lastPathComponent) {
-            try? FileManager.default.removeItem(at: url)
-            photos[url.lastPathComponent] = nil
+    /// The draft stays in memory until Apply, so cancelling or quitting leaves no private photo on disk.
+    func persistPhoto(in background: ChatBackground) async throws {
+        guard case .photo(let name, _, _) = background, let data = draftPhotos[name] else { return }
+        try await Self.writePhoto(data, file: name, directory: photoDirectory)
+        draftPhotos[name] = nil
+        guard !Task.isCancelled else {
+            discardPhotos([name])
+            throw CancellationError()
         }
+    }
+
+    @concurrent private static func preparePhoto(_ data: Data) async throws -> (UIImage, Data) {
+        try Task.checkCancellation()
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let image = UIImage(cgImage: pixels)
+        guard let jpeg = image.jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileWriteUnknown) }
+        try Task.checkCancellation()
+        return (image, jpeg)
+    }
+
+    @concurrent private static func writePhoto(_ data: Data, file: String, directory: URL) async throws {
+        try Task.checkCancellation()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: directory.appending(path: file), options: .atomic)
+    }
+
+    func discardPhotos(_ candidates: Set<String>) {
+        var files = candidates.subtracting(settings.wallpaperFiles).filter(Self.isFileName)
+        for file in files {
+            photos[file] = nil
+            if draftPhotos.removeValue(forKey: file) != nil { files.remove(file) }
+        }
+        guard !files.isEmpty else { return }
+        Task { [photoDirectory] in await Self.removePhotos(files, directory: photoDirectory) }
+    }
+
+    @concurrent private static func removePhotos(_ files: Set<String>, directory: URL) async {
+        for file in files {
+            do {
+                try FileManager.default.removeItem(at: directory.appending(path: file))
+            } catch {
+                Log.warning("Removing an unused wallpaper failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private nonisolated static func isFileName(_ value: String) -> Bool {
+        !value.isEmpty && value != "." && value != ".." && value == (value as NSString).lastPathComponent
+    }
+}
+
+private extension AppearanceSettings {
+    var wallpaperFiles: Set<String> {
+        let used = Array(backgrounds.values) + chats.values.compactMap(\.background)
+        let saved = (wallpaperGallery ?? [:]).values.joined()
+        return Set(
+            (used + saved).compactMap { background in
+                if case .photo(let file, _, _) = background { return file }
+                return nil
+            })
     }
 }

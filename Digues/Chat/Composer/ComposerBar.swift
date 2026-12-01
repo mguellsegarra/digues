@@ -17,7 +17,8 @@ struct ComposerBar: View {
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
     @State private var focused = false
     @State private var keyboard = ComposerKeyboard.text

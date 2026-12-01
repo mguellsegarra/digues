@@ -33,18 +33,18 @@ extension DiguesMotion {
 extension DiguesMetrics {
     enum Appearance {
         /// Live chat preview card at the top of Appearance.
-        static let previewHeight: CGFloat = 216
-        /// Theme thumbnails: four fit across a 402pt iPhone row without scrolling.
-        static let themeThumbnailSize = CGSize(width: 72, height: 98)
-        static let thumbnailRadius: CGFloat = 10
+        static let previewHeight: CGFloat = 142
+        /// Portrait chat-theme tiles in the horizontal picker.
+        static let themeThumbnailSize = CGSize(width: 82, height: 111)
+        static let thumbnailRadius: CGFloat = 14
         /// Selection ring: always reserved, so selecting never moves anything.
         static let ringGap: CGFloat = 3
         static let ringWidth: CGFloat = 2
         static let accentCircleSize: CGFloat = 30
         static let accentInnerSize: CGFloat = 20
         /// Background gallery tiles (width / height).
-        static let galleryTileAspect: CGFloat = 0.66
-        static let gallerySpacing: CGFloat = 10
+        static let galleryTileAspect: CGFloat = 0.71
+        static let gallerySpacing: CGFloat = 8
         static let colorSlotSize: CGFloat = 30
         static let controlsRadius: CGFloat = 26
     }

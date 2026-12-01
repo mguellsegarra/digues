@@ -25,7 +25,8 @@ public enum CheckmarksContext: Sendable, Hashable {
 
 public struct CheckmarksView: View {
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     private let status: MessageDeliveryStatus
     private let context: CheckmarksContext

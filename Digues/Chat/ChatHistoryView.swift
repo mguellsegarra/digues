@@ -30,6 +30,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     var onReachEnd: () -> Void = {}
     /// The scroll-to-newest button was tapped.
     var onShowNewest: () -> Void = {}
+    @AppStorage(MediaPreferences.largeEmoji) private var showsLargeEmoji = true
+    var messageAppearance = MessageAppearanceStore.shared.appearance
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
@@ -41,6 +43,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.setHistoryHidden(showsSearchList)
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
+        controller.showsLargeEmoji = showsLargeEmoji
+        controller.messageAppearance = messageAppearance
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
@@ -59,11 +63,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         /// Rows are measured off-screen, so the text size goes into the measurement and its cache key.
         let dynamicTypeSize: DynamicTypeSize
 
-        @MainActor init(_ list: UICollectionView) {
+        /// `textSize`: the app's own message text size, which replaces the system's.
+        @MainActor init(_ list: UICollectionView, textSize: DynamicTypeSize?) {
             width = list.bounds.width
             scale = max(1, list.traitCollection.displayScale)
             regularWidth = list.traitCollection.horizontalSizeClass == .regular
-            dynamicTypeSize = DynamicTypeSize(list.traitCollection.preferredContentSizeCategory) ?? .large
+            dynamicTypeSize = textSize ?? DynamicTypeSize(list.traitCollection.preferredContentSizeCategory) ?? .large
         }
     }
 
@@ -90,6 +95,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var appOpenURL: OpenURLAction?
     var theme = DiguesTheme.classic {
         didSet { if theme != oldValue { refreshPresentation = true } }
+    }
+    /// A new text size or corner radius redraws and re-measures every row on the next `apply`.
+    var messageAppearance = MessageAppearance() {
+        didSet { if messageAppearance != oldValue { refreshPresentation = true } }
+    }
+    var showsLargeEmoji = true {
+        didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
     }
     private var refreshPresentation = false
     private var displayedGeometry: RowGeometry?
@@ -167,7 +179,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let cell = UICollectionView.CellRegistration<HistoryMessageCell, String> { [weak self] cell, _, id in
             guard let self, let item = itemsById[id] else { return }
             cell.item = item
-            let geometry = RowGeometry(collectionView)
+            let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageId.map(matchedIds.contains) == true ? searchQuery ?? "" : ""
             cell.contentConfiguration = UIHostingConfiguration {
                 HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
@@ -178,6 +190,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     .environment(\.historySearchQuery, query)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
+                    .messageAppearance(messageAppearance)
                     .environment(
                         \.openURL,
                         OpenURLAction { [weak self] url in
@@ -212,7 +225,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         super.viewDidLayoutSubviews()
         if showsNewest { positionNewestButton() }
         guard dataSource != nil, collectionView.bounds.width > 0 else { return }
-        let geometry = RowGeometry(collectionView)
+        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
         let previous = displayedGeometry
         displayedGeometry = geometry
         guard let previous, previous != geometry else { return }
@@ -228,7 +241,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
-        let geometry = RowGeometry(collectionView)
+        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
         let width = geometry.width
         if measuredGeometry != geometry {
             rowHeights.removeAll()
@@ -301,7 +314,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// A visible row changed height: the rows it pushes slide from where they were, and a growing row is revealed
     /// from the top of its content. The existing text stays visible while a new reaction appears underneath it.
     private func animateHeightChanges(_ changes: [String: (from: CGFloat, to: CGFloat)], previous bottoms: [String: CGFloat]) {
-        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
         let duration = DiguesHistoryMotion.heightChange
         let cells = collectionView.visibleCells.compactMap { cell -> (cell: HistoryMessageCell, id: String, index: Int)? in
             guard let cell = cell as? HistoryMessageCell, let id = cell.item?.id,
@@ -448,6 +461,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard let previous = itemsById[item.id], refreshPresentation || !item.matches(previous) else { return nil }
             return item.id
         }
+        let restyled = refreshPresentation
         refreshPresentation = false
         let target = jumpTarget.wrappedValue
         let motion = searchJump.flatMap { $0.id == target && collectionView.window != nil ? $0 : nil }
@@ -474,7 +488,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
             orderedIds = ids
             // A reaction or an edit on a row on screen changes its height in place: animate it like a link preview.
-            let resizing = existing == ids && view.window != nil && !collectionView.isDragging && !collectionView.isDecelerating
+            // A new theme or text size redraws everything at once instead.
+            let resizing =
+                !restyled && existing == ids && view.window != nil && !collectionView.isDragging && !collectionView.isDecelerating
             let oldHeights = resizing ? changed.reduce(into: [String: CGFloat]()) { $0[$1] = rowHeights[$1] } : [:]
             let bottomsBefore = oldHeights.isEmpty ? [:] : visibleBubbleBottoms()
             for id in changed { rowHeights.removeValue(forKey: id) }
@@ -545,6 +561,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// Send transition for a sent text: the bubble leaves the input field and flies to its slot while
     /// the list moves up with the same curve. Received rows rise with the list's insertion spring.
     private func animateInsertion(of inserted: Set<String>, previous: [String: CGFloat]) {
+        guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
         // The list draws flipped, so a visual move down by d is -d along the cells' y.
         let shift: CGFloat = {
             for case let cell as HistoryMessageCell in collectionView.visibleCells {
@@ -719,7 +736,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         scrollingToNewest = false
         if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
-            (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)
+            (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(
+                theme: theme, cornerRadius: messageAppearance.cornerRadius)
         }
         flashAfterScroll = nil
     }
@@ -850,7 +868,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()
         }
-        (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)
+        (collectionView.cellForItem(at: index) as? HistoryMessageCell)?
+            .flash(theme: theme, cornerRadius: messageAppearance.cornerRadius)
         return true
     }
 

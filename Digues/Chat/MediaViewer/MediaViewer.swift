@@ -3,7 +3,8 @@ import Chatmail
 import SwiftUI
 
 /// Media gallery: black, horizontal paging with a 20pt gutter, zoom, swipe up or down to dismiss,
-/// tap to hide the chrome. Top: back button and a glass author/date capsule; bottom: caption, video controls, share.
+/// tap to hide the chrome or, near a side edge, to turn the page. Top: back button and a glass author/date
+/// capsule; bottom: caption, video controls, share.
 struct MediaViewer: View {
     let messages: [ChatMessage]
     let initialId: Int
@@ -25,6 +26,7 @@ struct MediaViewer: View {
     @State private var isOpen: Bool
     /// The running open or close sequence.
     @State private var transition: Task<Void, any Error>?
+    @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
 
     private struct Hero {
         /// A new flight gets a new view, so its onAppear starts it even when it replaces one mid-air.
@@ -97,7 +99,7 @@ struct MediaViewer: View {
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 0) {
                     ForEach(messages) { message in
-                        page(message)
+                        page(message, proxy: proxy)
                             .frame(width: size.width, height: size.height)
                             .padding(.horizontal, gutter / 2)
                     }
@@ -115,11 +117,21 @@ struct MediaViewer: View {
         }
     }
 
-    @ViewBuilder private func page(_ message: ChatMessage) -> some View {
+    private func page(_ message: ChatMessage, proxy: ScrollViewProxy) -> some View {
         MediaPage(
             message: message, playback: playbacks.players[message.id],
-            onTap: {
-                withAnimation(showsChrome ? .easeInOut(duration: 0.1) : .easeInOut(duration: 0.15)) { showsChrome.toggle() }
+            turnsPages: tapToShowNextMedia && messages.count > 1,
+            onTap: { step in
+                // At either end of the gallery an edge tap is an ordinary one.
+                if step != 0, let index = messages.firstIndex(where: { $0.id == message.id }),
+                    messages.indices.contains(index + step)
+                {
+                    let next = messages[index + step].id
+                    currentId = next
+                    proxy.scrollTo(next, anchor: .center)
+                } else {
+                    withAnimation(showsChrome ? .easeInOut(duration: 0.1) : .easeInOut(duration: 0.15)) { showsChrome.toggle() }
+                }
             },
             onZoomChange: { isZoomed = $0 },
             onDrag: { distance, animated in
@@ -128,17 +140,18 @@ struct MediaViewer: View {
             onDismiss: close)
     }
 
-    /// The current page and the one on each side: the only videos that keep a player.
+    /// The current page, plus one on each side when media preloads: the only videos that keep a player.
     private var neighbourhood: [ChatMessage] {
         guard let index = messages.firstIndex(where: { $0.id == currentId }) else { return [] }
-        return Array(messages[max(0, index - 1)..<min(messages.count, index + 2)])
+        let reach = PowerSaving.shared.allows(.preloadMedia) ? 1 : 0
+        return Array(messages[max(0, index - reach)..<min(messages.count, index + reach + 1)])
     }
 
     private func playCurrent() {
         playbacks.pauseAll()
         guard let current else { return }
         playbacks.keep(neighbourhood)
-        playbacks.players[current.id]?.play()  // videos autoplay
+        if PowerSaving.shared.allows(.autoplayVideos) { playbacks.players[current.id]?.play() }
     }
 
     private func heroImage(_ message: ChatMessage) -> UIImage? {
@@ -407,7 +420,8 @@ struct MediaViewer: View {
 private struct MediaPage: View {
     let message: ChatMessage
     let playback: VideoPlayback?
-    let onTap: () -> Void
+    let turnsPages: Bool
+    let onTap: (Int) -> Void
     let onZoomChange: (Bool) -> Void
     let onDrag: (CGFloat, Bool) -> Void
     let onDismiss: () -> Void
@@ -416,14 +430,19 @@ private struct MediaPage: View {
 
     private var isVideo: Bool { message.viewType == "Video" }
 
+    /// The decoded picture, or until it is ready the bubble's cached one, so a page turned by a tap isn't blank.
+    private var picture: UIImage? {
+        image ?? (isVideo || isUndecodable ? nil : message.file.flatMap { BubbleImageCache.cached($0)?.image })
+    }
+
     var body: some View {
         Group {
             if let playback {
                 zoomable(
                     .player(playback.player),
                     size: CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight))
-            } else if let image {
-                zoomable(.image(image), size: image.size)
+            } else if let picture {
+                zoomable(.image(picture), size: picture.size)
             } else if message.file == nil || isUndecodable {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 36))
@@ -451,7 +470,7 @@ private struct MediaPage: View {
 
     private func zoomable(_ content: ZoomableMediaView.Content, size: CGSize) -> some View {
         ZoomableMediaView(
-            content: content, naturalSize: size, onTap: onTap, onZoomChange: onZoomChange,
+            content: content, naturalSize: size, onTap: onTap, turnsPages: turnsPages, onZoomChange: onZoomChange,
             onDrag: onDrag, onDismiss: onDismiss
         )
         .accessibilityLabel(isVideo ? "Video" : "Photo")
