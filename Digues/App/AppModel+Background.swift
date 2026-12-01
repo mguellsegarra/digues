@@ -67,13 +67,19 @@ private struct MessageNotificationInfo: Decodable, Sendable {
 final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
     weak var model: AppModel?
 
+    // Not the async variant: it returns off the main thread and UIKit aborts when its completion handler runs there.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
         let info = response.notification.request.content.userInfo
-        guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int else { return }
-        await open(.chat(accountId: accountId, chatId: chatId))
+        let accountId = info["accountId"] as? Int
+        let chatId = info["chatId"] as? Int
+        Task { @MainActor in
+            if let accountId, let chatId { open(.chat(accountId: accountId, chatId: chatId)) }
+            completionHandler()
+        }
     }
 
     private func open(_ link: DeepLink) { model?.handle(link) }
