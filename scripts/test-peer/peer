@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Scripted second Delta Chat account for testing incoming messages in Digui. See README.md."""
+"""Scripted second Delta Chat account for testing incoming messages in Digues. See README.md."""
 
 import argparse
 import fcntl

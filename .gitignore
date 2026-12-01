@@ -5,7 +5,7 @@ DerivedData/
 xcuserdata/
 .swiftpm/
 .build/
-DiguiCore/Vendor/
+DiguesCore/Vendor/
 core-build/
 
 # Local notes and tooling, not published

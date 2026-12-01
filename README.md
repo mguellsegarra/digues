@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/icon.png" width="128" height="128" alt="Digui app icon">
+  <img src="assets/icon.png" width="128" height="128" alt="Digues app icon">
 </p>
 
-<h1 align="center">Digui</h1>
+<h1 align="center">Digues</h1>
 
 <p align="center">
   A native <a href="https://delta.chat">Delta Chat</a> client for iPhone.<br>
@@ -22,13 +22,13 @@
 
 ---
 
-Digui is a Swift and SwiftUI messenger built on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift),
+Digues is a Swift and SwiftUI messenger built on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift),
 our Swift package for [chatmail core](https://github.com/chatmail/core), the Rust engine behind Delta Chat. The
 package runs the core in-process and speaks the same JSON-RPC API as `deltachat-rpc-server`; the app imports it
 as `Chatmail`.
 
 The product and core model follow [Parla](https://github.com/trufae/parla), the GTK Delta Chat client: same RPC
-calls, same multi-relay onboarding. Digui is a work in progress.
+calls, same multi-relay onboarding. Digues is a work in progress.
 
 ## Features
 
@@ -45,18 +45,18 @@ calls, same multi-relay onboarding. Digui is a work in progress.
 Needs Xcode 27 or newer and an iOS 26 simulator or device.
 
 ```sh
-git clone https://github.com/mguellsegarra/digui.git
-cd digui
-open Digui.xcodeproj
+git clone https://github.com/mguellsegarra/digues.git
+cd digues
+open Digues.xcodeproj
 ```
 
 Xcode fetches `chatmail-swift`, which downloads the prebuilt core (`CDeltaChat.xcframework`) from its release.
-Pick the `Digui` scheme and run. To sign for a device, set your own team and bundle identifier.
+Pick the `Digues` scheme and run. To sign for a device, set your own team and bundle identifier.
 
 Tests:
 
 ```sh
-xcodebuild test -project Digui.xcodeproj -scheme Digui -destination 'platform=iOS Simulator,name=iPhone 17'
+xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 [`scripts/test-peer`](scripts/test-peer) drives a second account from the command line, to test incoming messages
@@ -64,7 +64,7 @@ in the simulator.
 
 ## Credits
 
-Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla). Digui follows
+Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla). Digues follows
 its features and its core model.
 
 The engine underneath is [chatmail core](https://github.com/chatmail/core) by the chatmail and

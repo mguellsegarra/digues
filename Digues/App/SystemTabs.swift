@@ -1,0 +1,237 @@
+import Chatmail
+import SwiftUI
+
+struct SystemTabs: UIViewControllerRepresentable {
+    let session: CoreSession
+    let chats: ChatListStore
+    let contacts: ContactsStore
+    @Binding var profile: SettingsProfile
+    let chatRouter: TabRouter
+    let unread: Int
+    @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
+
+    func makeUIViewController(context: Context) -> TabNavigationController {
+        let people = tab(
+            String(localized: "Contacts"), image: "person.crop.circle.fill",
+            router: TabRouter(model: model, appearance: appearance),
+            root: ContactsView(session: session, store: contacts))
+        let messages = tab(
+            String(localized: "Chats"), image: "bubble.left.and.bubble.right.fill", router: chatRouter,
+            root: ChatListView(session: session, store: chats))
+        let settings = tab(
+            String(localized: "Settings"), image: "gearshape.fill", router: TabRouter(model: model, appearance: appearance),
+            root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
+        return TabNavigationController(contacts: people, chats: messages, settings: settings)
+    }
+
+    func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
+        tabs.view.tintColor = UIColor(context.environment.diguesTheme.accent)
+        tabs.showUnreadCount(unread)
+    }
+
+    private func tab(_ title: String, image: String, router: TabRouter, root: some View) -> UINavigationController {
+        let navigation = UINavigationController(rootViewController: router.host(root))
+        navigation.tabBarItem = UITabBarItem(title: title, image: UIImage(systemName: image), selectedImage: nil)
+        return navigation
+    }
+}
+
+/// The tab controller is the first screen in the stack. Its bar is clipped and moves with the list,
+/// including while an interactive pop is held or cancelled. Each tab supplies its own navigation items.
+final class TabNavigationController: UINavigationController, UINavigationControllerDelegate, UITabBarControllerDelegate {
+    let tabs = UITabBarController()
+    private let root = UIViewController()
+    private let chats: UINavigationController
+    private var suspended: [UIViewController: [UIViewController]] = [:]
+    private var hiddenForRootMode = false
+
+    init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
+        self.chats = chats
+        super.init(nibName: nil, bundle: nil)
+        tabs.viewControllers = [contacts, chats, settings]
+        tabs.selectedViewController = chats
+        tabs.delegate = self
+        root.addChild(tabs)
+        root.view.addSubview(tabs.view)
+        tabs.view.frame = root.view.bounds
+        tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tabs.didMove(toParent: root)
+        root.title = chats.tabBarItem.title
+        setNavigationBarHidden(true, animated: false)
+        viewControllers = [root]
+        delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:)") }
+
+    func navigationController(
+        _ navigationController: UINavigationController, willShow controller: UIViewController,
+        animated: Bool
+    ) {
+        setNavigationBarHidden(controller === root, animated: animated)
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
+        root.title = tab.tabBarItem.title
+        if let detail = suspended.removeValue(forKey: tab) { setViewControllers([root] + detail, animated: false) }
+    }
+
+    func showUnreadCount(_ count: Int) {
+        chats.tabBarItem.badgeValue = count > 0 ? String(count) : nil
+    }
+
+    func setRootModeHidden(_ hidden: Bool, animated: Bool) {
+        guard hidden != hiddenForRootMode else { return }
+        hiddenForRootMode = hidden
+        tabs.setTabBarHidden(hidden, animated: animated)
+    }
+
+    func isShowing(_ source: UIViewController) -> Bool {
+        if source.tabBarController === tabs {
+            return topViewController === root && source.navigationController === tabs.selectedViewController
+                && transitionCoordinator?.viewController(forKey: .from) !== root
+        }
+        return topViewController === source && transitionCoordinator?.viewController(forKey: .from) !== source
+    }
+
+    /// Only a link can change tabs while a detail is on screen. Keep that detail for the next visit.
+    func openLinkedChat(_ detail: UIViewController) {
+        let wasAtRoot = topViewController === root
+        if let tab = tabs.selectedViewController, tab !== chats, !wasAtRoot {
+            suspended[tab] = Array(viewControllers.dropFirst())
+        }
+        dismiss(animated: false)
+        setRootModeHidden(false, animated: false)
+        tabs.selectedViewController = chats
+        suspended[chats] = nil
+        root.title = chats.tabBarItem.title
+        setViewControllers([root, detail], animated: wasAtRoot)
+    }
+}
+
+/// A screen can push only while it is current. An async preload can finish after a back swipe or another tap.
+@MainActor final class TabRouter {
+    private let model: AppModel
+    private let appearance: AppearanceStore
+    private weak var source: UIViewController?
+    private var preparingChat = false
+
+    init(model: AppModel, appearance: AppearanceStore) {
+        self.model = model
+        self.appearance = appearance
+    }
+
+    private var navigation: TabNavigationController? {
+        source?.navigationController as? TabNavigationController
+            ?? source?.tabBarController?.navigationController as? TabNavigationController
+    }
+
+    private var isCurrent: Bool { source.map { navigation?.isShowing($0) == true } ?? false }
+
+    func host(_ view: some View) -> UIViewController {
+        let controller = UIHostingController(
+            rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        source = controller
+        return controller
+    }
+
+    private func detail(_ view: some View) -> UIViewController {
+        TabRouter(model: model, appearance: appearance).host(view)
+    }
+
+    func push<V: View>(_ view: @autoclosure () -> V) {
+        guard isCurrent else { return }
+        UIApplication.shared.dismissKeyboard()
+        navigation?.pushViewController(detail(view()), animated: true)
+    }
+
+    func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil) async {
+        guard isCurrent, !preparingChat else { return }
+        preparingChat = true
+        defer { preparingChat = false }
+        let store = await ChatPreload.load(session.client, accountId: accountId, chatId: id)
+        guard !Task.isCancelled else { return }
+        push(ChatScreen(session: session, store: store, seed: seed))
+    }
+
+    /// A link selects Chats and replaces its detail, preserving the other tabs' stacks.
+    func openFromTabRoot(_ view: some View) {
+        UIApplication.shared.dismissKeyboard()
+        navigation?.openLinkedChat(detail(view))
+    }
+
+    func returnHere() {
+        guard let source, let navigation, navigation.viewControllers.contains(source) else { return }
+        navigation.popToViewController(source, animated: true)
+    }
+
+    func setRootBarHidden(_ hidden: Bool, animated: Bool) {
+        guard let source, let navigation, source.navigationController === navigation.tabs.selectedViewController else { return }
+        navigation.setRootModeHidden(hidden, animated: animated)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var tabRouter: TabRouter?
+}
+
+extension View {
+    func rootTabBarHidden(_ hidden: Bool) -> some View { modifier(RootBarVisibility(hidden: hidden)) }
+}
+
+private struct RootBarVisibility: ViewModifier {
+    let hidden: Bool
+    @Environment(\.tabRouter) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { router?.setRootBarHidden(hidden, animated: false) }
+            .onChange(of: hidden) { router?.setRootBarHidden(hidden, animated: !reduceMotion) }
+    }
+}
+
+struct TabNavigationLink<Destination: View, Label: View>: View {
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+    @Environment(\.tabRouter) private var router
+
+    var body: some View {
+        Button {
+            router?.push(destination())
+        } label: {
+            HStack {
+                label()
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension UIApplication {
+    /// Call before covering a screen: UIKit gives the keyboard back to a field that still had it when that screen
+    /// is popped back to or a cover over it closes.
+    func dismissKeyboard() {
+        sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+
+    /// The single scene's key window (Digues doesn't support multiple windows).
+    var activeWindow: UIWindow? {
+        connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+    }
+
+    /// The view controller currently on top, to present UIKit sheets from SwiftUI.
+    var topViewController: UIViewController? {
+        var top = activeWindow?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        return top
+    }
+}

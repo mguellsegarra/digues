@@ -1,0 +1,403 @@
+import Chatmail
+import SwiftUI
+import UIKit
+
+final class HistoryMessageMenu: UIViewController {
+    private let message: ChatMessage
+    private let actions: ChatActions
+    private let imageView: UIImageView
+    private let originalFrame: () -> CGRect
+    private let setExtracted: (Bool) -> Void
+    private let backdrop = UIVisualEffectView()
+    private let shade = UIControl()
+    private let strip = UIVisualEffectView(effect: UIGlassEffect())
+    private let card = UIVisualEffectView(effect: UIGlassEffect())
+    private let stripContainer: UIVisualEffectView = {
+        let effect = UIGlassContainerEffect()
+        effect.spacing = 7
+        return UIVisualEffectView(effect: effect)
+    }()
+    private let largeDrop = UIVisualEffectView(effect: UIGlassEffect())
+    private let smallDropContainer = UIVisualEffectView(effect: UIGlassContainerEffect())
+    private let smallDrop = UIVisualEffectView(effect: UIGlassEffect())
+    private let emojiStack = UIStackView()
+    private let rows = UIStackView()
+    private let actionScroll = UIScrollView()
+    private let viewport = UILayoutGuide()
+    private var buttons: [UIButton] = []
+    private var actionRows: [UIButton] = []
+    private var hovered: UIButton?
+    private var closing = false
+
+    init(
+        message: ChatMessage, actions: ChatActions, snapshot: UIImage,
+        originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
+    ) {
+        self.message = message
+        self.actions = actions
+        self.originalFrame = originalFrame
+        self.setExtracted = setExtracted
+        imageView = UIImageView(image: snapshot)
+        imageView.contentMode = .scaleAspectFit
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        // The live conversation stays visible until its snapshot is in position.
+        view.backgroundColor = .clear
+        shade.alpha = 0
+        for panel in [card, stripContainer, smallDropContainer] { panel.alpha = 0 }
+        imageView.isHidden = true
+        backdrop.isUserInteractionEnabled = false
+        view.addSubview(backdrop)
+        view.addSubview(shade)
+        shade.backgroundColor = UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor.black.withAlphaComponent(0.6)
+                : UIColor(red: 0, green: 10 / 255, blue: 38 / 255, alpha: 0.2)
+        }
+        shade.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
+        view.addSubview(stripContainer)
+        largeDrop.cornerConfiguration = .capsule()
+        stripContainer.contentView.addSubview(largeDrop)
+        strip.cornerConfiguration = .capsule()
+        stripContainer.contentView.addSubview(strip)
+        view.addSubview(smallDropContainer)
+        smallDrop.cornerConfiguration = .capsule()
+        smallDropContainer.contentView.addSubview(smallDrop)
+        smallDropContainer.isUserInteractionEnabled = false
+        strip.contentView.addSubview(emojiStack)
+        emojiStack.distribution = .fillEqually
+        var quick = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"]
+        if let own = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji,
+            !quick.contains(where: { Self.sameEmoji($0, own) })
+        {
+            quick[quick.count - 1] = own
+        }
+        for emoji in quick {
+            let button = UIButton(type: .system)
+            button.setTitle(emoji, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 30)
+            button.accessibilityLabel = emoji
+            button.accessibilityIdentifier = "reaction-" + emoji
+            if isOwn(emoji) {
+                button.backgroundColor = .tintColor.withAlphaComponent(0.22)
+                button.layer.cornerRadius = 19
+                button.accessibilityTraits.insert(.selected)
+            }
+            button.addAction(UIAction { [weak self] _ in self?.choose(emoji) }, for: .touchUpInside)
+            buttons.append(button)
+            emojiStack.addArrangedSubview(button)
+        }
+        let more = UIButton(type: .system)
+        more.setImage(
+            UIImage(systemName: "chevron.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 25)),
+            for: .normal)
+        more.tintColor = .secondaryLabel
+        more.accessibilityLabel = String(localized: "More reactions")
+        more.addAction(UIAction { [weak self] _ in self?.expand() }, for: .touchUpInside)
+        emojiStack.addArrangedSubview(more)
+        strip.addGestureRecognizer(UIPanGestureRecognizer(target: self, action: #selector(scrub(_:))))
+
+        view.addSubview(card)
+        card.cornerConfiguration = .corners(radius: .fixed(30))
+        card.contentView.clipsToBounds = true
+        rows.axis = .vertical
+        actionScroll.contentInsetAdjustmentBehavior = .never
+        actionScroll.delaysContentTouches = false
+        card.contentView.addSubview(actionScroll)
+        actionScroll.addSubview(rows)
+        // Sliding across the rows after the finger was lifted; a scrollable card keeps scrolling instead.
+        let cardScrub = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
+        cardScrub.require(toFail: actionScroll.panGestureRecognizer)
+        card.addGestureRecognizer(cardScrub)
+        addRow(String(localized: "Reply"), icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
+        if !message.text.isEmpty {
+            addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
+        }
+        if message.isOutgoing, message.viewType == "Text" {
+            addRow(String(localized: "Edit"), icon: "square.and.pencil") { [actions, message] in actions.edit(message) }
+        }
+        let pinned = actions.isPinned(message)
+        addRow(pinned ? String(localized: "Unpin") : String(localized: "Pin"), icon: pinned ? "pin.slash" : "pin") {
+            [actions, message] in actions.pin(message, !pinned)
+        }
+        addRow(String(localized: "Forward"), icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
+        addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
+        view.addSubview(imageView)
+        view.accessibilityViewIsModal = true
+        view.addLayoutGuide(viewport)
+        NSLayoutConstraint.activate([
+            viewport.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            viewport.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            viewport.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
+        ])
+    }
+
+    private func addRow(_ title: String, icon: String, destructive: Bool = false, action: @escaping () -> Void) {
+        let button = UIButton(type: .system)
+        button.accessibilityLabel = title
+        let color: UIColor = destructive ? .systemRed : .label
+        let label = UILabel()
+        label.font = .systemFont(ofSize: 17)
+        label.text = title
+        label.textColor = color
+        let symbol = UIImageView(image: UIImage(systemName: icon))
+        symbol.tintColor = color
+        symbol.contentMode = .scaleAspectFit
+        for child in [label, symbol] {
+            button.addSubview(child)
+            child.translatesAutoresizingMaskIntoConstraints = false
+            child.centerYAnchor.constraint(equalTo: button.centerYAnchor).isActive = true
+        }
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 60),
+            symbol.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 36),
+            button.heightAnchor.constraint(equalToConstant: 44),
+        ])
+        // Menu action: highlight while touched, fading out over 0.3 s.
+        button.addAction(
+            UIAction { [weak button] _ in
+                button?.backgroundColor = UIColor.label.withAlphaComponent(0.1)
+            }, for: [.touchDown, .touchDragEnter])
+        button.addAction(
+            UIAction { [weak button] _ in
+                UIView.animate(withDuration: 0.3) { button?.backgroundColor = .clear }
+            }, for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        button.addAction(
+            UIAction { [weak self] _ in
+                if destructive { action() } else { self?.close(then: action) }
+            }, for: .touchUpInside)
+        actionRows.append(button)
+        rows.addArrangedSubview(button)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        backdrop.frame = view.bounds
+        shade.frame = view.bounds
+        // Panels animate by transform, so they are placed by bounds and center, never by frame.
+        guard !closing else { return }
+        let safe = viewport.layoutFrame.insetBy(dx: 12, dy: 8)
+        guard safe.width > 0, safe.height > 0 else { return }
+        let source = view.convert(originalFrame(), from: view.window)
+        // Menu container: 8pt above the first and below the last 44pt row.
+        let fullCardHeight = rows.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height + 16
+        let stripHeight: CGFloat = 46
+        let minimumPreview = min(source.height, 44, safe.height / 3)
+        let cardHeight = min(fullCardHeight, max(1, safe.height - stripHeight - 18 - 8 - minimumPreview))
+        let room = max(1, safe.height - cardHeight - stripHeight - 18 - 8)
+        let scale = min(1, room / max(source.height, 1), safe.width / max(source.width, 1))
+        let size = CGSize(width: source.width * scale, height: source.height * scale)
+        func alignedX(_ width: CGFloat) -> CGFloat {
+            let target = message.isOutgoing ? source.maxX - width : source.minX
+            return min(max(safe.minX, target), safe.maxX - width)
+        }
+        let y = min(max(safe.minY + stripHeight + 18, source.minY), safe.maxY - cardHeight - 8 - size.height)
+        let bubble = CGRect(origin: CGPoint(x: alignedX(size.width), y: y), size: size)
+        place(imageView, bubble)
+        let screen = view.bounds.inset(by: view.safeAreaInsets)
+        let sideInset: CGFloat = 17
+        let stripWidth = min(356, screen.width - 2 * sideInset)
+        let incoming = bubble.minX - screen.minX < screen.maxX - bubble.maxX
+        let preferredX = incoming ? bubble.maxX - stripWidth + 22 : bubble.minX - 26
+        let stripX = min(max(preferredX, screen.minX + sideInset), screen.maxX - sideInset - stripWidth)
+        // The layout reserves 18pt above the bubble, but the bar ends 7pt above its anchor.
+        let stripFrame = CGRect(x: stripX, y: y - 7 - stripHeight, width: stripWidth, height: stripHeight + 8)
+        place(stripContainer, stripFrame)
+        strip.frame = CGRect(x: 0, y: 0, width: stripWidth, height: stripHeight)
+        emojiStack.frame = strip.bounds.insetBy(dx: 5, dy: 4)
+        let anchor = incoming ? min(stripWidth - 23, bubble.maxX - 4 - stripX) : max(23, bubble.minX - stripX)
+        largeDrop.frame = CGRect(x: anchor - 8, y: stripHeight - 8, width: 16, height: 16)
+        let dropX = incoming ? largeDrop.frame.maxX - 3 : largeDrop.frame.minX + 3 - 8
+        place(smallDropContainer, CGRect(x: stripX + dropX, y: stripFrame.maxY + 2, width: 8, height: 8))
+        smallDrop.frame = smallDropContainer.bounds
+
+        let cardWidth = min(220, safe.width)
+        place(card, CGRect(x: alignedX(cardWidth), y: bubble.maxY + 8, width: cardWidth, height: cardHeight))
+        actionScroll.frame = card.bounds
+        actionScroll.isScrollEnabled = cardHeight < fullCardHeight
+        actionScroll.contentSize = CGSize(width: cardWidth, height: fullCardHeight)
+        rows.frame = CGRect(x: 0, y: 8, width: cardWidth, height: fullCardHeight - 16)
+        stripGrowsFromLeading = !incoming
+    }
+
+    /// Which end of the strip sits over the bubble; the strip unfolds from there.
+    private var stripGrowsFromLeading = false
+
+    private func place(_ view: UIView, _ rect: CGRect) {
+        view.bounds = CGRect(origin: .zero, size: rect.size)
+        view.center = CGPoint(x: rect.midX, y: rect.midY)
+    }
+
+    /// Containment keeps the composer's first responder and keyboard in place while the menu is open.
+    func show(over conversation: UIViewController) {
+        var host = conversation
+        while let parent = host.parent { host = parent }
+        host.addChild(self)
+        view.frame = host.view.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.view.addSubview(view)
+        didMove(toParent: host)
+        view.layoutIfNeeded()
+        let reduceMotion = UIAccessibility.isReduceMotionEnabled
+        UIView.performWithoutAnimation {
+            if reduceMotion {
+                imageView.alpha = 0
+            } else {
+                positionAtSource()
+                setExtracted(true)
+            }
+            imageView.isHidden = false
+        }
+        if !reduceMotion {
+            UIView.animate(
+                springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]
+            ) {
+                for movingView in [self.imageView, self.card, self.stripContainer, self.smallDropContainer] {
+                    movingView.transform = .identity
+                }
+            }
+        }
+        UIView.animate(withDuration: 0.2) {
+            self.shade.alpha = 1
+            self.backdrop.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+        }
+        UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
+            for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 1 }
+            self.imageView.alpha = 1
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
+    }
+
+    /// Keep the panels attached to the message throughout both the lift and its return.
+    private func positionAtSource() {
+        let source = view.convert(originalFrame(), from: view.window)
+        let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
+        imageView.transform = shift.scaledBy(
+            x: source.width / max(1, imageView.bounds.width),
+            y: source.height / max(1, imageView.bounds.height))
+        card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
+            .concatenating(shift)
+        stripContainer.transform = Self.grow(
+            stripContainer.bounds.size, scale: 0.3,
+            anchorX: stripGrowsFromLeading ? 0 : 1, anchorY: 1
+        ).concatenating(shift)
+        smallDropContainer.transform = CGAffineTransform(scaleX: 0.01, y: 0.01).concatenating(shift)
+    }
+
+    /// A scale about a point given in unit coordinates of the view (0,0 top-left).
+    private static func grow(_ size: CGSize, scale: CGFloat, anchorX: CGFloat, anchorY: CGFloat) -> CGAffineTransform {
+        let dx = (anchorX - 0.5) * size.width * (1 - scale)
+        let dy = (anchorY - 0.5) * size.height * (1 - scale)
+        return CGAffineTransform(translationX: dx, y: dy).scaledBy(x: scale, y: scale)
+    }
+
+    override func accessibilityPerformEscape() -> Bool { close(); return true }
+
+    func close(reaction: Bool = false, then action: (() -> Void)? = nil) {
+        guard !closing else { return }
+        closing = true
+        for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
+        UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+            if UIAccessibility.isReduceMotionEnabled { self.imageView.alpha = 0 } else { self.positionAtSource() }
+            self.backdrop.effect = nil
+            self.shade.alpha = 0
+            for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
+        } completion: { _ in
+            guard self.parent != nil else { return }
+            self.removeFromConversation()
+            action?()
+        }
+    }
+
+    func removeFromConversation() {
+        guard parent != nil else { return }
+        closing = true
+        willMove(toParent: nil)
+        UIView.performWithoutAnimation {
+            setExtracted(false)
+            view.removeFromSuperview()
+        }
+        removeFromParent()
+        UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private static func sameEmoji(_ lhs: String, _ rhs: String) -> Bool {
+        lhs.replacingOccurrences(of: "\u{fe0f}", with: "") == rhs.replacingOccurrences(of: "\u{fe0f}", with: "")
+    }
+
+    private func isOwn(_ emoji: String) -> Bool {
+        message.reactions?.reactions.contains { $0.isFromSelf && Self.sameEmoji($0.emoji, emoji) } == true
+    }
+
+    private func choose(_ emoji: String) {
+        let reaction = isOwn(emoji) ? nil : emoji
+        close(reaction: true) { [actions, message] in actions.react(message, reaction) }
+    }
+
+    private func expand() {
+        guard let host = parent else { return }
+        let picker = UIHostingController(
+            rootView: HistoryEmojiPicker { [weak self, weak host] emoji in
+                host?.dismiss(animated: true) { self?.choose(emoji) }
+            })
+        picker.sheetPresentationController?.detents = [.medium(), .large()]
+        picker.sheetPresentationController?.prefersGrabberVisible = true
+        host.present(picker, animated: true)
+    }
+
+    private func confirmDelete() {
+        let alert = UIAlertController(title: String(localized: "Delete message?"), message: nil, preferredStyle: .actionSheet)
+        alert.addAction(
+            UIAlertAction(title: String(localized: "Delete for me"), style: .destructive) { [weak self] _ in
+                guard let self else { return }
+                close { [actions, message] in actions.deleteForMe(message) }
+            })
+        if message.isOutgoing {
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Delete for everyone"), style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    close { [actions, message] in actions.deleteForAll(message) }
+                })
+        }
+        alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
+        alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last
+        parent?.present(alert, animated: true)
+    }
+
+    @objc private func scrub(_ gesture: UIPanGestureRecognizer) {
+        track(gesture.location(in: view), state: gesture.state)
+    }
+
+    func track(_ point: CGPoint, state: UIGestureRecognizer.State) {
+        guard isViewLoaded, !closing else { return }
+        func hit(_ target: UIView) -> Bool { target.bounds.contains(target.convert(point, from: view)) }
+        // Rows scrolled out of the card are clipped, so they only count inside it.
+        let button = buttons.first(where: hit) ?? (hit(card) ? actionRows.first(where: hit) : nil)
+        if button !== hovered {
+            if button != nil { DiguesHaptics.tap() }
+            let previous = hovered
+            hovered = button
+            if let button, actionRows.contains(button) { button.backgroundColor = UIColor.label.withAlphaComponent(0.1) }
+            UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
+                if let previous, self.actionRows.contains(previous) { previous.backgroundColor = .clear }
+                previous?.transform = .identity
+                button?.transform =
+                    self.actionRows.contains { $0 === button } ? .identity : CGAffineTransform(scaleX: 1.5, y: 1.5)
+            }
+        }
+        guard state == .ended || state == .cancelled || state == .failed, let button else { return }
+        if state == .ended, actionRows.contains(button) {
+            button.sendActions(for: .touchUpInside)
+        } else if state == .ended, let emoji = button.currentTitle {
+            choose(emoji)
+        } else if actionRows.contains(button) {
+            UIView.animate(withDuration: 0.3) { button.backgroundColor = .clear }
+        }
+    }
+}

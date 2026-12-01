@@ -1,13 +1,12 @@
-# Digui: rules for agents
+# Digues: rules for agents
 
-Digui is a native iPhone client for chatmail / Delta Chat. Swift 6, iOS 26, SwiftUI with a UIKit chat history
+Digues is a native iPhone client for chatmail / Delta Chat. Swift 6, iOS 26, SwiftUI with a UIKit chat history
 (`UICollectionView`). The core runs in-process through the `chatmail-swift` package (`import Chatmail`) and is reached
 over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
 
 ## Project rules
 
-- The app is called **Digui** everywhere: code, strings, comments, tests, commits. Only the GTK client keeps "Parla".
-  The bundle ID, App Group and `dev.ondori.Digues.*` identifiers keep the old name (App Store app, on-device data).
+- The app is called **Digues** everywhere: code, strings, comments, tests, commits. Only the GTK client keeps "Parla".
 - Do not name other messengers in this repository (code, comments, tests, docs, commits).
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
@@ -18,17 +17,17 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
 
 ```sh
 # Build (app + tests), no device needed
-xcodebuild -project Digui.xcodeproj -scheme Digui -destination 'generic/platform=iOS Simulator' \
+xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/dd build-for-testing -quiet
 
 # Lint: must report nothing
-xcrun swift-format lint --recursive Digui DiguiTests
+xcrun swift-format lint --recursive Digues DiguesTests
 
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
 
 # Tests (Swift Testing, hosted in the app) on a simulator
-xcodebuild test -project Digui.xcodeproj -scheme Digui -destination 'platform=iOS Simulator,name=iPhone 17'
+xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
 - A change is done when the build has no new warnings, lint is empty and the tests pass.
@@ -103,9 +102,9 @@ xcodebuild test -project Digui.xcodeproj -scheme Digui -destination 'platform=iO
 
 ## Typography and Dynamic Type
 
-- Text fonts come from `DiguiTypography` tokens, which scale with the system text size and equal the design size
+- Text fonts come from `DiguesTypography` tokens, which scale with the system text size and equal the design size
   at the default size. Don't write `.font(.system(size:))` for text.
-- Measurement must use the same effective font as rendering (`DiguiTypography.scaled(...)`), including UIKit text
+- Measurement must use the same effective font as rendering (`DiguesTypography.scaled(...)`), including UIKit text
   views and history row sizing. Size caches include the content size category.
 - Rows grow at large sizes (minimum = design height). Fixed-geometry chrome (tab bar, nav pills, badges, media
   overlay pills) stays at the default size on purpose.
