@@ -933,21 +933,10 @@ final class PeerInfoViewController: NSViewController {
         }
     }
 
-    private func openMediaMessage(_ message: ChatMessage) {
-        if let file = message.file {
-            NSWorkspace.shared.open(URL(fileURLWithPath: file))
-        } else {
-            onOpenChat?(chatId, message.id)
-        }
-    }
+    /// Received files are never handed to other apps from here: the chat shows them in its Quick Look preview.
+    private func openMediaMessage(_ message: ChatMessage) { onOpenChat?(chatId, message.id) }
 
-    private func openFileMessage(_ message: ChatMessage) {
-        if let file = message.file {
-            NSWorkspace.shared.open(URL(fileURLWithPath: file))
-        } else {
-            onOpenChat?(chatId, message.id)
-        }
-    }
+    private func openFileMessage(_ message: ChatMessage) { onOpenChat?(chatId, message.id) }
 
     @objc private func confirmClearHistory() {
         guard let window = view.window else { return }
