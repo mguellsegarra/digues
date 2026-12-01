@@ -23,6 +23,10 @@ final class SidebarViewController: NSViewController {
         self.accountId = accountId
         super.init(nibName: nil, bundle: nil)
         chats.onReveal = { [weak self] in self?.show(.chats) }
+        chats.onColors = { [weak self] colors in
+            self?.content.layer?.backgroundColor = colors.card?.cgColor
+            self?.tabBar.tint = colors.tint
+        }
         tabBar.onSelect = { [weak self] in self?.show($0) }
     }
 
@@ -94,6 +98,7 @@ final class SidebarTabBar: NSView {
     private let selection = NSView()
     private var buttons: [NSButton] = []
     var selected = Tab.chats { didSet { needsLayout = true } }
+    var tint = NSColor.controlAccentColor { didSet { needsLayout = true } }
     var onSelect: ((Tab) -> Void)?
 
     override init(frame: NSRect) {
@@ -135,7 +140,7 @@ final class SidebarTabBar: NSView {
             let right = floor(inner + width * CGFloat(index + 1) / CGFloat(buttons.count))
             button.frame = CGRect(x: left, y: inner, width: right - left, height: bounds.height - 2 * inner)
             let isSelected = button.tag == selected.rawValue
-            button.contentTintColor = isSelected ? .controlAccentColor : .secondaryLabelColor
+            button.contentTintColor = isSelected ? tint : .secondaryLabelColor
             if isSelected { selection.frame = button.frame }
         }
         selection.layer?.cornerRadius = selection.frame.height / 2

@@ -4,15 +4,38 @@ import Chatmail
 @MainActor
 struct SidebarColors: Equatable {
     let accent: NSColor
+    let selection: NSColor
     let selectedText: NSColor
+    let title: NSColor
+    let secondary: NSColor
+    let icon: NSColor
+    let separator: NSColor
+    let badge: NSColor
+    let badgeText: NSColor
     let mutedBadge: NSColor
     let mutedBadgeText: NSColor
+    /// Selected tab and toolbar symbols.
+    let tint: NSColor
+    /// An opaque sidebar card; nil keeps the glass.
+    let card: NSColor?
 
-    init(_ theme: DiguesTheme) {
-        accent = NSColor(theme.accent)
-        selectedText = NSColor(DiguesTheme.textColor(over: [theme.accent]))
-        mutedBadge = NSColor(theme.chatList.unreadBadgeMutedBackground)
-        mutedBadgeText = NSColor(DiguesTheme.textColor(over: [theme.chatList.unreadBadgeMutedBackground]))
+    init(_ theme: DiguesTheme, palette: MacPalette? = nil) {
+        let accent = palette?.accent ?? NSColor(theme.accent)
+        let selectedText = palette?.selectionText ?? NSColor(DiguesTheme.textColor(over: [theme.accent]))
+        self.accent = accent
+        self.selectedText = selectedText
+        selection = palette?.selection ?? accent
+        title = palette?.text ?? .labelColor
+        secondary = palette?.secondary ?? .secondaryLabelColor
+        icon = palette?.icon ?? .tertiaryLabelColor
+        separator = palette?.separator ?? .separatorColor
+        badge = palette?.badge ?? accent
+        badgeText = palette?.list ?? selectedText
+        mutedBadge = palette?.mutedBadge ?? NSColor(theme.chatList.unreadBadgeMutedBackground)
+        mutedBadgeText =
+            palette?.list ?? NSColor(DiguesTheme.textColor(over: [theme.chatList.unreadBadgeMutedBackground]))
+        tint = palette?.accent ?? .controlAccentColor
+        card = palette?.list
     }
 
     static let initial = SidebarColors(DiguesThemePreset.classic.theme)
@@ -127,24 +150,24 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
     private var isSelected: Bool { backgroundStyle == .emphasized }
 
     private func applyColors() {
-        title.textColor = isSelected ? colors.selectedText : .labelColor
-        date.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.82) : .secondaryLabelColor
+        title.textColor = isSelected ? colors.selectedText : colors.title
+        date.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.82) : colors.secondary
         deviceBadge.contentTintColor = isSelected ? colors.selectedText : colors.accent
-        muteIcon.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.75) : .tertiaryLabelColor
-        pin.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.8) : .tertiaryLabelColor
+        muteIcon.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.75) : colors.icon
+        pin.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.8) : colors.icon
         deliveryStatus.isSelected = isSelected
         badge.isSelected = isSelected
         preview.attributedStringValue = previewText
     }
 
     private var previewText: NSAttributedString {
-        let body = isSelected ? colors.selectedText.withAlphaComponent(0.82) : NSColor.secondaryLabelColor
+        let body = isSelected ? colors.selectedText.withAlphaComponent(0.82) : colors.secondary
         guard let item else { return NSAttributedString() }
         // Core puts its translated "Draft" (or the group sender) in summaryText1; the state tells a draft apart.
         let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
         let text = NSMutableAttributedString()
         if !item.summaryText1.isEmpty {
-            let prefix = isSelected ? colors.selectedText : isDraft ? NSColor.systemRed : NSColor.labelColor
+            let prefix = isSelected ? colors.selectedText : isDraft ? NSColor.systemRed : colors.title
             text.append(NSAttributedString(string: item.summaryText1 + ": ", attributes: [.foregroundColor: prefix]))
         } else if item.isContactRequest {
             let prefix = isSelected ? colors.selectedText : colors.accent
@@ -219,13 +242,10 @@ final class DeliveryStatusView: NSView {
 
     override var isFlipped: Bool { true }
 
-    var intrinsicWidth: CGFloat {
-        switch status {
-        case .read: 16
-        case .sent, .delivered, .sending, .failed: 12
-        case nil: 0
-        }
-    }
+    /// The iPhone's chat list receipt is 11 pt (`CheckmarksView` in `.chatList`).
+    private static let size: CGFloat = 11
+
+    var intrinsicWidth: CGFloat { status.map { ReceiptGlyph.width($0, context: .list, size: Self.size) } ?? 0 }
 
     init() {
         super.init(frame: .zero)
@@ -235,62 +255,12 @@ final class DeliveryStatusView: NSView {
     required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let status else { return }
-        switch status {
-        case .sending:
-            let color: NSColor = isSelected ? colors.selectedText.withAlphaComponent(0.85) : .secondaryLabelColor
-            color.setStroke()
-            let circle = NSBezierPath(ovalIn: CGRect(x: 1.5, y: 2, width: 9, height: 9))
-            circle.lineWidth = 1.2
-            circle.stroke()
-            let hands = NSBezierPath()
-            hands.move(to: CGPoint(x: 6, y: 4.3))
-            hands.line(to: CGPoint(x: 6, y: 6.7))
-            hands.line(to: CGPoint(x: 8, y: 6.7))
-            hands.lineWidth = 1.2
-            hands.lineCapStyle = .round
-            hands.lineJoinStyle = .round
-            hands.stroke()
-        case .sent, .delivered:
-            let color: NSColor = isSelected ? colors.selectedText : colors.accent
-            drawCheckmark(offsetX: 0.5, color: color)
-        case .read:
-            let color: NSColor = isSelected ? colors.selectedText : colors.accent
-            drawCheckmark(offsetX: 0.5, color: color)
-            drawCheckmark(offsetX: 4.8, color: color)
-        case .failed:
-            let color: NSColor = isSelected ? colors.selectedText : .systemRed
-            if let image = NSImage(systemSymbolName: "exclamationmark.circle.fill", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
-            {
-                let tinted = image.tinted(with: color)
-                tinted.draw(in: CGRect(x: 0.5, y: 1, width: 11, height: 11))
-            }
-        }
-    }
-
-    private func drawCheckmark(offsetX: CGFloat, color: NSColor) {
-        color.setStroke()
-        let path = NSBezierPath()
-        path.move(to: CGPoint(x: offsetX + 1.0, y: 7.0))
-        path.line(to: CGPoint(x: offsetX + 3.8, y: 9.8))
-        path.line(to: CGPoint(x: offsetX + 9.8, y: 3.2))
-        path.lineWidth = 1.4
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-        path.stroke()
-    }
-}
-
-private extension NSImage {
-    func tinted(with color: NSColor) -> NSImage {
-        let copy = self.copy() as? NSImage ?? self
-        copy.lockFocus()
-        color.set()
-        NSRect(origin: .zero, size: copy.size).fill(using: .sourceAtop)
-        copy.unlockFocus()
-        copy.isTemplate = false
-        return copy
+        guard let status, let context = NSGraphicsContext.current?.cgContext else { return }
+        let tint: NSColor = isSelected ? colors.selectedText : colors.accent
+        let clock: NSColor = isSelected ? colors.selectedText.withAlphaComponent(0.85) : colors.secondary
+        ReceiptGlyph.draw(
+            status, context: .list, size: Self.size, in: CGRect(x: 0, y: 0, width: bounds.width, height: 13),
+            color: tint, clockColor: clock, failedColor: isSelected ? colors.selectedText : .systemRed, in: context)
     }
 }
 
@@ -310,7 +280,7 @@ final class UnreadBadge: NSView {
     var colors = SidebarColors.initial { didSet { updateColors() } }
 
     private func updateColors() {
-        label.textColor = isSelected ? colors.accent : isMuted ? colors.mutedBadgeText : colors.selectedText
+        label.textColor = isSelected ? colors.selection : isMuted ? colors.mutedBadgeText : colors.badgeText
         needsDisplay = true
     }
 
@@ -335,7 +305,7 @@ final class UnreadBadge: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor = isSelected ? colors.selectedText : isMuted ? colors.mutedBadge : colors.accent
+        let fill: NSColor = isSelected ? colors.selectedText : isMuted ? colors.mutedBadge : colors.badge
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
@@ -366,12 +336,12 @@ final class ChatListRowView: NSTableRowView {
 
     override func drawBackground(in dirtyRect: NSRect) {
         guard let separatorX, !isSelected, !isNextRowSelected else { return }
-        NSColor.separatorColor.setFill()
+        colors.separator.setFill()
         CGRect(x: separatorX, y: bounds.height - 1, width: bounds.width - separatorX, height: 1).fill()
     }
 
     override func drawSelection(in dirtyRect: NSRect) {
-        (isSearchResult ? NSColor.unemphasizedSelectedContentBackgroundColor : colors.accent).setFill()
+        (isSearchResult ? NSColor.unemphasizedSelectedContentBackgroundColor : colors.selection).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 14, yRadius: 14).fill()
     }
 

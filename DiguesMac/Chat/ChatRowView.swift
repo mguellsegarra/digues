@@ -227,6 +227,12 @@ final class ChatRowView: NSView, NSDraggingSource {
                 } else {
                     context.fillPath()
                 }
+                if let border = row.border {
+                    context.addPath(bubble.path(in: rect.insetBy(dx: 0.5, dy: 0.5)).cgPath)
+                    context.setStrokeColor(border.cgColor)
+                    context.setLineWidth(1)
+                    context.strokePath()
+                }
             }
         }
         for panel in row.panels {
@@ -297,6 +303,11 @@ final class ChatRowView: NSView, NSDraggingSource {
             }
         }
         for part in row.parts { part.layout.draw(at: part.origin, in: context) }
+        if let receipt = row.receipt {
+            ReceiptGlyph.draw(
+                receipt.status, context: .bubble, size: MacTypography.bubbleTime.pointSize, in: receipt.rect,
+                color: receipt.check, clockColor: receipt.clock, failedColor: receipt.failed, in: context)
+        }
         if let color = row.editColor {
             let shape = BubbleShape(
                 direction: row.isOutgoing ? .outgoing : .incoming, position: row.position, mainRadius: row.corner)

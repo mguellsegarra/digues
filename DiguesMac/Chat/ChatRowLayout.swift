@@ -147,9 +147,12 @@ struct ChatRowStyle {
     var outgoingText = NSColor.labelColor
     var incomingMeta = NSColor.secondaryLabelColor
     var outgoingMeta = NSColor.secondaryLabelColor
+    var outgoingCheck = NSColor.secondaryLabelColor
+    var failed = NSColor.systemRed
     var accent = NSColor.controlAccentColor
     var outgoingAccent = NSColor.controlAccentColor
     var outgoingGradient: [NSColor] = []
+    var bubbleBorder: NSColor?
     var pill = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
     var pillText = NSColor.labelColor
     var font = MacTypography.body
@@ -186,6 +189,8 @@ struct ChatRowLayout {
     var panels: [(rect: CGRect, color: NSColor, radius: CGFloat)] = []
     var targets: [(CGRect, ChatRowAction)] = []
     var editColor: NSColor?
+    /// The outgoing delivery receipt after the time, drawn with the iPhone's shapes.
+    var receipt: (status: MessageDeliveryStatus, rect: CGRect, check: NSColor, clock: NSColor, failed: NSColor)?
     private var mediaInset: CGFloat = 0
     var imageRect: CGRect?
     var previewRect: CGRect?
@@ -197,6 +202,7 @@ struct ChatRowLayout {
     var isGroupColumn = false
     var avatar: ContactInfo?
     var fill: NSColor?
+    var border: NSColor?
     var corner: CGFloat
     var isPill = false
     var isOutgoing = false
@@ -208,6 +214,7 @@ struct ChatRowLayout {
     init(entry: ChatHistoryEntry, width: CGFloat, style: ChatRowStyle, options: ChatRowOptions) {
         self.entry = entry
         corner = style.corner
+        border = style.bubbleBorder
         switch entry {
         case .spacer: return
         case .unread: pill(String(localized: "Unread Messages"), width: width, style: style)
@@ -406,26 +413,30 @@ struct ChatRowLayout {
             }
             if kind != .call {
                 let stamp = message.date.formatted(date: .omitted, time: .shortened)
-                let checks: String
-                switch MessageDeliveryStatus(coreState: message.state) {
-                case .sending: checks = " ◷"
-                case .sent, .delivered: checks = " ✓"
-                case .read: checks = " ✓✓"
-                case .failed: checks = " ⓘ"
-                default: checks = ""
-                }
+                let status = isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
+                let receiptSize = MacTypography.bubbleTime.pointSize
+                let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
                 let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
-                let meta = ChatTextLayout(
-                    Self.string(edited + stamp + (isOutgoing ? checks : ""), MacTypography.bubbleTime, secondary), width: width)
+                let meta = ChatTextLayout(Self.string(edited + stamp, MacTypography.bubbleTime, secondary), width: width)
+                let metaWidth = meta.size.width + receiptWidth
                 let lastWidth = lastReaction.map { $0.maxX - x } ?? body.lines.last?.width
-                let combined = (lastWidth ?? 0) + 10 + meta.size.width
+                let combined = (lastWidth ?? 0) + 10 + metaWidth
                 let inline =
                     lastWidth != nil && combined <= captionWidth
                     && (lastReaction != nil || options.preview == nil && kind != .emoji)
-                used = max(used, inline ? ceil(combined) : meta.size.width)
+                used = max(used, inline ? ceil(combined) : ceil(metaWidth))
                 if !inline { y += meta.size.height }
                 let metaY = if inline, let lastReaction { lastReaction.midY - meta.size.height / 2 } else { y - meta.size.height }
-                parts.append(TextPart(layout: meta, origin: CGPoint(x: x + used - meta.size.width, y: metaY)))
+                let metaX = x + used - metaWidth
+                parts.append(TextPart(layout: meta, origin: CGPoint(x: metaX, y: metaY)))
+                if let status {
+                    receipt = (
+                        status,
+                        CGRect(
+                            x: metaX + meta.size.width + 3, y: metaY, width: receiptWidth - 3, height: meta.size.height),
+                        style.outgoingCheck, secondary, style.failed
+                    )
+                }
             }
             size = CGSize(width: used + 28, height: y + 8)
             height = gap + size.height + 2

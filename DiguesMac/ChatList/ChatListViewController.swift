@@ -78,6 +78,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     var onComposeAction: ((SidebarComposeAction) -> Void)?
     /// Called before a shortcut or search acts on the list, so the Chats tab is the one on screen.
     var onReveal: (() -> Void)?
+    /// The sidebar's colours whenever the theme or appearance changes.
+    var onColors: ((SidebarColors) -> Void)?
     /// Called whenever unread count of unmuted chats changes (drives the Dock badge).
     var onUnreadChanged: ((Int) -> Void)?
 
@@ -225,6 +227,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             self?.composeButton.contentTintColor = colors.accent
             self?.backButton.contentTintColor = colors.accent
             self?.archiveReadAllButton.contentTintColor = colors.accent
+            self?.onColors?(colors)
         }
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("chat"))
         column.resizingMask = .autoresizingMask
@@ -1198,7 +1201,14 @@ private final class SidebarTableView: NSTableView {
         super.viewDidMoveToWindow()
         themeLoop?.cancel()
         themeLoop = window == nil ? nil : ObservationLoop { [weak self] in self?.updateColors() }
+        NotificationCenter.default.removeObserver(self, name: NSColor.systemColorsDidChangeNotification, object: nil)
+        if window != nil {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(systemColorsChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
+        }
     }
+
+    @objc private func systemColorsChanged() { updateColors() }
 
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -1207,7 +1217,8 @@ private final class SidebarTableView: NSTableView {
 
     private func updateColors() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let next = SidebarColors(AppearanceStore.shared.theme(isDark: dark))
+        let store = AppearanceStore.shared
+        let next = SidebarColors(store.theme(isDark: dark), palette: store.macPalette(isDark: dark))
         guard next != colors else { return }
         colors = next
         onColors?(next)

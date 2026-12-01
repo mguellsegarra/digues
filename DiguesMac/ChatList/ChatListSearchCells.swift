@@ -99,8 +99,8 @@ final class SearchPeerCellView: NSTableCellView, SidebarThemedCell {
     private var isSelected: Bool { backgroundStyle == .emphasized }
 
     private func applyColors() {
-        nameLabel.textColor = isSelected ? colors.selectedText : .labelColor
-        subtitleLabel.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.8) : .secondaryLabelColor
+        nameLabel.textColor = isSelected ? colors.selectedText : colors.title
+        subtitleLabel.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.8) : colors.secondary
         badge.isSelected = isSelected
     }
 
@@ -172,8 +172,8 @@ final class SearchMessageCellView: NSTableCellView, SidebarThemedCell {
     private var isSelected: Bool { backgroundStyle == .emphasized }
 
     private func applyColors() {
-        titleLabel.textColor = isSelected ? colors.selectedText : .labelColor
-        dateLabel.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.82) : .secondaryLabelColor
+        titleLabel.textColor = isSelected ? colors.selectedText : colors.title
+        dateLabel.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.82) : colors.secondary
         deliveryStatus.isSelected = isSelected
         snippetLabel.attributedStringValue = buildSnippet()
     }
@@ -182,8 +182,8 @@ final class SearchMessageCellView: NSTableCellView, SidebarThemedCell {
         guard let hit else { return NSAttributedString() }
         let message = hit.message
         let raw = message.text.isEmpty ? (message.fileName ?? Self.fallbackLabel(for: message)) : message.text
-        let bodyColor: NSColor = isSelected ? colors.selectedText.withAlphaComponent(0.85) : .secondaryLabelColor
-        let highlightColor: NSColor = isSelected ? colors.selectedText : .labelColor
+        let bodyColor: NSColor = isSelected ? colors.selectedText.withAlphaComponent(0.85) : colors.secondary
+        let highlightColor: NSColor = isSelected ? colors.selectedText : colors.title
         let result = NSMutableAttributedString()
         if hit.chat.isGroup {
             let sender =
@@ -195,7 +195,7 @@ final class SearchMessageCellView: NSTableCellView, SidebarThemedCell {
                     string: sender + ": ",
                     attributes: [
                         .font: MacTypography.chatListPreview,
-                        .foregroundColor: isSelected ? colors.selectedText : NSColor.labelColor,
+                        .foregroundColor: isSelected ? colors.selectedText : colors.title,
                     ]))
         }
         result.append(

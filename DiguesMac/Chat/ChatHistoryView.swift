@@ -16,6 +16,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     private let wallpaper = ChatWallpaperView()
     private var theme: DiguesTheme?
+    private var palette: MacPalette?
     private var themeLoop: ObservationLoop?
     private var playingCells: Set<ChatRowView> = []
     private var playbackLoop: ObservationLoop?
@@ -120,6 +121,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         NotificationCenter.default.addObserver(
             self, selector: #selector(preferencesChanged), name: UserDefaults.didChangeNotification,
             object: UserDefaults.standard)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(preferencesChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
         for name in [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange, .NSCalendarDayChanged] {
             NotificationCenter.default.addObserver(self, selector: #selector(invalidateGeometry), name: name, object: nil)
         }
@@ -191,13 +194,15 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private func applyTheme() {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let key = AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)
-        let next = AppearanceStore.shared.theme(isDark: dark, chat: key)
+        var next = AppearanceStore.shared.theme(isDark: dark, chat: key)
+        let reference = AppearanceStore.shared.macPalette(isDark: dark, chat: key)
         let size = MacChatAppearance.fontSize
         let radius = MacChatAppearance.cornerRadius
-        guard next != theme || size != style.font.pointSize || radius != style.corner else { return }
+        guard next != theme || reference != palette || size != style.font.pointSize || radius != style.corner else { return }
         theme = next
-        onAccent?(NSColor(next.accent))
-        latestCount.colors = SidebarColors(next)
+        palette = reference
+        onAccent?(reference?.accent ?? NSColor(next.accent))
+        latestCount.colors = SidebarColors(next, palette: reference)
         style.incoming = NSColor(next.bubbles.incomingFill)
         style.outgoing = NSColor(next.bubbles.outgoingFill)
         style.outgoingGradient = next.bubbles.outgoingFillColors.map(NSColor.init)
@@ -205,10 +210,31 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         style.outgoingText = NSColor(next.bubbles.outgoingText)
         style.incomingMeta = NSColor(next.bubbles.incomingSecondaryText)
         style.outgoingMeta = NSColor(next.bubbles.outgoingSecondaryText)
+        style.outgoingCheck = NSColor(next.bubbles.outgoingCheckmark)
+        style.failed = NSColor(next.bubbles.failedIndicator)
         style.accent = NSColor(next.bubbles.incomingAccentText)
         style.outgoingAccent = NSColor(next.bubbles.outgoingAccentText)
         style.pill = NSColor(next.bubbles.servicePillBackground)
         style.pillText = NSColor(next.bubbles.pillText)
+        style.bubbleBorder = nil
+        if let reference {
+            style.incoming = reference.incoming
+            style.outgoing = reference.outgoing
+            style.outgoingGradient = []
+            style.bubbleBorder = reference.bubbleBorder
+            style.incomingText = reference.incomingText
+            style.outgoingText = reference.outgoingText
+            style.incomingMeta = reference.incomingMeta
+            style.outgoingMeta = reference.outgoingMeta
+            style.outgoingCheck = reference.outgoingCheck
+            style.failed = reference.failed
+            style.accent = reference.incomingAccent
+            style.outgoingAccent = reference.outgoingAccent
+            // Without a wallpaper the reference sets dates and service lines as plain text on the chat background.
+            style.pill = .clear
+            style.pillText = reference.text
+            next.wallpaper = reference.wallpaper
+        }
         style.font = .systemFont(ofSize: size)
         style.corner = radius
         wallpaper.apply(next.wallpaper)
@@ -451,7 +477,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
         latest.contentTintColor = .labelColor
         day.textColor = style.pillText
-        dayPill.layer?.backgroundColor = style.pill.cgColor
+        dayPill.layer?.backgroundColor = (palette?.datePill ?? style.pill).cgColor
         layoutControls()
     }
 
