@@ -12,6 +12,12 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
+- **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
+  footers, alerts, accessibility labels, settings) must land in `Digues/Localizable.xcstrings` with a translation in
+  all 16 app languages (en, ca, es, eu, gl, oc, fr, it, ro, pt, de, zh-Hans, ja, uk, ru, ko) before you commit, push
+  or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
+  `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
+  Never pass text to a view as a plain `String` variable or `Text(verbatim:)` unless it is user content or a name.
 
 ## Build, lint, test
 
@@ -28,9 +34,12 @@ xcrun swift-format format --in-place <files>
 
 # Tests (Swift Testing, hosted in the app) on a simulator
 xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
+
+# Strings: after the build, sync the catalog and fail on any untranslated string
+python3 scripts/check-strings.py
 ```
 
-- A change is done when the build has no new warnings, lint is empty and the tests pass.
+- A change is done when the build has no new warnings, lint is empty, the tests pass and `check-strings.py` passes.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.
