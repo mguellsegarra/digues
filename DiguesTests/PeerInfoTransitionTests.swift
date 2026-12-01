@@ -30,6 +30,7 @@ import UIKit
         #expect(!sources.inFlight)
         #expect(arrival.borrowed.isEmpty)
         #expect(context.profile.view.mask === originalMask)
+        #expect(context.profile.view.alpha == 1)
         #expect(context.containerView.subviews.count == 2)
     }
 }

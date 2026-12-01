@@ -181,6 +181,15 @@ extension CGRect {
     }
 }
 
+/// 0…1 inside a window of the clock; closing has its own windows, it is not the opening played backwards.
+private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFloat), _ close: (CGFloat, CGFloat)) -> CGFloat {
+    func smooth(_ x: CGFloat) -> CGFloat {
+        let r = min(1, max(0, x))
+        return r * r * (3 - 2 * r)
+    }
+    return opening ? smooth((time - open.0) / (open.1 - open.0)) : 1 - smooth((1 - time - close.0) / (close.1 - close.0))
+}
+
 /// Reveal the live profile from the chat title while the portrait travels from the trailing button.
 @MainActor final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransitioning {
     private let arrival: ProfileArrival
@@ -192,8 +201,7 @@ extension CGRect {
         self.opening = opening
     }
 
-    // Closing is a quick settle with no overshoot: the chat should be back before the eye follows the card.
-    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.3 }
+    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.4 }
     func transitionDuration(using context: (any UIViewControllerContextTransitioning)?) -> TimeInterval { response * 1.35 }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
@@ -227,6 +235,12 @@ extension CGRect {
         clip.layer.cornerCurve = .continuous
         let originalMask = profile.mask
         profile.mask = clip
+        // The card's own paint: the page fades out first, then the card thins into the title pill.
+        let card = UIView()
+        card.isUserInteractionEnabled = false
+        card.backgroundColor = profile.backgroundColor ?? .systemBackground
+        card.layer.cornerCurve = .continuous
+        container.insertSubview(card, belowSubview: profile)
         let overlay = UIView(frame: profile.convert(frame, to: container))
         overlay.isUserInteractionEnabled = false
         container.addSubview(overlay)
@@ -299,6 +313,11 @@ extension CGRect {
             let lead = t + 0.8 * t * (1 - t)
             clip.frame = origin.travel(to: frame, horizontal: lead, top: lead, bottom: t)
             clip.layer.cornerRadius = origin.height * (1 - t) / 2
+            card.frame = profile.convert(clip.frame, to: container)
+            card.layer.cornerRadius = clip.layer.cornerRadius
+            card.alpha = profilePhase(t, opening: opening, (0.06, 0.45), (0.3, 0.85))
+            // The landing portrait is drawn inside the page, so the page stays whole on that path.
+            if landing == nil { profile.alpha = profilePhase(t, opening: opening, (0.45, 0.9), (0, 0.25)) }
             for (element, view, start, end) in flights {
                 let rect = start.travel(to: end, horizontal: lead, top: lead, bottom: lead)
                 view.center = CGPoint(x: rect.midX, y: rect.midY)
@@ -321,7 +340,7 @@ extension CGRect {
         draw(opening ? 0 : 1)
         if fullPhoto, landing == nil { arrival.lend(Set(flights.map(\.0)).subtracting([.avatar])) }
 
-        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0)
+        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0.22)
         animation.addAnimations { [opening] in
             UIView.animateKeyframes(withDuration: duration, delay: 0) {
                 for sample in 1...24 {
@@ -341,6 +360,8 @@ extension CGRect {
             bar?.mask = previousMaskView
             if previousMaskView == nil { bar?.layer.mask = previousBarMask }
             profile.mask = originalMask
+            profile.alpha = 1
+            card.removeFromSuperview()
             landing?.removeFromSuperview()
             overlay.removeFromSuperview()
             running = nil
