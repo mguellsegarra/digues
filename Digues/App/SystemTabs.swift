@@ -47,8 +47,34 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let chats: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
-    let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(keyOptions: .weakMemory, valueOptions: .strongMemory)
+    private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
+        keyOptions: .weakMemory, valueOptions: .strongMemory)
     private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
+    nonisolated private static let customTransitionSelectors: Set<Selector> = [
+        #selector(UINavigationControllerDelegate.navigationController(_:animationControllerFor:from:to:)),
+        #selector(UINavigationControllerDelegate.navigationController(_:interactionControllerFor:)),
+    ]
+
+    /// A delegate that answers the custom-transition methods turns off the system back swipe on every screen, even when
+    /// it returns nil. They are offered only around a profile; UIKit reads them again when the delegate is reassigned.
+    private var offersProfileTransitions = false {
+        didSet {
+            guard offersProfileTransitions != oldValue else { return }
+            delegate = nil
+            delegate = self
+        }
+    }
+
+    override func responds(to selector: Selector!) -> Bool {
+        if Self.customTransitionSelectors.contains(selector) { return MainActor.assumeIsolated { offersProfileTransitions } }
+        return super.responds(to: selector)
+    }
+
+    func pushProfile(_ controller: UIViewController, arrival: ProfileArrival) {
+        profileRoutes.setObject(arrival, forKey: controller)
+        offersProfileTransitions = !UIAccessibility.isReduceMotionEnabled
+        pushViewController(controller, animated: true)
+    }
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
         self.chats = chats
@@ -145,6 +171,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     ) {
         let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
         profileSwipe.update(enabled: canSwipe)
+        offersProfileTransitions = canSwipe
     }
 
     func showUnreadCount(_ count: Int, background: UIColor, text: UIColor) {
@@ -224,9 +251,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         guard isCurrent, let source, let navigation else { return }
         let arrival = ProfileArrival(source: source, sources: profileSources, kind: kind, needsInitials: needsInitials)
         let controller = detail(view().environment(\.profileArrival, arrival))
-        navigation.profileRoutes.setObject(arrival, forKey: controller)
         UIApplication.shared.dismissKeyboard()
-        navigation.pushViewController(controller, animated: true)
+        navigation.pushProfile(controller, arrival: arrival)
     }
 
     func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil, messageId: Int? = nil) async {
