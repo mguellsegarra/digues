@@ -13,6 +13,8 @@ struct ComposerTextView: UIViewRepresentable {
     @Binding var keyboard: ComposerKeyboard
     var textColor: UIColor
     var tint: UIColor
+    /// Whether `@gif ` / `@pic ` starts an inline search here (not while editing or recording).
+    var inlineSearch = false
     var stickerPanel: StickerPanel
 
     /// At most 12 lines, then the field scrolls.
@@ -61,7 +63,10 @@ struct ComposerTextView: UIViewRepresentable {
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
         let font = Self.font(context.environment.dynamicTypeSize)
-        if view.text != text || view.markupColor != textColor || view.baseFont != font {
+        view.tintColor = tint
+        if view.text != text || view.markupColor != textColor || view.baseFont != font
+            || view.inlineSearch != inlineSearch || view.accentColor != tint
+        {
             if view.text != text || view.baseFont != font {
                 view.baseFont = font
                 view.font = font
@@ -69,9 +74,10 @@ struct ComposerTextView: UIViewRepresentable {
                 view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
             }
             view.markupColor = textColor
+            view.inlineSearch = inlineSearch
+            view.accentColor = tint
             view.restyle()
         }
-        view.tintColor = tint
         context.coordinator.panel.rootView = stickerPanel
         let panel = keyboard == .stickers ? context.coordinator.panelView() : nil
         if view.wantsEmoji != (keyboard == .emoji) || view.inputView !== panel {
@@ -183,6 +189,8 @@ struct ComposerTextView: UIViewRepresentable {
 
     final class InputView: UITextView {
         var markupColor: UIColor = .label
+        var accentColor: UIColor = .tintColor
+        var inlineSearch = false
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
         var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
 
@@ -194,6 +202,11 @@ struct ComposerTextView: UIViewRepresentable {
             MessageMarkup.style(
                 textStorage, base: font.pointSize, textColor: markupColor,
                 paragraph: ComposerTextView.paragraph(font))
+            if inlineSearch, let query = InlineQuery.parse(text) {
+                textStorage.addAttribute(
+                    .foregroundColor, value: accentColor, range: NSRange(location: 0, length: query.kind.rawValue.utf16.count + 1)
+                )
+            }
             var attributes = ComposerTextView.attributes(font)
             attributes[.foregroundColor] = markupColor
             typingAttributes = attributes

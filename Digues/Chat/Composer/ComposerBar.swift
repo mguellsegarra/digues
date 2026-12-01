@@ -211,6 +211,7 @@ struct ComposerBar: View {
         ComposerTextView(
             text: $text, focused: $focused, keyboard: $keyboard,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
+            inlineSearch: !isEditing && !recordingVisible,
             stickerPanel: StickerPanel(theme: theme, onSend: sendSticker, onEmoji: { keyboard = .emoji })
         )
         .overlay(alignment: .topLeading) {
