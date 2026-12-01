@@ -406,6 +406,8 @@ struct PeerInfoScreen: View {
         .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title.localizedCapitalized)
+        // The card keeps its size at large text sizes; touch and hold shows it enlarged.
+        .accessibilityShowsLargeContentViewer { Label(title.localizedCapitalized, systemImage: icon) }
     }
 
     // MARK: - Info card
