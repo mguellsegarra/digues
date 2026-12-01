@@ -121,7 +121,7 @@ final class AppModel {
                 throw OnboardingError(
                     kind == "backupTooNew"
                         ? String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first.")
-                        : String(localized: "This isn't an \u{201C}Add Second Device\u{201D} QR code."))
+                        : String(localized: "This isn't a QR code for linking a device."))
             }
             try await client.getBackup(accountId: accountId, qr: qr)
         }

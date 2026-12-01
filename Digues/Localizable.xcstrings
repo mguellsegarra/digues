@@ -34078,96 +34078,96 @@
         }
       }
     },
-    "This isn't an “Add Second Device” QR code." : {
+    "This isn't a QR code for linking a device." : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aquest codi QR no és de l'opció \"Afegeix un segon dispositiu\"."
+            "value" : "Aquest codi QR no serveix per enllaçar un dispositiu."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das ist kein QR-Code für „Zweites Gerät hinzufügen“."
+            "value" : "Dieser QR-Code ist nicht zum Verknüpfen eines Geräts gedacht."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No es un código QR de \"Añadir segundo dispositivo\"."
+            "value" : "Este código QR no sirve para vincular un dispositivo."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hau ez da «Gehitu bigarren gailua» aukeraren QR kodea."
+            "value" : "QR kode honek ez du balio gailu bat estekatzeko."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce code QR ne sert pas à « Ajouter un second appareil »."
+            "value" : "Ce code QR ne permet pas d’associer un appareil."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Non é un código QR de \"Engadir un segundo dispositivo\"."
+            "value" : "Este código QR non serve para vincular un dispositivo."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo non è un codice QR per “Aggiungi un secondo dispositivo”."
+            "value" : "Questo codice QR non serve per collegare un dispositivo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "これは「2台目のデバイスを追加」用のQRコードではありません。"
+            "value" : "これはデバイスをリンクするためのQRコードではありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "‘두 번째 기기 추가’용 QR 코드가 아닙니다."
+            "value" : "이 QR 코드로는 기기를 연결할 수 없습니다."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aguest non ei un còdi QR de «Híger un dusau dispositiu»."
+            "value" : "Aguest còdi QR non servís entà vincular un dispositiu."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Este código QR não é de “Adicionar um segundo dispositivo”."
+            "value" : "Este código QR não serve para associar um dispositivo."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acesta nu este un cod QR pentru „Adaugă un al doilea dispozitiv”."
+            "value" : "Acest cod QR nu poate fi folosit pentru a asocia un dispozitiv."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Это не QR-код для действия «Добавить второе устройство»."
+            "value" : "Этот QR-код не подходит для привязки устройства."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Це не QR-код для дії «Додати другий пристрій»."
+            "value" : "Цей QR-код не призначений для прив’язування пристрою."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "这不是“添加第二台设备”的 QR 码。"
+            "value" : "这个二维码不能用来关联设备。"
           }
         }
       }
