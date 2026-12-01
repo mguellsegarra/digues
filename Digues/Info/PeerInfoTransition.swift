@@ -326,6 +326,8 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
         // The navigation bar is outside the transition container. Keep its back button while the card owns its title.
         let bar = destination.navigationController?.navigationBar
         let trailingMask = UIView()
+        // Closing hands the bar back as the flights settle, so the real glass header fades in under them.
+        let handoverMask = UIView()
         let previousBarMask = bar?.layer.mask
         let previousMaskView = bar?.mask
         if let bar {
@@ -339,8 +341,12 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
             leadingMask.backgroundColor = .black
             trailingMask.backgroundColor = .black
             trailingMask.alpha = opening ? 0 : 1
+            handoverMask.frame = bar.bounds
+            handoverMask.backgroundColor = .black
+            handoverMask.alpha = 0
             mask.addSubview(leadingMask)
             mask.addSubview(trailingMask)
+            mask.addSubview(handoverMask)
             bar.mask = mask
         }
         arrival.sources.inFlight = true
@@ -389,6 +395,7 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
 
         let pageOrigin = overlay.frame.origin
         var trailingDim: CGFloat = 1
+        var handover: CGFloat = 0
         func draw(_ progress: CGFloat) {
             let t = min(1, max(0, progress))
             let lead = t + 0.8 * t * (1 - t)
@@ -405,7 +412,8 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
             glass.bounds.size = card.bounds.size
             glass.center = card.center
             glass.layer.cornerRadius = clip.layer.cornerRadius
-            glass.alpha = 1 - profilePhase(t, opening: true, (0.75, 0.97), (0, 1))
+            glass.alpha = (1 - profilePhase(t, opening: true, (0.75, 0.97), (0, 1))) * (1 - handover)
+            overlay.alpha = 1 - handover
             for view in [profile, card, glass, overlay] {
                 view.transform = pose.transform(center: view.center, width: frame.width, weight: weight)
             }
@@ -413,7 +421,7 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
                 trailingDim = 1 - lifted
                 trailingMask.alpha = trailingDim
             }
-            card.alpha = profilePhase(t, opening: opening, (0.06, 0.45), (0.3, 0.85))
+            card.alpha = profilePhase(t, opening: opening, (0.06, 0.45), (0.3, 0.85)) * (1 - handover)
             // The landing portrait is drawn inside the page, so the page stays whole on that path.
             if landing == nil { profile.alpha = profilePhase(t, opening: opening, (0.45, 0.9), (0, 0.25)) }
             for (element, view, start, end) in flights {
@@ -440,13 +448,22 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
 
         let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0.22)
         redraw = { draw(1) }
-        launch = { [opening] in
+        launch = { [opening, arrival] in
+            if !opening {
+                // The real header shows behind the bar mask once the trailing button is faded out (time 0.42).
+                Task {
+                    do { try await Task.sleep(for: .seconds(duration * 0.6)) } catch { return }
+                    arrival.sources.inFlight = false
+                }
+            }
             animation.addAnimations {
                 UIView.animateKeyframes(withDuration: duration, delay: 0) {
                     for sample in 1...24 {
                         let end = Double(sample) / 24
                         let value = sample == 24 ? end : spring.value(target: 1.0, time: end * duration)
                         UIView.addKeyframe(withRelativeStartTime: end - 1.0 / 24, relativeDuration: 1.0 / 24) {
+                            handover = opening ? 0 : min(1, max(0, (end - 0.7) / 0.25))
+                            handoverMask.alpha = handover
                             draw(opening ? value : 1 - value)
                             let time = opening ? end : 1 - end
                             trailingMask.alpha = min(trailingDim, max(0, (time - 0.42) / 0.4))
@@ -484,6 +501,10 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
     private weak var navigation: UINavigationController?
     private let swipe = UIPanGestureRecognizer()
     private var tracking = false
+    private var arriving = false
+    /// A swipe that began while the profile was still landing; it pops once the profile is shown.
+    private var waiting = false
+    private var waitingRelease: Bool?
     private var anchor = CGPoint.zero
     private weak var animator: ProfileArrivalAnimator?
     private var previousEdge = true
@@ -506,9 +527,17 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
         return animator
     }
 
+    /// The swipe listens from the start of the push, so one made while the profile lands is not lost.
+    func arrive() {
+        update(enabled: true)
+        arriving = true
+    }
+
     func update(enabled: Bool) {
         tracking = false
         animator = nil
+        arriving = false
+        defer { if enabled { resumeWaitingSwipe() } else { waiting = false } }
         guard let navigation, swipe.isEnabled != enabled else { return }
         if enabled {
             previousEdge = navigation.interactivePopGestureRecognizer?.isEnabled ?? true
@@ -539,7 +568,8 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let navigation, navigation.transitionCoordinator == nil, navigation.viewControllers.count > 1 else { return false }
+        guard let navigation, arriving || navigation.transitionCoordinator == nil, navigation.viewControllers.count > 1
+        else { return false }
         let velocity = swipe.velocity(in: navigation.view)
         return direction * velocity.x > abs(velocity.y)
     }
@@ -548,26 +578,51 @@ final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransition
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool { other is UIPanGestureRecognizer && other.view is UIScrollView }
 
+    private func resumeWaitingSwipe() {
+        guard waiting, let navigation else { return }
+        waiting = false
+        let release = waitingRelease
+        waitingRelease = nil
+        switch release {
+        case true?: navigation.popViewController(animated: true)
+        case false?: break
+        case nil:
+            tracking = true
+            navigation.popViewController(animated: true)
+            drag()
+        }
+    }
+
+    private func drag() {
+        guard let view = navigation?.view else { return }
+        let moved = swipe.translation(in: view)
+        animator?.drag(
+            ProfileCardPose(offset: CGSize(width: moved.x, height: moved.y), anchor: anchor, travel: max(0, direction * moved.x)))
+    }
+
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
         guard let navigation else { return }
-        let sign = direction
-        let moved = gesture.translation(in: navigation.view)
-        let travel = max(0, sign * moved.x)
         switch gesture.state {
         case .began:
-            tracking = true
             anchor = gesture.location(in: navigation.view)
+            if arriving {
+                waiting = true
+                waitingRelease = nil
+                return
+            }
+            tracking = true
             navigation.popViewController(animated: true)
         case .changed:
-            animator?.drag(ProfileCardPose(offset: CGSize(width: moved.x, height: moved.y), anchor: anchor, travel: travel))
+            drag()
         case .ended:
-            let width = navigation.view.bounds.width
-            animator?.release(
-                commit: ProfileCardPose.commits(
-                    travel: travel, velocity: sign * gesture.velocity(in: navigation.view).x, width: width))
+            let view: UIView = navigation.view
+            let commit = ProfileCardPose.commits(
+                travel: max(0, direction * gesture.translation(in: view).x),
+                velocity: direction * gesture.velocity(in: view).x, width: view.bounds.width)
+            if waiting { waitingRelease = commit } else { animator?.release(commit: commit) }
             tracking = false
         case .cancelled, .failed:
-            animator?.release(commit: false)
+            if waiting { waitingRelease = false } else { animator?.release(commit: false) }
             tracking = false
         default: break
         }
