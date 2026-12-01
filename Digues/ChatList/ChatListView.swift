@@ -245,69 +245,50 @@ struct ChatListContent: View {
     @State private var toast: ArchiveToast?
     @State private var toastDismissal: Task<Void, Never>?
 
-    private static let searchBandID = "search-band"
     private static let archiveRevealPull: CGFloat = 60
 
-    /// The rows on screen: a hidden archive is left out until it's revealed.
-    private var rows: [ChatListStore.Row] {
-        guard store.archiveHidden, !archiveRevealed else { return store.rows }
-        return store.rows.filter { $0.chat != nil }
-    }
+    /// A hidden archive is left out of the rows until a pull reveals it.
+    private var archiveCollapsed: Bool { store.archiveHidden && !archiveRevealed }
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ZStack {
-                if searchActive?.wrappedValue == true, let search {
-                    ChatListSearchResults(search: search, home: store, open: open)
-                        .coreEvents(session.events) { [search] in search.handle($0) }
-                        .onAppear { if search.finished { search.restart() } }
-                        // The field crosses the first row as it rises; let it clear the avatars before they appear.
-                        .transition(
-                            reduceMotion
-                                ? .identity
-                                : .asymmetric(
-                                    insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.12)),
-                                    removal: .opacity.animation(.easeOut(duration: 0.12))))
-                } else {
-                    list
-                        .onScrollGeometryChange(for: CGFloat.self) {
-                            $0.contentOffset.y + $0.contentInsets.top
-                        } action: { _, offset in
-                            scrollOffset = offset
-                            updateArchiveReveal(offset: offset)
-                        }
-                        .onScrollPhaseChange { _, phase in
-                            guard phase == .idle, searchActive?.wrappedValue == false,
-                                let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
-                                let target = reveal ? Self.searchBandID : rows.first?.id
-                            else { return }
-                            withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(target, anchor: .top) }
-                        }
-                        .transition(
-                            reduceMotion
-                                ? .identity
-                                : .asymmetric(
-                                    insertion: .opacity,
-                                    removal: .opacity.animation(.easeOut(duration: 0.16))))
-                }
+        ZStack {
+            if searchActive?.wrappedValue == true, let search {
+                ChatListSearchResults(search: search, home: store, open: open)
+                    .coreEvents(session.events) { [search] in search.handle($0) }
+                    .onAppear { if search.finished { search.restart() } }
+                    // The field crosses the first row as it rises; let it clear the avatars before they appear.
+                    .transition(
+                        reduceMotion
+                            ? .identity
+                            : .asymmetric(
+                                insertion: .opacity.animation(.easeOut(duration: 0.1).delay(0.12)),
+                                removal: .opacity.animation(.easeOut(duration: 0.12))))
+            } else {
+                list
+                    .transition(
+                        reduceMotion
+                            ? .identity
+                            : .asymmetric(
+                                insertion: .opacity,
+                                removal: .opacity.animation(.easeOut(duration: 0.16))))
             }
-            .onGeometryChange(for: CGFloat.self) {
-                $0.safeAreaInsets.top
-            } action: {
-                safeTop = $0
-            }
-            .overlay(alignment: .top) {
-                if let searchActive, let search { searchBand(searchActive, search: search) }
-            }
-            .overlay(alignment: .bottom) {
-                if searchActive?.wrappedValue != true, let toast {
-                    ArchiveToastView(toast: toast)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
-            .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.safeAreaInsets.top
+        } action: {
+            safeTop = $0
+        }
+        .overlay(alignment: .top) {
+            if let searchActive, let search { searchBand(searchActive, search: search) }
+        }
+        .overlay(alignment: .bottom) {
+            if searchActive?.wrappedValue != true, let toast {
+                ArchiveToastView(toast: toast)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
+        .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
     }
 
     private func searchBand(_ active: Binding<Bool>, search: ChatListSearch) -> some View {
@@ -328,40 +309,12 @@ struct ChatListContent: View {
     }
 
     private var list: some View {
-        let rows = rows
-        return List(selection: $selection) {
-            if searchActive != nil {
-                Color.clear
-                    .frame(height: SearchPill.bandHeight)
-                    .listRowInsets(EdgeInsets())
-                    .listRowSeparator(.hidden)
-                    .listRowBackground(theme.chatList.background)
-                    .selectionDisabled()
-                    .accessibilityHidden(true)
-                    .id(Self.searchBandID)
-            }
-            ForEach(rows.enumerated(), id: \.element.id) { index, row in
-                let fullWidthSeparator = Self.fullWidthSeparator(rows: rows, index: index)
-                Group {
-                    switch row {
-                    case .chat(let item): chatRow(item)
-                    case .archive(let unread, let names): archiveRow(unread: unread, names: names)
-                    }
-                }
-                .listRowInsets(EdgeInsets())
-                .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
-                .listRowSeparatorTint(theme.list.separator)
-                .alignmentGuide(.listRowSeparatorLeading) { _ in
-                    fullWidthSeparator ? 0 : DiguesMetrics.ChatList.separatorLeadingInset
-                }
-                .alignmentGuide(.listRowSeparatorTrailing) { d in
-                    fullWidthSeparator ? d.width : d.width - DiguesMetrics.ChatList.separatorTrailingInset
-                }
-            }
-        }
-        .listStyle(.plain)
-        .scrollDismissesKeyboard(.immediately)
-        .scrollContentBackground(.hidden)
+        let rows = archiveCollapsed ? store.rows.filter { $0.chat != nil } : store.rows
+        return ChatListCollection(
+            rows: rows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
+            isEditing: editMode?.wrappedValue.isEditing == true, selection: $selection, actions: rowActions
+        )
+        .ignoresSafeArea(.container, edges: .vertical)
         .background(theme.chatList.background)
         .overlay {
             if !store.isLoaded, store.error != nil {
@@ -413,51 +366,69 @@ struct ChatListContent: View {
         }
     }
 
-    private func chatRow(_ item: ChatListItem) -> some View {
+    private var rowActions: ChatListRowActions {
+        ChatListRowActions(
+            open: { row in
+                switch row {
+                case .chat(let item): open(.chat(item.id))
+                case .archive: open(.archive)
+                }
+            },
+            leading: { row in row.chat.map(leadingSwipes) ?? [] },
+            trailing: { row in
+                switch row {
+                case .chat(let item): return trailingSwipes(item)
+                case .archive:
+                    let hidden = store.archiveHidden
+                    return [
+                        RowSwipeAction(
+                            title: hidden ? String(localized: "Pin") : String(localized: "Hide"),
+                            systemImage: hidden ? "arrow.down.to.line" : "arrow.up.to.line",
+                            tint: hidden ? theme.chatList.swipePin : theme.chatList.swipeArchive
+                        ) { setArchiveHidden(!hidden) }
+                    ]
+                }
+            },
+            menu: { row in
+                switch row {
+                case .chat(let item): rowMenu(item)
+                case .archive(let unread, _): archiveMenu(unread: unread)
+                }
+            },
+            scrolled: { offset, dragging in
+                scrollOffset = offset
+                updateArchiveReveal(offset: offset, dragging: dragging)
+            })
+    }
+
+    private func leadingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
         let unread = item.freshMessageCounter > 0
-        return Button {
-            open(.chat(item.id))
-        } label: {
-            ChatListRow(item: item)
-        }
-        .listRowBackground(item.isPinned ? theme.chatList.pinnedBackground : theme.chatList.background)
-        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-            Button {
-                store.toggleRead(item)
-            } label: {
-                Label(unread ? "Read" : "Unread", systemImage: unread ? "checkmark.message.fill" : "message.badge.fill")
-            }
-            .tint(theme.chatList.swipeUnread)
-            Button {
-                store.setPinned(item, !item.isPinned)
-            } label: {
-                Label(item.isPinned ? "Unpin" : "Pin", systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill")
-            }
-            .tint(theme.chatList.swipePin)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button {
-                store.setArchived(item.id, !store.archived)
-            } label: {
-                Label(
-                    store.archived ? "Unarchive" : "Archive",
-                    systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill")
-            }
-            .tint(theme.chatList.swipeArchive)
-            Button {
+        return [
+            RowSwipeAction(
+                title: unread ? String(localized: "Read") : String(localized: "Unread"),
+                systemImage: unread ? "checkmark.message.fill" : "message.badge.fill", tint: theme.chatList.swipeUnread
+            ) { store.toggleRead(item) },
+            RowSwipeAction(
+                title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                systemImage: item.isPinned ? "pin.slash.fill" : "pin.fill", tint: theme.chatList.swipePin
+            ) { store.setPinned(item, !item.isPinned) },
+        ]
+    }
+
+    private func trailingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
+        [
+            RowSwipeAction(
+                title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                systemImage: store.archived ? "archivebox.circle.fill" : "archivebox.fill", tint: theme.chatList.swipeArchive
+            ) { store.setArchived(item.id, !store.archived) },
+            RowSwipeAction(title: String(localized: "Delete"), systemImage: "trash.fill", tint: theme.chatList.swipeDelete) {
                 pendingDelete = [item.id]
-            } label: {
-                Label("Delete", systemImage: "trash.fill")
-            }
-            .tint(theme.chatList.swipeDelete)
-            Button {
-                store.setMuted(item, !item.isMuted)
-            } label: {
-                Label(item.isMuted ? "Unmute" : "Mute", systemImage: item.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill")
-            }
-            .tint(theme.chatList.swipeMute)
-        }
-        .background { rowMenu(item) }
+            },
+            RowSwipeAction(
+                title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
+                systemImage: item.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill", tint: theme.chatList.swipeMute
+            ) { store.setMuted(item, !item.isMuted) },
+        ]
     }
 
     /// Long-press: the chat's latest messages over a menu; tapping the preview opens the chat.
@@ -465,7 +436,6 @@ struct ChatListContent: View {
         let unread = item.freshMessageCounter > 0
         let store = store, session = session, open = open, pendingDelete = $pendingDelete
         return RowContextMenu(
-            isEnabled: editMode?.wrappedValue.isEditing != true,
             menu: {
                 UIMenu(children: [
                     UIAction(
@@ -498,32 +468,11 @@ struct ChatListContent: View {
             }, commit: { open(.chat(item.id)) })
     }
 
-    private func archiveRow(unread: Int, names: [String]) -> some View {
-        let hidden = store.archiveHidden
-        return Button {
-            open(.archive)
-        } label: {
-            ArchivedChatsRow(unread: unread, names: names, isHidden: hidden)
-        }
-        .listRowBackground(theme.chatList.background)
-        .selectionDisabled()
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button {
-                setArchiveHidden(!hidden)
-            } label: {
-                Label(hidden ? "Pin" : "Hide", systemImage: hidden ? "arrow.down.to.line" : "arrow.up.to.line")
-            }
-            .tint(hidden ? theme.chatList.swipePin : theme.chatList.swipeArchive)
-        }
-        .background { archiveMenu(unread: unread) }
-    }
-
     /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
     private func archiveMenu(unread: Int) -> RowContextMenu {
         let store = store, open = open, hidden = store.archiveHidden
         let setHidden = { (hidden: Bool) in setArchiveHidden(hidden) }
         return RowContextMenu(
-            isEnabled: editMode?.wrappedValue.isEditing != true,
             menu: {
                 UIMenu(children: [
                     UIAction(
@@ -553,9 +502,9 @@ struct ChatListContent: View {
     }
 
     /// Pulling a hidden archive into view inserts its row; scrolling it well out of sight hides it again.
-    private func updateArchiveReveal(offset: CGFloat) {
+    private func updateArchiveReveal(offset: CGFloat, dragging: Bool) {
         guard store.archiveHidden, searchActive?.wrappedValue == false, case .archive? = store.rows.first else { return }
-        if !archiveRevealed, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
+        if !archiveRevealed, dragging, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
             DiguesHaptics.impact(.medium)
             withAnimation(DiguesMotion.standardSpring) { archiveRevealed = true }
         } else if archiveRevealed, offset > SearchPill.bandHeight + 2 * DiguesMetrics.ChatList.rowHeight {
