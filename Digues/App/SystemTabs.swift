@@ -26,8 +26,10 @@ struct SystemTabs: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
-        tabs.view.tintColor = UIColor(context.environment.diguesTheme.accent)
-        tabs.showUnreadCount(unread)
+        let theme = context.environment.diguesTheme
+        tabs.view.tintColor = UIColor(theme.accent)
+        tabs.showUnreadCount(
+            unread, background: UIColor(theme.chrome.tabBadgeBackground), text: UIColor(theme.chrome.tabBadgeText))
     }
 
     private func tab(_ title: String, image: String, router: TabRouter, root: some View) -> UINavigationController {
@@ -117,8 +119,11 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         if let detail = suspended.removeValue(forKey: tab) { setViewControllers([root] + detail, animated: false) }
     }
 
-    func showUnreadCount(_ count: Int) {
-        chats.tabBarItem.badgeValue = count > 0 ? String(count) : nil
+    func showUnreadCount(_ count: Int, background: UIColor, text: UIColor) {
+        let item = chats.tabBarItem
+        item?.badgeColor = background
+        item?.setBadgeTextAttributes([.foregroundColor: text], for: .normal)
+        item?.badgeValue = count > 0 ? String(count) : nil
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {

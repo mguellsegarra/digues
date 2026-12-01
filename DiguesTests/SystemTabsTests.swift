@@ -83,10 +83,11 @@ struct SystemTabsTests {
         settingsRouter.push(Text("Advanced"))
         let advanced = try #require(stack.topViewController)
 
-        stack.showUnreadCount(12)
+        stack.showUnreadCount(12, background: .systemPink, text: .black)
         #expect(chats.tabBarItem.badgeValue == "12")
+        #expect(chats.tabBarItem.badgeColor == .systemPink)
         #expect(settings.tabBarItem.badgeValue == nil)
-        stack.showUnreadCount(0)
+        stack.showUnreadCount(0, background: .systemPink, text: .black)
         #expect(chats.tabBarItem.badgeValue == nil)
 
         chatRouter.openFromTabRoot(Text("Linked chat"))
