@@ -190,11 +190,51 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
     return opening ? smooth((time - open.0) / (open.1 - open.0)) : 1 - smooth((1 - time - close.0) / (close.1 - close.0))
 }
 
+/// The profile as a card under a back swipe: it shrinks around the touch point, which stays under the finger.
+struct ProfileCardPose: Equatable {
+    var offset = CGSize.zero
+    var anchor = CGPoint.zero
+    /// How far the finger went toward the trailing edge.
+    var travel: CGFloat = 0
+
+    func scale(width: CGFloat, weight: CGFloat) -> CGFloat {
+        1 - (1 - max(1 - 0.7 * travel / max(1, width), 0.45)) * weight
+    }
+
+    /// How far the page has gone into the card, 0…1.
+    func fade(width: CGFloat) -> CGFloat { min(travel / (max(1, width) * 0.35), 1) }
+
+    /// The pose for a view centred at `center`, both in the container's coordinates.
+    func transform(center: CGPoint, width: CGFloat, weight: CGFloat) -> CGAffineTransform {
+        let s = scale(width: width, weight: weight)
+        return CGAffineTransform(
+            a: s, b: 0, c: 0, d: s,
+            tx: (anchor.x - center.x) * (1 - s) + offset.width * weight,
+            ty: (anchor.y - center.y) * (1 - s) + offset.height * weight)
+    }
+
+    /// A release closes past 0.3 of the width, or when flung: projected past half of it at over 300 pt/s.
+    static func commits(travel: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        let projected = travel + velocity * 0.998 / (1 - 0.998) / 1000
+        return travel > width * 0.3 || (projected > width * 0.5 && velocity > 300)
+    }
+}
+
 /// Reveal the live profile from the chat title while the portrait travels from the trailing button.
-@MainActor final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+@MainActor
+final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransitioning,
+    UIViewControllerInteractiveTransitioning
+{
     private let arrival: ProfileArrival
     private let opening: Bool
     private var running: UIViewPropertyAnimator?
+    private var pose = ProfileCardPose()
+    /// A back swipe holds the card: the close runs once the finger lets go.
+    private var held: (any UIViewControllerContextTransitioning)?
+    private var redraw: (() -> Void)?
+    private var launch: (() -> Void)?
+    private var finish: (() -> Void)?
+    private var pendingRelease: Bool?
 
     init(arrival: ProfileArrival, opening: Bool) {
         self.arrival = arrival
@@ -206,6 +246,39 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
         interruptibleAnimator(using: context).startAnimation()
+    }
+
+    func startInteractiveTransition(_ context: any UIViewControllerContextTransitioning) {
+        held = context
+        _ = interruptibleAnimator(using: context)
+        if let pendingRelease { release(commit: pendingRelease) }
+    }
+
+    func drag(_ pose: ProfileCardPose) {
+        self.pose = pose
+        redraw?()
+    }
+
+    func release(commit: Bool) {
+        guard let context = held else {
+            pendingRelease = commit
+            return
+        }
+        held = nil
+        pendingRelease = nil
+        if commit {
+            context.finishInteractiveTransition()
+            launch?()
+            running?.startAnimation()
+        } else {
+            context.cancelInteractiveTransition()
+            let back = UIViewPropertyAnimator(duration: 0.4, dampingRatio: 0.85) { [self] in
+                pose = ProfileCardPose()
+                redraw?()
+            }
+            back.addCompletion { [self] _ in finish?() }
+            back.startAnimation()
+        }
     }
 
     func interruptibleAnimator(using context: any UIViewControllerContextTransitioning) -> any UIViewImplicitlyAnimating {
@@ -241,6 +314,12 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
         card.backgroundColor = profile.backgroundColor ?? .systemBackground
         card.layer.cornerCurve = .continuous
         container.insertSubview(card, belowSubview: profile)
+        // Under the paint the card is glass, like the title pill it lands on.
+        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        glass.isUserInteractionEnabled = false
+        glass.clipsToBounds = true
+        glass.layer.cornerCurve = .continuous
+        container.insertSubview(glass, belowSubview: card)
         let overlay = UIView(frame: profile.convert(frame, to: container))
         overlay.isUserInteractionEnabled = false
         container.addSubview(overlay)
@@ -308,13 +387,32 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
         }
         arrival.lend(Set(flights.map(\.0)))
 
+        let pageOrigin = overlay.frame.origin
+        var trailingDim: CGFloat = 1
         func draw(_ progress: CGFloat) {
             let t = min(1, max(0, progress))
             let lead = t + 0.8 * t * (1 - t)
             clip.frame = origin.travel(to: frame, horizontal: lead, top: lead, bottom: t)
-            clip.layer.cornerRadius = origin.height * (1 - t) / 2
-            card.frame = profile.convert(clip.frame, to: container)
+            // A released card lets its pose go as it closes, so it ends in the title, not back at full size.
+            let weight = t * (2 - t)
+            let lifted = pose.fade(width: frame.width) * weight
+            // shortcut: 55 pt stands for the screen's corners, read them when UIKit exposes the radius.
+            let rounding = max(lifted, 1 - min(1, max(0, (t - 0.85) / 0.15)))
+            clip.layer.cornerRadius = min(min(clip.bounds.width, clip.bounds.height) / 2, 55 * rounding)
+            card.bounds.size = clip.bounds.size
+            card.center = CGPoint(x: clip.center.x + pageOrigin.x, y: clip.center.y + pageOrigin.y)
             card.layer.cornerRadius = clip.layer.cornerRadius
+            glass.bounds.size = card.bounds.size
+            glass.center = card.center
+            glass.layer.cornerRadius = clip.layer.cornerRadius
+            glass.alpha = 1 - profilePhase(t, opening: true, (0.75, 0.97), (0, 1))
+            for view in [profile, card, glass, overlay] {
+                view.transform = pose.transform(center: view.center, width: frame.width, weight: weight)
+            }
+            if held != nil {
+                trailingDim = 1 - lifted
+                trailingMask.alpha = trailingDim
+            }
             card.alpha = profilePhase(t, opening: opening, (0.06, 0.45), (0.3, 0.85))
             // The landing portrait is drawn inside the page, so the page stays whole on that path.
             if landing == nil { profile.alpha = profilePhase(t, opening: opening, (0.45, 0.9), (0, 0.25)) }
@@ -341,41 +439,53 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
         if fullPhoto, landing == nil { arrival.lend(Set(flights.map(\.0)).subtracting([.avatar])) }
 
         let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0.22)
-        animation.addAnimations { [opening] in
-            UIView.animateKeyframes(withDuration: duration, delay: 0) {
-                for sample in 1...24 {
-                    let end = Double(sample) / 24
-                    let value = context.isInteractive || sample == 24 ? end : spring.value(target: 1.0, time: end * duration)
-                    UIView.addKeyframe(withRelativeStartTime: end - 1.0 / 24, relativeDuration: 1.0 / 24) {
-                        draw(opening ? value : 1 - value)
-                        let time = opening ? end : 1 - end
-                        trailingMask.alpha = min(1, max(0, (time - 0.42) / 0.4))
+        redraw = { draw(1) }
+        launch = { [opening] in
+            animation.addAnimations {
+                UIView.animateKeyframes(withDuration: duration, delay: 0) {
+                    for sample in 1...24 {
+                        let end = Double(sample) / 24
+                        let value = sample == 24 ? end : spring.value(target: 1.0, time: end * duration)
+                        UIView.addKeyframe(withRelativeStartTime: end - 1.0 / 24, relativeDuration: 1.0 / 24) {
+                            draw(opening ? value : 1 - value)
+                            let time = opening ? end : 1 - end
+                            trailingMask.alpha = min(trailingDim, max(0, (time - 0.42) / 0.4))
+                        }
                     }
                 }
             }
         }
-        animation.addCompletion { [self] _ in
+        finish = { [self] in
             arrival.lend([])
             arrival.sources.inFlight = false
             bar?.mask = previousMaskView
             if previousMaskView == nil { bar?.layer.mask = previousBarMask }
             profile.mask = originalMask
             profile.alpha = 1
+            profile.transform = .identity
             card.removeFromSuperview()
+            glass.removeFromSuperview()
             landing?.removeFromSuperview()
             overlay.removeFromSuperview()
             running = nil
+            redraw = nil
+            launch = nil
+            finish = nil
             context.completeTransition(!context.transitionWasCancelled)
         }
+        animation.addCompletion { [self] _ in finish?() }
+        if held == nil { launch?() } else { draw(1) }
         return animation
     }
 }
 
-/// UIKit's standard back gesture drives its slide. A profile pop scrubs the same card and portrait as the tap.
+/// UIKit's standard back gesture drives its slide. A profile pop holds the page as a card under the finger.
 @MainActor final class ProfileBackSwipe: NSObject, UIGestureRecognizerDelegate {
     private weak var navigation: UINavigationController?
     private let edge = UIPanGestureRecognizer()
-    private(set) var interaction: UIPercentDrivenInteractiveTransition?
+    private var tracking = false
+    private var anchor = CGPoint.zero
+    private weak var animator: ProfileArrivalAnimator?
     private var previousEdge = true
     private var previousContent = true
 
@@ -389,8 +499,16 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
         navigation.view.addGestureRecognizer(edge)
     }
 
+    /// The pop this swipe started is interactive; a tap on the back button is not.
+    func interaction(for animator: ProfileArrivalAnimator) -> ProfileArrivalAnimator? {
+        guard tracking else { return nil }
+        self.animator = animator
+        return animator
+    }
+
     func update(enabled: Bool) {
-        interaction = nil
+        tracking = false
+        animator = nil
         guard let navigation, edge.isEnabled != enabled else { return }
         if enabled {
             previousEdge = navigation.interactivePopGestureRecognizer?.isEnabled ?? true
@@ -422,21 +540,24 @@ private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFl
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
         guard let navigation else { return }
         let sign = direction
-        let progress = min(1, max(0, sign * gesture.translation(in: navigation.view).x / max(1, navigation.view.bounds.width)))
+        let moved = gesture.translation(in: navigation.view)
+        let travel = max(0, sign * moved.x)
         switch gesture.state {
         case .began:
-            let transition = UIPercentDrivenInteractiveTransition()
-            transition.completionCurve = .easeOut
-            interaction = transition
+            tracking = true
+            anchor = gesture.location(in: navigation.view)
             navigation.popViewController(animated: true)
         case .changed:
-            interaction?.update(progress)
+            animator?.drag(ProfileCardPose(offset: CGSize(width: moved.x, height: moved.y), anchor: anchor, travel: travel))
         case .ended:
-            let projected =
-                progress + sign * gesture.velocity(in: navigation.view).x / max(1, navigation.view.bounds.width) * 0.15
-            if projected > 0.45 { interaction?.finish() } else { interaction?.cancel() }
+            let width = navigation.view.bounds.width
+            animator?.release(
+                commit: ProfileCardPose.commits(
+                    travel: travel, velocity: sign * gesture.velocity(in: navigation.view).x, width: width))
+            tracking = false
         case .cancelled, .failed:
-            interaction?.cancel()
+            animator?.release(commit: false)
+            tracking = false
         default: break
         }
     }

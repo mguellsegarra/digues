@@ -163,7 +163,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController,
         interactionControllerFor animator: any UIViewControllerAnimatedTransitioning
     ) -> (any UIViewControllerInteractiveTransitioning)? {
-        animator is ProfileArrivalAnimator ? profileSwipe.interaction : nil
+        (animator as? ProfileArrivalAnimator).flatMap(profileSwipe.interaction(for:))
     }
 
     func navigationController(
