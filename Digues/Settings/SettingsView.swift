@@ -147,6 +147,13 @@ struct SettingsView: View {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
             TabNavigationLink {
+                StickerSettingsView()
+            } label: {
+                SettingsRow(title: "Stickers and Emoji", icon: "face.smiling", color: .orange)
+            }
+            // Scanned before the screen opens, so its first frame has the packs.
+            .onAppear { StickerLibrary.shared.reload() }
+            TabNavigationLink {
                 LanguageSettingsView()
             } label: {
                 SettingsRow(title: "Language", icon: "globe", color: .purple)

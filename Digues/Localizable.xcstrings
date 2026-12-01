@@ -54781,100 +54781,6 @@
         }
       }
     },
-    "Add a GIF search key in Privacy settings" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per cercar GIF, afegeix una clau a Ajustos › Privacitat i seguretat"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Füge in den Datenschutzeinstellungen einen Schlüssel für die GIF-Suche hinzu"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Añade una clave de búsqueda de GIF en los ajustes de privacidad"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gehitu GIFak bilatzeko gako bat pribatutasun-ezarpenetan"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajoutez une clé de recherche de GIF dans les réglages de confidentialité"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Engade unha clave de busca de GIF nos axustes de privacidade"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aggiungi una chiave per la ricerca di GIF nelle impostazioni della privacy"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プライバシー設定でGIF検索用のキーを追加してください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "개인정보 보호 설정에서 GIF 검색 키를 추가하세요"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hig ua clau de recèrca de GIF enes ajustaments de privacitat"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adicione uma chave de pesquisa de GIF nas definições de privacidade"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adaugă o cheie pentru căutarea de GIF-uri în configurările de confidențialitate"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Добавьте ключ для поиска GIF в настройках конфиденциальности"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додайте ключ пошуку GIF у параметрах приватності"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在隐私设置中添加 GIF 搜索密钥"
-          }
-        }
-      }
-    },
     "Add a preview if the sender didn't include one." : {
       "localizations" : {
         "ca" : {
@@ -57427,6 +57333,18 @@
     },
     "Activity" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activitats"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aktivitäten"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57439,22 +57357,16 @@
             "value" : "Jarduerak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actividades"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activitats"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activités"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actividades"
           }
         },
         "it" : {
@@ -57463,46 +57375,10 @@
             "value" : "Attività"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activități"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Atividades"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivitäten"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "活动"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "アクティビティ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Активності"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Занятия"
           }
         },
         "ko" : {
@@ -57511,16 +57387,58 @@
             "value" : "활동"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activitats"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atividades"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Activități"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Занятия"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Активності"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "活动"
           }
         }
       }
     },
     "Angry" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enuig"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wut"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57533,22 +57451,16 @@
             "value" : "Haserrea"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enfado"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ira"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Colère"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enfado"
           }
         },
         "it" : {
@@ -57557,46 +57469,10 @@
             "value" : "Rabbia"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Furie"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zanga"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wut"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "生气"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "怒り"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Злість"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Злость"
           }
         },
         "ko" : {
@@ -57605,16 +57481,58 @@
             "value" : "화남"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enuig"
+            "value" : "Ira"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zanga"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Furie"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Злость"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Злість"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "生气"
           }
         }
       }
     },
     "Approval" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprovació"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zustimmung"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57627,22 +57545,16 @@
             "value" : "Onespena"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprobación"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprovacion"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Approbation"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprobación"
           }
         },
         "it" : {
@@ -57651,46 +57563,10 @@
             "value" : "Approvazione"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprobare"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aprovação"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zustimmung"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "赞同"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "賛成"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Схвалення"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Одобрение"
           }
         },
         "ko" : {
@@ -57699,16 +57575,58 @@
             "value" : "찬성"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aprovació"
+            "value" : "Aprovacion"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprovação"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aprobare"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Одобрение"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Схвалення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赞同"
           }
         }
       }
     },
     "Celebration" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celebració"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Feiern"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57721,22 +57639,16 @@
             "value" : "Ospakizuna"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Celebración"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Celebracion"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fête"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celebración"
           }
         },
         "it" : {
@@ -57745,46 +57657,10 @@
             "value" : "Festa"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sărbătoare"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Celebração"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Feiern"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "庆祝"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "お祝い"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Святкування"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Праздник"
           }
         },
         "ko" : {
@@ -57793,16 +57669,58 @@
             "value" : "축하"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Celebració"
+            "value" : "Celebracion"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celebração"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sărbătoare"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Праздник"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Святкування"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "庆祝"
           }
         }
       }
     },
     "Clear Recently Used" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buida la llista de recents"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste der zuletzt verwendeten Einträge leeren"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57815,22 +57733,16 @@
             "value" : "Garbitu azkena erabilitakoen zerrenda"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Baleirar a lista de recentes"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vueidar era lista de recents"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer les éléments récents"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Baleirar a lista de recentes"
           }
         },
         "it" : {
@@ -57839,46 +57751,10 @@
             "value" : "Svuota i recenti"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Golește lista de elemente recente"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar a lista de recentes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Liste der zuletzt verwendeten Einträge leeren"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清空最近使用记录"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近使った項目を消去"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистити список нещодавніх"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистить список недавних"
           }
         },
         "ko" : {
@@ -57887,16 +57763,58 @@
             "value" : "최근 사용 목록 지우기"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buida la llista de recents"
+            "value" : "Vueidar era lista de recents"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar a lista de recentes"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Golește lista de elemente recente"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистить список недавних"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Очистити список нещодавніх"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清空最近使用记录"
           }
         }
       }
     },
     "Delete Sticker Packs?" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols eliminar els paquets d'adhesius?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stickerpakete löschen?"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -57909,22 +57827,16 @@
             "value" : "Eranskailu-paketeak ezabatu?"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar os paquetes de adhesivos?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar es paquets d'adesius?"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer les packs d’autocollants ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar os paquetes de adhesivos?"
           }
         },
         "it" : {
@@ -57933,46 +57845,10 @@
             "value" : "Eliminare i pacchetti di sticker?"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ștergi pachetele de stickere?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apagar os pacotes de autocolantes?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stickerpakete löschen?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除贴纸包？"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステッカーパックを削除しますか？"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити набори стікерів?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить наборы стикеров?"
           }
         },
         "ko" : {
@@ -57981,16 +57857,58 @@
             "value" : "스티커 팩을 삭제할까요?"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vols eliminar els paquets d'adhesius?"
+            "value" : "Eliminar es paquets d'adesius?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar os pacotes de autocolantes?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ștergi pachetele de stickere?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить наборы стикеров?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити набори стікерів?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除贴纸包？"
           }
         }
       }
     },
     "Disapproval" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desaprovació"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ablehnung"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58003,22 +57921,16 @@
             "value" : "Gaitzespena"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desaprobación"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desaprovacion"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désapprobation"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desaprobación"
           }
         },
         "it" : {
@@ -58027,46 +57939,10 @@
             "value" : "Disapprovazione"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezaprobare"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desaprovação"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ablehnung"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不赞同"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "反対"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Несхвалення"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неодобрение"
           }
         },
         "ko" : {
@@ -58075,16 +57951,58 @@
             "value" : "반대"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desaprovació"
+            "value" : "Desaprovacion"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desaprovação"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dezaprobare"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Неодобрение"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Несхвалення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不赞同"
           }
         }
       }
     },
     "Dynamic Pack Order" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordena els paquets per ús recent"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pakete automatisch sortieren"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58097,22 +58015,16 @@
             "value" : "Ordenatu paketeak automatikoki"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orde automática dos paquetes"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Orde automatic des paquets"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ordre automatique des packs"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orde automática dos paquetes"
           }
         },
         "it" : {
@@ -58121,46 +58033,10 @@
             "value" : "Ordine automatico dei pacchetti"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordonare automată a pachetelor"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ordenação automática dos pacotes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pakete automatisch sortieren"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动排列贴纸包"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "パックを自動で並べ替える"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматичне сортування наборів"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматическая сортировка наборов"
           }
         },
         "ko" : {
@@ -58169,16 +58045,58 @@
             "value" : "팩 자동 정렬"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ordena els paquets per ús recent"
+            "value" : "Orde automatic des paquets"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordenação automática dos pacotes"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordonare automată a pachetelor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматическая сортировка наборов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматичне сортування наборів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动排列贴纸包"
           }
         }
       }
     },
     "From Chats" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dels xats"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Chats"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58191,22 +58109,16 @@
             "value" : "Txatetatik"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das conversas"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Des convèrses"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Des discussions"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das conversas"
           }
         },
         "it" : {
@@ -58215,46 +58127,10 @@
             "value" : "Dalle chat"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Din conversații"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das conversas"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aus Chats"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "来自聊天"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "チャットから"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Із чатів"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Из чатов"
           }
         },
         "ko" : {
@@ -58263,16 +58139,58 @@
             "value" : "채팅에서 가져온 스티커"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dels xats"
+            "value" : "Des convèrses"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das conversas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din conversații"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Из чатов"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Із чатів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "来自聊天"
           }
         }
       }
     },
     "GIFs" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58285,49 +58203,19 @@
             "value" : "GIFak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIFs"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIFs"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
           }
         },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs"
+          }
+        },
         "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIF"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIF-uri"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIFs"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIFs"
-          }
-        },
-        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
@@ -58339,10 +58227,28 @@
             "value" : "GIF"
           }
         },
-        "uk" : {
+        "ko" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF-uri"
           }
         },
         "ru" : {
@@ -58351,13 +58257,13 @@
             "value" : "GIF"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
           }
         },
-        "ca" : {
+        "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
@@ -58367,6 +58273,18 @@
     },
     "GIFs couldn't load." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No s'han pogut carregar els GIF."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIFs konnten nicht geladen werden."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58379,22 +58297,16 @@
             "value" : "Ezin izan dira GIFak kargatu."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non se puideron cargar os GIFs."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non s'an pogut cargar es GIFs."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de charger les GIF."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puideron cargar os GIFs."
           }
         },
         "it" : {
@@ -58403,46 +58315,10 @@
             "value" : "Impossibile caricare le GIF."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIF-urile nu au putut fi încărcate."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Não foi possível carregar os GIFs."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "GIFs konnten nicht geladen werden."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法加载 GIF。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIFを読み込めませんでした。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося завантажити GIF."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не удалось загрузить GIF."
           }
         },
         "ko" : {
@@ -58451,16 +58327,58 @@
             "value" : "GIF를 불러올 수 없습니다."
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No s'han pogut carregar els GIF."
+            "value" : "Non s'an pogut cargar es GIFs."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível carregar os GIFs."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GIF-urile nu au putut fi încărcate."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось загрузить GIF."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося завантажити GIF."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法加载 GIF。"
           }
         }
       }
     },
     "Greeting" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salutació"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begrüßung"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58473,22 +58391,16 @@
             "value" : "Agurrak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saúdos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salutacions"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salutations"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saúdos"
           }
         },
         "it" : {
@@ -58497,46 +58409,10 @@
             "value" : "Saluti"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salut"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saudações"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Begrüßung"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "问候"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "あいさつ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Привітання"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Приветствие"
           }
         },
         "ko" : {
@@ -58545,16 +58421,58 @@
             "value" : "인사"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salutació"
+            "value" : "Salutacions"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saudações"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salut"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приветствие"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привітання"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "问候"
           }
         }
       }
     },
     "Happy" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alegria"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Freude"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58567,22 +58485,16 @@
             "value" : "Poza"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alegría"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alegria"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Joie"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alegría"
           }
         },
         "it" : {
@@ -58591,46 +58503,10 @@
             "value" : "Felicità"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bucurie"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alegria"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Freude"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开心"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "喜び"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Радість"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Радость"
           }
         },
         "ko" : {
@@ -58639,16 +58515,58 @@
             "value" : "기쁨"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Alegria"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alegria"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bucurie"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Радость"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Радість"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开心"
           }
         }
       }
     },
     "Love" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amor"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liebe"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58661,22 +58579,16 @@
             "value" : "Maitasuna"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amor"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amor"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Amour"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amor"
           }
         },
         "it" : {
@@ -58685,46 +58597,10 @@
             "value" : "Amore"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iubire"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amor"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Liebe"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "爱"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "愛情"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Любов"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Любовь"
           }
         },
         "ko" : {
@@ -58733,16 +58609,58 @@
             "value" : "사랑"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Amor"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amor"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iubire"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любовь"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любов"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "爱"
           }
         }
       }
     },
     "Recently Used" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recents"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt verwendet"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58755,22 +58673,16 @@
             "value" : "Azkena erabilitakoak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recentes"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recents"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Récents"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recentes"
           }
         },
         "it" : {
@@ -58779,46 +58691,10 @@
             "value" : "Recenti"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Folosite recent"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recentes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuletzt verwendet"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近使用"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近使った項目"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нещодавно використані"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Недавние"
           }
         },
         "ko" : {
@@ -58827,16 +58703,58 @@
             "value" : "최근 사용"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recents"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recentes"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folosite recent"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавние"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нещодавно використані"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近使用"
           }
         }
       }
     },
     "Recently used sticker sets will be displayed above the older ones." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els paquets d'adhesius que hagis fet servir fa poc apareixeran al capdamunt de la llista."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt verwendete Stickerpakete erscheinen oben in der Liste."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58849,22 +58767,16 @@
             "value" : "Azkena erabilitako eranskailu-paketeak zerrendaren goialdean agertuko dira."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os paquetes de adhesivos que usaches máis recentemente aparecerán primeiro."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es paquets d'adesius qu'as utilizat mès recentaments apareisheràn prumèr."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les packs d’autocollants utilisés le plus récemment apparaîtront en premier."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os paquetes de adhesivos que usaches máis recentemente aparecerán primeiro."
           }
         },
         "it" : {
@@ -58873,46 +58785,10 @@
             "value" : "I pacchetti di sticker usati più di recente appariranno in cima all’elenco."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pachetele de stickere folosite cel mai recent vor apărea la începutul listei."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os pacotes de autocolantes que usaste mais recentemente aparecem no início da lista."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuletzt verwendete Stickerpakete erscheinen oben in der Liste."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近使用的贴纸包会排在最前面。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "最近使ったステッカーパックが上に表示されます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нещодавно використані набори стікерів з’являтимуться вгорі списку."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Недавно использованные наборы стикеров будут появляться в начале списка."
           }
         },
         "ko" : {
@@ -58921,16 +58797,58 @@
             "value" : "최근에 사용한 스티커 팩이 목록 맨 위에 표시됩니다."
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Els paquets d'adhesius que hagis fet servir fa poc apareixeran al capdamunt de la llista."
+            "value" : "Es paquets d'adesius qu'as utilizat mès recentaments apareisheràn prumèr."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os pacotes de autocolantes que usaste mais recentemente aparecem no início da lista."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pachetele de stickere folosite cel mai recent vor apărea la începutul listei."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Недавно использованные наборы стикеров будут появляться в начале списка."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нещодавно використані набори стікерів з’являтимуться вгорі списку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近使用的贴纸包会排在最前面。"
           }
         }
       }
     },
     "Sad" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tristesa"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trauer"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -58943,22 +58861,16 @@
             "value" : "Tristura"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tristeza"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tristor"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tristesse"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tristeza"
           }
         },
         "it" : {
@@ -58967,46 +58879,10 @@
             "value" : "Tristezza"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tristețe"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tristeza"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trauer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "难过"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "悲しみ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сум"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Грусть"
           }
         },
         "ko" : {
@@ -59015,16 +58891,58 @@
             "value" : "슬픔"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tristesa"
+            "value" : "Tristor"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tristeza"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tristețe"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Грусть"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сум"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "难过"
           }
         }
       }
     },
     "Show stickers and emoji" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra els adhesius i els emojis"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker und Emojis anzeigen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59037,22 +58955,16 @@
             "value" : "Erakutsi eranskailuak eta emojiak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amosar adhesivos e emojis"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar adesius e emojis"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher les autocollants et les émojis"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amosar adhesivos e emojis"
           }
         },
         "it" : {
@@ -59061,46 +58973,10 @@
             "value" : "Mostra sticker ed emoji"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Afișează stickere și emoji"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar autocolantes e emojis"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sticker und Emojis anzeigen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示贴纸和表情符号"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステッカーと絵文字を表示"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показати стікери та емодзі"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать стикеры и эмодзи"
           }
         },
         "ko" : {
@@ -59109,16 +58985,58 @@
             "value" : "스티커 및 이모지 보기"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra els adhesius i els emojis"
+            "value" : "Mostrar adesius e emojis"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar autocolantes e emojis"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afișează stickere și emoji"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать стикеры и эмодзи"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати стікери та емодзі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示贴纸和表情符号"
           }
         }
       }
     },
     "Smileys & People" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cares i persones"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Smileys und Personen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59131,22 +59049,16 @@
             "value" : "Aurpegiak eta pertsonak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Caras e persoas"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cares e persones"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Smileys et personnages"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caras e persoas"
           }
         },
         "it" : {
@@ -59155,46 +59067,10 @@
             "value" : "Faccine e persone"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fețe și persoane"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Carinhas e pessoas"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Smileys und Personen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "笑脸与人物"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "スマイリーと人"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Смайлики й люди"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Смайлики и люди"
           }
         },
         "ko" : {
@@ -59203,16 +59079,58 @@
             "value" : "스마일리 및 사람"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cares i persones"
+            "value" : "Cares e persones"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Carinhas e pessoas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fețe și persoane"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смайлики и люди"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Смайлики й люди"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "笑脸与人物"
           }
         }
       }
     },
     "Sticker settings" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajustos dels adhesius"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stickereinstellungen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59225,22 +59143,16 @@
             "value" : "Eranskailuen ezarpenak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Axustes dos adhesivos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ajustaments des adesius"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réglages des autocollants"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Axustes dos adhesivos"
           }
         },
         "it" : {
@@ -59249,46 +59161,10 @@
             "value" : "Impostazioni degli sticker"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Configurări pentru stickere"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Definições dos autocolantes"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stickereinstellungen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "贴纸设置"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステッカーの設定"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Параметри стікерів"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Настройки стикеров"
           }
         },
         "ko" : {
@@ -59297,16 +59173,58 @@
             "value" : "스티커 설정"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ajustos dels adhesius"
+            "value" : "Ajustaments des adesius"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Definições dos autocolantes"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Configurări pentru stickere"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Настройки стикеров"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Параметри стікерів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "贴纸设置"
           }
         }
       }
     },
     "To keep a sticker, touch and hold it in a chat and choose Add to Stickers." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per desar un adhesiu, mantén-lo premut al xat i tria \"Afegeix als adhesius\"."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um einen Sticker zu behalten, lege in einem Chat den Finger darauf und wähle „Zu Stickern hinzufügen“."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59319,22 +59237,16 @@
             "value" : "Eranskailu bat gordetzeko, luze sakatu txatean eta hautatu «Gehitu eranskailuetara»."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para gardar un adhesivo, manteno premido nunha conversa e escolle «Engadir aos adhesivos»."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Entà sauvar un adesiu, manten-lo quichat en ua convèrsa e triga «Ahíger as adesius»."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour conserver un autocollant, appuie dessus de façon prolongée dans une discussion et choisis « Ajouter aux autocollants »."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para gardar un adhesivo, manteno premido nunha conversa e escolle «Engadir aos adhesivos»."
           }
         },
         "it" : {
@@ -59343,46 +59255,10 @@
             "value" : "Per salvare uno sticker, tienilo premuto in una chat e scegli “Aggiungi agli sticker”."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pentru a păstra un sticker, ține apăsat pe el într-o conversație și alege „Adaugă la stickere”."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para guardar um autocolante, mantém o dedo sobre ele numa conversa e escolhe «Adicionar aos autocolantes»."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Um einen Sticker zu behalten, lege in einem Chat den Finger darauf und wähle „Zu Stickern hinzufügen“."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要保存贴纸，请在聊天中长按贴纸，然后选择“添加到贴纸”。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ステッカーを保存するには、チャットでステッカーを長押しして「ステッカーに追加」を選びます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Щоб зберегти стікер, натисни й утримуй його в чаті, а потім вибери «Додати до стікерів»."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чтобы сохранить стикер, нажми и удерживай его в чате, затем выбери «Добавить в стикеры»."
           }
         },
         "ko" : {
@@ -59391,16 +59267,58 @@
             "value" : "스티커를 저장하려면 채팅에서 스티커를 길게 누른 다음 ‘스티커에 추가’를 선택하세요."
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Per desar un adhesiu, mantén-lo premut al xat i tria \"Afegeix als adhesius\"."
+            "value" : "Entà sauvar un adesiu, manten-lo quichat en ua convèrsa e triga «Ahíger as adesius»."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para guardar um autocolante, mantém o dedo sobre ele numa conversa e escolhe «Adicionar aos autocolantes»."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pentru a păstra un sticker, ține apăsat pe el într-o conversație și alege „Adaugă la stickere”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чтобы сохранить стикер, нажми и удерживай его в чате, затем выбери «Добавить в стикеры»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Щоб зберегти стікер, натисни й утримуй його в чаті, а потім вибери «Додати до стікерів»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要保存贴纸，请在聊天中长按贴纸，然后选择“添加到贴纸”。"
           }
         }
       }
     },
     "The selected packs and their stickers are removed from this iPhone." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'eliminaran d'aquest iPhone els paquets seleccionats i els adhesius que contenen."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die ausgewählten Pakete und die enthaltenen Sticker werden von diesem iPhone gelöscht."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -59413,22 +59331,16 @@
             "value" : "Hautatutako paketeak eta haietako eranskailuak iPhone honetatik ezabatuko dira."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminaranse deste iPhone os paquetes seleccionados e os seus adhesivos."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'eliminaràn d'aguest iPhone es paquets seleccionadi e es sòns adesius."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les packs sélectionnés et leurs autocollants seront supprimés de cet iPhone."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminaranse deste iPhone os paquetes seleccionados e os seus adhesivos."
           }
         },
         "it" : {
@@ -59437,46 +59349,10 @@
             "value" : "I pacchetti selezionati e i relativi sticker verranno eliminati da questo iPhone."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pachetele selectate și stickerele din ele vor fi șterse de pe acest iPhone."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os pacotes selecionados e os respetivos autocolantes serão apagados deste iPhone."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die ausgewählten Pakete und die enthaltenen Sticker werden von diesem iPhone gelöscht."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选贴纸包及其中的贴纸将从此 iPhone 上删除。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "選択したパックとパック内のステッカーがこのiPhoneから削除されます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вибрані набори та стікери з них буде видалено з цього iPhone."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбранные наборы и стикеры из них будут удалены с этого iPhone."
           }
         },
         "ko" : {
@@ -59485,10 +59361,134 @@
             "value" : "선택한 팩과 그 안의 스티커가 이 iPhone에서 삭제됩니다."
           }
         },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'eliminaràn d'aguest iPhone es paquets seleccionadi e es sòns adesius."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os pacotes selecionados e os respetivos autocolantes serão apagados deste iPhone."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pachetele selectate și stickerele din ele vor fi șterse de pe acest iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выбранные наборы и стикеры из них будут удалены с этого iPhone."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вибрані набори та стікери з них буде видалено з цього iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "所选贴纸包及其中的贴纸将从此 iPhone 上删除。"
+          }
+        }
+      }
+    },
+    "Add a GIF search key in Settings → Stickers and Emoji" : {
+      "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "S'eliminaran d'aquest iPhone els paquets seleccionats i els adhesius que contenen."
+            "value" : "Per cercar GIF, afegeix una clau a Ajustos › Adhesius i emojis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade una clave de búsqueda de GIF en Ajustes › Stickers y emojis"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehitu GIFak bilatzeko gako bat Ezarpenak › Eranskailuak eta emojiak atalean"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engade unha clave de busca de GIF en Axustes › Adhesivos e emojis"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hig ua clau de recèrca de GIF en Ajustaments › Adesius e emojis"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajoutez une clé de recherche de GIF dans Réglages › Autocollants et émojis"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi una chiave per la ricerca di GIF in Impostazioni › Sticker ed emoji"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaugă o cheie pentru căutarea de GIF-uri în Configurări › Stickere și emoji"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adicione uma chave de pesquisa de GIF em Definições › Autocolantes e emojis"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Füge unter Einstellungen › Sticker und Emojis einen Schlüssel für die GIF-Suche hinzu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“设置 › 贴纸与表情符号”中添加 GIF 搜索密钥"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「設定 › ステッカーと絵文字」でGIF検索用のキーを追加してください"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте ключ пошуку GIF у розділі «Параметри › Стікери та емодзі»"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте ключ для поиска GIF в разделе «Настройки › Стикеры и эмодзи»"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "설정 › 스티커 및 이모지에서 GIF 검색 키를 추가하세요"
           }
         }
       }

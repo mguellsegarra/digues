@@ -5,8 +5,6 @@ struct PrivacySettingsView: View {
     /// Received previews (off by default) and sent ones (on, like Parla); the chats and the composer read the same keys.
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
-    @AppStorage(InlineSearch.klipyKeyKey) private var klipyKey = ""
-    @AppStorage(InlineSearch.giphyKeyKey) private var giphyKey = ""
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -30,22 +28,6 @@ struct PrivacySettingsView: View {
             // Turning either off stops what is loading; the composer and the chats start again on their own.
             .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
-            Section {
-                TextField("KLIPY API Key", text: $klipyKey)
-                    .font(DiguesTypography.listRowTitle)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                TextField("GIPHY API Key", text: $giphyKey)
-                    .font(DiguesTypography.listRowTitle)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            } header: {
-                Text("GIF Search")
-            } footer: {
-                Text(
-                    "Type @gif or @pic and a search in a chat. GIF searches go from this device to KLIPY or GIPHY, using the key you add here instead of the built-in one; picture searches go to Openverse."
-                )
-            }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)

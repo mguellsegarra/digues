@@ -9,7 +9,7 @@ enum MediaPreferences {
     static var showsLargeEmoji: Bool { UserDefaults.standard.object(forKey: largeEmoji) as? Bool ?? true }
 }
 
-/// Appearance's two media rows; place inside a `Section`.
+/// Appearance's media row; place inside a `Section`.
 struct AppearanceMediaRows: View {
     var body: some View {
         TabNavigationLink {
@@ -17,23 +17,18 @@ struct AppearanceMediaRows: View {
         } label: {
             Text("Animations")
         }
-        TabNavigationLink {
-            StickerSettingsView()
-        } label: {
-            Text("Stickers and Emoji")
-        }
-        // Scanned before the screen opens, so its first frame has the packs.
-        .onAppear { StickerLibrary.shared.reload() }
     }
 }
 
-/// Appearance → Stickers and Emoji, also opened as a sheet from the composer panel's settings button: large emoji, pack
-/// order, and the sticker packs on this iPhone, which Edit selects, reorders, deletes and shares.
+/// Settings → Stickers and Emoji, also opened as a sheet from the composer panel's settings button: large emoji, pack
+/// order, the sticker packs on this iPhone (Edit selects, reorders, deletes and shares them) and the GIF search keys.
 struct StickerSettingsView: View {
     /// In the panel's sheet: a close button, and packs open inside the sheet.
     var isSheet = false
     @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
     @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
+    @AppStorage(InlineSearch.klipyKeyKey) private var klipyKey = ""
+    @AppStorage(InlineSearch.giphyKeyKey) private var giphyKey = ""
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
@@ -87,6 +82,25 @@ struct StickerSettingsView: View {
                     "To keep a sticker, touch and hold it in a chat and choose Add to Stickers. To import a download, unzip it in Files and pick its folder."
                 )
                 .font(DiguesTypography.listSectionFooter)
+            }
+            if !editMode.isEditing {
+                Section {
+                    TextField("KLIPY API Key", text: $klipyKey)
+                        .font(DiguesTypography.listRowTitle)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    TextField("GIPHY API Key", text: $giphyKey)
+                        .font(DiguesTypography.listRowTitle)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                } header: {
+                    Text("GIF Search")
+                } footer: {
+                    Text(
+                        "Type @gif or @pic and a search in a chat. GIF searches go from this device to KLIPY or GIPHY, using the key you add here instead of the built-in one; picture searches go to Openverse."
+                    )
+                    .font(DiguesTypography.listSectionFooter)
+                }
             }
         }
         .appearanceList()

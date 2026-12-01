@@ -52,7 +52,7 @@ struct InlinePage: Sendable {
     let next: Int?
 }
 
-/// GIFs come from KLIPY or GIPHY: a key typed in Privacy settings wins over the built-in ones (Digues.xcconfig), KLIPY
+/// GIFs come from KLIPY or GIPHY: a key typed in Stickers and Emoji settings wins over the built-in ones (Digues.xcconfig), KLIPY
 /// before GIPHY. Pictures come from Openverse, which needs no key. Requests go straight from the device, as the providers require.
 enum InlineSearch {
     nonisolated static let klipyKeyKey = "klipyAPIKey"
@@ -84,7 +84,7 @@ enum InlineSearch {
         case .klipy: String(localized: "Search KLIPY")
         case .giphy: String(localized: "Search GIPHY")
         case .openverse: String(localized: "Search Openverse")
-        case nil: String(localized: "Add a GIF search key in Privacy settings")
+        case nil: String(localized: "Add a GIF search key in Settings → Stickers and Emoji")
         }
     }
 
