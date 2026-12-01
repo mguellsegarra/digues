@@ -33,6 +33,7 @@ final class ChatStore {
     /// An older message whose page is loaded instead of the newest (a pinned message or search result to jump to),
     /// until the reader returns.
     private var includedId: Int?
+    private var loadedAnchor: Int?
     /// Bumped when a sent message is shown, so a load that read the id list before it can't drop it again.
     private var localGeneration = 0
     /// Row key per sent message: the pending id its row was first shown with, so the history keeps that cell.
@@ -46,7 +47,7 @@ final class ChatStore {
     private var requestedDownloads: Set<Int> = []
 
     init(
-        client: any CoreClient, accountId: Int, chatId: Int,
+        client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
         prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) },
         linkPreviewDefaults: UserDefaults = .standard
     ) {
@@ -55,6 +56,7 @@ final class ChatStore {
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
+        self.includedId = messageId
     }
 
     func handle(_ event: CoreEvent) {
@@ -147,7 +149,8 @@ final class ChatStore {
 
     /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.
     func include(_ messageId: Int) {
-        guard !messages.contains(where: { $0.id == messageId }) else { return }
+        guard messageId != includedId else { return }
+        if loadedAnchor == includedId, messages.contains(where: { $0.id == messageId }) { return }
         includedId = messageId
         reload()
     }
@@ -266,7 +269,14 @@ final class ChatStore {
             if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat,
                 let contactId = chat.contactIds?.first(where: { $0 != 1 })
             {
-                peer = try? await client.peerContact(accountId: accountId, contactId: contactId)
+                do {
+                    peer = try await client.peerContact(accountId: accountId, contactId: contactId)
+                } catch {
+                    if peer?.id != contactId { peer = nil }
+                    Log.warning("loading chat contact failed: \(error)")
+                }
+            } else {
+                peer = nil
             }
             // Read before the chat is set: the composer appears with it and takes the draft as it is created.
             if self.chat == nil, let saved = try? await client.getDraft(accountId: accountId, chatId: chatId) {
@@ -281,16 +291,20 @@ final class ChatStore {
             self.chat = chat
             let generation = localGeneration
             let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)
-            let start = Self.pageStart(ids, pageSize: pageSize, including: includedId)
+            let destination = includedId
+            let start = Self.pageStart(ids, pageSize: pageSize, including: destination)
             let end = min(ids.count, start + pageSize)
             let page = Array(ids[start..<end])
             let results = try await client.getMessages(accountId: accountId, messageIds: page)
             let loaded = page.compactMap { id -> ChatMessage? in
                 if case .message(let message) = results[id] { message.showingPendingAttachment() } else { nil }
             }
-            await prepare(loaded.suffix(Self.preparedRows))
-            // A send changed the rows while this load was suspended: load again instead of overwriting them.
-            guard generation == localGeneration else { return reload() }
+            let warmEnd =
+                destination.flatMap { id in loaded.firstIndex(where: { $0.id == id }) }
+                .map { min(loaded.count, max(Self.preparedRows, $0 + Self.preparedRows / 2)) } ?? loaded.count
+            await prepare(loaded[..<warmEnd].suffix(Self.preparedRows))
+            // A send or a second jump supersedes the page that was being prepared.
+            guard generation == localGeneration, destination == includedId else { return reload() }
             // Core has no download limit, so a waiting attachment loads on its own: ask now so it shows the loading
             // ring instead of a download button.
             for message in loaded
@@ -310,6 +324,7 @@ final class ChatStore {
                 ? []
                 : inFlight.values.sorted { $0.id > $1.id }
                     .filter { sentIds[$0.id].map { !loadedIds.contains($0) } ?? true }
+            loadedAnchor = destination
             messages = loaded + sending
             let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
             let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -348,7 +363,7 @@ extension ChatMessage {
 }
 
 extension ChatStore {
-    /// Newest rows whose pictures and voice waveforms are decoded before they are shown.
+    /// Rows around the destination whose pictures and voice waveforms are decoded before they are shown.
     static let preparedRows = 30
 
     /// Decodes what the rows' first frame needs (thumbnails, voice duration and waveform), so a row never appears

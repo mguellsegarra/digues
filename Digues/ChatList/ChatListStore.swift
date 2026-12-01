@@ -23,7 +23,7 @@ final class ChatListStore {
                 x.id == y.id && x.lastUpdated == y.lastUpdated && x.summaryText2 == y.summaryText2
                     && x.summaryText1 == y.summaryText1 && x.freshMessageCounter == y.freshMessageCounter
                     && x.isPinned == y.isPinned && x.isMuted == y.isMuted && x.summaryStatus == y.summaryStatus
-                    && x.name == y.name && x.avatarPath == y.avatarPath
+                    && x.name == y.name && x.color == y.color && x.avatarPath == y.avatarPath
             case let (.archive(u1, n1), .archive(u2, n2)): u1 == u2 && n1 == n2
             default: false
             }
@@ -33,13 +33,20 @@ final class ChatListStore {
     let accountId: Int
     /// The Archived Chats screen lists only archived chats (DC_GCL_ARCHIVED_ONLY).
     let archived: Bool
-    private(set) var rows: [Row] = []
+    private(set) var rows: [Row] = [] {
+        didSet {
+            guard !archived else { return }
+            let chats = rows.compactMap(\.chat).filter { !$0.isContactRequest }
+            let people = chats.filter { $0.chatType == "Single" && !$0.isSelfTalk && !$0.isDeviceTalk && $0.lastUpdated != nil }
+            searchSuggestions = Array(
+                (people.isEmpty ? chats : people).sorted { ($0.lastUpdated ?? 0) > ($1.lastUpdated ?? 0) }.prefix(20))
+        }
+    }
+    private(set) var searchSuggestions: [ChatListItem] = []
     private(set) var isLoaded = false
     /// Unread messages in unmuted chats of the whole list, search or not (the Chats tab badge).
     private(set) var unread = 0
     private(set) var error: String?
-    /// Chat search: core matches chat names and message text.
-    var query = "" { didSet { if query != oldValue { reload() } } }
     let client: any CoreClient
     private let reloader = Coalescer()
     /// Newest archived chats, for the Archived Chats row and its long-press preview.
@@ -78,12 +85,9 @@ final class ChatListStore {
 
     func load() async {
         let edit = edits
-        let search = query.trimmingCharacters(in: .whitespaces)
         do {
             let flags = archived ? 0x01 : nil  // DC_GCL_ARCHIVED_ONLY
-            let entries = try await client.getChatlistEntries(
-                accountId: accountId, listFlags: flags,
-                queryString: search.isEmpty ? nil : search)
+            let entries = try await client.getChatlistEntries(accountId: accountId, listFlags: flags)
             let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: entries)
             var archiveRow: Row?
             var top: [ChatListItem] = []
@@ -98,33 +102,22 @@ final class ChatListStore {
                 }
             }
             // Mid-batch core's archive row names only some of the chats: keep the local one until the batch settles.
-            if !leaving.isEmpty, search.isEmpty, case .archive? = rows.first {
+            if !leaving.isEmpty, case .archive? = rows.first {
                 archiveRow = rows.first
                 top = archivedTop
             }
             // Core appends the archive link; it goes on top of the list.
             let newRows = (archiveRow.map { [$0] } ?? []) + chats
-            let newUnread: Int
-            if search.isEmpty {
-                newUnread = Self.unread(chats)
-            } else {
-                let all = try await client.getChatlistEntries(accountId: accountId, listFlags: flags)
-                let allItems = try await client.getChatlistItemsByEntries(accountId: accountId, entries: all)
-                newUnread = Self.unread(
-                    all.compactMap {
-                        if case .chat(let item) = allItems[$0], !leaving.contains(item.id) { .chat(item) } else { nil }
-                    })
-            }
-            guard edit == edits, search == query.trimmingCharacters(in: .whitespaces) else { return }
-            if search.isEmpty { archivedTop = top }
-            unread = newUnread
+            guard edit == edits else { return }
+            archivedTop = top
+            unread = Self.unread(chats)
             if newRows != rows {
                 withAnimation(isLoaded ? DiguesMotion.standardSpring : nil) { rows = newRows }
             }
             isLoaded = true
             error = nil
         } catch {
-            guard edit == edits, search == query.trimmingCharacters(in: .whitespaces) else { return }
+            guard edit == edits else { return }
             self.error = error.localizedDescription
         }
     }
@@ -149,10 +142,10 @@ final class ChatListStore {
         edits += 1
         let (newRows, top) = Self.removing(
             chatId, from: rows, archivedTop: archivedTop,
-            archiving: archiving && query.isEmpty)  // searches show no Archived Chats row
+            archiving: archiving)
         archivedTop = top
         withAnimation(DiguesMotion.standardSpring) { rows = newRows }
-        if query.isEmpty { unread = Self.unread(newRows) }
+        unread = Self.unread(newRows)
     }
 
     /// The list without `chatId`; archiving also puts the Archived Chats row on top the way core will draw it.

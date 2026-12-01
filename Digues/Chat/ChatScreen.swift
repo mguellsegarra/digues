@@ -9,9 +9,10 @@ struct ChatScreen: View {
     let store: ChatStore
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     var seed: ChatListItem? = nil
+    var initialMessageId: Int? = nil
 
     var body: some View {
-        ChatScreenContent(session: session, store: store, seed: seed)
+        ChatScreenContent(session: session, store: store, seed: seed, initialMessageId: initialMessageId)
             .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId))
     }
 }
@@ -25,10 +26,20 @@ private struct ChatScreenContent: View {
     @State private var showsAttachments = false
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
+    @State private var searchJump: ChatHistoryView.SearchJump?
+    @State private var dateTarget: Int?
+    @State private var search: ChatSearch?
+    @State private var departingSearch: ChatSearch?
+    @State private var listPhase = ResultListPhase.hidden
+    @State private var searchRetry = 0
+    @State private var searchFocusReady = true
     @Environment(\.tabRouter) private var tabRouter
     @State private var loadingInfo = false
     /// The profile's store, loaded before its first push and kept for later ones.
     @State private var infoStore: PeerInfoStore?
+    @State private var infoPhoto: PeerInfoPhoto?
+    @State private var photoPreparation: (request: PhotoRequest, task: Task<Void, Never>)?
+    @State private var infoPreparation: Task<Void, Never>?
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
@@ -36,11 +47,14 @@ private struct ChatScreenContent: View {
     @State private var actions = ChatActions()
     @State private var keyboardHold = KeyboardHold()
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
-    init(session: CoreSession, store: ChatStore, seed: ChatListItem? = nil) {
+    init(session: CoreSession, store: ChatStore, seed: ChatListItem?, initialMessageId: Int?) {
         self.session = session
         self.seed = seed
         self.store = store
+        _jumpTarget = State(initialValue: initialMessageId)
         _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
     }
 
@@ -51,24 +65,80 @@ private struct ChatScreenContent: View {
                     store.messages, isGroup: store.chat?.chatType == "Group",
                     rowKeys: store.rowKeys),
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
-                actions: actions, jumpTarget: $jumpTarget, hasNewer: store.hasNewer,
+                actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer,
+                searchQuery: search.map { $0.filter.isEmpty ? "" : $0.resolved?.query ?? "" },
+                matchedIds: search?.matchedIds ?? [], searchJump: searchJump,
+                showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
+                keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() }
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
+            .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
+            .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: listPhase.inFront)
+            .accessibilityHidden(listPhase.inFront)
+            .allowsHitTesting(!listPhase.inFront)
+            .overlay {
+                if let search = search ?? departingSearch, search.showsList || listPhase != .hidden {
+                    ChatSearchResults(
+                        client: session.client, accountId: store.accountId, search: search,
+                        insets: geometry.safeAreaInsets, select: chooseMatch
+                    )
+                    .id(search.resolved)
+                    .scaleEffect(listPhase.inFront || reduceMotion ? 1 : 0.95)
+                    .animation(
+                        reduceMotion ? nil : .spring(duration: listPhase.inFront ? 0.4 : 0.3, bounce: 0), value: listPhase.inFront
+                    )
+                    .blur(radius: listPhase.inFront || reduceMotion ? 0 : 30)
+                    .opacity(listPhase.inFront ? 1 : 0)
+                    .allowsHitTesting(listPhase.inFront && self.search === search && search.showsList && search.isCurrent)
+                    .accessibilityHidden(!listPhase.inFront)
+                }
+            }
             .ignoresSafeArea()
+            .overlay(alignment: .bottomTrailing) {
+                if let search, !search.filter.isEmpty, !search.ids.isEmpty, !search.showsList {
+                    ChatSearchArrows(sideInset: searchSideInset, search: search, select: chooseMatch)
+                }
+            }
+            .overlay(alignment: .top) {
+                if let search {
+                    let top = (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) + SearchPill.activeTopInset
+                    searchField(search).offset(y: top - geometry.frame(in: .global).minY)
+                }
+            }
         }
+        .background { NavigationBarPassthrough(isActive: search != nil) }
         .background { ChatWallpaperView().ignoresSafeArea() }
-        .safeAreaInset(edge: .top, spacing: 0) { topBars }
-        .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
+        .safeAreaInset(edge: .top, spacing: 0) { if search == nil { topBars } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            ZStack(alignment: .bottom) {
+                bottomBar
+                if let search {
+                    ChatSearchPanel(
+                        client: session.client, accountId: store.accountId, chatId: store.chatId,
+                        isGroup: store.chat?.chatType == "Group", knownMembers: infoStore?.members ?? [], search: search,
+                        sideInset: searchSideInset, closeToKeyboard: keyboardHold.isPresented,
+                        jump: { jumpTarget = $0 },
+                        openDay: { id in
+                            dateTarget = id
+                            searchJump = nil
+                            jumpTarget = id
+                        }, retry: { searchRetry += 1 })
+                }
+            }
+        }
         .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
-        .navigationTitle(store.chat?.name ?? "")
+        .navigationTitle(search == nil ? store.chat?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(search != nil)
         .toolbar {
-            // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-            ToolbarItem(placement: .principal) { header }
-                .sharedBackgroundVisibility(.hidden)
-            ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+            if search == nil {
+                // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
+                ToolbarItem(placement: .principal) { header }
+                    .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+            }
         }
         .environment(\.chatActions, actions)
         .sheet(isPresented: $showsAttachments) {
@@ -86,13 +156,30 @@ private struct ChatScreenContent: View {
         }
         .quickLookPreview($quickLookURL)
         .onChange(of: theme, initial: true) { bindActions() }
-        .onChange(of: jumpTarget) { _, id in if let id { store.include(id) } }
+        .onChange(of: presentsList) { _, visible in animateResultList(visible) }
+        .onChange(of: search?.filter) { dateTarget = nil }
+        .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
+        .task(id: SearchRequest(filter: search?.filter, revision: search?.revision, retry: searchRetry)) {
+            guard let search else { return }
+            let previous = search.selected
+            if let id = await search.resolve(
+                session.client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages),
+                !Task.isCancelled, self.search === search, !search.showsList, id != previous
+            {
+                searchJump = .init(id: id, towardOlder: previous.map { id < $0 } ?? true)
+                jumpTarget = id
+            }
+        }
         // A draft read after the push (slow preload) still restores its reply.
         .onChange(of: store.draftReply?.id) {
             if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
         }
-        .coreEvents(session.events) { [store] in store.handle($0) }
+        .coreEvents(session.events) { event in
+            store.handle(event)
+            search?.handle(event, accountId: store.accountId, chatId: store.chatId)
+        }
         .onAppear { store.isVisible = true }
+        .task(id: photoRequest) { await preparePhoto(photoRequest)?.value }
         .task {
             // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
             // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
@@ -101,7 +188,101 @@ private struct ChatScreenContent: View {
             }
             store.reload()
         }
-        .onDisappear { store.isVisible = false }
+        .onDisappear {
+            store.isVisible = false
+            infoPreparation?.cancel()
+            photoPreparation?.task.cancel()
+            photoPreparation = nil
+            loadingInfo = false
+        }
+    }
+
+    private enum ResultListPhase {
+        case hidden, appearing, visible, disappearing
+        var inFront: Bool { self == .appearing || self == .visible }
+    }
+
+    private var presentsList: Bool {
+        guard let search, search.showsList, !search.filter.isEmpty else { return false }
+        return search.listReady || listPhase.inFront
+    }
+
+    private var searchSideInset: CGFloat { horizontalSizeClass == .compact && !keyboardHold.isPresented ? 26 : 8 }
+
+    private func animateResultList(_ visible: Bool) {
+        let next: ResultListPhase = visible ? .appearing : .disappearing
+        withAnimation(reduceMotion ? nil : .easeOut(duration: visible ? 0.2 : 0.3)) {
+            listPhase = next
+        } completion: {
+            guard listPhase == next else { return }
+            listPhase = visible ? .visible : .hidden
+            if !visible { departingSearch = nil }
+        }
+    }
+
+    private struct SearchRequest: Equatable {
+        let filter: ChatSearch.Filter?
+        let revision: Int?
+        let retry: Int
+    }
+
+    private var historyTarget: Binding<Int?> {
+        Binding(
+            get: { jumpTarget },
+            set: { target in
+                if target == nil, let id = jumpTarget {
+                    search?.didShowMessage(id)
+                    if id == dateTarget { closeSearch() }
+                    searchJump = nil
+                }
+                jumpTarget = target
+            })
+    }
+
+    private func searchField(_ search: ChatSearch) -> some View {
+        @Bindable var search = search
+        return SearchPill(
+            query: $search.query,
+            isActive: Binding(get: { self.search != nil }, set: { if !$0 { closeSearch() } }),
+            placeholder: "Search this chat",
+            token: search.sender.map { $0.id == 1 ? String(localized: "You") : $0.displayName },
+            removeToken: { search.sender = nil }, focusReady: searchFocusReady, clearTint: theme.chrome.navBarPrimaryText)
+    }
+
+    private func openSearch(focusReady: Bool = true) {
+        searchFocusReady = focusReady
+        departingSearch = nil
+        listPhase = .hidden
+        UIApplication.shared.dismissKeyboard()
+        search = ChatSearch()
+    }
+
+    private func closeSearch() {
+        guard let closing = search else { return }
+        UIApplication.shared.dismissKeyboard()
+        dateTarget = nil
+        searchJump = nil
+        jumpTarget = nil
+        departingSearch = closing
+        withAnimation(reduceMotion ? nil : DiguesMotion.standardSpring, completionCriteria: .removed) {
+            search = nil
+        } completion: {
+            if departingSearch === closing { departingSearch = nil }
+        }
+    }
+
+    private func chooseMatch(_ index: Int) {
+        guard let search else { return }
+        let previous = search.index
+        guard let id = search.choose(index) else { return }
+        if search.showsList {
+            UIApplication.shared.dismissKeyboard()
+            searchJump = nil
+        } else {
+            searchJump = .init(id: id, towardOlder: index > previous)
+        }
+        if jumpTarget == id, store.error != nil { store.reload() }
+        jumpTarget = id
     }
 
     private var replyTarget: ChatMessage? {
@@ -205,13 +386,19 @@ private struct ChatScreenContent: View {
 
     /// The title and status sit in their own glass capsule between the back and avatar buttons.
     private var header: some View {
-        Button {
-            openInfo(expandAvatar: false)
-        } label: {
-            headerLabel
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens the profile")
+        headerLabel
+            .gesture(
+                LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
+                    switch value {
+                    case .first: openSearch()
+                    case .second: openInfo(expandAvatar: false)
+                    }
+                }
+            )
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { openInfo(expandAvatar: false) }
+            .accessibilityAction(named: "Search") { openSearch() }
+            .accessibilityHint("Opens the profile")
     }
 
     /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
@@ -238,27 +425,69 @@ private struct ChatScreenContent: View {
 
     private func openInfo(expandAvatar: Bool) {
         guard let chat = store.chat, !chat.isDeviceChat, !loadingInfo else { return }
-        if let infoStore {
-            showInfo(infoStore, expandAvatar: expandAvatar)
+        let request = photoRequest
+        let pendingPhoto = preparePhoto(request)
+        if let infoStore, pendingPhoto == nil {
+            showInfo(infoStore, photo: infoPhoto, expandAvatar: expandAvatar)
             return
         }
         loadingInfo = true
-        let info = PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
-        Task {
-            await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group") }
+        let needsInfo = infoStore == nil
+        let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        infoPreparation = Task {
+            if needsInfo { await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group") } }
+            await pendingPhoto?.value
+            if request != photoRequest, !Task.isCancelled { await preparePhoto(photoRequest)?.value }
+            guard !Task.isCancelled else { return }
             infoStore = info
             loadingInfo = false
-            showInfo(info, expandAvatar: expandAvatar)
+            showInfo(info, photo: infoPhoto?.path == photoRequest.path ? infoPhoto : nil, expandAvatar: expandAvatar)
         }
     }
 
-    private func showInfo(_ info: PeerInfoStore, expandAvatar: Bool) {
+    private struct PhotoRequest: Equatable {
+        let accountId: Int
+        let path: String?
+        let width: CGFloat
+    }
+
+    private var photoRequest: PhotoRequest {
+        PhotoRequest(
+            accountId: store.accountId, path: PeerInfoPhoto.path(chat: store.chat, peer: store.peer),
+            width: UIApplication.shared.activeWindow?.bounds.width ?? 0)
+    }
+
+    private func preparePhoto(_ request: PhotoRequest) -> Task<Void, Never>? {
+        if let photoPreparation, photoPreparation.request == request { return photoPreparation.task }
+        photoPreparation?.task.cancel()
+        photoPreparation = nil
+        if let infoPhoto, infoPhoto.path == request.path, infoPhoto.width == request.width { return nil }
+        infoPhoto = nil
+        guard let path = request.path, request.width > 0 else { return nil }
+        let task = Task {
+            let image = await PeerInfoPhoto.load(path: path, width: request.width)
+            guard !Task.isCancelled, request == photoRequest else { return }
+            infoPhoto = image
+            photoPreparation = nil
+        }
+        photoPreparation = (request, task)
+        return task
+    }
+
+    private func showInfo(_ info: PeerInfoStore, photo: PeerInfoPhoto?, expandAvatar: Bool) {
         tabRouter?.push(
-            PeerInfoScreen(session: session, chatStore: store, store: info, expandAvatar: expandAvatar) { id in
+            PeerInfoScreen(
+                session: session, chatStore: store, store: info, photo: photo, expandAvatar: expandAvatar,
+                onSearch: {
+                    openSearch(focusReady: false)
+                    tabRouter?.returnHere { searchFocusReady = true }
+                }
+            ) { id in
                 jumpTarget = id
                 tabRouter?.returnHere()
             }.environment(\.chatActions, actions)
-                .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)))
+                .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)),
+            zoomFrom: expandAvatar ? .avatar : .title, needsInitials: photo == nil)
     }
 
     private var headerLabel: some View {
@@ -277,9 +506,10 @@ private struct ChatScreenContent: View {
         .frame(height: 44)
         .contentShape(Capsule())
         .diguesGlassPill(.panel, interactive: true)
+        .background { ProfileZoomSource(router: tabRouter, kind: .title) }
         // The bar slides the title in from the trailing edge; it materializes on the way so it never sits
         // crisp over the previous screen's trailing button.
-        .opacity(headerShown ? 1 : 0)
+        .opacity(headerShown && tabRouter?.profileSources.inFlight != true ? 1 : 0)
         .blur(radius: headerShown ? 0 : 6)
         .onAppear { withAnimation(.easeOut(duration: 0.16).delay(0.07)) { headerShown = true } }
     }
@@ -292,6 +522,8 @@ private struct ChatScreenContent: View {
             openInfo(expandAvatar: true)
         } label: {
             avatar.frame(width: 44, height: 44).contentShape(Circle())
+                .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
+                .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Profile")
@@ -316,27 +548,33 @@ private struct ChatScreenContent: View {
 
     @ViewBuilder private var avatar: some View {
         if let chat = store.chat {
-            avatar(id: chat.id, name: chat.name, image: chat.profileImage, device: chat.isDeviceChat, saved: chat.isSelfTalk)
+            avatar(
+                id: chat.id, name: chat.name, coreColor: chat.avatarContactColor, image: chat.profileImage,
+                device: chat.isDeviceChat, saved: chat.isSelfTalk)
         } else if let seed {
-            avatar(id: seed.id, name: seed.name, image: seed.avatarPath, device: seed.isDeviceTalk, saved: seed.isSelfTalk)
+            avatar(
+                id: seed.id, name: seed.name, coreColor: seed.avatarContactColor, image: seed.avatarPath,
+                device: seed.isDeviceTalk, saved: seed.isSelfTalk)
         }
     }
 
-    @ViewBuilder private func avatar(id: Int, name: String, image: String?, device: Bool, saved: Bool) -> some View {
+    @ViewBuilder private func avatar(id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool)
+        -> some View
+    {
         if device {
             AvatarView(style: .deviceMessages, size: 38)
         } else if saved {
             AvatarView(style: .savedMessages, size: 38)
         } else {
             AvatarView(
-                id: id, name: name,
+                id: id, name: name, coreColor: coreColor,
                 image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
         }
     }
 
     /// Device chat is read-only: a glass pill shows where the composer would be.
     @ViewBuilder private var bottomBar: some View {
-        if store.chat?.isDeviceChat == true {
+        if store.chat?.isDeviceChat == true, search == nil {
             Text("Messages from Digues about your profile")
                 .font(DiguesTypography.servicePill)
                 .foregroundStyle(.primary.opacity(0.85))
@@ -349,7 +587,7 @@ private struct ChatScreenContent: View {
                 .padding(.bottom, 8)
         } else if store.chat?.canSend == true {
             ComposerBar(
-                mode: $composerMode, draft: store.draft ?? "",
+                mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                 onSendText: { text, mode, hidesLinkPreview in
                     await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview)
                 },
@@ -540,6 +778,14 @@ enum HistoryItem: Identifiable {
         case .day(_, let firstMessageId): "day-\(firstMessageId)"
         case .service(let id, _): "msg-\(id)"
         case .message(_, _, _, _, _, let key): "msg-\(key)"
+        }
+    }
+
+    var messageId: Int? {
+        switch self {
+        case .day: nil
+        case .service(let id, _): id
+        case .message(let message, _, _, _, _, _): message.id
         }
     }
 

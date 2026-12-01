@@ -39,7 +39,7 @@ struct ChatPicker: View {
             AvatarView(style: .savedMessages, size: 40)
         } else {
             AvatarView(
-                id: chat.id, name: chat.name,
+                id: chat.id, name: chat.name, coreColor: chat.avatarContactColor,
                 image: chat.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 40)
         }
     }

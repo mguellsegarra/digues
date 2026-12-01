@@ -142,11 +142,14 @@ private struct InlineMarkupText: View {
     let textColor: Color
     let linkColor: Color
     @Binding var revealed: Bool
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.historySearchQuery) private var searchQuery
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let text = Self.text(
-            inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed
+            inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
+            query: searchQuery
         )
         .font(MessageTextStyle.font([], base: base))
         .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
@@ -162,10 +165,13 @@ private struct InlineMarkupText: View {
                     SpoilerRenderer(
                         progress: revealed ? 1 : 0,
                         time: timeline.date.timeIntervalSinceReferenceDate,
-                        dust: textColor))
+                        dust: textColor,
+                        search: searchQuery.isEmpty ? nil : SearchMatchRenderer(isDark: theme.isDark)))
             }
             .gesture(TapGesture().onEnded { withAnimation(.easeOut(duration: 0.4)) { revealed = true } }, isEnabled: !revealed)
             .accessibilityAction(named: "Reveal Spoiler") { revealed = true }
+        } else if !searchQuery.isEmpty {
+            text.textRenderer(SearchMatchRenderer(isDark: theme.isDark))
         } else {
             text
         }
@@ -173,22 +179,22 @@ private struct InlineMarkupText: View {
 
     static func text(
         _ inline: MessageMarkup.Inline, base: CGFloat, textColor: Color, linkColor: Color,
-        hidingSpoilers: Bool
+        hidingSpoilers: Bool, query: String
     ) -> Text {
         let source = inline.text as NSString
         guard inline.hasSpoiler else {
             // One AttributedString draws faster than a chain of Texts.
-            return Text(
-                inline.runs.reduce(into: AttributedString()) {
-                    $0 += piece($1, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: false)
-                })
+            let styled = inline.runs.reduce(into: AttributedString()) {
+                $0 += piece($1, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: false)
+            }
+            return styled.markingSearch(query)
         }
         return inline.runs.reduce(Text(verbatim: "")) { result, run in
             let spoiler = run.style.contains(.spoiler)
-            let text = Text(
-                piece(
-                    run, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: spoiler && hidingSpoilers
-                ))
+            let styled = piece(
+                run, source: source, base: base, linkColor: linkColor, textColor: textColor,
+                hidden: spoiler && hidingSpoilers)
+            let text = spoiler && hidingSpoilers ? Text(styled) : styled.markingSearch(query)
             return Text("\(result)\(spoiler ? text.customAttribute(SpoilerMark()) : text)")
         }
     }
@@ -223,6 +229,7 @@ struct SpoilerRenderer: TextRenderer {
     var progress: Double
     var time: Double
     var dust: Color
+    var search: SearchMatchRenderer?
 
     var animatableData: Double {
         get { progress }
@@ -231,6 +238,7 @@ struct SpoilerRenderer: TextRenderer {
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
         for line in layout {
+            search?.drawBackground(for: line, in: &context)
             for run in line {
                 guard run[SpoilerMark.self] != nil else {
                     context.draw(run)
@@ -277,7 +285,9 @@ private struct CodeBlockView: View {
     let textColor: Color
     let accent: Color
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.diguesTheme) private var theme
     @State private var copied = false
+    @Environment(\.historySearchQuery) private var searchQuery
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -287,7 +297,8 @@ private struct CodeBlockView: View {
                     .foregroundStyle(accent)
                     .lineLimit(1)
             }
-            Text(highlighted)
+            highlighted.markingSearch(searchQuery)
+                .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                 .font(.system(size: (base * 0.82).rounded(), design: .monospaced))
                 .foregroundStyle(textColor)
         }

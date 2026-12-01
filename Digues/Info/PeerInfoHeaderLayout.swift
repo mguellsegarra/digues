@@ -1,77 +1,86 @@
 import CoreGraphics
 
-/// Where the peer info header's avatar, title and subtitle sit for a scroll offset, in screen points.
-///
-/// Collapsed, a 100pt round avatar sits 22pt under the status bar with the title and status centred under it. Scrolling
-/// up moves them with the list while the avatar shrinks to 0.55 and the title to 0.6, until the title locks at the
-/// navigation bar's centre and stays there as the bar title. Expanded, the photo fills the width (plus the 98pt band
-/// the action buttons sit on) and the title and status move to its lower left, the title at 0.8.
+/// The portrait, labels and scroll content share one expansion fraction, including when a drag reverses the spring.
 struct PeerInfoHeaderLayout {
     var width: CGFloat
     var screenHeight: CGFloat
-    /// The status bar band the header lays out under (54pt on Dynamic Island iPhones).
     var statusBar: CGFloat
-    /// The list's offset from rest: negative while pulled down past the top.
     var offset: CGFloat
-    var isExpanded: Bool
+    var expansion: CGFloat
     var hasSubtitle: Bool
+    var titleHeight: CGFloat = 34
+    var subtitleHeight: CGFloat = 20
+    var actionHeight: CGFloat = 58
 
     static let avatarSize: CGFloat = 100
-    static let titleHeight: CGFloat = 34
-    static let subtitleHeight: CGFloat = 20
-    /// A pull past this distance expands the photo; a scroll of `collapseOffset` or more collapses it again.
     static let expandOffset: CGFloat = -32
     static let collapseOffset: CGFloat = 1
-    /// A drag released inside this distance from the top settles at the top or at it (the title is in the bar then).
     static let snapDistance: CGFloat = 140
-    /// The buttons' card height plus the 16pt under it.
-    static let buttonsBand: CGFloat = 74
+    static let bottomShade: CGFloat = 188
 
-    /// The expanded photo: square, but never taller than the screen less 61pt, plus the 98pt band under it.
-    var expandedHeight: CGFloat { min(width, screenHeight - 61) + 98 }
+    private var extraLabels: CGFloat { max(0, titleHeight - 34) + (hasSubtitle ? max(0, subtitleHeight - 20) : 0) }
+    private var extraActions: CGFloat { max(0, actionHeight - 58) }
+    private var buttonBand: CGFloat { actionHeight + 16 }
 
-    var avatarCenterRest: CGPoint { CGPoint(x: width / 2, y: statusBar + 22 + Self.avatarSize / 2) }
+    var expandedHeight: CGFloat { min(width, max(0, screenHeight - 61)) + 98 + extraActions + extraLabels }
+    var expansionFits: Bool { width <= screenHeight && screenHeight - expandedHeight >= 44 }
 
-    private var titleRestMidY: CGFloat {
-        if isExpanded {
-            return expandedHeight - 141 + (hasSubtitle ? 0 : 10) + Self.titleHeight * 0.8 / 2
-        }
-        return statusBar + 22 + Self.avatarSize + 9 + (hasSubtitle ? 0 : 11) + Self.titleHeight / 2
+    private func between(_ compact: CGFloat, _ expanded: CGFloat) -> CGFloat { compact + (expanded - compact) * expansion }
+
+    private var compactTitleCenter: CGFloat {
+        statusBar + 22 + Self.avatarSize + 9 + (hasSubtitle ? 0 : 11) + titleHeight / 2
     }
 
-    /// How far the list scrolls before the title locks in the bar.
-    var titleCollapseDistance: CGFloat { titleRestMidY - statusBar - 16 - (hasSubtitle ? 0 : 8) }
+    private var expandedTitleTop: CGFloat {
+        expandedHeight - 141 - extraActions - extraLabels + (hasSubtitle ? 0 : 10)
+    }
 
-    /// 0 at rest, 1 once the title has locked in the bar.
-    var collapseFraction: CGFloat { max(0, min(1, offset / titleCollapseDistance)) }
+    var titleCollapseDistance: CGFloat { compactTitleCenter - statusBar - 16 - (hasSubtitle ? 0 : 8) }
+    var collapseFraction: CGFloat { max(0, min(1, offset / max(1, titleCollapseDistance))) }
+    private var compactShift: CGFloat { -min(titleCollapseDistance, offset) }
 
-    private var titleOffset: CGFloat { -min(titleCollapseDistance, offset) }
-
-    var titleCenterY: CGFloat { titleRestMidY + titleOffset + 7 * collapseFraction }
-    var titleScale: CGFloat { isExpanded ? 0.8 : 1 - 0.4 * collapseFraction }
+    var titleCenterY: CGFloat {
+        between(compactTitleCenter + compactShift + 7 * collapseFraction, expandedTitleTop + titleHeight * 0.4 - offset)
+    }
 
     var subtitleCenterY: CGFloat {
-        if isExpanded {
-            return expandedHeight - 141 + Self.titleHeight * 0.8 + 2 + Self.subtitleHeight / 2 + titleOffset
-        }
-        return titleRestMidY + Self.titleHeight / 2 + 1 + Self.subtitleHeight / 2 + titleOffset - collapseFraction
+        let compact = compactTitleCenter + titleHeight / 2 + 1 + subtitleHeight / 2
+        let lockAdjustment = 1 + extraLabels / 2
+        return between(
+            compact + compactShift - lockAdjustment * collapseFraction,
+            expandedTitleTop + titleHeight * 0.8 + 2 + subtitleHeight / 2 - offset)
     }
 
-    var subtitleScale: CGFloat { isExpanded ? 1 : 1 - 0.2 * collapseFraction }
+    var titleScale: CGFloat { between(1 - (1 - 0.6 * 34 / max(34, titleHeight)) * collapseFraction, 0.8) }
+    var subtitleScale: CGFloat { between(1 - (1 - 0.8 * 20 / max(20, subtitleHeight)) * collapseFraction, 1) }
 
-    /// The round avatar follows the list and shrinks as the title collapses.
-    var avatarCenterY: CGFloat { avatarCenterRest.y - offset + 17 * collapseFraction }
+    func labelCenterX(width textWidth: CGFloat, scale: CGFloat) -> CGFloat {
+        between(width / 2, 16 + textWidth * scale / 2)
+    }
+
     var avatarScale: CGFloat { 1 - 0.45 * collapseFraction }
+    var compactAvatarCenterY: CGFloat { statusBar + 22 + Self.avatarSize / 2 - offset + 17 * collapseFraction }
 
-    /// The expanded photo stretches down with an overscroll, keeping its top at the screen's top.
-    var photoHeight: CGFloat { expandedHeight + max(0, -offset) }
-
-    /// Space from the top of the screen to the action buttons' top, at rest.
-    var buttonsTop: CGFloat {
-        isExpanded ? expandedHeight - Self.buttonsBand : statusBar + 44 + 35 + Self.avatarSize + 99 + 17 - Self.buttonsBand
+    var portraitFrame: CGRect {
+        let diameter = Self.avatarSize * avatarScale
+        let pull = max(0, -offset)
+        let stretchedWidth = width + pull
+        let stretchedHeight = expandedHeight * (1 + pull / max(1, width))
+        // Zoom the complete photo uniformly and align its bottom with the actions as the finger keeps pulling.
+        let expandedTop = expandedHeight + pull - stretchedHeight - max(0, offset) / 2
+        let size = CGSize(width: between(diameter, stretchedWidth), height: between(diameter, stretchedHeight))
+        return CGRect(
+            x: (width - size.width) / 2, y: between(compactAvatarCenterY - diameter / 2, expandedTop), width: size.width,
+            height: size.height)
     }
 
-    /// Where a drag released at `target` settles: inside the snap distance it goes to the top or to the collapsed title.
+    var portraitRadius: CGFloat { between(Self.avatarSize * avatarScale / 2, 0) }
+
+    /// The scroll view itself supplies the drag offset to all rows after this spacer.
+    var buttonsTop: CGFloat {
+        between(statusBar + 221 + extraLabels, expandedHeight - buttonBand)
+    }
+
     static func settledOffset(_ target: CGFloat) -> CGFloat {
         guard target > 0, target < snapDistance else { return target }
         return target < snapDistance / 2 ? 0 : snapDistance

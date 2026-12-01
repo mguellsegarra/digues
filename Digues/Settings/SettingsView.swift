@@ -8,20 +8,22 @@ struct SettingsProfile {
     /// nil when core couldn't be read, so saving never mistakes that for an empty bio.
     var bio: String?
     var avatar: UIImage?
+    var color: String?
 
     static func load(_ client: RPCClient, accountId: Int) async -> Self {
         async let name = client.getConfig(accountId: accountId, key: "displayname")
         async let bio = client.getConfig(accountId: accountId, key: "selfstatus")
         async let addresses = client.listTransports(accountId: accountId)
         async let ownContact = client.getContact(accountId: accountId, contactId: 1)
-        let path = (try? await ownContact)?.profileImage
+        let contact = try? await ownContact
         var readBio: String?
         do { readBio = try await bio ?? "" } catch { Log.warning("reading the bio failed: \(error)") }
         return Self(
             name: (try? await name) ?? "",
             address: (try? await addresses)?.map(\.addr).joined(separator: "\n") ?? "",
             bio: readBio,
-            avatar: path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) })
+            avatar: contact?.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+            color: contact?.color)
     }
 }
 
@@ -80,7 +82,9 @@ struct SettingsView: View {
     private var header: some View {
         Section {
             VStack(spacing: 0) {
-                AvatarView(id: accountId, name: profile.name, image: profile.avatar, size: DiguesMetrics.Settings.avatarSize)
+                AvatarView(
+                    id: accountId, name: profile.name, coreColor: profile.color, image: profile.avatar,
+                    size: DiguesMetrics.Settings.avatarSize)
                 // Both modes keep the header's height, so the avatar stays put while edit mode crossfades.
                 ZStack(alignment: .top) {
                     VStack(spacing: 0) {

@@ -17,6 +17,15 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @Binding var jumpTarget: Int?
     /// The items stop short of the newest message (a jump into older history).
     var hasNewer = false
+    var searchQuery: String?
+    var matchedIds: Set<Int> = []
+    struct SearchJump {
+        let id: Int
+        let towardOlder: Bool
+    }
+    var searchJump: SearchJump?
+    var showsSearchList = false
+    var keepsSearchPosition = false
     /// A user scroll ended at the items' newest end.
     var onReachEnd: () -> Void = {}
     /// The scroll-to-newest button was tapped.
@@ -29,13 +38,16 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ controller: ChatHistoryViewController, context: Context) {
+        controller.setHistoryHidden(showsSearchList)
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
-        controller.setInsets(top: topInset, bottom: bottomInset)
-        controller.apply(items, hasNewer: hasNewer, jumpTarget: $jumpTarget)
+        controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
+        controller.apply(
+            items, hasNewer: hasNewer, searchQuery: searchQuery, matchedIds: matchedIds,
+            searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump, jumpTarget: $jumpTarget)
     }
 }
 
@@ -63,6 +75,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var readingAnchor: (id: String, displacement: CGFloat)?
     private var scrollingToNewest = false
     private var hasNewer = false
+    private var searchQuery: String?
+    private var matchedIds: Set<Int> = []
+    private var flashAfterScroll: String?
+    private var centeredSearchRow: String?
     /// The button was tapped on a page that stops short: pin to the newest once it arrives.
     private var returningToNewest = false
     var onReachEnd: () -> Void = {}
@@ -152,12 +168,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard let self, let item = itemsById[id] else { return }
             cell.item = item
             let geometry = RowGeometry(collectionView)
+            let query = item.messageId.map(matchedIds.contains) == true ? searchQuery ?? "" : ""
             cell.contentConfiguration = UIHostingConfiguration {
                 HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
                         self?.updateHeight(height, for: id, geometry: geometry)
                     }
+                    .environment(\.historySearchQuery, query)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(
@@ -173,6 +191,20 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: id)
+        }
+    }
+
+    func setHistoryHidden(_ hidden: Bool) {
+        loadViewIfNeeded()
+        view.accessibilityElementsHidden = hidden
+        view.isHidden = hidden
+        view.isUserInteractionEnabled = !hidden
+        // Keep the scroll anchor in the collection while the results list owns the screen.
+        if hidden {
+            if collectionView.superview != nil { collectionView.removeFromSuperview() }
+        } else if collectionView.superview == nil {
+            collectionView.frame = view.bounds
+            view.insertSubview(collectionView, at: 0)
         }
     }
 
@@ -368,26 +400,46 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     /// The list is flipped, so its content top is the visual bottom.
-    func setInsets(top: CGFloat, bottom: CGFloat) {
+    func setInsets(top: CGFloat, bottom: CGFloat, keepPosition: Bool = false) {
         loadViewIfNeeded()
         navigationInset = top
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap, right: 0)
         guard collectionView.contentInset != insets else { return }
         let pinned = isAtNewest
+        let currentOffset = collectionView.contentOffset.y
         let shift = insets.top - collectionView.contentInset.top
         newestBottom.constant = -bottom - 20
         collectionView.contentInset = insets
         collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(top: bottom, left: 0, bottom: top, right: 0)
         // Keep what the reader sees glued to the composer as the keyboard or composer height changes.
         // A drag (interactive keyboard dismissal) already moves the content.
-        if pinned {
+        if keepPosition, !collectionView.isTracking {
+            collectionView.contentOffset.y = clampedOffset(currentOffset)
+        } else if let key = centeredSearchRow, !collectionView.isTracking, let index = dataSource.indexPath(for: key),
+            let offset = centeredOffset(at: index)
+        {
+            collectionView.contentOffset.y = offset
+        } else if pinned {
             scrollToNewest()
         } else if shift != 0, !collectionView.isTracking {
             collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
         }
     }
 
-    func apply(_ items: [HistoryItem], hasNewer: Bool = false, jumpTarget: Binding<Int?>) {
+    func apply(
+        _ items: [HistoryItem], hasNewer: Bool = false, searchQuery: String? = nil, matchedIds: Set<Int> = [],
+        searchJump: ChatHistoryView.SearchJump? = nil,
+        jumpTarget: Binding<Int?>
+    ) {
+        let changedSearch = (self.searchQuery ?? "") != (searchQuery ?? "") || self.matchedIds != matchedIds
+        self.matchedIds = matchedIds
+        self.searchQuery = searchQuery
+        if searchQuery == nil {
+            centeredSearchRow = nil
+            flashAfterScroll = nil
+        }
+        press.isEnabled = searchQuery == nil
+        swipe.isEnabled = searchQuery == nil
         generation += 1
         let currentGeneration = generation
         let ids = items.reversed().map(\.id)
@@ -398,6 +450,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         refreshPresentation = false
         let target = jumpTarget.wrappedValue
+        let motion = searchJump.flatMap { $0.id == target && collectionView.window != nil ? $0 : nil }
+        let changesPage =
+            motion.map { jump in
+                !existing.isEmpty && !itemsById.values.contains { $0.messageId == jump.id }
+                    && items.contains { $0.messageId == jump.id }
+            } ?? false
+        if changesPage, let motion { animatePageChange(towardOlder: motion.towardOlder) }
         let leftPage = self.hasNewer || hasNewer
         if existing != ids || !changed.isEmpty {
             let returned = returningToNewest && !hasNewer
@@ -455,15 +514,20 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
         }
+        if changedSearch {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems(collectionView.indexPathsForVisibleItems.compactMap(dataSource.itemIdentifier(for:)))
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
         self.hasNewer = hasNewer
         updateNewestButton()
         if let target {
             // New rows with the target: scroll before this frame, so their newest end never shows.
-            let jumped = existing != ids && jump(to: target)
+            let jumped = existing != ids && jump(to: target, motion: changesPage ? nil : motion)
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == currentGeneration, jumpTarget.wrappedValue == target else { return }
                 // An older target isn't loaded yet; the store loads it (ChatStore.include) and the next apply jumps.
-                if jumped || jump(to: target) { jumpTarget.wrappedValue = nil }
+                if jumped || jump(to: target, motion: motion) { jumpTarget.wrappedValue = nil }
             }
         }
     }
@@ -551,6 +615,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        flashAfterScroll = nil
+        centeredSearchRow = nil
         readingAnchor = nil
         scrollingToNewest = false
         returningToNewest = false
@@ -638,7 +704,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
-    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) { scrollingToNewest = false }
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        scrollingToNewest = false
+        if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
+            (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)
+        }
+        flashAfterScroll = nil
+    }
 
     private var isAtNewest: Bool { collectionView.contentOffset.y <= -collectionView.contentInset.top + 2 }
 
@@ -663,15 +735,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         config.baseForegroundColor = .label
         config.contentInsets = .zero
         newest.configuration = config
-        newest.accessibilityLabel = String(localized: "Scroll to newest message")
+        newest.isAccessibilityElement = false
+        newest.accessibilityElementsHidden = true
         newest.addAction(UIAction { [weak self] _ in self?.showNewestRows() }, for: .touchUpInside)
         newest.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(newest)
         newestBottom = newest.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
         newestTrailing = newest.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8)
         NSLayoutConstraint.activate([
             newest.widthAnchor.constraint(equalToConstant: 40), newest.heightAnchor.constraint(equalToConstant: 40),
-            newestTrailing, newestBottom,
         ])
         newest.isHidden = true
         newest.alpha = 0
@@ -695,10 +766,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func updateNewestButton() {
-        let show = hasNewer || collectionView.contentOffset.y + collectionView.contentInset.top >= 40
+        let show =
+            !view.isHidden && searchQuery == nil
+            && (hasNewer || collectionView.contentOffset.y + collectionView.contentInset.top >= 40)
+        newest.isAccessibilityElement = show
+        newest.accessibilityElementsHidden = !show
+        newest.accessibilityLabel = show ? String(localized: "Scroll to newest message") : nil
         guard show != showsNewest else { return }
         showsNewest = show
-        if show { positionNewestButton() }
+        if show {
+            if newest.superview == nil {
+                view.addSubview(newest)
+                NSLayoutConstraint.activate([newestTrailing, newestBottom])
+            }
+            positionNewestButton()
+        }
         newest.isHidden = false
         newest.isUserInteractionEnabled = show
         UIView.animate(
@@ -709,22 +791,51 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             self.newest.transform = show ? .identity : CGAffineTransform(scaleX: 0.2, y: 0.2)
         } completion: { _ in
             self.newest.isHidden = !self.showsNewest
+            if !self.showsNewest { self.newest.removeFromSuperview() }
         }
     }
 
-    @discardableResult private func jump(to id: Int) -> Bool {
+    private func animatePageChange(towardOlder: Bool) {
+        let slide = CATransition()
+        slide.type = .push
+        slide.subtype = towardOlder ? .fromBottom : .fromTop
+        slide.duration = 0.3
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: 0.33, 0.52, 0.25, 0.99)
+        view.layer.add(slide, forKey: "search.page")
+    }
+
+    private func centeredOffset(at index: IndexPath) -> CGFloat? {
+        guard let frame = collectionView.layoutAttributesForItem(at: index)?.frame else { return nil }
+        let center = (collectionView.bounds.height + collectionView.contentInset.top - collectionView.contentInset.bottom) / 2
+        return clampedOffset(frame.midY - center)
+    }
+
+    @discardableResult private func jump(to id: Int, motion: ChatHistoryView.SearchJump?) -> Bool {
         // A sent message keeps its pending row's key, so look the row up by message id.
-        let key = itemsById.first { if case .message(let message, _, _, _, _, _) = $0.value { message.id == id } else { false } }?
-            .key
-        guard let index = dataSource.indexPath(for: key ?? "msg-\(id)") else { return false }
+        guard let key = itemsById.first(where: { $0.value.messageId == id })?.key,
+            let index = dataSource.indexPath(for: key)
+        else { return false }
         readingAnchor = nil
         scrollingToNewest = false
+        flashAfterScroll = nil
+        centeredSearchRow = searchQuery == nil ? nil : key
+        collectionView.layoutIfNeeded()
+        if motion != nil, let offset = centeredOffset(at: index) {
+            let delta = offset - collectionView.contentOffset.y
+            let viewportHeight =
+                collectionView.bounds.height - collectionView.contentInset.top - collectionView.contentInset.bottom
+            if abs(delta) >= viewportHeight {
+                animatePageChange(towardOlder: delta > 0)
+            } else if abs(delta) > 1 {
+                flashAfterScroll = key
+                collectionView.setContentOffset(CGPoint(x: 0, y: offset), animated: true)
+                return true
+            }
+        }
         collectionView.scrollToItem(at: index, at: .centeredVertically, animated: false)
         collectionView.layoutIfNeeded()
-        if let frame = collectionView.layoutAttributesForItem(at: index)?.frame {
-            let viewportCenter =
-                (collectionView.bounds.height + collectionView.contentInset.top - collectionView.contentInset.bottom) / 2
-            collectionView.contentOffset.y = clampedOffset(frame.midY - viewportCenter)
+        if let offset = centeredOffset(at: index) {
+            collectionView.contentOffset.y = offset
             collectionView.layoutIfNeeded()
         }
         (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(theme: theme)

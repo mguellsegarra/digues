@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ComposerBar: View {
     @Binding var mode: ComposerMode?
+    let isSearching: Bool
     /// The text, the reply or edit, and whether the user removed the link preview.
     let onSendText: (String, ComposerMode?, Bool) async -> Bool
     let onAttach: () -> Void
@@ -32,12 +33,14 @@ struct ComposerBar: View {
 
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
-        mode: Binding<ComposerMode?>, draft: String = "", onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
+        mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false,
+        onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         newestMessageId: Int? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
+        self.isSearching = isSearching
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
@@ -57,7 +60,7 @@ struct ComposerBar: View {
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
 
-    var body: some View {
+    private var controls: some View {
         HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible {
                 Button(action: onAttach) {
@@ -132,6 +135,19 @@ struct ComposerBar: View {
                 focused = false
             }
         )
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if !isSearching { controls }
+        }
+        .onChange(of: isSearching) {
+            if isSearching {
+                focused = false
+                emoji = false
+                interruptRecording()
+            }
+        }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
         .onChange(of: mode, initial: true) { old, new in
             if case .edit = old, case .edit = new {

@@ -94,7 +94,7 @@ struct ContactRow: View {
     var body: some View {
         HStack(spacing: 10) {
             AvatarView(
-                id: contact.id, name: contact.displayName,
+                id: contact.id, name: contact.displayName, coreColor: contact.color,
                 image: contact.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                 size: DiguesMetrics.List.contactAvatarSize
             )

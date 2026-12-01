@@ -90,12 +90,7 @@ final class PeerInfoStore {
     private func load() async {
         if isGroup {
             do {
-                let ids = try await client.request("get_chat_contacts", [accountId, chatId], as: [Int].self)
-                let found = try await client.request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self)
-                // Self first, then by name.
-                members = ids.compactMap { found[String($0)] }.sorted {
-                    ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())
-                }
+                members = try await client.chatMembers(accountId: accountId, chatId: chatId)
             } catch {
                 Log.warning("loading members failed: \(error)")
             }
@@ -105,7 +100,13 @@ final class PeerInfoStore {
             for index in 0..<3 { params.append(index < pane.viewtypes.count ? pane.viewtypes[index] : nil as String?) }
             guard var ids = try? await client.request("get_chat_media", params, as: [Int].self) else { continue }
             if pane == .links { ids = Array(ids.suffix(linkScanLimit)) }
-            let found = (try? await client.getMessages(accountId: accountId, messageIds: ids)) ?? [:]
+            let found: [Int: MessageResult]
+            do {
+                found = ids.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: ids)
+            } catch {
+                Log.warning("loading shared \(pane.rawValue) failed: \(error)")
+                continue
+            }
             // Newest first.
             let messages: [ChatMessage] = ids.reversed().compactMap {
                 if case .message(let message) = found[$0] { message } else { nil }
@@ -162,15 +163,5 @@ final class PeerInfoStore {
 
     private func perform(_ method: String, _ params: [any Encodable & Sendable]) async {
         do { _ = try await client.request(method, params, as: CoreNull.self) } catch { Log.warning("\(method) failed: \(error)") }
-    }
-
-    func search(_ query: String) async -> [ChatMessage] {
-        guard !query.isEmpty,
-            let ids = try? await client.request(
-                "search_messages", [accountId, query, chatId] as [any Encodable & Sendable],
-                as: [Int].self),
-            let found = try? await client.getMessages(accountId: accountId, messageIds: Array(ids.prefix(200)))
-        else { return [] }
-        return ids.prefix(200).compactMap { if case .message(let message) = found[$0] { message } else { nil } }
     }
 }
