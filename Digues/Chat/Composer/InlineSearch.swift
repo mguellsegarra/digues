@@ -4,8 +4,15 @@ import UIKit
 /// `@gif query` or `@pic query` at the start of the composer text: the query runs as you type and a tapped result is
 /// sent in place of the text.
 struct InlineQuery: Equatable, Sendable {
-    enum Kind: String, Sendable {
+    enum Kind: String, Sendable, CaseIterable {
         case gif, pic
+
+        var title: LocalizedStringResource {
+            switch self {
+            case .gif: "GIF Search"
+            case .pic: "Image Search"
+            }
+        }
     }
 
     let kind: Kind
@@ -18,6 +25,13 @@ struct InlineQuery: Equatable, Sendable {
         else { return nil }
         return InlineQuery(kind: kind, query: String(text[text.index(after: space)...]))
     }
+
+    /// `@`, `@g`, `@gi`, `@gif` with no space yet: the searches whose name starts with what is typed.
+    nonisolated static func suggestions(for text: String) -> [Kind] {
+        guard text.hasPrefix("@"), !text.contains(where: \.isWhitespace) else { return [] }
+        let typed = text.dropFirst().lowercased()
+        return Kind.allCases.filter { $0.rawValue.hasPrefix(typed) }
+    }
 }
 
 struct InlineResult: Identifiable, Hashable, Sendable {
@@ -28,6 +42,8 @@ struct InlineResult: Identifiable, Hashable, Sendable {
     let file: URL
     /// Preview aspect; zero when the provider doesn't say.
     let size: CGSize
+    /// A tiny JPEG shown blurred until the preview loads (KLIPY only).
+    var placeholder: Data? = nil
 }
 
 struct InlinePage: Sendable {
@@ -108,11 +124,8 @@ enum InlineSearch {
 
     /// Downloads what a result sends, at most `fileLimit` bytes; the caller deletes the file.
     @concurrent nonisolated static func download(_ result: InlineResult) async throws -> URL {
-        let (data, response) = try await session.data(from: result.file)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-            http.mimeType?.lowercased().hasPrefix("image/") == true
-        else { throw URLError(.badServerResponse) }
-        guard data.count <= fileLimit else { throw URLError(.dataLengthExceedsMaximum) }
+        let (data, http) = try await fetch(result.file, limit: fileLimit)
+        guard http.mimeType?.lowercased().hasPrefix("image/") == true else { throw URLError(.badServerResponse) }
         let ext = http.mimeType?.split(separator: "/").last.map(String.init) ?? result.file.pathExtension
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(ext)")
         try data.write(to: url)
@@ -121,11 +134,23 @@ enum InlineSearch {
 
     /// Bytes of a preview, for the strip.
     @concurrent nonisolated static func previewData(_ url: URL) async throws -> Data {
-        let (data, response) = try await session.data(from: url)
+        try await fetch(url, limit: 4 * 1024 * 1024).0
+    }
+
+    /// A 2xx body of at most `limit` bytes; a larger one stops downloading as soon as it passes the limit.
+    private nonisolated static func fetch(_ url: URL, limit: Int) async throws -> (Data, HTTPURLResponse) {
+        let (bytes, response) = try await session.bytes(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
-        return data
+        guard http.expectedContentLength <= limit else { throw URLError(.dataLengthExceedsMaximum) }
+        var data = Data()
+        data.reserveCapacity(max(0, Int(http.expectedContentLength)))
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count > limit { throw URLError(.dataLengthExceedsMaximum) }
+        }
+        return (data, http)
     }
 
     // MARK: Providers
@@ -134,11 +159,7 @@ enum InlineSearch {
         guard var components = URLComponents(string: base) else { throw URLError(.badURL) }
         components.queryItems = items
         guard let url = components.url else { throw URLError(.badURL) }
-        let (data, response) = try await session.data(from: url)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw URLError(.badServerResponse)
-        }
-        return data
+        return try await fetch(url, limit: 2 * 1024 * 1024).0
     }
 
     private nonisolated static var decoder: JSONDecoder {
@@ -164,6 +185,7 @@ enum InlineSearch {
             let id: Int?
             let slug: String?
             let file: [String: [String: Rendition]]?
+            let blurPreview: String?
         }
         let data: Page?
     }
@@ -191,9 +213,13 @@ enum InlineSearch {
                 let preview = item.file?["sm"]?["gif"] ?? item.file?["md"]?["gif"], let previewURL = preview.url,
                 let file = (item.file?["md"]?["gif"] ?? item.file?["hd"]?["gif"])?.url
             else { return nil }
+            // `data:image/jpeg;base64,…`
+            let placeholder = item.blurPreview?.split(separator: ",", maxSplits: 1).last.flatMap {
+                Data(base64Encoded: String($0))
+            }
             return InlineResult(
                 id: id, preview: previewURL, file: file,
-                size: CGSize(width: preview.width ?? 0, height: preview.height ?? 0))
+                size: CGSize(width: preview.width ?? 0, height: preview.height ?? 0), placeholder: placeholder)
         }
         return InlinePage(results: results, next: body.hasNext == true ? page + 1 : nil)
     }

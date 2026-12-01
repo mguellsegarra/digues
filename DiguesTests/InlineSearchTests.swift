@@ -19,10 +19,18 @@ struct InlineSearchTests {
         #expect(InlineQuery.parse(text) == nil)
     }
 
+    @Test(arguments: [
+        ("@", [InlineQuery.Kind.gif, .pic]), ("@g", [.gif]), ("@P", [.pic]), ("@gif", [.gif]), ("@gif ", []),
+        ("@x", []), ("hi", []),
+    ])
+    func suggestsTheSearchesStartingWithTheTypedName(text: String, expected: [InlineQuery.Kind]) {
+        #expect(InlineQuery.suggestions(for: text) == expected)
+    }
+
     @Test func klipyKeepsGifsAndSkipsAds() throws {
         let json = """
             {"result": true, "data": {"data": [
-              {"id": 1, "slug": "cat-1", "type": "gif", "file": {
+              {"id": 1, "slug": "cat-1", "type": "gif", "blur_preview": "data:image/jpeg;base64,AAEC", "file": {
                 "sm": {"gif": {"url": "https://static.klipy.com/sm.gif", "width": 220, "height": 124}},
                 "md": {"gif": {"url": "https://static.klipy.com/md.gif", "width": 498, "height": 280}}}},
               {"type": "ad", "content": "<div></div>"}
@@ -35,6 +43,7 @@ struct InlineSearchTests {
         #expect(result.preview.absoluteString == "https://static.klipy.com/sm.gif")
         #expect(result.file.absoluteString == "https://static.klipy.com/md.gif")
         #expect(result.size == CGSize(width: 220, height: 124))
+        #expect(result.placeholder == Data([0, 1, 2]))
         #expect(page.next == 2)
     }
 

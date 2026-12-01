@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 /// Results of an `@gif` / `@pic` query in a horizontal strip over the composer, 105pt tall. The previous results stay
@@ -36,7 +37,7 @@ struct InlineResultsStrip: View {
                 }
                 .scrollIndicators(.hidden)
                 .frame(height: Self.height)
-                .diguesGlassCard(cornerRadius: 16)
+                .diguesGlassCard(cornerRadius: 8)
                 .overlay(alignment: .bottomTrailing) {
                     // GIPHY requires its mark wherever its results show.
                     if case .giphy = InlineSearch.provider(for: query.kind) {
@@ -115,6 +116,7 @@ private struct InlineResultCell: View {
     let animated: Bool
     @Environment(\.diguesTheme) private var theme
     @State private var image: UIImage?
+    @State private var placeholder: UIImage?
 
     private static let side = InlineResultsStrip.height - InlineResultsStrip.inset * 2
     /// Decoded previews of this session; animated ones are the heavy part.
@@ -132,12 +134,15 @@ private struct InlineResultCell: View {
     var body: some View {
         ZStack {
             theme.composer.placeholderText.opacity(0.15)
+            if image == nil, let placeholder {
+                Image(uiImage: placeholder).resizable().scaledToFill().blur(radius: 6, opaque: true)
+            }
             if let image {
                 AnimatedImageView(image: PowerSaving.shared.allows(.autoplayGifs) ? image : image.images?.first ?? image)
             }
         }
         .frame(width: width, height: Self.side)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         .task(id: result.preview) { await loadPreview() }
     }
 
@@ -148,6 +153,8 @@ private struct InlineResultCell: View {
             return
         }
         image = nil
+        // A few hundred bytes, decoded once per result.
+        placeholder = result.placeholder.flatMap(UIImage.init(data:))
         guard let data = try? await InlineSearch.previewData(url), !Task.isCancelled,
             let decoded = await Self.decode(data, animated: animated), !Task.isCancelled, result.preview == url
         else { return }
@@ -160,13 +167,131 @@ private struct InlineResultCell: View {
     /// GIF frames are decoded at most 240 px on a side; stills as a thumbnail of the same size.
     @concurrent private nonisolated static func decode(_ data: Data, animated: Bool) async -> UIImage? {
         guard animated else {
-            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
-            let scale = min(1, 300 / max(image.size.width, image.size.height))
-            return image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale))
+            // Decoded straight to a thumbnail: a huge picture never lands in memory at full size.
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let thumbnail = CGImageSourceCreateThumbnailAtIndex(
+                    source, 0,
+                    [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 300,
+                    ] as CFDictionary)
+            else { return nil }
+            return UIImage(cgImage: thumbnail)
         }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("inline-\(UUID().uuidString).gif")
         guard (try? data.write(to: file)) != nil else { return nil }
         defer { try? FileManager.default.removeItem(at: file) }
         return UIImage.gallery(contentsOfFile: file.path, maxFrameSide: 240)
+    }
+}
+
+/// The searches after `@`, rising out of the composer card. Its glass reaches under the card's rounded top so the field
+/// sits inside it; the rows are cut at the card's top edge so they never show through the field while they rise.
+struct InlineSuggestionPanel: View {
+    let kinds: [InlineQuery.Kind]
+    let onPick: (InlineQuery.Kind) -> Void
+
+    private static let tuck: CGFloat = 20
+    private var height: CGFloat { InlineSuggestionList.rowHeight * CGFloat(kinds.count) }
+    private var rise: AnyTransition { .asymmetric(insertion: .offset(y: height + Self.tuck), removal: .identity) }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            ZStack(alignment: .top) {
+                if !kinds.isEmpty {
+                    Color.clear.frame(height: height + Self.tuck)
+                        .diguesGlassCard(cornerRadius: 20)
+                        .offset(y: -height)
+                        .transition(rise)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .mask { Rectangle().padding(.top, -400) }
+            ZStack(alignment: .top) {
+                if !kinds.isEmpty {
+                    InlineSuggestionList(kinds: kinds, onPick: onPick)
+                        .offset(y: -height)
+                        .transition(rise)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .mask(alignment: .top) { Rectangle().frame(height: 400).offset(y: -400) }
+        }
+    }
+}
+
+/// The searches offered after `@`, in the composer card above the field: 42pt rows, a 30pt badge and the name.
+struct InlineSuggestionList: View {
+    static let rowHeight: CGFloat = 42
+
+    let kinds: [InlineQuery.Kind]
+    let onPick: (InlineQuery.Kind) -> Void
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.hairline) private var hairline
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(kinds, id: \.self) { kind in
+                Button {
+                    onPick(kind)
+                } label: {
+                    HStack(spacing: 13) {
+                        InlineSearchBadge(kind: kind)
+                        Text(
+                            "\(Text(kind.title).foregroundStyle(theme.composer.inputText))\(Text(verbatim: " @\(kind.rawValue)").foregroundStyle(theme.composer.placeholderText))"
+                        )
+                        .font(DiguesTypography.listRowTitle)
+                        .lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.leading, 12)
+                    .frame(height: Self.rowHeight)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressDim)
+                .accessibilityLabel(Text(kind.title))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(theme.list.separator).frame(height: hairline).padding(.leading, 55)
+                }
+            }
+        }
+    }
+}
+
+/// A round badge per search: "GIF" on blue, a sun over hills on a sunset.
+private struct InlineSearchBadge: View {
+    let kind: InlineQuery.Kind
+
+    var body: some View {
+        ZStack {
+            switch kind {
+            case .gif:
+                Circle().fill(Color(red: 0.11, green: 0.47, blue: 0.85))
+                Text(verbatim: "GIF").font(.system(size: 12, weight: .heavy)).foregroundStyle(.white)
+            case .pic:
+                Circle().fill(
+                    LinearGradient(
+                        colors: [Color(red: 0.96, green: 0.62, blue: 0.58), Color(red: 0.88, green: 0.30, blue: 0.24)],
+                        startPoint: .top, endPoint: .bottom))
+                Circle().fill(.white).frame(width: 8, height: 8).offset(x: -3, y: -6)
+                Hills().fill(.black).frame(width: 30, height: 12).offset(y: 9)
+            }
+        }
+        .frame(width: 30, height: 30)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+    }
+
+    private struct Hills: Shape {
+        nonisolated func path(in rect: CGRect) -> Path {
+            Path { path in
+                path.move(to: CGPoint(x: rect.minX, y: rect.maxY))
+                path.addLine(to: CGPoint(x: rect.width * 0.35, y: rect.minY))
+                path.addLine(to: CGPoint(x: rect.width * 0.55, y: rect.height * 0.45))
+                path.addLine(to: CGPoint(x: rect.width * 0.7, y: rect.height * 0.15))
+                path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+                path.closeSubpath()
+            }
+        }
     }
 }

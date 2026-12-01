@@ -26,6 +26,7 @@ struct ComposerBar: View {
     @State private var beforeEdit = ""
     @State private var sendingText = false
     @State private var clearOnArrival: String?
+    @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     /// The link the panel shows, and its preview once loaded (nil while loading).
@@ -63,6 +64,12 @@ struct ComposerBar: View {
     private var typedURL: URL? { linkPreviewsEnabled ? MessageLinks.firstWebURL(in: text) : nil }
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
+    /// The searches offered while `@` and the start of a name are typed.
+    private var inlineSuggestions: [InlineQuery.Kind] {
+        isEditing || recordingVisible ? [] : InlineQuery.suggestions(for: text)
+    }
+    /// The strip stays on the query whose result is being sent until the message lands, then fades.
+    private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }
 
     private var controls: some View {
         HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
@@ -102,12 +109,16 @@ struct ComposerBar: View {
                         field
                         emojiToggle
                     }
-                    if showSend {
+                    if showSend, inlineQuery != nil {
+                        clearButton.transition(.opacity)
+                    } else if showSend {
                         sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
                     }
                 }
             }
             .diguesGlassCard(cornerRadius: 20)
+            // Over the history, so it doesn't move; it leaves at once when a search is picked.
+            .background(alignment: .top) { InlineSuggestionPanel(kinds: inlineSuggestions, onPick: pickSuggestion) }
             .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
         }
         .overlay(alignment: .bottomTrailing) {
@@ -121,12 +132,15 @@ struct ComposerBar: View {
         .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
         // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
         .overlay(alignment: .top) {
-            if let inlineQuery {
-                InlineResultsStrip(query: inlineQuery) { sendInline($0, kind: inlineQuery.kind) }
+            if let stripQuery {
+                InlineResultsStrip(query: stripQuery) { sendInline($0, query: stripQuery) }
                     .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
                     .offset(y: -(InlineResultsStrip.height + 8))
+                    .allowsHitTesting(sendingInline == nil)
+                    .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : .spring(duration: 0.4), value: inlineSuggestions)
         .padding(.bottom, 8)
         // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
         // Only a flick: a slow drag down may be selecting text.
@@ -213,17 +227,19 @@ struct ComposerBar: View {
         }
         .overlay(alignment: .topLeading) {
             // A bot-style hint after `@gif `: the typed text is drawn clear so the hint starts where the caret is.
-            if let inlineQuery, inlineQuery.query.isEmpty {
-                Text("\(Text(verbatim: text).foregroundStyle(.clear))\(Text(InlineSearch.placeholder(for: inlineQuery.kind)))")
-                    .font(DiguesTypography.composerInput())
-                    .foregroundStyle(theme.composer.placeholderText)
-                    .lineLimit(1)
-                    .padding(.leading, ComposerTextView.insets.left)
-                    .padding(.trailing, ComposerTextView.insets.right)
-                    .padding(.top, ComposerTextView.insets.top + hairline)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            // Like "Message", it comes and goes in the frame the text changes, never with the bar's animations.
+            let hint = inlineQuery.flatMap { $0.query.isEmpty ? InlineSearch.placeholder(for: $0.kind) : nil }
+            Text("\(Text(verbatim: text).foregroundStyle(.clear))\(Text(hint ?? ""))")
+                .font(DiguesTypography.composerInput())
+                .foregroundStyle(theme.composer.placeholderText)
+                .lineLimit(1)
+                .padding(.leading, ComposerTextView.insets.left)
+                .padding(.trailing, ComposerTextView.insets.right)
+                .padding(.top, ComposerTextView.insets.top + hairline)
+                .opacity(hint == nil ? 0 : 1)
+                .animation(nil, value: hint)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
         }
     }
 
@@ -391,15 +407,24 @@ struct ComposerBar: View {
         if case .reply = mode { mode = nil }
     }
 
-    /// The query leaves the field at once, as a sent text does; a failed send gives it back.
-    private func sendInline(_ result: InlineResult, kind: InlineQuery.Kind) {
+    private func sendSticker(_ sticker: Sticker) {
+        let context = mode
+        Task { if await onSendSticker(sticker), case .reply = context, mode == context { mode = nil } }
+    }
+
+    /// The query leaves the field at once and the strip stays until the message lands, then fades; a failed send gives
+    /// the query back.
+    private func sendInline(_ result: InlineResult, query: InlineQuery) {
         guard !sendingText else { return }
         let (typed, context) = (text, mode)
         sendingText = true
+        sendingInline = query
         withTransaction(Transaction(animation: nil)) { text = "" }
         Task {
-            let sent = await onSendInline(result, kind)
+            let sent = await onSendInline(result, query.kind)
             sendingText = false
+            // The new row rises behind the strip for a beat before the strip fades.
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15).delay(0.1)) { sendingInline = nil }
             if sent {
                 if case .reply = context, mode == context { mode = nil }
             } else if text.isEmpty {
@@ -408,9 +433,27 @@ struct ComposerBar: View {
         }
     }
 
-    private func sendSticker(_ sticker: Sticker) {
-        let context = mode
-        Task { if await onSendSticker(sticker), case .reply = context, mode == context { mode = nil } }
+    /// `@gif ` in the field, without animating the list away: it goes in the same frame, as the query starts.
+    private func pickSuggestion(_ kind: InlineQuery.Kind) {
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { text = "@\(kind.rawValue) " }
+    }
+
+    /// Clears an `@gif …` query; it takes the send button's place while one is typed.
+    private var clearButton: some View {
+        Button {
+            withTransaction(Transaction(animation: nil)) { text = "" }
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: 19))
+                .foregroundStyle(theme.composer.placeholderText)
+                .frame(width: 40, height: 34)
+                .padding(3)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityLabel("Clear")
     }
 
     private func sendVoice() {
