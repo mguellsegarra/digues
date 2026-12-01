@@ -31,7 +31,6 @@ struct AppearanceSettings: Codable, Hashable {
     var wallpaperGallery: [String: [ChatBackground]]?
     var messageColors: [String: [UInt32]]?
     var nightRule: NightRule?
-    var profileColors: [Int: ProfileColors]?
 
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 

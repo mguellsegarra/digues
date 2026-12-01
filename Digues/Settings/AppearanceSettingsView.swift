@@ -1,7 +1,6 @@
 import SwiftUI
 
 struct AppearanceSettingsView: View {
-    let accountId: Int
     let profile: SettingsProfile
     @Environment(AppearanceStore.self) private var appearance
 
@@ -9,9 +8,7 @@ struct AppearanceSettingsView: View {
         List {
             Section {
                 VStack(spacing: 0) {
-                    AppearancePreviewCard(
-                        author: profile.name,
-                        nameColor: appearance.settings.profileColors?[accountId]?.name?.last.map { Color(hex: $0) })
+                    AppearancePreviewCard(author: profile.name)
                     ChatThemeStrip(selected: appearance.settings.currentStyleID)
                 }
                 .listRowInsets(EdgeInsets())
@@ -27,14 +24,6 @@ struct AppearanceSettingsView: View {
                     ChatBackgroundView()
                 } label: {
                     Text("Chat Wallpaper")
-                }
-                .listRowInsets(.horizontal, 16)
-                TabNavigationLink {
-                    YourColorView(accountId: accountId, profile: profile)
-                } label: {
-                    Text("Your Color")
-                    Spacer(minLength: 8)
-                    ProfileColorSwatch(colors: appearance.settings.profileColors?[accountId])
                 }
                 .listRowInsets(.horizontal, 16)
             } header: {
@@ -108,14 +97,13 @@ private struct AppearanceListStyle: ViewModifier {
 /// The sample sizes itself from its messages, so a change of text size never clips the reply.
 struct AppearancePreviewCard: View {
     var author = String(localized: "Bob Harris")
-    var nameColor: Color?
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         VStack(spacing: 6) {
             SampleBubble(
                 text: String(localized: "Do you know what time it is?"), direction: .incoming, time: Self.time,
-                quoteAuthor: author.isEmpty ? String(localized: "You") : author, quoteColor: nameColor)
+                quoteAuthor: author.isEmpty ? String(localized: "You") : author)
             SampleBubble(
                 text: String(localized: "It's morning in Valls 😎"), direction: .outgoing, time: Self.time, status: .read)
         }
@@ -139,7 +127,6 @@ struct SampleBubble: View {
     let time: String
     var status: MessageDeliveryStatus?
     var quoteAuthor: String?
-    var quoteColor: Color?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -148,7 +135,7 @@ struct SampleBubble: View {
         let font = DiguesTypography.messageBody().pointSize(for: dynamicTypeSize)
         BubbleColumnLayout(spacing: 4) {
             if let quoteAuthor {
-                let ink = quoteColor ?? (theme.isDark ? Color(hex: 0x55A6DC) : Color(hex: 0x246AA0))
+                let ink = theme.isDark ? Color(hex: 0x55A6DC) : Color(hex: 0x246AA0)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(quoteAuthor).font(DiguesTypography.replyAuthor).foregroundStyle(ink)
                         .lineLimit(1)

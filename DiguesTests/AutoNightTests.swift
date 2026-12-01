@@ -70,16 +70,4 @@ struct AutoNightTests {
 
         #expect(settings.autoNightMode == .disabled && settings.fixedTheme == .day)
     }
-
-    @Test func profileColorsAreKeptPerAccountAndResetRemovesTheEntry() throws {
-        var settings = AppearanceSettings()
-        settings.setProfileColors(ProfileColors(profile: [0x2E73B8]), accountId: 1)
-        settings.setProfileColors(ProfileColors(name: [0x66CDE8, 0x4682C6]), accountId: 2)
-        var decoded = try JSONDecoder().decode(AppearanceSettings.self, from: JSONEncoder().encode(settings))
-        #expect(decoded.profileColors == [1: ProfileColors(profile: [0x2E73B8]), 2: ProfileColors(name: [0x66CDE8, 0x4682C6])])
-
-        decoded.setProfileColors(ProfileColors(), accountId: 1)
-        decoded.setProfileColors(ProfileColors(), accountId: 2)
-        #expect(decoded.profileColors == nil)
-    }
 }

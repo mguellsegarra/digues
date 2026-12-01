@@ -34,7 +34,6 @@ struct SettingsView: View {
     let accountId: Int
     @Environment(\.diguesTheme) private var theme
     @Binding var profile: SettingsProfile
-    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.tabRouter) private var router
     @State private var editing = false
     @State private var draftName = ""
@@ -47,27 +46,18 @@ struct SettingsView: View {
     @State private var pickingPhoto = false
     @State private var headerScrolledAway = false
 
-    private var colors: ProfileColors? { appearance.settings.profileColors?[accountId] }
-
     var body: some View {
-        let colored = colors?.profile != nil
-        // Plain: the row keeps room for the avatar's ring and the margin takes it back. Coloured: a card below the bar.
-        let headerTop = colored ? DiguesMetrics.Settings.headerBottomPadding : OwnAvatar.ringOutset
-        let topMargin = colored ? 8 : DiguesMetrics.Settings.listTopMargin - OwnAvatar.ringOutset
-        // The name goes under the bar later by however much lower the header starts.
-        let titleRevealOffset =
-            DiguesMetrics.Settings.titleRevealOffset + topMargin + headerTop - DiguesMetrics.Settings.listTopMargin
         List {
-            header(colored: colored, topPadding: headerTop)
+            header
             if editing { editSections } else { rows }
         }
         .scrollDismissesKeyboard(.interactively)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-        .contentMargins(.top, topMargin, for: .scrollContent)
+        .contentMargins(.top, DiguesMetrics.Settings.listTopMargin, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)
         .onScrollGeometryChange(for: Bool.self) { geo in
-            geo.contentOffset.y + geo.contentInsets.top > titleRevealOffset
+            geo.contentOffset.y + geo.contentInsets.top > DiguesMetrics.Settings.titleRevealOffset
         } action: { _, scrolled in
             withAnimation(.easeInOut(duration: 0.2)) { headerScrolledAway = scrolled }
         }
@@ -89,18 +79,18 @@ struct SettingsView: View {
 
     // MARK: Header
 
-    private func header(colored: Bool, topPadding: CGFloat) -> some View {
+    private var header: some View {
         Section {
             VStack(spacing: 0) {
-                OwnAvatar(accountId: accountId, profile: profile, nameColors: colors?.name)
+                AvatarView(style: avatarStyle, name: profile.name, image: profile.avatar, size: DiguesMetrics.Settings.avatarSize)
                 // Both modes keep the header's height, so the avatar stays put while edit mode crossfades.
                 ZStack(alignment: .top) {
-                    ProfileTitle(profile: profile, colors: colors)
+                    ProfileTitle(profile: profile)
                         .opacity(editing ? 0 : 1)
                         .accessibilityHidden(editing)
                     Button("Set New Photo") { pickingPhoto = true }
                         .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(colored ? .white : theme.accent)
+                        .foregroundStyle(theme.accent)
                         .buttonStyle(.borderless)
                         .padding(.top, 14)
                         .opacity(editing ? 1 : 0)
@@ -109,12 +99,16 @@ struct SettingsView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, topPadding)
             .padding(.bottom, DiguesMetrics.Settings.headerBottomPadding)
-            .listRowBackground(ProfileHeaderBackground(colors: colors?.profile, fallback: .clear))
+            .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
             .listRowSeparator(.hidden)
         }
+    }
+
+    private var avatarStyle: DiguesAvatarStyle {
+        let gradient = DiguesAvatarPalette.gradient(for: accountId, coreColor: profile.color)
+        return .initials(top: gradient.top, bottom: gradient.bottom)
     }
 
     // MARK: Rows
@@ -141,7 +135,7 @@ struct SettingsView: View {
         }
         Section {
             TabNavigationLink {
-                AppearanceSettingsView(accountId: accountId, profile: profile)
+                AppearanceSettingsView(profile: profile)
             } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
@@ -284,5 +278,34 @@ struct SettingsRow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Name, addresses and bio under the own avatar.
+private struct ProfileTitle: View {
+    let profile: SettingsProfile
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(profile.name)
+                .font(DiguesTypography.settingsName)
+                .foregroundStyle(theme.list.primaryText)
+                .lineLimit(1)
+                .padding(.top, 11)
+            Text(profile.address)
+                .font(DiguesTypography.settingsSubtitle)
+                .foregroundStyle(theme.list.secondaryText)
+                .padding(.top, 1)
+            if let bio = profile.bio, !bio.isEmpty {
+                Text(MessageLinks.attributed(bio))
+                    .font(DiguesTypography.settingsSubtitle)
+                    .foregroundStyle(theme.list.primaryText)
+                    .tint(theme.accent)
+                    .padding(.top, 8)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
     }
 }
