@@ -408,7 +408,8 @@ struct ChatListContent: View {
             scrolled: { offset, dragging in
                 scrollOffset = offset
                 updateArchiveReveal(offset: offset, dragging: dragging)
-            })
+            },
+            archiveScrolledAway: { if archiveRevealed { archiveRevealed = false } })
     }
 
     private func leadingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
@@ -511,14 +512,12 @@ struct ChatListContent: View {
         showToast(hidden ? .hidden : .pinned)
     }
 
-    /// Pulling a hidden archive into view inserts its row; scrolling it well out of sight hides it again.
+    /// Pulling a hidden archive into view inserts its row; scrolling it out of sight hides it again.
     private func updateArchiveReveal(offset: CGFloat, dragging: Bool) {
         guard store.archiveHidden, searchActive?.wrappedValue == false, case .archive? = store.rows.first else { return }
         if !archiveRevealed, dragging, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
             DiguesHaptics.impact(.medium)
             withAnimation(DiguesMotion.standardSpring) { archiveRevealed = true }
-        } else if archiveRevealed, offset > SearchPill.bandHeight + 2 * DiguesMetrics.ChatList.rowHeight {
-            archiveRevealed = false
         }
     }
 
