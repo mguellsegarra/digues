@@ -822,7 +822,7 @@ public extension DiguesTheme {
             unreadBannerText: Color(hex: 0xFFFFFF),
             incomingReaction: .init(
                 inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
-                activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
+                activeBackground: Color(hex: 0xD860C4), activeForeground: Color(hex: 0xFFFFFF)),
             outgoingReaction: .init(
                 inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.10), inactiveForeground: Color(hex: 0xFFFFFF),
                 activeBackground: Color(hex: 0xFFFFFF), activeForeground: nil),
