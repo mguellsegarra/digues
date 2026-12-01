@@ -125,7 +125,6 @@ private struct AppIconSection: View {
             do {
                 try await UIApplication.shared.setAlternateIconName(icon.alternateName)
             } catch {
-                Log.warning("Changing the app icon failed: \(error)")
                 self.error = error.localizedDescription
             }
             // What iOS has now, whichever of two quick taps finished last.

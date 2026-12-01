@@ -83,7 +83,7 @@ xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=
 - Save only the fields the user changed since the last successful read.
 - Partial failures keep exactly what's left to retry (e.g. unsent attachments); never resend what succeeded.
 - User-facing errors use `error.localizedDescription`, never `String(describing:)`.
-- No empty `catch {}`: log with `Log.warning` at least. `Log` messages are autoclosures and cost nothing when off.
+- The app keeps no logs. No empty `catch {}`: say in one comment what the user is left with, or use `try?` when nothing is.
 
 ## SwiftUI
 

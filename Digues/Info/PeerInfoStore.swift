@@ -92,7 +92,7 @@ final class PeerInfoStore {
             do {
                 members = try await client.chatMembers(accountId: accountId, chatId: chatId)
             } catch {
-                Log.warning("loading members failed: \(error)")
+                // The member list keeps what it showed.
             }
         }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
@@ -104,7 +104,6 @@ final class PeerInfoStore {
             do {
                 found = ids.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: ids)
             } catch {
-                Log.warning("loading shared \(pane.rawValue) failed: \(error)")
                 continue
             }
             // Newest first.
@@ -156,12 +155,12 @@ final class PeerInfoStore {
             guard !ids.isEmpty else { return }
             try await client.deleteMessages(accountId: accountId, messageIds: ids)
         } catch {
-            Log.warning("clearing history failed: \(error)")
+            // The reload below shows what is left.
         }
         reload()
     }
 
     private func perform(_ method: String, _ params: [any Encodable & Sendable]) async {
-        do { _ = try await client.request(method, params, as: CoreNull.self) } catch { Log.warning("\(method) failed: \(error)") }
+        _ = try? await client.request(method, params, as: CoreNull.self)
     }
 }

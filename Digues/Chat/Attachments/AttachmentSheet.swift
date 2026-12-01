@@ -477,7 +477,7 @@ struct AttachmentSheet: View {
                 }
                 if keepingUnsent { unsent = rest } else { retryItems = rest }
             } catch {
-                Log.warning("attachment send failed: \(error)")
+                // Every item stays unsent; the error below offers a retry.
             }
             isSending = false
             showsError = true

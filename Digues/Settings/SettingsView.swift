@@ -19,8 +19,8 @@ struct SettingsProfile {
         async let transports = client.listTransports(accountId: accountId)
         async let ownContact = client.getContact(accountId: accountId, contactId: 1)
         let contact = try? await ownContact
-        var readBio: String?
-        do { readBio = try await bio ?? "" } catch { Log.warning("reading the bio failed: \(error)") }
+        // A failed read stays nil so it is never saved back as empty.
+        let readBio: String? = try? await bio ?? ""
         return Self(
             name: (try? await name) ?? "",
             address: contact?.address ?? "",
@@ -155,11 +155,6 @@ struct SettingsView: View {
                 PrivacySettingsView()
             } label: {
                 SettingsRow(title: "Privacy and Security", icon: "hand.raised.fill", color: .blue)
-            }
-            TabNavigationLink {
-                AdvancedSettingsView()
-            } label: {
-                SettingsRow(title: "Advanced", icon: "gearshape.fill", color: .gray)
             }
         } footer: {
             Text(verbatim: Self.versionLine)

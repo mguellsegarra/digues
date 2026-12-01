@@ -79,8 +79,7 @@ struct InlineResultsStrip: View {
             results = Self.unique(page.results)
             next = page.next
         } catch {
-            guard !Task.isCancelled else { return }
-            Log.warning("Inline \(query.kind.rawValue) search failed: \(error.localizedDescription)")
+            // A failed search keeps the previous results.
         }
     }
 
@@ -97,7 +96,6 @@ struct InlineResultsStrip: View {
                 self.next = page.next
             } catch {
                 guard !Task.isCancelled else { return }
-                Log.warning("Inline \(query.kind.rawValue) page failed: \(error.localizedDescription)")
                 self.next = nil
             }
         }

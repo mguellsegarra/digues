@@ -127,7 +127,7 @@ import Observation
             }
             recentMemberCounts = counts
         } catch {
-            if !Task.isCancelled { Log.warning("Loading recent search chats failed: \(error)") }
+            // Recent chats show without member counts.
         }
     }
 

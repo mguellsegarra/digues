@@ -111,10 +111,7 @@ final class ChatListStore {
         connectivityTask?.cancel()
         connectivityTask = Task {
             let value: Int
-            do { value = try await client.getConnectivity(accountId: accountId) } catch {
-                Log.warning("Connectivity read failed: \(error.localizedDescription)")
-                return
-            }
+            do { value = try await client.getConnectivity(accountId: accountId) } catch { return }
             let next = Connection(connectivity: value)
             // Short drops while online don't flash the header.
             if connection == nil, next != nil {

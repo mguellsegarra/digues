@@ -122,7 +122,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
                     try files.copyItem(at: file, to: destination)
                     added += 1
                 } catch {
-                    Log.warning("Sticker not imported: \(error)")
+                    // Skip this file; the rest still import.
                 }
             }
         }
@@ -140,7 +140,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
                 try FileManager.default.moveItem(at: source, to: destination)
             }
         } catch {
-            Log.warning("Sticker not renamed: \(error)")
+            // The pack keeps its old name.
         }
     }
 
@@ -174,6 +174,6 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     }
 
     @concurrent private static func delete(_ url: URL) async {
-        do { try FileManager.default.removeItem(at: url) } catch { Log.warning("Sticker not removed: \(error)") }
+        try? FileManager.default.removeItem(at: url)
     }
 }

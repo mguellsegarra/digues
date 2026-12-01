@@ -46,16 +46,13 @@ final class AppModel {
     }
 
     private func boot() async {
-        Log.info(
-            "Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?")) on iOS \(ProcessInfo.processInfo.operatingSystemVersionString)"
-        )
+        Self.removeOldLogs()
         do {
             // Opening the accounts directory touches disk; keep it off the main actor.
             let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
             self.session = session
             // Before anything can make core write a text of its own.
             await StockStrings.apply(to: session.client)
-            session.events.register(Self.logCoreEvent)
             session.events.register { [weak self] in self?.notifyIfInactive($0) }
             calls.attach(session)
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
@@ -75,22 +72,16 @@ final class AppModel {
                 phase = .onboarding
             }
         } catch {
-            Log.error("start failed: \(error)")
             phase = .failed(error.localizedDescription)
         }
         handleQueuedLink()
     }
 
-    /// Core's own log lines; the text can hold addresses, names or message text, so it only goes to the opt-in log.
-    private static func logCoreEvent(_ event: CoreEvent) {
-        switch event.kind {
-        case .info: Log.info("core[\(event.contextId)] \(event.message ?? "")")
-        case .warning: Log.warning("core[\(event.contextId)] \(event.message ?? "")")
-        case .error: Log.error("core[\(event.contextId)] \(event.message ?? "")")
-        case .unknown("ErrorSelfNotInGroup"): Log.error("core[\(event.contextId)] self not in group")
-        case .msgFailed: Log.warning("core[\(event.contextId)] message \(event.msgId ?? 0) failed")
-        default: break
-        }
+    /// Builds up to 10012 could keep an opt-in log on disk; delete what is left of it.
+    // shortcut: runs on every launch, remove once no install older than 10013 is left.
+    private static func removeOldLogs() {
+        UserDefaults.standard.removeObject(forKey: "loggingEnabled")
+        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Logs"))
     }
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
@@ -152,10 +143,7 @@ final class AppModel {
             startTask = nil
             Task { await start() }
         }
-        if scenePhase == .background {
-            Log.shared.flush()
-            if case .ready = phase { scheduleRefresh() }
-        }
+        if scenePhase == .background, case .ready = phase { scheduleRefresh() }
         reconcileIO()
     }
 

@@ -204,7 +204,7 @@ final class ChatStore {
             _ = try await client.request("remove_draft", [accountId, chatId], as: CoreNull.self)
             (draft, draftReply) = (nil, nil)
         } catch {
-            Log.warning("removing the draft failed: \(error)")
+            // The draft stays; the next save retries.
         }
     }
 
@@ -217,7 +217,7 @@ final class ChatStore {
             try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: reply?.id)
             (draft, draftReply) = (text.isEmpty ? nil : text, reply)
         } catch {
-            Log.warning("saving the draft failed: \(error)")
+            // The old draft stays; the next save retries.
         }
     }
 
@@ -275,7 +275,6 @@ final class ChatStore {
                     peer = try await client.peerContact(accountId: accountId, contactId: contactId)
                 } catch {
                     if peer?.id != contactId { peer = nil }
-                    Log.warning("loading chat contact failed: \(error)")
                 }
             } else {
                 peer = nil
@@ -325,7 +324,6 @@ final class ChatStore {
                 do {
                     calls[message.id] = try await client.request("call_info", [accountId, message.id], as: CallInfo.self)
                 } catch {
-                    Log.warning("call_info \(message.id): \(error.localizedDescription)")
                     calls[message.id] = self.calls[message.id]
                 }
             }

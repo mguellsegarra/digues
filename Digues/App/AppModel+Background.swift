@@ -9,7 +9,7 @@ extension AppModel {
     func scheduleRefresh() {
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskId)
         request.earliestBeginDate = Date(timeIntervalSinceNow: PowerSaving.shared.refreshInterval)
-        do { try BGTaskScheduler.shared.submit(request) } catch { Log.warning("refresh not scheduled: \(error)") }
+        try? BGTaskScheduler.shared.submit(request)
     }
 
     /// Runs from the app refresh task, maybe after a cold launch in the background.
@@ -20,9 +20,7 @@ extension AppModel {
         await start()
         guard let client, case .ready = phase else { return }
         // iOS gives a refresh task about 30 s; core stops by itself after the timeout.
-        do { _ = try await client.request("background_fetch", [20.0], as: CoreNull.self) } catch {
-            Log.warning("background fetch failed: \(error)")
-        }
+        _ = try? await client.request("background_fetch", [20.0], as: CoreNull.self)
     }
 
     func requestNotificationPermission() {
@@ -52,7 +50,7 @@ extension AppModel {
                 try await UNUserNotificationCenter.current().add(
                     UNNotificationRequest(identifier: "\(accountId)-\(msgId)", content: content, trigger: nil))
             } catch {
-                Log.warning("notification for message \(msgId) failed: \(error)")
+                // Skip this one; the others still post.
             }
         }
     }

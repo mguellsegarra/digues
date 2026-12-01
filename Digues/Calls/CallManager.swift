@@ -110,9 +110,7 @@ final class CallManager: NSObject {
     func answer() {
         guard let call, call.direction == .incoming, call.phase == .ringing else { return }
         if provider != nil {
-            controller.request(CXTransaction(action: CXAnswerCallAction(call: call.id))) { error in
-                if let error { Log.warning("call: answer refused: \(error.localizedDescription)") }
-            }
+            controller.request(CXTransaction(action: CXAnswerCallAction(call: call.id))) { _ in }
         } else {
             activateAudioWithoutCallKit(video: call.hasVideo)
             accept(call)
@@ -124,8 +122,7 @@ final class CallManager: NSObject {
         guard let call else { return }
         if provider != nil {
             controller.request(CXTransaction(action: CXEndCallAction(call: call.id))) { error in
-                guard let error else { return }
-                Log.warning("call: end refused: \(error.localizedDescription)")
+                guard error != nil else { return }
                 Task { @MainActor in self.finish(call, tellCore: true) }
             }
         } else {
@@ -136,9 +133,7 @@ final class CallManager: NSObject {
     func setMicrophone(_ on: Bool) {
         guard let call else { return }
         if provider != nil {
-            controller.request(CXTransaction(action: CXSetMutedCallAction(call: call.id, muted: !on))) { error in
-                if let error { Log.warning("call: mute refused: \(error.localizedDescription)") }
-            }
+            controller.request(CXTransaction(action: CXSetMutedCallAction(call: call.id, muted: !on))) { _ in }
         } else {
             call.connection?.setMicrophone(on)
         }
@@ -149,9 +144,7 @@ final class CallManager: NSObject {
         call.isSpeakerOn = on
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
-        do { try audio.overrideOutputAudioPort(on ? .speaker : .none) } catch {
-            Log.warning("call: speaker: \(error.localizedDescription)")
-        }
+        try? audio.overrideOutputAudioPort(on ? .speaker : .none)
     }
 
     private func begin(_ call: Call) {
@@ -199,16 +192,15 @@ final class CallManager: NSObject {
 
     private func connection(for call: Call) async throws -> CallConnection {
         guard await AVAudioApplication.requestRecordPermission() else { throw CallError.microphoneDenied }
-        if call.hasVideo, !(await AVCaptureDevice.requestAccess(for: .video)) {
-            Log.warning("call: camera denied, video stays off")
-        }
+        // Without the camera the call goes on with video off.
+        if call.hasVideo { _ = await AVCaptureDevice.requestAccess(for: .video) }
         guard let client else { throw CallError.noConnection }
         var servers: [IceServer] = []
         do {
             let json = try await client.request("ice_servers", [call.accountId], as: String.self)
             servers = try JSONDecoder().decode([IceServer].self, from: Data(json.utf8))
         } catch {
-            Log.warning("call: no ICE servers: \(error.localizedDescription)")
+            // No ICE servers: the call tries direct candidates only.
         }
         try Task.checkCancellation()
         guard self.call === call else { throw CancellationError() }
@@ -216,7 +208,6 @@ final class CallManager: NSObject {
             iceServers: servers, video: call.hasVideo && AVCaptureDevice.authorizationStatus(for: .video) == .authorized)
         connection.onFailure = { [weak self, weak call] in
             guard let self, let call else { return }
-            Log.warning("call: media connection failed")
             self.end(call)
         }
         call.connection = connection
@@ -233,7 +224,6 @@ final class CallManager: NSObject {
 
     private func fail(_ call: Call, _ error: any Error) {
         guard self.call === call, !(error is CancellationError) else { return }
-        Log.error("call failed: \(error.localizedDescription)")
         failure = error.localizedDescription
         end(call)
     }
@@ -256,9 +246,7 @@ final class CallManager: NSObject {
         if provider == nil { deactivateAudioWithoutCallKit() }
         if tellCore, let client, let messageId = call.messageId {
             Task {
-                do { _ = try await client.request("end_call", [call.accountId, messageId], as: CoreNull.self) } catch {
-                    Log.warning("call: end_call failed: \(error.localizedDescription)")
-                }
+                _ = try? await client.request("end_call", [call.accountId, messageId], as: CoreNull.self)
             }
         }
         onCallChanged?()
@@ -304,10 +292,7 @@ final class CallManager: NSObject {
         guard call == nil, let client else { return }
         Task {
             let chat: ChatInfo
-            do { chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId) } catch {
-                Log.warning("call: no chat for incoming call: \(error.localizedDescription)")
-                return
-            }
+            do { chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId) } catch { return }
             guard self.call == nil else { return }
             let call = Call(
                 accountId: accountId, chat: chat, direction: .incoming, hasVideo: video, messageId: messageId, offer: offer)
@@ -327,7 +312,6 @@ final class CallManager: NSObject {
             update.supportsDTMF = false
             do { try await provider.reportNewIncomingCall(with: call.id, update: update) } catch {
                 // Do Not Disturb or a blocked caller: core ends it as missed.
-                Log.info("call: incoming call not shown: \(error.localizedDescription)")
                 if self.call === call {
                     self.call = nil
                     onCallChanged?()
@@ -343,7 +327,7 @@ final class CallManager: NSObject {
             player.play()
             ringback = player
         } catch {
-            Log.warning("call: ringback: \(error.localizedDescription)")
+            // No ringback tone; the call goes on silently.
         }
     }
 
@@ -400,7 +384,7 @@ final class CallManager: NSObject {
         configureAudio(video: video)
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
-        do { try audio.setActive(true) } catch { Log.warning("call: audio: \(error.localizedDescription)") }
+        try? audio.setActive(true)
         audio.isAudioEnabled = true
     }
 
@@ -408,7 +392,7 @@ final class CallManager: NSObject {
         audio.isAudioEnabled = false
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
-        do { try audio.setActive(false) } catch { Log.warning("call: audio: \(error.localizedDescription)") }
+        try? audio.setActive(false)
     }
 
     private func configureAudio(video: Bool) {
@@ -417,9 +401,7 @@ final class CallManager: NSObject {
         configuration.mode = (video ? AVAudioSession.Mode.videoChat : .voiceChat).rawValue
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
-        do { try audio.setConfiguration(configuration) } catch {
-            Log.warning("call: audio configuration: \(error.localizedDescription)")
-        }
+        try? audio.setConfiguration(configuration)
     }
 }
 

@@ -624,10 +624,7 @@ private struct ChatScreenContent: View {
                 onSendInline: { result, kind in
                     let quoting = replyTarget
                     let file: URL
-                    do { file = try await InlineSearch.download(result) } catch {
-                        Log.warning("Inline result download failed: \(error.localizedDescription)")
-                        return false
-                    }
+                    do { file = try await InlineSearch.download(result) } catch { return false }
                     defer { try? FileManager.default.removeItem(at: file) }
                     return await store.send(
                         [

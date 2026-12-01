@@ -35,7 +35,7 @@ nonisolated enum StockStrings {
             // Core's name for setting them all at once; it skips ids it doesn't know.
             _ = try await client.request("set_stock_strings", [translations], as: CoreNull.self)
         } catch {
-            Log.warning("stock strings not set: \(error)")
+            // Core keeps its English texts.
         }
     }
 }

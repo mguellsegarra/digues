@@ -44,10 +44,7 @@ final class CallConnection: NSObject {
             RTCIceServer(urlStrings: $0.urls, username: $0.username, credential: $0.credential)
         }
         let constraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
-        guard let peer = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else {
-            Log.error("call: no peer connection")
-            return
-        }
+        guard let peer = Self.factory.peerConnection(with: config, constraints: constraints, delegate: self) else { return }
         self.peer = peer
         iceChannel = channel("iceTrickling", id: 1)
         mutedChannel = channel("mutedState", id: 3)
@@ -201,9 +198,7 @@ final class CallConnection: NSObject {
             guard let candidate = try? JSONDecoder().decode(IceCandidate.self, from: data) else { return }
             peer?.add(
                 RTCIceCandidate(sdp: candidate.candidate, sdpMLineIndex: candidate.sdpMLineIndex, sdpMid: candidate.sdpMid)
-            ) { error in
-                if let error { Log.warning("call: remote candidate refused: \(error.localizedDescription)") }
-            }
+            ) { _ in }
         case mutedChannel?.label:
             if let state = try? JSONDecoder().decode(MutedState.self, from: data) { remoteVideoEnabled = state.videoEnabled }
         default: break

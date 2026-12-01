@@ -466,11 +466,7 @@ final class AppearanceStore {
 
     @concurrent private static func removePhotos(_ files: Set<String>, directory: URL) async {
         for file in files {
-            do {
-                try FileManager.default.removeItem(at: directory.appending(path: file))
-            } catch {
-                Log.warning("Removing an unused wallpaper failed: \(error.localizedDescription)")
-            }
+            try? FileManager.default.removeItem(at: directory.appending(path: file))
         }
     }
 

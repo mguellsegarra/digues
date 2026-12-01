@@ -32,7 +32,7 @@ final class ContactsStore {
             guard search == query.trimmingCharacters(in: .whitespaces) else { return }  // the rerun publishes
             contacts = result
         } catch {
-            Log.warning("contacts load failed: \(error)")
+            // The list keeps what it showed.
         }
         isLoaded = true
     }

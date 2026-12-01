@@ -89,8 +89,7 @@ extension View {
                     let added = await StickerLibrary.shared.importFiles(urls, into: String(localized: "Imported"))
                     onImported(added)
                 }
-            case .failure(let error):
-                Log.warning("Sticker import failed: \(error)")
+            case .failure: break
             }
         }
     }

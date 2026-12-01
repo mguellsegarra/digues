@@ -115,7 +115,7 @@ struct RelaysView: View {
         do {
             transports = try await client.listTransports(accountId: accountId).map(\.addr)
         } catch {
-            Log.warning("listing relays failed: \(error)")
+            // The list keeps what it showed.
         }
     }
 

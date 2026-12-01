@@ -96,10 +96,7 @@ extension AppModel {
         // The profile can change while core answers, so it is read after the await.
         guard let client, await Self.chatExists(client, accountId: accountId, chatId: chatId),
             case .ready(let current) = phase
-        else {
-            Log.warning("chat link rejected: account \(accountId), chat \(chatId)")
-            return false
-        }
+        else { return false }
         let chat = PendingChat(accountId: accountId, chatId: chatId)
         guard accountId != current else {
             chatToOpen = chat
