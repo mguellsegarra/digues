@@ -162,11 +162,22 @@ struct SettingsView: View {
                 SettingsRow(title: "Advanced", icon: "gearshape.fill", color: .gray)
             }
         } footer: {
-            Text(verbatim: "Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")
+            Text(verbatim: Self.versionLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
         }
     }
+
+    /// "Digues 0.2.0 (11, 4dce2bd)"; the commit comes from the Stamp Commit build phase.
+    private static let versionLine: String = {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? ""
+        let build = [info["CFBundleVersion"], info["DiguesCommit"]]
+            .compactMap { $0 as? String }
+            .filter { !$0.isEmpty }
+            .joined(separator: ", ")
+        return build.isEmpty ? "Digues \(version)" : "Digues \(version) (\(build))"
+    }()
 
     @ViewBuilder
     private var editSections: some View {
