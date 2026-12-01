@@ -40,7 +40,7 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
         currentHeading.font = .systemFont(ofSize: 13, weight: .semibold)
 
         configureTable(activeTable, identifier: "activeRelay", rowHeight: 30)
-        let activeScroll = NSScrollView()
+        let activeScroll = OverlayScrollView()
         activeScroll.documentView = activeTable
         activeScroll.hasVerticalScroller = true
         activeScroll.borderType = .bezelBorder
@@ -90,7 +90,7 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
         configureTable(candidatesTable, identifier: "candidateRelay", rowHeight: 38)
         candidatesTable.doubleAction = #selector(addClickedCandidate)
         candidatesTable.target = self
-        let candScroll = NSScrollView()
+        let candScroll = OverlayScrollView()
         candScroll.documentView = candidatesTable
         candScroll.hasVerticalScroller = true
         candScroll.borderType = .bezelBorder
@@ -382,7 +382,7 @@ final class ProfilesSettingsViewController: NSViewController, NSTableViewDataSou
         tableView.target = self
         tableView.doubleAction = #selector(switchSelectedProfile)
 
-        let scroll = NSScrollView()
+        let scroll = OverlayScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.borderType = .bezelBorder

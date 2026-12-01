@@ -35,7 +35,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private(set) var buffer: ChatComposition?
     private let voice = ChatVoiceRecorder()
     let editor = ChatEditor(usingTextLayoutManager: false)
-    private let scroll = NSScrollView()
+    private let scroll = OverlayScrollView()
     private let accessory = NSTextField(labelWithString: "")
     private let reason = NSTextField(labelWithString: "")
     private lazy var attach = chatButton("paperclip", String(localized: "Attach"), target: self, action: #selector(chooseFiles))
@@ -85,7 +85,6 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay
         scroll.documentView = editor
         accessory.font = .systemFont(ofSize: 12, weight: .medium)
         accessory.lineBreakMode = .byTruncatingTail

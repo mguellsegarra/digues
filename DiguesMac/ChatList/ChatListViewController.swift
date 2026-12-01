@@ -91,7 +91,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     // Main table & empty/error states
     private let tableView = SidebarTableView()
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let emptyContainer = NSStackView()
     private let emptyIcon = NSImageView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")

@@ -165,7 +165,7 @@ final class SidebarContactsViewController: NSViewController, NSTableViewDataSour
     private let qrButton = NSButton()
     private lazy var header = SidebarHeader(trailing: [qrButton, addButton])
     private let table = NSTableView()
-    private let scroll = NSScrollView()
+    private let scroll = OverlayScrollView()
     private let empty = NSTextField(wrappingLabelWithString: "")
     var onOpenChat: ((Int) -> Void)?
     var onNewContact: (() -> Void)?

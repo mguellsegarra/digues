@@ -89,7 +89,7 @@ final class NewMessageSheetController: NSViewController, NSTableViewDataSource, 
         tableView.target = self
         tableView.doubleAction = #selector(openSelectedContact)
 
-        let scroll = NSScrollView()
+        let scroll = OverlayScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
@@ -326,7 +326,7 @@ final class NewGroupSheetController: NSViewController, NSTableViewDataSource, NS
         tableView.target = self
         tableView.action = #selector(toggleClickedRow)
 
-        let scroll = NSScrollView()
+        let scroll = OverlayScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
@@ -879,7 +879,7 @@ final class ContactPickerSheetController: NSViewController, NSTableViewDataSourc
         tableView.target = self
         tableView.doubleAction = #selector(addSelected)
 
-        let scroll = NSScrollView()
+        let scroll = OverlayScrollView()
         scroll.documentView = tableView
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false

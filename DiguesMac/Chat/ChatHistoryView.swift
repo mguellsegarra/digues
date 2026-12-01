@@ -31,7 +31,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private let store: ChatStore
     private let table = ChatMessageTable()
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("message"))
-    private let scroll = NSScrollView()
+    private let scroll = OverlayScrollView()
     private let day = NSTextField(labelWithString: "")
     private let dayPill = NSView()
     private let latestGlass = NSGlassEffectView()
@@ -74,7 +74,6 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         scroll.automaticallyAdjustsContentInsets = false
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
-        scroll.scrollerStyle = .overlay
         scroll.autohidesScrollers = true
         scroll.documentView = table
         scroll.contentView.postsBoundsChangedNotifications = true

@@ -29,7 +29,7 @@ final class PeerInfoViewController: NSViewController {
     private let headerDivider = NSBox()
 
     // Scrollable body
-    private let scrollView = NSScrollView()
+    private let scrollView = OverlayScrollView()
     private let documentView = FlippedContentView()
     private let contentStack = NSStackView()
 
