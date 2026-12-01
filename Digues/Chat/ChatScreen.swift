@@ -340,33 +340,25 @@ private struct ChatScreenContent: View {
 
     private func historyEdgeEffects(insets: EdgeInsets) -> some View {
         let palette = theme.wallpaper
-        return ZStack(alignment: .top) {
-            Group {
-                switch palette.kind {
-                case .solid:
-                    palette.baseBackground
-                case .meshWithPattern where palette.patternIntensity < 0:
-                    Color.black
-                case .meshWithPattern:
-                    ChatWallpaperView(wallpaper: withoutPattern(palette))
-                case .gradient, .photo:
-                    ChatWallpaperView(wallpaper: palette)
-                }
+        return Group {
+            switch palette.kind {
+            case .solid:
+                palette.baseBackground
+            case .meshWithPattern where palette.patternIntensity < 0:
+                Color.black
+            case .meshWithPattern:
+                ChatWallpaperView(wallpaper: withoutPattern(palette))
+            case .gradient, .photo:
+                ChatWallpaperView(wallpaper: palette)
             }
-            .mask {
-                ZStack {
-                    edgeMask(extent: insets.top + 34, ramp: 80, top: true)
-                    edgeMask(extent: insets.bottom + 20, ramp: 60, top: false)
-                }
-            }
-            .opacity(palette.kind == .solid ? 0.85 : 0.75)
-
-            // What scrolls under the top bar is blurred; a masked blur stands in for a variable
-            // radius (UIKit's public materials don't expose one). The bottom has none: the material's
-            // grey tint hid the wallpaper behind the composer, which only gets the gradient above.
-            HistoryEdgeBlur(top: true).frame(height: insets.top + 34)
-                .frame(maxHeight: .infinity, alignment: .top)
         }
+        .mask {
+            ZStack {
+                edgeMask(extent: insets.top + 34, ramp: 80, top: true)
+                edgeMask(extent: insets.bottom + 20, ramp: 60, top: false)
+            }
+        }
+        .opacity(palette.kind == .solid ? 0.85 : 0.75)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -750,34 +742,6 @@ private struct ChatVoiceBar: View {
         .diguesGlassPill(.panel)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
-}
-
-/// A blur that is full strength at the screen edge and fades out toward the content.
-private struct HistoryEdgeBlur: UIViewRepresentable {
-    let top: Bool
-
-    final class View: UIVisualEffectView {
-        let gradient = CAGradientLayer()
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            gradient.frame = bounds
-        }
-    }
-
-    func makeUIView(context: Context) -> View {
-        let view = View(effect: UIBlurEffect(style: .systemThinMaterial))
-        view.gradient.colors = [
-            UIColor.black.cgColor, UIColor.black.cgColor, UIColor.black.withAlphaComponent(0.5).cgColor, UIColor.clear.cgColor,
-        ]
-        view.gradient.locations = [0, 0.45, 0.75, 1]
-        view.gradient.startPoint = CGPoint(x: 0.5, y: top ? 0 : 1)
-        view.gradient.endPoint = CGPoint(x: 0.5, y: top ? 1 : 0)
-        view.layer.mask = view.gradient
-        view.isUserInteractionEnabled = false
-        return view
-    }
-
-    func updateUIView(_ view: View, context: Context) {}
 }
 
 /// One row of the chat history, with the bubble merge rules already applied.
