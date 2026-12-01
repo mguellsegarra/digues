@@ -359,6 +359,22 @@ private struct ChatScreenContent: View {
                         caption: nil, quoting: quoting
                     ).isEmpty
                 },
+                onSendInline: { result, kind in
+                    let quoting = replyTarget
+                    let file: URL
+                    do { file = try await InlineSearch.download(result) } catch {
+                        Log.warning("Inline result download failed: \(error.localizedDescription)")
+                        return false
+                    }
+                    defer { try? FileManager.default.removeItem(at: file) }
+                    return await store.send(
+                        [
+                            OutgoingAttachment(
+                                url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
+                        ],
+                        caption: nil, quoting: quoting
+                    ).isEmpty
+                },
                 newestMessageId: store.messages.last?.id,
                 onLeave: { [store] text, mode in
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }

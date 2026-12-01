@@ -6,6 +6,7 @@ struct ComposerBar: View {
     let onSendText: (String, ComposerMode?) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
+    let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onLeave: (String, ComposerMode?) -> Void
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
     /// bubble takes off from the field in the same frame; without it the field clears on success.
@@ -26,7 +27,9 @@ struct ComposerBar: View {
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
         mode: Binding<ComposerMode?>, draft: String = "", onSendText: @escaping (String, ComposerMode?) async -> Bool,
-        onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool, newestMessageId: Int? = nil,
+        onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
+        onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
+        newestMessageId: Int? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         _mode = mode
@@ -35,6 +38,7 @@ struct ComposerBar: View {
         self.onSendText = onSendText
         self.onAttach = onAttach
         self.onSendVoice = onSendVoice
+        self.onSendInline = onSendInline
         self.newestMessageId = newestMessageId
     }
 
@@ -43,6 +47,8 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
+    /// `@gif …` / `@pic …` typed as a new message.
+    private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
@@ -95,6 +101,14 @@ struct ComposerBar: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showSend)
         .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
+        // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
+        .overlay(alignment: .top) {
+            if let inlineQuery {
+                InlineResultsStrip(query: inlineQuery) { sendInline($0, kind: inlineQuery.kind) }
+                    .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
+                    .offset(y: -(InlineResultsStrip.height + 8))
+            }
+        }
         .padding(.bottom, 8)
         // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
         // Only a flick: a slow drag down may be selecting text.
@@ -160,6 +174,20 @@ struct ComposerBar: View {
                 .animation(nil, value: text.isEmpty)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+        .overlay(alignment: .topLeading) {
+            // A bot-style hint after `@gif `: the typed text is drawn clear so the hint starts where the caret is.
+            if let inlineQuery, inlineQuery.query.isEmpty {
+                Text("\(Text(verbatim: text).foregroundStyle(.clear))\(Text(InlineSearch.placeholder(for: inlineQuery.kind)))")
+                    .font(DiguesTypography.composerInput())
+                    .foregroundStyle(theme.composer.placeholderText)
+                    .lineLimit(1)
+                    .padding(.leading, ComposerTextView.insets.left)
+                    .padding(.trailing, ComposerTextView.insets.right)
+                    .padding(.top, ComposerTextView.insets.top + hairline)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
         }
     }
 
@@ -299,6 +327,23 @@ struct ComposerBar: View {
         withTransaction(Transaction(animation: nil)) { text = "" }
         // The reply bar leaves with the text; a failed send puts it back.
         if case .reply = mode { mode = nil }
+    }
+
+    /// The query leaves the field at once, as a sent text does; a failed send gives it back.
+    private func sendInline(_ result: InlineResult, kind: InlineQuery.Kind) {
+        guard !sendingText else { return }
+        let (typed, context) = (text, mode)
+        sendingText = true
+        withTransaction(Transaction(animation: nil)) { text = "" }
+        Task {
+            let sent = await onSendInline(result, kind)
+            sendingText = false
+            if sent {
+                if case .reply = context, mode == context { mode = nil }
+            } else if text.isEmpty {
+                withTransaction(Transaction(animation: nil)) { text = typed }
+            }
+        }
     }
 
     private func sendVoice() {

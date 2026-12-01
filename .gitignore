@@ -14,3 +14,6 @@ docs/
 
 # Made locally with macOS `say`, whose voices may not be redistributed
 scripts/test-peer/fixtures/voice.m4a
+
+# GIF search key (see Digues.xcconfig)
+Secrets.xcconfig

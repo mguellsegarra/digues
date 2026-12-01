@@ -161,7 +161,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
 }
 
 /// SwiftUI's Image shows only the first frame of an animated UIImage; UIImageView plays it.
-private struct AnimatedImageView: UIViewRepresentable {
+struct AnimatedImageView: UIViewRepresentable {
     let image: UIImage
 
     func makeUIView(context: Context) -> UIImageView {

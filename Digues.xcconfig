@@ -1,0 +1,5 @@
+// Built-in @gif search keys. They stay out of the public repository: put `KLIPY_API_KEY = <key>` and/or
+// `GIPHY_API_KEY = <key>` in Secrets.xcconfig (ignored by git). Keys typed in Privacy settings override them.
+KLIPY_API_KEY =
+GIPHY_API_KEY =
+#include? "Secrets.xcconfig"
