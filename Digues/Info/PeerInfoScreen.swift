@@ -331,14 +331,11 @@ struct PeerInfoScreen: View {
             actionButton(
                 String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
             if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
-                actionButton(
-                    String(localized: "wallpaper", comment: "Profile action under a small button: use the shortest word"),
-                    icon: "photo.fill", expansion: expansion, height: height
-                ) {
-                    let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                    router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
-                }
                 Menu {
+                    Button("Chat Wallpaper", systemImage: "photo") {
+                        let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                        router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                    }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
                         Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
