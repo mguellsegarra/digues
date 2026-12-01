@@ -46,3 +46,17 @@ struct ChatmailRelay: Identifiable, Hashable {
         .init(domain: "delta.disobey.net", location: String(localized: "Roon, Netherlands", comment: "Where a relay server is")),
     ]
 }
+
+extension ChatmailRelay {
+    /// Relay domains from contact addresses with how many contacts use each, like Parla GTK's "Discover from Contacts".
+    nonisolated static func domainCounts(of addresses: [String]) -> [String: Int] {
+        var counts: [String: Int] = [:]
+        for address in addresses {
+            guard let at = address.lastIndex(of: "@") else { continue }
+            let domain = address[address.index(after: at)...].trimmingCharacters(in: .whitespaces).lowercased()
+            guard at > address.startIndex, !domain.isEmpty else { continue }
+            counts[domain, default: 0] += 1
+        }
+        return counts
+    }
+}

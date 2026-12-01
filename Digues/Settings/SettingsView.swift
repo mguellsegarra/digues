@@ -132,6 +132,11 @@ struct SettingsView: View {
             } label: {
                 SettingsRow(title: "Link a Device", icon: "laptopcomputer.and.iphone", color: .green)
             }
+            TabNavigationLink {
+                RelaysView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Relays", icon: "server.rack", color: .orange)
+            }
         }
         Section {
             TabNavigationLink {
