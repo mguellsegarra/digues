@@ -1,26 +1,6 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Hex Color Helper
-
-public extension Color {
-    /// Creates an sRGB `Color` from a 24-bit hexadecimal value (`0xRRGGBB`).
-    init(hex: UInt32, alpha: Double = 1.0) {
-        let red = Double((hex >> 16) & 0xFF) / 255.0
-        let green = Double((hex >> 8) & 0xFF) / 255.0
-        let blue = Double(hex & 0xFF) / 255.0
-        self.init(.sRGB, red: red, green: green, blue: blue, opacity: alpha)
-    }
-
-    /// `0xRRGGBB` in sRGB, alpha dropped; how picked colours are persisted.
-    var rgbHex: UInt32 {
-        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-        UIColor(self).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
-        func byte(_ value: CGFloat) -> UInt32 { UInt32((min(max(value, 0), 1) * 255).rounded()) }
-        return byte(red) << 16 | byte(green) << 8 | byte(blue)
-    }
-}
-
 // MARK: - Theme Presets
 
 public enum DiguesThemePreset: String, CaseIterable, Codable, Sendable, Hashable, Identifiable {

@@ -4,37 +4,6 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// What a message draws inside (or instead of) its bubble.
-enum BubbleContentKind: Equatable {
-    /// `emoji`: a text of 1 to 3 emoji, drawn large without a bubble.
-    case text, media, sticker, file, voice, emoji, call
-
-    /// The preference is read as rows are built: a chat isn't on screen while Settings changes it.
-    init(_ message: ChatMessage, showsLargeEmoji: Bool = MediaPreferences.showsLargeEmoji) {
-        switch message.viewType {
-        case "Image", "Gif", "Video": self = .media
-        case "Sticker": self = message.file == nil ? .text : .sticker
-        case "Voice": self = .voice
-        case "Call": self = .call
-        case "File", "Audio", "Webxdc": self = .file
-        default:
-            // A reply, forward or reactions keep the bubble, which draws them.
-            let plain = message.quote == nil && !(message.isForwarded ?? false) && (message.reactions?.reactions ?? []).isEmpty
-            self = showsLargeEmoji && plain && message.file == nil && Self.isLargeEmoji(message.text) ? .emoji : .text
-        }
-    }
-
-    static func isLargeEmoji(_ text: String) -> Bool {
-        let characters = text.filter { !$0.isWhitespace }
-        return (1...3).contains(characters.count)
-            && characters.allSatisfy { character in
-                guard let first = character.unicodeScalars.first else { return false }
-                // Digits and # are emoji scalars too; they only count with a presentation selector or keycap.
-                return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
-            }
-    }
-}
-
 /// Single photo/video sizing.
 enum MediaSizing {
     static let maxSize = CGSize(width: 300, height: 380)
@@ -210,16 +179,6 @@ struct ReactionFooterLayout: Layout {
         guard let last = subviews.last else { return .init(chips: [], meta: .zero, size: .zero) }
         let chips = subviews.dropFirst(hasText ? 1 : 0).dropLast().map { $0.sizeThatFits(.unspecified) }
         return ReactionFooterPacking.pack(chips, meta: last.sizeThatFits(.unspecified), width: width, dateDrop: dateDrop)
-    }
-}
-
-extension Color {
-    /// Core colours come as "#rrggbb".
-    init?(coreHex: String?) {
-        guard let coreHex, let value = UInt32(coreHex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) else {
-            return nil
-        }
-        self.init(hex: value)
     }
 }
 

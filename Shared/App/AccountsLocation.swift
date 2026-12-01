@@ -9,7 +9,12 @@ enum AccountsLocation {
     static func open() async throws -> Opened {
         let files = FileManager.default
         let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        #if os(iOS)
+            let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        #else
+            // The Mac app keeps its profiles in its own sandbox container.
+            let group: URL? = nil
+        #endif
         let opened = try await open(
             support: support, group: group,
             previouslyConfigured: UserDefaults.standard.bool(forKey: configuredProfileKey))

@@ -1,8 +1,20 @@
 # Digues: rules for agents
 
-Digues is a native iPhone client for chatmail / Delta Chat. Swift 6, iOS 26, SwiftUI with a UIKit chat history
-(`UICollectionView`). The core runs in-process through the `chatmail-swift` package (`import Chatmail`) and is reached
-over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
+Digues is a native chatmail / Delta Chat client for iPhone and Mac. Swift 6. The iPhone app (iOS 26) is SwiftUI with a
+UIKit chat history (`UICollectionView`); the Mac app (macOS 26, Apple silicon) is AppKit. The core runs in-process
+through the `chatmail-swift` package (`import Chatmail`) and is reached over the same JSON-RPC API as
+`deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
+
+## Layout
+
+- `Shared/`: stores, models and helpers compiled into **both** apps (module `Digues` on both). A shared file must
+  build for iOS and macOS: no UIKit or AppKit in it, `PlatformColor` for colours, a few lines of device API under
+  `#if os(iOS)` at most, never a whole type.
+- `Digues/`: the iPhone app. `DiguesMac/`: the Mac app, AppKit only (no SwiftUI views; shared files may still use
+  SwiftUI value types such as `Color` or `ScenePhase`).
+- A type both apps call but implement differently (`SystemActions`, `DiguesHaptics`, `CallManager`) is declared once
+  in each app folder with the same name.
+- Move a file into `Shared/` with `git mv` only when the Mac needs it.
 
 ## Project rules
 
@@ -11,6 +23,8 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
+- The Mac UI takes structure and behaviour from a desktop reference client, never its code (GPL-2.0, Digues is
+  GPL-3.0), and never names it.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 
 ## Build, lint, test
@@ -20,8 +34,12 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
 xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/dd build-for-testing -quiet
 
+# Build the Mac app
+xcodebuild -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/dd-mac build -quiet
+
 # Lint: must report nothing
-xcrun swift-format lint --recursive Digues DiguesTests
+xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac
 
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
@@ -30,7 +48,13 @@ xcrun swift-format format --in-place <files>
 xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
 
-- A change is done when the build has no new warnings, lint is empty and the tests pass.
+- A change is done when both apps build with no new warnings, lint is empty and the tests pass. A change to
+  `Shared/` always builds both.
+- Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
+  version (27.2)". Don't silence it.
+- Look at the Mac app without a visible window: run its binary with `-DiguesSnapshot` (debug builds). It puts the
+  window behind everything, off screen, prints `window <number>` and quits after 4 s; capture it meanwhile with
+  `screencapture -x -o -l <number> out.png`. Add `-DiguesOfflineDemo` for a profile without a relay.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.

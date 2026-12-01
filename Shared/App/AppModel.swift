@@ -46,7 +46,9 @@ final class AppModel {
     }
 
     private func boot() async {
-        Self.removeOldLogs()
+        #if os(iOS)
+            Self.removeOldLogs()
+        #endif
         do {
             // Opening the accounts directory touches disk; keep it off the main actor.
             let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
@@ -77,17 +79,20 @@ final class AppModel {
         handleQueuedLink()
     }
 
-    /// Builds up to 10012 could keep an opt-in log on disk; delete what is left of it.
-    // shortcut: runs on every launch, remove once no install older than 10013 is left.
-    private static func removeOldLogs() {
-        UserDefaults.standard.removeObject(forKey: "loggingEnabled")
-        try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Logs"))
-        // A share sheet killed mid-way left its export in tmp.
-        let tmp = FileManager.default.temporaryDirectory
-        for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("Digues-log-") {
-            try? FileManager.default.removeItem(at: tmp.appending(path: name))
+    #if os(iOS)
+        /// Builds up to 10012 could keep an opt-in log on disk; delete what is left of it.
+        // shortcut: runs on every launch, remove once no install older than 10013 is left.
+        private static func removeOldLogs() {
+            UserDefaults.standard.removeObject(forKey: "loggingEnabled")
+            try? FileManager.default.removeItem(at: .applicationSupportDirectory.appending(path: "Logs"))
+            // A share sheet killed mid-way left its export in tmp.
+            let tmp = FileManager.default.temporaryDirectory
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: tmp.path)) ?? [] where name.hasPrefix("Digues-log-")
+            {
+                try? FileManager.default.removeItem(at: tmp.appending(path: name))
+            }
         }
-    }
+    #endif
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
     func createChatmailProfile(name: String, relay: ChatmailRelay) async throws {
@@ -148,7 +153,9 @@ final class AppModel {
             startTask = nil
             Task { await start() }
         }
-        if scenePhase == .background, case .ready = phase { scheduleRefresh() }
+        #if os(iOS)
+            if scenePhase == .background, case .ready = phase { scheduleRefresh() }
+        #endif
         reconcileIO()
     }
 

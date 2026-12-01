@@ -230,16 +230,16 @@ extension AppModel {
                 actions: [
                     .init(title: String(localized: "Open")) {
                         if let url = URL(string: link), MessageLinks.isAllowedExternal(url) {
-                            await UIApplication.shared.open(url)
+                            SystemActions.open(url)
                         }
                     },
-                    .init(title: String(localized: "Copy")) { UIPasteboard.general.string = link },
+                    .init(title: String(localized: "Copy")) { SystemActions.copy(link) },
                 ])
         case "text":
             let text = scan.text ?? qr
             return LinkPrompt(
                 title: String(localized: "QR Code"), message: text,
-                actions: [.init(title: String(localized: "Copy")) { UIPasteboard.general.string = text }])
+                actions: [.init(title: String(localized: "Copy")) { SystemActions.copy(text) }])
         default:
             return LinkPrompt(
                 title: String(localized: "Unsupported QR Code"),
