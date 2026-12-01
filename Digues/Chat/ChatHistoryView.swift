@@ -2,6 +2,7 @@ import Chatmail
 import SafariServices
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import os
 
 /// Chat history as an inverted list: offset 0 is the newest message, so entering a chat, short
@@ -111,7 +112,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var showsNewest = false
     private var generation = 0
     private let press = UILongPressGestureRecognizer()
-    private let swipe = UIPanGestureRecognizer()
+    private let swipe = ReplySwipeRecognizer()
     /// A tap anywhere in the history closes the keyboard; it never takes the touch from buttons, links or bubbles.
     private let dismissTap = UITapGestureRecognizer()
     private weak var swipeCell: HistoryMessageCell?
@@ -874,13 +875,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func bubble(at point: CGPoint) -> HistoryMessageCell? {
-        guard let index = collectionView.indexPathForItem(at: point),
-            let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell,
-            // A pending row (negative id) has no core message yet: no menu or swipe-to-reply on it.
-            (cell.message?.id ?? 0) > 0, let frame = cell.bubbleFrame,
+        guard let cell = messageRow(at: point), let frame = cell.bubbleFrame,
             frame.contains(cell.contentView.convert(point, from: collectionView))
         else { return nil }
         return cell
+    }
+
+    /// The whole row of a message bubble, margins included: a reply swipe may start anywhere on it.
+    private func messageRow(at point: CGPoint) -> HistoryMessageCell? {
+        guard let index = collectionView.indexPathForItem(at: point),
+            let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell,
+            // A pending row (negative id) has no core message yet: no menu or swipe-to-reply on it.
+            (cell.message?.id ?? 0) > 0, cell.bubbleFrame != nil
+        else { return nil }
+        return cell
+    }
+
+    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Away from a message the swipe never sees the touch, so it can't hold up the scroll.
+        gesture !== swipe || messageRow(at: touch.location(in: collectionView)) != nil
     }
 
     func gestureRecognizer(
@@ -893,15 +906,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if gesture === dismissTap { return menu?.parent == nil && presentedViewController == nil }
-        var point = gesture.location(in: collectionView)
-        if gesture === swipe {
-            let velocity = swipe.velocity(in: view)
-            guard velocity.x < -abs(velocity.y) * 1.3 else { return false }
-            let translation = swipe.translation(in: collectionView)
-            point.x -= translation.x
-            point.y -= translation.y
-        }
-        return menu?.parent == nil && presentedViewController == nil && bubble(at: point) != nil
+        guard menu?.parent == nil, presentedViewController == nil else { return false }
+        return gesture === swipe || bubble(at: gesture.location(in: collectionView)) != nil
     }
 
     func removeMessageMenu() {
@@ -963,18 +969,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             var start = swipe.location(in: collectionView)
             start.x -= translation.x
             start.y -= translation.y
-            swipeCell = bubble(at: start)
+            swipeCell = messageRow(at: start)
             swipeMessage = swipeCell?.message
             crossedThreshold = false
-            let badge = HistoryReplyBadge()
-            badge.alpha = 0
-            view.insertSubview(badge, belowSubview: newest)
+            // The swipe takes the touch from the long press, as a scroll does.
+            press.isEnabled = false
+            press.isEnabled = true
+            let badge = HistoryReplyBadge(theme: theme)
+            // Behind the rows, so the bubble covers the circle where they overlap.
+            view.insertSubview(badge, belowSubview: collectionView)
             replyBadge = badge
         }
         guard let cell = swipeCell, let message = swipeMessage, cell.message?.id == message.id,
             let badge = replyBadge
         else {
-            swipeCell?.contentView.transform = Self.flip
+            swipeCell?.contentView.layer.sublayerTransform = CATransform3DIdentity
             replyBadge?.removeFromSuperview()
             swipeCell = nil
             swipeMessage = nil
@@ -985,24 +994,31 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         switch swipe.state {
         case .began, .changed:
             let distance = min(180, DiguesMotion.rubberBandingOffset(max(0, -translation.x), bandingStart: threshold))
-            cell.contentView.transform = Self.flip.translatedBy(x: -distance, y: 0)
+            // Not the content view's transform: each layout pass resets its frame and undoes a translation.
+            cell.contentView.layer.sublayerTransform = CATransform3DMakeTranslation(-distance, 0, 0)
             let frame = cell.convert(cell.bounds, to: view)
-            badge.center = CGPoint(x: frame.maxX + (message.isOutgoing ? 10 : -24) + 16.5 - distance, y: frame.midY)
+            let bubble = cell.contentView.convert(cell.bubbleFrame ?? cell.contentView.bounds, to: view)
+            badge.center = CGPoint(x: frame.maxX + (message.isOutgoing ? 10 : -24) + 16.5 - distance, y: bubble.midY)
             badge.update(progress: distance / threshold)
             if distance >= threshold && !crossedThreshold {
                 crossedThreshold = true
                 DiguesHaptics.impact(.heavy)
-                badge.pop()
             }
         case .ended, .cancelled, .failed:
             swipeCell = nil
             swipeMessage = nil
             replyBadge = nil
+            let row = cell.contentView.layer
+            let back = CABasicAnimation(keyPath: "sublayerTransform")
+            back.fromValue = row.presentation()?.sublayerTransform ?? row.sublayerTransform
+            back.duration = 0.3
+            back.timingFunction = CAMediaTimingFunction(controlPoints: 0.38, 0.7, 0.125, 1)
+            row.sublayerTransform = CATransform3DIdentity
+            row.add(back, forKey: "swipe")
             UIView.animate(
                 withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
                 options: [.beginFromCurrentState, .allowUserInteraction]
             ) {
-                cell.contentView.transform = Self.flip
                 badge.alpha = 0
                 badge.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
             } completion: { _ in
@@ -1090,5 +1106,41 @@ private extension HistoryItem {
         case let (.service(_, lhs), .service(_, rhs)): lhs == rhs
         default: false
         }
+    }
+}
+
+/// Locks onto a sideways drag after 2pt and fails just as fast on a vertical one or a drag to the right, so the scroll that
+/// waits for it never feels held.
+final class ReplySwipeRecognizer: UIPanGestureRecognizer {
+    private var validated = false
+    private var start = CGPoint.zero
+
+    override init(target: Any? = nil, action: Selector? = nil) {
+        super.init(target: target, action: action)
+        maximumNumberOfTouches = 1
+    }
+
+    override func reset() {
+        super.reset()
+        validated = false
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        if let touch = touches.first { start = touch.location(in: view) }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let location = touches.first?.location(in: view) else { return }
+        let dx = location.x - start.x
+        let dy = abs(location.y - start.y)
+        if !validated {
+            if dx > 0 || (dy > 2 && dy > abs(dx) * 2) {
+                state = .failed
+                return
+            }
+            validated = abs(dx) > 2 && dy * 2 < abs(dx)
+        }
+        if validated { super.touchesMoved(touches, with: event) }
     }
 }

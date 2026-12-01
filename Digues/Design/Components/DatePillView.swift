@@ -62,15 +62,9 @@ public struct DatePillView: View {
         }
     }
 
-    private var invertedPattern: Bool {
-        theme.wallpaper.kind == .meshWithPattern && theme.wallpaper.patternIntensity < 0
-    }
+    private var invertedPattern: Bool { theme.datePillInvertedPattern }
 
-    /// dateFillNeedsBlur: busy wallpapers (positive pattern, gradient, photo) blur under the date; solid and
-    /// inverted-pattern wallpapers don't.
-    private var blursWallpaper: Bool {
-        theme.wallpaper.kind != .solid && !invertedPattern
-    }
+    private var blursWallpaper: Bool { theme.datePillBlurs }
 
     /// Formats chat dates (`Today`, `Yesterday`, `November 29`, `November 29, 2025`).
     public static func formatDate(
@@ -119,4 +113,14 @@ private struct DatePillPreviewContent: View {
 #Preview("Dark") {
     DatePillPreviewContent()
         .preferredColorScheme(.dark)
+}
+
+extension DiguesTheme {
+    var datePillInvertedPattern: Bool {
+        wallpaper.kind == .meshWithPattern && wallpaper.patternIntensity < 0
+    }
+
+    /// dateFillNeedsBlur: busy wallpapers (positive pattern, gradient, photo) blur under the date; solid and
+    /// inverted-pattern wallpapers don't.
+    var datePillBlurs: Bool { wallpaper.kind != .solid && !datePillInvertedPattern }
 }

@@ -101,90 +101,134 @@ final class HistoryMessageCell: UICollectionViewCell {
         for key in ["height.y", "insertion.x", "insertion.y"] { layer.removeAnimation(forKey: key) }
         contentView.layer.removeAllAnimations()
         contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
+        contentView.layer.sublayerTransform = CATransform3DIdentity
     }
 }
 
+/// The reply circle behind a swiped row: the date pill's fill, shown only through a ring that draws with the swipe and a
+/// disc that fills in, then a wave and a solid fill once the reply is armed.
 final class HistoryReplyBadge: UIView {
+    private static let side: CGFloat = 33
     private let ring = CAShapeLayer()
+    private let fill = CAShapeLayer()
+    private let semiFill = CAShapeLayer()
+    private let shapes = UIView()
+    private let arrow = UIImageView()
+    private var armed = false
 
-    init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 33, height: 33))
+    init(theme: DiguesTheme) {
+        let side = Self.side
+        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
         isUserInteractionEnabled = false
-        let glass = UIVisualEffectView(effect: UIGlassEffect())
-        glass.frame = bounds
-        glass.cornerConfiguration = .capsule()
-        addSubview(glass)
-        let arrow = UIImageView(
-            image: UIImage(
-                systemName: "arrowshape.turn.up.left.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15)))
+        let background = UIVisualEffectView(
+            effect: theme.datePillBlurs || theme.datePillInvertedPattern ? UIBlurEffect(style: .systemUltraThinMaterial) : nil)
+        background.frame = bounds.insetBy(dx: -22, dy: -22)
+        if !theme.datePillInvertedPattern { background.contentView.backgroundColor = UIColor(theme.bubbles.datePillBackground) }
+        addSubview(background)
+
+        shapes.frame = background.bounds
+        let disc = CGRect(x: 22, y: 22, width: side, height: side)
+        ring.frame = disc.insetBy(dx: -20, dy: -20)
+        ring.path = Self.circle(in: ring.bounds, radius: side / 2)
+        ring.fillColor = nil
+        ring.strokeColor = UIColor.white.cgColor
+        ring.lineCap = .round
+        ring.strokeEnd = 0
+        fill.frame = disc
+        fill.fillColor = nil
+        fill.strokeColor = UIColor.white.cgColor
+        fill.isHidden = true
+        semiFill.frame = disc
+        semiFill.path = UIBezierPath(ovalIn: semiFill.bounds).cgPath
+        semiFill.fillColor = UIColor(white: 1, alpha: 0.6).cgColor
+        semiFill.opacity = 0
+        [ring, fill, semiFill].forEach(shapes.layer.addSublayer)
+        background.mask = shapes
+
+        arrow.image = UIImage(
+            systemName: "arrowshape.turn.up.left.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 15))
         arrow.frame = bounds
         arrow.contentMode = .center
-        arrow.tintColor = .label
+        arrow.tintColor = UIColor(theme.bubbles.pillText)
+        arrow.alpha = 0
         addSubview(arrow)
-        ring.path =
-            UIBezierPath(
-                arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 16.5,
-                startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true
-            ).cgPath
-        ring.fillColor = nil
-        ring.lineWidth = 2 - 1 / traitCollection.displayScale
-        ring.lineCap = .round
-        layer.addSublayer(ring)
-        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (badge: HistoryReplyBadge, _) in badge.colorRing() }
+        layer.allowsGroupOpacity = true
     }
 
     required init?(coder: NSCoder) { fatalError() }
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        colorRing()
+        let width = 2 - 1 / traitCollection.displayScale
+        ring.lineWidth = width
+        if !armed { fill.lineWidth = width }
     }
 
-    /// A layer colour doesn't follow the appearance by itself.
-    private func colorRing() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        ring.strokeColor = UIColor.label.resolvedColor(with: traitCollection).cgColor
-        CATransaction.commit()
+    private static func circle(in bounds: CGRect, radius: CGFloat) -> CGPath {
+        UIBezierPath(
+            arcCenter: CGPoint(x: bounds.midX, y: bounds.midY), radius: radius,
+            startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true
+        ).cgPath
     }
 
+    /// `progress` is the swipe over the reply distance; at 1 the reply is armed.
     func update(progress: CGFloat) {
+        let progress = max(0, min(1, progress))
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let fraction = min(1, progress)
-        let scale = 0.65 + 0.35 * min(1, 1.2 * fraction)
+        let icon = armed ? progress : min(1, progress * 1.2)
+        let scale = armed ? progress : 0.65 + icon * 0.35
+        if armed { shapes.alpha = progress } else { ring.strokeEnd = progress }
+        semiFill.opacity = Float(progress)
         layer.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
-        ring.strokeEnd = fraction
+        arrow.alpha = icon
+        arrow.transform = CGAffineTransform(scaleX: icon, y: icon)
         CATransaction.commit()
-        alpha = min(1, progress)
+        if progress == 1 { arm() }
     }
 
-    func pop() {
+    private func arm() {
+        guard !armed else { return }
+        armed = true
+        UIView.animate(
+            withDuration: 0.2, animations: { self.transform = CGAffineTransform(scaleX: 1.1, y: 1.1) },
+            completion: { _ in UIView.animate(withDuration: 0.15) { self.transform = .identity } })
+
+        let wavePath = Self.circle(in: ring.bounds, radius: 35)
         let wave = CASpringAnimation(keyPath: "path")
-        wave.mass = 1
+        wave.fromValue = ring.path
+        wave.toValue = wavePath
         wave.stiffness = 555.027
         wave.damping = 47.118
-        wave.fromValue = ring.path
-        wave.toValue =
-            UIBezierPath(
-                arcCenter: CGPoint(x: 16.5, y: 16.5), radius: 35,
-                startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true
-            ).cgPath
+        let thin = CABasicAnimation(keyPath: "lineWidth")
+        thin.fromValue = ring.lineWidth
+        thin.toValue = 0
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 1
         fade.toValue = 0
         let group = CAAnimationGroup()
-        wave.duration = 0.3
-        fade.duration = 0.3
-        group.animations = [wave, fade]
-        group.duration = 0.3
+        group.animations = [wave, thin, fade]
+        for animation in [wave, thin, fade, group] { animation.duration = 0.3 }
+        ring.path = wavePath
+        ring.lineWidth = 0
         ring.opacity = 0
-        ring.add(group, forKey: "threshold")
-        UIView.animate(
-            withDuration: 0.2,
-            animations: { self.transform = CGAffineTransform(scaleX: 1.1, y: 1.1) },
-            completion: { _ in UIView.animate(withDuration: 0.15) { self.transform = .identity } }
-        )
+        ring.add(group, forKey: "wave")
+
+        // A thick stroke around a smaller circle grows inward into a solid disc.
+        let solid = UIBezierPath(ovalIn: fill.bounds.insetBy(dx: 9, dy: 9)).cgPath
+        let outline = UIBezierPath(ovalIn: fill.bounds).cgPath
+        let grow = CABasicAnimation(keyPath: "lineWidth")
+        grow.fromValue = fill.lineWidth
+        grow.toValue = 18
+        let shrink = CABasicAnimation(keyPath: "path")
+        shrink.fromValue = outline
+        shrink.toValue = solid
+        let solidify = CAAnimationGroup()
+        solidify.animations = [grow, shrink]
+        for animation in [grow, shrink, solidify] { animation.duration = 0.3 }
+        fill.isHidden = false
+        fill.path = solid
+        fill.lineWidth = 18
+        fill.add(solidify, forKey: "fill")
     }
 }
