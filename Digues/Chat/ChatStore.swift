@@ -5,6 +5,8 @@ import SwiftUI
 final class ChatStore {
     let accountId: Int
     let chatId: Int
+    /// Where the messages sent with their link preview removed are remembered.
+    let linkPreviewDefaults: UserDefaults
     private(set) var chat: ChatInfo?
     private(set) var messages: [ChatMessage] = []
     private(set) var error: String?
@@ -45,9 +47,11 @@ final class ChatStore {
 
     init(
         client: any CoreClient, accountId: Int, chatId: Int,
-        prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) }
+        prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) },
+        linkPreviewDefaults: UserDefaults = .standard
     ) {
         prepare = prepareMedia
+        self.linkPreviewDefaults = linkPreviewDefaults
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
@@ -75,7 +79,7 @@ final class ChatStore {
 
     /// Sends text, or applies an edit when `mode` is `.edit`. Returns false on failure so the caller keeps the text.
     /// A new message shows at once as a pending row (clock) and becomes the core message in the same row.
-    func send(_ text: String, mode: ComposerMode? = nil) async -> Bool {
+    func send(_ text: String, mode: ComposerMode? = nil, hidesLinkPreview: Bool = false) async -> Bool {
         if case .edit(let message) = mode {
             return await perform { try await client.sendEditRequest(accountId: accountId, messageId: message.id, newText: text) }
         }
@@ -83,6 +87,15 @@ final class ChatStore {
         nextPendingId -= 1
         let leavesJump = hasNewer
         includedId = nil
+        // The pending row and the sent one both leave the preview out, so it never flashes in.
+        if hidesLinkPreview {
+            LinkPreviewStore.setHidden(true, accountId: accountId, messageId: pendingId, in: linkPreviewDefaults)
+        }
+        defer {
+            if hidesLinkPreview {
+                LinkPreviewStore.setHidden(false, accountId: accountId, messageId: pendingId, in: linkPreviewDefaults)
+            }
+        }
         if let placeholder = ChatMessage.pending(id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted) {
             inFlight[pendingId] = placeholder
             localGeneration += 1
@@ -95,6 +108,7 @@ final class ChatStore {
             let id = try await client.sendMsg(
                 accountId: accountId, chatId: chatId,
                 data: MessageData(text: text, quotedMessageId: mode?.quotedId))
+            if hidesLinkPreview { LinkPreviewStore.setHidden(true, accountId: accountId, messageId: id, in: linkPreviewDefaults) }
             rowKeys[id] = pendingId
             sentIds[pendingId] = id
             await showSent(id, replacing: pendingId)

@@ -25,6 +25,8 @@ import SwiftUI
     /// Pins (true) or unpins (false) a message.
     var pin: (ChatMessage, Bool) -> Void = { _, _ in }
     var isPinned: (ChatMessage) -> Bool = { _ in false }
+    /// The message was sent with its link preview removed.
+    var hidesLinkPreview: (ChatMessage) -> Bool = { _ in false }
 
     nonisolated init() {}
 }

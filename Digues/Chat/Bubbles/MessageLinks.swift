@@ -193,6 +193,22 @@ struct PageMetadata: Equatable, Sendable {
 @MainActor
 enum LinkPreviewStore {
     nonisolated static let enabledKey = "linkPreviewsEnabled"
+    private static let hiddenKey = "hiddenLinkPreviews"
+    private static let hiddenLimit = 500
+
+    /// Messages sent with their preview removed, as "account:message", oldest first.
+    static func isHidden(accountId: Int, messageId: Int, in defaults: UserDefaults) -> Bool {
+        defaults.stringArray(forKey: hiddenKey)?.contains("\(accountId):\(messageId)") == true
+    }
+
+    static func setHidden(_ hide: Bool, accountId: Int, messageId: Int, in defaults: UserDefaults) {
+        let entry = "\(accountId):\(messageId)"
+        var hidden = defaults.stringArray(forKey: hiddenKey) ?? []
+        hidden.removeAll { $0 == entry }
+        // shortcut: keeps the newest 500; older messages get their preview back, raise the limit if that shows.
+        if hide { hidden = Array((hidden + [entry]).suffix(hiddenLimit)) }
+        defaults.set(hidden, forKey: hiddenKey)
+    }
     /// New folder name: entries made by the old LinkPresentation loader have no description.
     nonisolated static let directory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LinkPreviewsOG", isDirectory: true)

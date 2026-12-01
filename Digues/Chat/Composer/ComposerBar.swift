@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ComposerBar: View {
     @Binding var mode: ComposerMode?
-    let onSendText: (String, ComposerMode?) async -> Bool
+    /// The text, the reply or edit, and whether the user removed the link preview.
+    let onSendText: (String, ComposerMode?, Bool) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
@@ -23,10 +24,15 @@ struct ComposerBar: View {
     @State private var sendingText = false
     @State private var clearOnArrival: String?
     @State private var recording = VoiceRecording()
+    @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
+    /// The link the panel shows, and its preview once loaded (nil while loading).
+    @State private var linkPreviewURL: URL?
+    @State private var linkPreview: LinkPreview?
+    @State private var dismissedLinkURL: URL?
 
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
-        mode: Binding<ComposerMode?>, draft: String = "", onSendText: @escaping (String, ComposerMode?) async -> Bool,
+        mode: Binding<ComposerMode?>, draft: String = "", onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         newestMessageId: Int? = nil,
@@ -47,6 +53,7 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
+    private var typedURL: URL? { linkPreviewsEnabled ? MessageLinks.firstWebURL(in: text) : nil }
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
 
@@ -75,6 +82,10 @@ struct ComposerBar: View {
                             .asymmetric(
                                 insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
                                 removal: .identity))
+                }
+                if !recordingVisible, typedURL != nil, typedURL != dismissedLinkURL, let linkPreviewURL {
+                    ComposerLinkPreview(url: linkPreviewURL, preview: linkPreview) { dismissedLinkURL = typedURL }
+                        .transition(.opacity)
                 }
                 HStack(alignment: .bottom, spacing: 0) {
                     if recordingVisible {
@@ -136,6 +147,8 @@ struct ComposerBar: View {
                 focused = true
             }
         }
+        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
+        .task(id: typedURL) { await loadLinkPreview() }
         .onChange(of: newestMessageId) { _, _ in clearSentText() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { interruptRecording() }
@@ -283,6 +296,28 @@ struct ComposerBar: View {
         .offset(x: recording.slide.width * 0.2, y: recording.slide.height * 0.4)
     }
 
+    /// While a link is typed by hand the panel keeps the previous one until typing pauses, so it doesn't flicker.
+    private func loadLinkPreview() async {
+        guard let url = typedURL else {
+            linkPreviewURL = nil
+            linkPreview = nil
+            return
+        }
+        guard url != linkPreviewURL, url != dismissedLinkURL else { return }
+        if let hit = LinkPreviewStore.cached(url) {
+            linkPreviewURL = url
+            linkPreview = hit
+            return
+        }
+        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        linkPreviewURL = url
+        linkPreview = nil
+        let loaded = await LinkPreviewStore.load(url)
+        guard !Task.isCancelled, linkPreviewURL == url else { return }
+        // No preview for this link: the sent bubble won't have one either.
+        if let loaded { linkPreview = loaded } else { linkPreviewURL = nil }
+    }
+
     private func interruptRecording() {
         if recording.phase == .arming {
             recording.discard()
@@ -295,12 +330,13 @@ struct ComposerBar: View {
         // Sent text waiting for its bubble must not send twice.
         guard !sendingText, clearOnArrival == nil, !trimmed.isEmpty else { return }
         let (draft, message, context) = (text, trimmed, mode)
+        let hidesLinkPreview = typedURL != nil && typedURL == dismissedLinkURL
         let isEdit = if case .edit = context { true } else { false }
         sendingText = true
         // The store shows a pending row before core answers; the field clears in the frame that row lands.
         if !isEdit { clearOnArrival = draft }
         Task {
-            let success = await onSendText(message, context)
+            let success = await onSendText(message, context, hidesLinkPreview)
             sendingText = false
             if success {
                 if mode == context { mode = nil }
@@ -325,6 +361,7 @@ struct ComposerBar: View {
         clearOnArrival = nil
         guard text == draft else { return }
         withTransaction(Transaction(animation: nil)) { text = "" }
+        dismissedLinkURL = nil
         // The reply bar leaves with the text; a failed send puts it back.
         if case .reply = mode { mode = nil }
     }

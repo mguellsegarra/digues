@@ -140,6 +140,10 @@ private struct ChatScreenContent: View {
         actions.download = { [weak store] message in Task { await store?.download(message) } }
         actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
         actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
+        actions.hidesLinkPreview = { [weak store] message in
+            guard let store else { return false }
+            return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)
+        }
     }
 
     private func historyEdgeEffects(insets: EdgeInsets) -> some View {
@@ -346,7 +350,9 @@ private struct ChatScreenContent: View {
         } else if store.chat?.canSend == true {
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "",
-                onSendText: { text, mode in await store.send(text, mode: mode) },
+                onSendText: { text, mode, hidesLinkPreview in
+                    await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview)
+                },
                 onAttach: openAttachments,
                 onSendVoice: { url in
                     let quoting = replyTarget

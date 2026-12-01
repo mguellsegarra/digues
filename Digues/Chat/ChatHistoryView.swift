@@ -215,6 +215,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     .environment(\.displayScale, geometry.scale)
                     .environment(\.dynamicTypeSize, geometry.dynamicTypeSize)
                     .environment(\.diguesTheme, theme)
+                    .environment(\.chatActions, actions)
             }
         }.margins(.all, 0).minSize(width: 0, height: 0)
         if let sizingView {

@@ -34,6 +34,19 @@ struct ChatStoreTests {
         #expect(core.calls("send_msg") == 4)  // items 2 and 3 only
     }
 
+    @Test func removedLinkPreviewStaysOffTheSentMessageOnly() async throws {
+        let suite = "ChatStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ChatStore(client: FakeChatCore(), accountId: 1, chatId: 10, linkPreviewDefaults: defaults)
+        #expect(await store.send("https://example.org", hidesLinkPreview: true))
+        let sent = try #require(store.messages.last?.id)
+
+        #expect(LinkPreviewStore.isHidden(accountId: 1, messageId: sent, in: defaults))
+        #expect(!LinkPreviewStore.isHidden(accountId: 2, messageId: sent, in: defaults))
+        #expect(!LinkPreviewStore.isHidden(accountId: 1, messageId: -1, in: defaults))  // the pending row's entry is gone
+    }
+
     @Test func staleReloadDoesNotDropAShownSentMessage() async throws {
         let core = FakeChatCore()
         core.hold("get_messages#1")

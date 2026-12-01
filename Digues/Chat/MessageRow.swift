@@ -278,7 +278,8 @@ struct MessageRow: View {
     // MARK: Link preview
 
     private var previewURL: URL? {
-        linkPreviewsEnabled && !message.text.isEmpty ? MessageLinks.firstWebURL(in: message.text) : nil
+        linkPreviewsEnabled && !message.text.isEmpty && !actions.hidesLinkPreview(message)
+            ? MessageLinks.firstWebURL(in: message.text) : nil
     }
 
     /// The loaded preview, or the cached one so the sizing pass and the first frame already include it.
