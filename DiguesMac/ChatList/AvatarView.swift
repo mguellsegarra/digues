@@ -32,25 +32,44 @@ final class AvatarView: NSView {
     required init?(coder: NSCoder) { nil }
 
     func show(_ item: ChatListItem) {
-        if item.isDeviceTalk {
-            show(colors: DiguesAvatarPalette.accentSystemGradient, symbol: "desktopcomputer")
-        } else if item.isSelfTalk {
-            show(colors: DiguesAvatarPalette.accentSystemGradient, symbol: "bookmark.fill")
-        } else {
-            show(colors: DiguesAvatarPalette.gradient(for: item.id, coreColor: item.avatarContactColor), symbol: nil)
-            initials.stringValue = DiguesAvatarPalette.initials(for: item.name)
-            picture.contents = item.avatarPath.flatMap { AvatarImages.image(atPath: $0, pixelSize: 100) }
-            initials.isHidden = picture.contents != nil
-        }
+        show(
+            id: item.id, name: item.name, coreColor: item.avatarContactColor, picture: item.avatarPath,
+            isDevice: item.isDeviceTalk, isSelf: item.isSelfTalk)
     }
 
-    func showArchive(isActive: Bool) {
-        let colors =
-            isActive
-            ? DiguesAvatarPalette.accentSystemGradient
-            : effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-                ? DiguesAvatarPalette.archivedInactiveDarkGradient : DiguesAvatarPalette.archivedInactiveLightGradient
-        show(colors: colors, symbol: "archivebox.fill")
+    func show(_ chat: ChatInfo) {
+        show(
+            id: chat.id, name: chat.name, coreColor: chat.chatType == "Single" ? chat.color : nil,
+            picture: chat.profileImage, isDevice: chat.isDeviceChat, isSelf: chat.isSelfTalk)
+    }
+
+    func show(_ sender: ContactInfo) {
+        show(
+            id: sender.id, name: sender.displayName, coreColor: sender.color, picture: sender.profileImage,
+            isDevice: false, isSelf: false)
+    }
+
+    func show(_ contact: PeerContact) {
+        show(
+            id: contact.id, name: contact.displayName, coreColor: contact.color, picture: contact.profileImage,
+            isDevice: false, isSelf: false)
+    }
+
+    func showProfile(id: Int, name: String, coreColor: String?, picture path: String?) {
+        show(id: id, name: name, coreColor: coreColor, picture: path, isDevice: false, isSelf: false)
+    }
+
+    private func show(id: Int, name: String, coreColor: String?, picture path: String?, isDevice: Bool, isSelf: Bool) {
+        if isDevice {
+            show(colors: DiguesAvatarPalette.accentSystemGradient, symbol: "desktopcomputer")
+        } else if isSelf {
+            show(colors: DiguesAvatarPalette.accentSystemGradient, symbol: "bookmark.fill")
+        } else {
+            show(colors: DiguesAvatarPalette.gradient(for: id, coreColor: coreColor), symbol: nil)
+            initials.stringValue = DiguesAvatarPalette.initials(for: name)
+            picture.contents = path.flatMap { AvatarImages.image(atPath: $0, pixelSize: 200) }
+            initials.isHidden = picture.contents != nil
+        }
     }
 
     private func show(colors: (top: Color, bottom: Color), symbol name: String?) {
@@ -63,7 +82,16 @@ final class AvatarView: NSView {
 
     override func layout() {
         super.layout()
-        layer?.cornerRadius = bounds.width / 2
+        let diameter = min(bounds.width, bounds.height)
+        layer?.cornerRadius = diameter / 2
+        if diameter > 0 {
+            let initialsSize = max(12, round(diameter * 0.38))
+            if initials.font?.pointSize != initialsSize {
+                initials.font = .systemFont(ofSize: initialsSize, weight: .semibold)
+            }
+            let symbolSize = max(13, round(diameter * 0.44))
+            symbol.symbolConfiguration = .init(pointSize: symbolSize, weight: .medium)
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         gradient.frame = bounds

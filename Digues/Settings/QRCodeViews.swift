@@ -1,5 +1,4 @@
 import Chatmail
-import CoreImage.CIFilterBuiltins
 import SwiftUI
 
 /// Black-on-white QR for a Delta Chat code (invite or second-device backup).
@@ -19,13 +18,7 @@ struct QRCodeImage: View {
     }
 
     static func render(_ text: String) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
-        guard let output = filter.outputImage,
-            let cg = CIContext().createCGImage(output, from: output.extent)
-        else { return nil }
-        return UIImage(cgImage: cg)
+        QRImage.renderCGImage(text).map(UIImage.init(cgImage:))
     }
 }
 

@@ -24,13 +24,13 @@ struct CallBubbleTests {
 
     @Test(arguments: titles)
     func titleAndArrowFollowTheState(state: CallInfo.State, isOutgoing: Bool, title: String, isSuccessful: Bool) {
-        let summary = CallBubbleRow.summary(CallInfo(hasVideo: false, state: state), isOutgoing: isOutgoing, fallback: "")
+        let summary = CallInfo.summary(CallInfo(hasVideo: false, state: state), isOutgoing: isOutgoing, fallback: "")
         #expect(summary.title == title)
         #expect(summary.isSuccessful == isSuccessful)
     }
 
     @Test func withoutCallInfoTheCoreTextNamesTheCall() {
-        let summary = CallBubbleRow.summary(nil, isOutgoing: true, fallback: "Outgoing video call\n5 minutes")
+        let summary = CallInfo.summary(nil, isOutgoing: true, fallback: "Outgoing video call\n5 minutes")
         #expect(summary.title == "Outgoing video call")
     }
 
@@ -38,13 +38,13 @@ struct CallBubbleTests {
     func onlyACallLongerThanASecondShowsItsDuration(seconds: Int, showsDuration: Bool) {
         let date = Date(timeIntervalSince1970: 0)
         let time = date.formatted(date: .omitted, time: .shortened)
-        let subtitle = CallBubbleRow.subtitle(date: date, info: CallInfo(hasVideo: false, state: .completed(seconds: seconds)))
+        let subtitle = CallInfo.subtitle(date: date, info: CallInfo(hasVideo: false, state: .completed(seconds: seconds)))
         #expect((subtitle != time) == showsDuration)
     }
 
     @Test func durationKeepsOnlyItsLargestUnit() {
         let date = Date(timeIntervalSince1970: 0)
-        let subtitle = CallBubbleRow.subtitle(date: date, info: CallInfo(hasVideo: false, state: .completed(seconds: 125)))
+        let subtitle = CallInfo.subtitle(date: date, info: CallInfo(hasVideo: false, state: .completed(seconds: 125)))
         let twoMinutes = Duration.seconds(120).formatted(.units(allowed: [.minutes], width: .wide))
         #expect(subtitle.hasSuffix(twoMinutes))
     }

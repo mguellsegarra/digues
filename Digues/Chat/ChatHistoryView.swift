@@ -1062,6 +1062,7 @@ private struct HistoryRowMeasurement: Layout {
 }
 
 struct HistoryRow: View {
+    @Environment(\.diguesTheme) private var theme
     let item: HistoryItem
     let width: CGFloat
     var regularWidth = false
@@ -1077,6 +1078,24 @@ struct HistoryRow: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 16)
+        case .recovered(let message):
+            VStack(alignment: .leading, spacing: 2) {
+                if let author = message.author, !message.outgoing {
+                    Text(author).font(DiguesTypography.messageBold()).foregroundStyle(theme.bubbles.incomingAccentText)
+                }
+                Text(message.text).font(DiguesTypography.messageBody())
+                    .foregroundStyle(message.outgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 7)
+            .background {
+                BubbleShape(direction: message.outgoing ? .outgoing : .incoming)
+                    .fill(message.outgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill)
+            }
+            .frame(maxWidth: width * 0.78, alignment: message.outgoing ? .trailing : .leading)
+            .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 2)
         case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _):
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,

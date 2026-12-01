@@ -1,4 +1,5 @@
 import Chatmail
+import Foundation
 
 /// A chat opened from a list loads before it is pushed: the push's first frame then shows the final header and
 /// history, and the history's first layout doesn't hold the main thread while the bars morph.
@@ -11,6 +12,11 @@ import Chatmail
         let store = ChatStore(client: client, accountId: accountId, chatId: chatId, including: messageId)
         await run(store.loadNow, timeout: timeout)
         return store
+    }
+
+    /// Desktop swaps a whole pane at once. Subscribe before loading and wait for its complete first frame.
+    static func load(_ store: ChatStore) async {
+        await store.loadNow()
     }
 
     /// Runs `work` and returns when it ends or `timeout` passed, whichever comes first; the work goes on after.

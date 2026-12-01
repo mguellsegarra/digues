@@ -1,6 +1,5 @@
 import Chatmail
 import Foundation
-import Synchronization
 import Testing
 
 @testable import Digues
@@ -157,6 +156,32 @@ struct ChatStoreTests {
         #expect(store.messages.map(\.id) == Array(402...501))
     }
 
+    @Test func olderPagesKeepTheirOrderAndProtectTheVisibleMessageWhenTrimming() async {
+        let core = FakeChatCore()
+        let ids = (1...510).map { $0 * 3 }
+        core.setIds(ids)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(store.hasOlder)
+        store.loadOlder()
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(ids.suffix(200)))
+        store.protectVisible([ids[250]])
+        store.loadOlder()
+        await store.loadNow()
+        store.loadOlder()
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == Array(ids[110..<410]))
+        #expect(store.hasNewer)
+        core.setIds(ids + [2000])
+        await store.loadNow()
+        #expect(store.messages.last?.id == ids[409])
+        store.showNewest()
+        await store.loadNow()
+        #expect(store.messages.count == 100)
+        #expect(store.messages.last?.id == 2000)
+    }
+
     @Test func sendingFromAJumpShowsTheNewestPage() async {
         let core = FakeChatCore()
         core.setIds(Array(1...500))
@@ -203,6 +228,59 @@ struct ChatStoreTests {
         #expect(store.draft == nil)
     }
 
+    @Test func missingSenderStillShowsAnAddressOnlyChatAndItsMultilineDraft() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = try CoreSession(directory: directory).client
+        let account = try await client.addAccount()
+        let contact = try await client.request(
+            "create_contact", [account, "alice@example.invalid", "Alice Rivera"], as: Int.self)
+        let chat = try await client.request("create_chat_by_contact_id", [account, contact], as: Int.self)
+        // The unconfigured account retains the failed outgoing row, but cannot serialize its sender.
+        _ = try? await client.sendMsg(accountId: account, chatId: chat, data: MessageData(text: "Previous message"))
+        let id = try #require(try await client.getMessageIds(accountId: account, chatId: chat).first)
+        let draft = "First line\n" + String(repeating: "A longer draft. ", count: 25) + "Last line"
+        try await client.setDraft(accountId: account, chatId: chat, text: draft, quotedMessageId: nil)
+        let suite = "ChatStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        await store.loadNow()
+        #expect(store.chat?.name == "Alice Rivera")
+        #expect(store.hasReadDraft && store.draft == draft)
+        #expect(store.draftReadError == nil && store.historyReadError == nil)
+        #expect(
+            store.historyItems.contains { item in
+                guard case .recovered(let message) = item else { return false }
+                return message.id == id && message.text == "Previous message" && message.outgoing
+            })
+        let edited = draft + "!"
+        #expect(await store.saveDraft(edited, replyingTo: nil))
+        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        await reopened.loadNow()
+        #expect(reopened.draft == edited)
+        _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
+        await reopened.loadNow()
+        #expect(reopened.messages.first?.id == id)
+        #expect(try await client.getDraft(accountId: account, chatId: chat)?.text == edited)
+        #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
+    }
+
+    @Test(arguments: ["", "typed before retry"])
+    func failedDraftReadKeepsTheOriginalUntilRetry(_ typed: String) async {
+        let core = FakeChatCore(failingDraftRead: true)
+        core.setDraft("still here")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(!store.hasReadDraft && store.draftReadError != nil)
+        #expect(await !store.saveDraft(typed, replyingTo: nil))
+        #expect(core.calls("get_draft") == 1)
+        #expect(core.calls("misc_set_draft") == 0 && core.calls("remove_draft") == 0)
+        await store.loadNow()
+        #expect(store.hasReadDraft && store.draft == "still here")
+        #expect(store.draftReadError == nil)
+    }
+
     @Test func leavingSavesTheDraftOnlyWhenItChanged() async {
         let core = FakeChatCore()
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
@@ -230,128 +308,5 @@ struct ChatStoreTests {
         #expect(await store.send("lost") == false)
         #expect(store.messages.map(\.id) == [1])
         #expect(store.error != nil)
-    }
-}
-
-/// Core double for one group chat (id 10): `send_msg` appends a new message id.
-final class FakeChatCore: CoreClient {
-    private let singleContactId: Int?
-    private let failingContactReads: Set<Int>
-
-    init(singleContactId: Int? = nil, failingContactReads: Set<Int> = []) {
-        self.singleContactId = singleContactId
-        self.failingContactReads = failingContactReads
-    }
-
-    private struct State {
-        var ids = [1]
-        var draft: String?
-        var calls: [String: Int] = [:]
-        var failingSends: Set<Int> = []
-        var holds: Set<String> = []
-        var held: [String: CheckedContinuation<Void, Never>] = [:]
-        var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
-
-        /// Yields once the call named `key` is held.
-        mutating func signal(_ key: String) -> (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation) {
-            if let signal = signals[key] { return signal }
-            let signal = AsyncStream<Void>.makeStream()
-            signals[key] = signal
-            return signal
-        }
-    }
-    private let state = Mutex(State())
-
-    func setIds(_ ids: [Int]) { state.withLock { $0.ids = ids } }
-    func setDraft(_ text: String) { state.withLock { $0.draft = text } }
-    func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
-    func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
-    func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
-    func release(_ key: String) { state.withLock { $0.held.removeValue(forKey: key) }?.resume() }
-
-    /// Returns once `key` is held; the test's time limit cancels the wait and fails it if the call never runs.
-    func waitUntilHeld(_ key: String) async throws {
-        let stream = state.withLock { $0.signal(key).stream }
-        var iterator = stream.makeAsyncIterator()
-        try #require(await iterator.next() != nil, "\(key) never ran")
-    }
-
-    /// Counts a call named `method` and suspends it if a test holds that one. Returns the call's number.
-    @discardableResult
-    func checkpoint(_ method: String) async -> Int {
-        let (call, shouldHold) = state.withLock { state in
-            state.calls[method, default: 0] += 1
-            let call = state.calls[method]!
-            return (call, state.holds.contains("\(method)#\(call)"))
-        }
-        if shouldHold {
-            let key = "\(method)#\(call)"
-            await withCheckedContinuation { continuation in
-                state.withLock {
-                    $0.held[key] = continuation
-                    $0.signal(key).continuation.yield()
-                }
-            }
-        }
-        return call
-    }
-
-    func request<R: Decodable & Sendable>(
-        _ method: String, _ params: [any Encodable & Sendable],
-        as: R.Type
-    ) async throws -> R {
-        let call = await checkpoint(method)
-        let json: String
-        switch method {
-        case "get_full_chat_by_id":
-            let type = singleContactId == nil ? "Group" : "Single"
-            let contacts = singleContactId.map(String.init) ?? ""
-            json =
-                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[\##(contacts)],"canSend":true}"##
-        case "get_contact":
-            guard let singleContactId, !failingContactReads.contains(call) else {
-                throw CoreError.rpc(code: -1, message: "contact read failed")
-            }
-            json = """
-                {"id":\(singleContactId),"displayName":"Guest","address":"guest@example.org","status":"","isBlocked":false,
-                 "isBot":false,"e2eeAvail":true,"lastSeen":0}
-                """
-        case "get_message_ids", "search_messages":
-            json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
-        case "get_messages":
-            let ids = params[1] as? [Int] ?? []
-            json = "{" + ids.map { "\"\($0)\":\(Self.message($0, kind: true))" }.joined(separator: ",") + "}"
-        case "get_message":
-            json = Self.message(params[1] as? Int ?? 0, kind: false)
-        case "get_pinned_messages":
-            json = "[]"
-        case "get_draft":
-            json =
-                state.withLock { $0.draft } == nil
-                ? "null"
-                : Self.message(900, kind: false)
-                    .replacingOccurrences(of: "m900", with: state.withLock { $0.draft ?? "" })
-        case "remove_draft", "misc_set_draft":
-            json = "null"
-        case "send_msg":
-            if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
-            json = String(
-                state.withLock { state in
-                    state.ids.append((state.ids.last ?? 0) + 1)
-                    return state.ids.last!
-                })
-        default:
-            throw CoreError.rpc(code: -32601, message: method)
-        }
-        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
-    }
-
-    private static func message(_ id: Int, kind: Bool) -> String {
-        """
-        {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":1,"text":"m\(id)","state":20,"timestamp":\(id),
-         "sortTimestamp":\(id),"receivedTimestamp":\(id),
-         "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
-         "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
-        """
     }
 }

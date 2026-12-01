@@ -6,5 +6,6 @@ enum MediaPreferences {
     static let tapToShowNextMedia = "tapToShowNextMedia"
 
     /// For code outside a view; views use `@AppStorage`.
+    static var pagesByClick: Bool { UserDefaults.standard.object(forKey: tapToShowNextMedia) as? Bool ?? true }
     static var showsLargeEmoji: Bool { UserDefaults.standard.object(forKey: largeEmoji) as? Bool ?? true }
 }

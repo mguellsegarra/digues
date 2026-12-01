@@ -1,5 +1,7 @@
 import Chatmail
-import SwiftUI
+import CryptoKit
+import Foundation
+import Observation
 
 @MainActor @Observable
 final class ChatStore {
@@ -15,9 +17,50 @@ final class ChatStore {
     /// Pinned messages, oldest first (core order).
     private(set) var pinned: [ChatMessage] = []
     /// The draft core holds for this chat (typed earlier, or written by a link), until a send uses it.
+    private(set) var hasReadDraft = false
+    private(set) var draftReadError: String?
+    private(set) var historyReadError: String?
     private(set) var draft: String?
     /// The message that draft replies to.
     private(set) var draftReply: ChatMessage?
+    private var draftQuoteId: Int?
+    struct DraftVersion: Equatable {
+        let text: String?
+        let quoteId: Int?
+    }
+
+    var draftVersion: DraftVersion? {
+        hasReadDraft ? DraftVersion(text: draft, quoteId: draftQuoteId) : nil
+    }
+    private var recoveredDraft: DraftSource?
+    private let draftDefaults: UserDefaults
+    private var recoveryKey: String { "pending-draft.\(accountId).\(chatId)" }
+
+    private struct DraftSource: Codable, Equatable {
+        let id: Int
+        let digest: Data
+
+        init(_ id: Int, _ text: String) {
+            self.id = id
+            digest = Data(SHA256.hash(data: Data(text.trimmingCharacters(in: .whitespacesAndNewlines).utf8)))
+        }
+    }
+
+    private struct PendingDraft: Codable {
+        let source: DraftSource
+        let text: String
+    }
+
+    private func pendingDraft(for source: DraftSource?) -> String? {
+        guard let data = draftDefaults.data(forKey: recoveryKey),
+            let pending = try? JSONDecoder().decode(PendingDraft.self, from: data)
+        else { return nil }
+        guard pending.source == source else {
+            draftDefaults.removeObject(forKey: recoveryKey)
+            return nil
+        }
+        return pending.text
+    }
     /// The loaded page stops short of the newest message: the reader jumped back.
     private(set) var hasNewer = false
     /// `call_info` of the loaded call messages, by message id.
@@ -28,14 +71,103 @@ final class ChatStore {
     /// Only a visible chat may mark its messages noticed; late reloads after navigation must not.
     var isVisible = false
 
-    /// shortcut: loads one page, the newest or a jump target's; page older messages if long chats need it.
     private let pageSize = 100
+    private(set) var hasOlder = false
+    private enum Edge { case older, newer }
+    private var requestedEdge: Edge?
+    private var failedEdge: Edge?
+    private var retainsPages = false
+    private var pageIds: [Int] = []
+    private var fallbackRows: [Int: RecoveredMessage] = [:]
+    var historyItems: [HistoryItem] {
+        let group = chat?.chatType == "Group"
+        guard !fallbackRows.isEmpty else { return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys) }
+        let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var items: [HistoryItem] = []
+        var run: [ChatMessage] = []
+        var lastDay: Date?
+        func appendRun() {
+            for item in HistoryItem.build(run, isGroup: group, rowKeys: rowKeys) {
+                if case .day(let day, _) = item {
+                    if day == lastDay { continue }
+                    lastDay = day
+                }
+                items.append(item)
+            }
+            run.removeAll(keepingCapacity: true)
+        }
+        let page = Set(pageIds)
+        for id in pageIds {
+            if let message = byId[id] {
+                run.append(message)
+            } else if let recovered = fallbackRows[id] {
+                appendRun()
+                items.append(.recovered(recovered))
+            }
+        }
+        run.append(contentsOf: messages.filter { !page.contains($0.id) })
+        appendRun()
+        return items
+    }
+    var oldestPageId: Int? { pageIds.first }
+    var newestPageId: Int? { pageIds.last }
+    private var pageRevision = 0
+    private var visibleIds: Set<Int> = []
+    private var refreshRevision = 0
+    private var loadedRevision = 0
+
+    /// A trim can evict only rows outside the reader's viewport.
+    func protectVisible(_ ids: Set<Int>) { visibleIds = ids }
+
+    func loadOlder() { if hasOlder { extend(.older) } }
+    func loadNewer() { if hasNewer { extend(.newer) } }
+
+    private func extend(_ edge: Edge) {
+        guard requestedEdge == nil else { return }
+        retainsPages = true
+        requestedEdge = edge
+        pageRevision += 1
+        reloader.run { await self.load() }
+    }
+
+    private func resetPage(to id: Int?) {
+        includedId = id
+        retainsPages = false
+        requestedEdge = nil
+        failedEdge = nil
+        pageRevision += 1
+    }
+
+    private func pageRange(in ids: [Int], including id: Int?) -> Range<Int> {
+        guard retainsPages, !pageIds.isEmpty else {
+            let start = Self.pageStart(ids, pageSize: pageSize, including: id)
+            return start..<min(ids.count, start + pageSize)
+        }
+        let positions = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        let surviving = pageIds.compactMap { positions[$0] }
+        guard var start = surviving.min(), let last = surviving.max() else {
+            return max(0, ids.count - pageSize)..<ids.count
+        }
+        var end = hasNewer ? last + 1 : ids.count
+        let protected = visibleIds.compactMap { positions[$0] }
+        switch requestedEdge {
+        case .older:
+            start = max(0, start - pageSize)
+            end = min(end, max(start + 3 * pageSize, (protected.max() ?? start) + 1))
+        case .newer:
+            end = min(ids.count, end + pageSize)
+            start = max(start, min(end - 3 * pageSize, protected.min() ?? end))
+        case nil:
+            if !hasNewer { start = max(start, min(end - 3 * pageSize, protected.min() ?? end)) }
+        }
+        return start..<end
+    }
     /// Rows kept above a jump target, so it doesn't land on the first loaded row.
     private nonisolated static let jumpContext = 20
     /// An older message whose page is loaded instead of the newest (a pinned message or search result to jump to),
     /// until the reader returns.
     private var includedId: Int?
-    private var loadedAnchor: Int?
+    private(set) var loadedAnchor: Int?
     /// Bumped when a sent message is shown, so a load that read the id list before it can't drop it again.
     private var localGeneration = 0
     /// Row key per sent message: the pending id its row was first shown with, so the history keeps that cell.
@@ -51,10 +183,11 @@ final class ChatStore {
     init(
         client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
         prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) },
-        linkPreviewDefaults: UserDefaults = .standard
+        linkPreviewDefaults: UserDefaults = .standard, draftDefaults: UserDefaults = .standard
     ) {
         prepare = prepareMedia
         self.linkPreviewDefaults = linkPreviewDefaults
+        self.draftDefaults = draftDefaults
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
@@ -75,7 +208,14 @@ final class ChatStore {
         }
     }
 
-    func reload() { reloader.run { await self.load() } }
+    func retryRead() {
+        if let failedEdge { extend(failedEdge) } else { reload() }
+    }
+
+    func reload() {
+        refreshRevision += 1
+        reloader.run { await self.load() }
+    }
 
     /// Like `reload`, in the same queue, but returns when it and any refresh asked for meanwhile ended: the chat list
     /// awaits it before pushing the chat (ChatPreload).
@@ -90,7 +230,7 @@ final class ChatStore {
         let pendingId = nextPendingId
         nextPendingId -= 1
         let leavesJump = hasNewer
-        includedId = nil
+        if retainsPages || includedId != nil { resetPage(to: nil) }
         // The pending row and the sent one both leave the preview out, so it never flashes in.
         if hidesLinkPreview {
             LinkPreviewStore.setHidden(true, accountId: accountId, messageId: pendingId, in: linkPreviewDefaults)
@@ -133,7 +273,7 @@ final class ChatStore {
     /// Returns the attachments not sent (empty on success), so a retry doesn't send the first ones twice.
     func send(_ attachments: [OutgoingAttachment], caption: String?, quoting: ChatMessage? = nil) async -> [OutgoingAttachment] {
         var sent = 0
-        includedId = nil  // What is sent belongs after the newest message.
+        resetPage(to: nil)  // What is sent belongs after the newest message.
         let done = await perform {
             for (index, item) in attachments.enumerated() {
                 let isLast = index == attachments.count - 1
@@ -153,7 +293,7 @@ final class ChatStore {
     func include(_ messageId: Int) {
         guard messageId != includedId else { return }
         if loadedAnchor == includedId, messages.contains(where: { $0.id == messageId }) { return }
-        includedId = messageId
+        resetPage(to: messageId)
         reload()
     }
 
@@ -172,8 +312,8 @@ final class ChatStore {
 
     /// Drops a jump and loads the newest page.
     func showNewest() {
-        guard includedId != nil else { return }
-        includedId = nil
+        guard includedId != nil || retainsPages else { return }
+        resetPage(to: nil)
         reload()
     }
 
@@ -198,26 +338,46 @@ final class ChatStore {
         if let message, !alreadyLoaded { messages[index] = message } else { messages.remove(at: index) }
     }
 
-    private func removeDraft() async {
-        guard draft != nil || draftReply != nil else { return }
+    @discardableResult private func removeDraft() async -> Bool {
+        guard draft != nil || draftQuoteId != nil || recoveredDraft != nil else { return true }
         do {
             _ = try await client.request("remove_draft", [accountId, chatId], as: CoreNull.self)
-            (draft, draftReply) = (nil, nil)
+            (draft, draftReply, draftQuoteId, recoveredDraft) = (nil, nil, nil, nil)
+            draftDefaults.removeObject(forKey: recoveryKey)
+            return true
         } catch {
-            // The draft stays; the next save retries.
+            self.error = error.localizedDescription
+            return false
         }
     }
 
     /// Keeps unsent composer text, and the message it replies to, in core so the chat opens with it next time.
-    func saveDraft(_ text: String, replyingTo reply: ChatMessage?) async {
+    @discardableResult func saveDraft(_ text: String, replyingTo reply: ChatMessage?) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard text != (draft ?? "") || reply?.id != draftReply?.id else { return }
+        // Only a composer seeded from a successful read may replace the saved draft.
+        guard hasReadDraft else { return false }
+        guard text != (draft ?? "") || reply?.id != draftReply?.id else { return true }
         guard !text.isEmpty || reply != nil else { return await removeDraft() }
         do {
-            try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: reply?.id)
-            (draft, draftReply) = (text.isEmpty ? nil : text, reply)
+            var quoteId = reply?.id ?? (draftReply == nil ? draftQuoteId : nil)
+            if let source = recoveredDraft, reply == nil {
+                do {
+                    quoteId = try await client.getDraft(accountId: accountId, chatId: chatId)?.quote?.messageId
+                } catch {
+                    // Until core can expose the quote, keep the changed text alongside the untouched core draft.
+                    let data = try JSONEncoder().encode(PendingDraft(source: source, text: text))
+                    draftDefaults.set(data, forKey: recoveryKey)
+                    draft = text
+                    return true
+                }
+            }
+            try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: quoteId)
+            (draft, draftReply, draftQuoteId, recoveredDraft) = (text.isEmpty ? nil : text, reply, quoteId, nil)
+            draftDefaults.removeObject(forKey: recoveryKey)
+            return true
         } catch {
-            // The old draft stays; the next save retries.
+            self.error = error.localizedDescription
+            return false
         }
     }
 
@@ -264,7 +424,79 @@ final class ChatStore {
         }
     }
 
+    private struct DraftEntry: Decodable, Sendable {
+        let lastMessageType: String?
+        let lastMessageId: Int?
+        let summaryStatus: Int?
+        var textDraftId: Int? { summaryStatus == 19 && lastMessageType == "Text" ? lastMessageId : nil }
+    }
+
+    private func textDraftId() async throws -> Int? {
+        let entries = try await client.request(
+            "get_chatlist_items_by_entries", [accountId, [chatId]], as: [Int: DraftEntry].self)
+        return entries[chatId]?.textDraftId
+    }
+
+    private func readDraft() async {
+        do {
+            let saved = try await client.getDraft(accountId: accountId, chatId: chatId)
+            draftQuoteId = saved?.quote?.messageId
+            recoveredDraft = nil
+            draftReply = nil
+            if let quoted = draftQuoteId {
+                let result = try? await client.getMessages(accountId: accountId, messageIds: [quoted])
+                if case .message(let message) = result?[quoted] { draftReply = message }
+            }
+            let source = saved.map { DraftSource($0.id, $0.text) }
+            if let edited = pendingDraft(for: source) {
+                draft = edited
+                do {
+                    try await client.setDraft(accountId: accountId, chatId: chatId, text: edited, quotedMessageId: draftQuoteId)
+                    draftDefaults.removeObject(forKey: recoveryKey)
+                } catch {
+                    recoveredDraft = source
+                }
+            } else {
+                draft = saved.flatMap { $0.text.isEmpty ? nil : $0.text }
+            }
+            hasReadDraft = true
+            draftReadError = nil
+        } catch {
+            // A missing sender can prevent core from serializing an otherwise readable text draft.
+            guard let id = try? await textDraftId(),
+                let text = try? await client.request(
+                    "get_message_summary_text", [accountId, id, false, false, 0], as: String.self),
+                !text.isEmpty, (try? await textDraftId()) == id
+            else {
+                draftReadError = error.localizedDescription
+                return
+            }
+            let source = DraftSource(id, text)
+            recoveredDraft = source
+            draft = pendingDraft(for: source) ?? text
+            hasReadDraft = true
+            draftReadError = nil
+        }
+    }
+
+    private struct SenderSummary: Decodable, Sendable {
+        let summaryPrefix: String?
+    }
+
+    private func fallbackMessage(_ id: Int, chat: ChatInfo) async -> RecoveredMessage? {
+        guard let text = try? await client.request("get_message_summary_text", [accountId, id, true, true, 0], as: String.self),
+            !text.isEmpty
+        else { return nil }
+        let info = try? await client.request("get_message_notification_info", [accountId, id], as: SenderSummary.self)
+        let direct = chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat
+        // Only outgoing regular messages in a one-to-one conversation carry a summary prefix.
+        let outgoing = direct && info?.summaryPrefix != nil
+        let author = info?.summaryPrefix ?? (info != nil && direct ? chat.name : nil)
+        return RecoveredMessage(id: id, text: text, author: author, outgoing: outgoing)
+    }
+
     private func load() async {
+        let requestVersion = pageRevision
         do {
             let chat = try await client.getFullChatById(accountId: accountId, chatId: chatId)
             // The header needs the peer before the history: load it first so the title pill settles once.
@@ -280,40 +512,56 @@ final class ChatStore {
                 peer = nil
             }
             // Read before the chat is set: the composer appears with it and takes the draft as it is created.
-            if self.chat == nil, let saved = try? await client.getDraft(accountId: accountId, chatId: chatId) {
-                draft = saved.text.isEmpty ? nil : saved.text
-                if let quoted = saved.quote?.messageId,
-                    case .message(let message)? = try? await client.getMessages(accountId: accountId, messageIds: [quoted])[
-                        quoted]
-                {
-                    draftReply = message
+            if !hasReadDraft || recoveredDraft != nil { await readDraft() }
+            self.chat = chat
+            let generation = localGeneration, version = pageRevision, revision = refreshRevision
+            let orderedIds = try await client.getMessageIds(accountId: accountId, chatId: chatId)
+            var seen: Set<Int> = []
+            let ids = orderedIds.filter { seen.insert($0).inserted }
+            let destination = includedId
+            let range = pageRange(in: ids, including: destination)
+            let page = Array(ids[range])
+            let reuse = requestedEdge != nil && loadedRevision == revision
+            let previous = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+            var fetched: [Int: ChatMessage] = reuse ? previous : [:]
+            var fallbacks: [Int: RecoveredMessage] = reuse ? fallbackRows.filter { page.contains($0.key) } : [:]
+            let missing = page.filter { fetched[$0] == nil && fallbacks[$0] == nil }
+            for start in stride(from: 0, to: missing.count, by: pageSize) {
+                let batch = Array(missing[start..<min(start + pageSize, missing.count)])
+                let result = try await client.getMessages(accountId: accountId, messageIds: batch)
+                for (id, value) in result {
+                    switch value {
+                    case .message(let message): fetched[id] = message.showingPendingAttachment()
+                    case .error:
+                        if let cached = previous[id] {
+                            fetched[id] = cached
+                        } else {
+                            fallbacks[id] = await fallbackMessage(id, chat: chat) ?? fallbackRows[id]
+                        }
+                    }
                 }
             }
-            self.chat = chat
-            let generation = localGeneration
-            let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)
-            let destination = includedId
-            let start = Self.pageStart(ids, pageSize: pageSize, including: destination)
-            let end = min(ids.count, start + pageSize)
-            let page = Array(ids[start..<end])
-            let results = try await client.getMessages(accountId: accountId, messageIds: page)
-            let loaded = page.compactMap { id -> ChatMessage? in
-                if case .message(let message) = results[id] { message.showingPendingAttachment() } else { nil }
-            }
+            let loaded = page.compactMap { fetched[$0] }
+            let target = destination.flatMap { id in loaded.firstIndex(where: { $0.id == id }) }
+            let visible =
+                requestedEdge == .newer
+                ? loaded.lastIndex(where: { visibleIds.contains($0.id) })
+                : loaded.firstIndex(where: { visibleIds.contains($0.id) })
             let warmEnd =
-                destination.flatMap { id in loaded.firstIndex(where: { $0.id == id }) }
-                .map { min(loaded.count, max(Self.preparedRows, $0 + Self.preparedRows / 2)) } ?? loaded.count
+                (target ?? visible).map { min(loaded.count, max(Self.preparedRows, $0 + Self.preparedRows / 2)) } ?? loaded.count
             await prepare(loaded[..<warmEnd].suffix(Self.preparedRows))
             // A send or a second jump supersedes the page that was being prepared.
-            guard generation == localGeneration, destination == includedId else { return reload() }
+            guard generation == localGeneration, destination == includedId, version == pageRevision else { return reload() }
             // Core has no download limit, so a waiting attachment loads on its own: ask now so it shows the loading
             // ring instead of a download button.
-            for message in loaded
-            where message.file == nil && message.downloadState == "Available"
-                && requestedDownloads.insert(message.id).inserted
-            {
+            let downloads = loaded.filter {
+                $0.file == nil && $0.downloadState == "Available" && requestedDownloads.insert($0.id).inserted
+            }
+            if !downloads.isEmpty {
                 Task { [client, accountId] in
-                    try? await client.downloadFullMessage(accountId: accountId, messageId: message.id)
+                    for message in downloads {
+                        try? await client.downloadFullMessage(accountId: accountId, messageId: message.id)
+                    }
                     self.reload()
                 }
             }
@@ -327,9 +575,15 @@ final class ChatStore {
                     calls[message.id] = self.calls[message.id]
                 }
             }
-            guard generation == localGeneration else { return reload() }
+            guard generation == localGeneration, version == pageRevision, destination == includedId else { return reload() }
             self.calls = calls
-            hasNewer = end < ids.count
+            hasNewer = range.upperBound < ids.count
+            hasOlder = range.lowerBound > 0
+            pageIds = page
+            fallbackRows = fallbacks
+            loadedRevision = revision
+            requestedEdge = nil
+            failedEdge = nil
             // Rows still sending stay at the end until their message is in the list; they follow the newest only.
             let sending =
                 hasNewer
@@ -340,16 +594,23 @@ final class ChatStore {
             messages = loaded + sending
             let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
             let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            let missing = pinnedIds.filter { known[$0] == nil }
-            let fetched = missing.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: missing)
+            let missingPins = pinnedIds.filter { known[$0] == nil }
+            let fetchedPins =
+                missingPins.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: missingPins)
+            guard version == pageRevision, generation == localGeneration else { return reload() }
             pinned = pinnedIds.compactMap {
                 if let hit = known[$0] { return hit }
-                if case .message(let message) = fetched[$0] { return message }
+                if case .message(let message) = fetchedPins[$0] { return message }
                 return nil
             }
+            historyReadError = nil
             error = nil
             if isVisible { try await client.marknoticedChat(accountId: accountId, chatId: chatId) }
         } catch {
+            guard requestVersion == pageRevision else { return }
+            failedEdge = requestedEdge
+            requestedEdge = nil
+            historyReadError = error.localizedDescription
             self.error = error.localizedDescription
         }
     }
@@ -377,52 +638,6 @@ extension ChatMessage {
 extension ChatStore {
     /// Rows around the destination whose pictures and voice waveforms are decoded before they are shown.
     static let preparedRows = 30
-
-    /// Decodes what the rows' first frame needs (thumbnails, voice duration and waveform), so a row never appears
-    /// with a placeholder that fills in a moment later. Cached entries return at once, so a warm reload costs nothing.
-    /// Link previews come from the network and can't be waited for; they only start loading here.
-    static func prepareMedia(_ messages: some Sequence<ChatMessage>) async {
-        var links: [URL] = []
-        await withTaskGroup(of: Void.self) { group in
-            var running = 0
-            for message in messages {
-                guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
-                    if LinkPreviewStore.isEnabled, !message.text.isEmpty, let url = MessageLinks.firstWebURL(in: message.text),
-                        LinkPreviewStore.cached(url) == nil
-                    {
-                        links.append(url)
-                    }
-                    continue
-                }
-                // At most four decodes at once.
-                if running == 4 {
-                    await group.next()
-                    running -= 1
-                }
-                switch BubbleContentKind(message) {
-                case .media, .sticker:
-                    let isVideo = message.viewType == "Video"
-                    if BubbleImageCache.cached(file) == nil {
-                        group.addTask { _ = await BubbleImageCache.load(file, isVideo: isVideo) }
-                        running += 1
-                    }
-                case .voice:
-                    let url = URL(fileURLWithPath: file)
-                    if VoiceWaveforms.cached(url) == nil {
-                        group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
-                        running += 1
-                    }
-                case .text, .file, .emoji, .call:
-                    break
-                }
-            }
-        }
-        guard !links.isEmpty, PowerSaving.shared.allows(.preloadMedia) else { return }
-        // One at a time, newest first; the caller doesn't wait for the network.
-        Task { [links] in
-            for url in links.reversed() { _ = await LinkPreviewStore.load(url) }
-        }
-    }
 }
 
 private extension ComposerMode {

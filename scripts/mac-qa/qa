@@ -1,0 +1,956 @@
+#!/usr/bin/env python3
+"""QA harness for the Digues Mac app: builds it, runs it off screen with a throwaway profile, and drives it with
+cua-driver while a test peer sends it messages. See README.md."""
+
+import argparse
+import json
+import os
+import plistlib
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+# The test peer brings its venv and RPC server (../../core-build next to it); point this at a checkout that ran setup.sh.
+PEER = Path(os.environ.get("MAC_QA_PEER") or ROOT / "scripts/test-peer/peer").resolve()
+CORE_BUILD = PEER.parent.parent.parent / "core-build"
+VENV = CORE_BUILD / "test-peer-venv"
+SERVER = CORE_BUILD / "test-peer-target/release/deltachat-rpc-server"
+OUT = Path(os.environ.get("MAC_QA_OUT") or ROOT / "build/mac-qa").resolve()
+# Its own bundle id gives the copy its own sandbox container, so the real app's profiles are never opened.
+BUNDLE_ID = "dev.ondori.Digues.mac.qa"
+CONTAINER = Path.home() / "Library/Containers" / BUNDLE_ID
+ACCOUNTS = CONTAINER / "Data/Library/Application Support/accounts"
+APP = OUT / "app/Digues.app"
+BINARY = APP / "Contents/MacOS/Digues"
+STATE = OUT / "state.json"
+RELAY = "DCACCOUNT:https://nine.testrun.org/new"
+PEER_NAME, MAC_NAME = "Test Peer", "Mac QA"
+SEEDED = 160  # device messages; a history page is 100, so the oldest need paging
+WINDOW = (1100, 760)
+
+if Path(sys.prefix).resolve() != VENV.resolve():
+    if not (VENV / "bin/python").exists():
+        sys.exit(f"{VENV} missing: run scripts/test-peer/setup.sh, or set MAC_QA_PEER to a checkout that did")
+    os.execv(VENV / "bin/python", [str(VENV / "bin/python"), __file__, *sys.argv[1:]])
+
+from deltachat_rpc_client import DeltaChat, Rpc  # noqa: E402
+
+
+class Fail(Exception):
+    pass
+
+
+def sh(*cmd, check=True, **kw):
+    result = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, **kw)
+    if check and result.returncode:
+        raise Fail(f"{Path(str(cmd[0])).name} failed: {(result.stderr or result.stdout).strip()[-600:]}")
+    return result
+
+
+def peer(*args):
+    if not relay() and args[0] != "init":
+        raise Fail("needs a relay profile: `qa reset`, then `qa setup --relay`")
+    return sh(PEER, *args, env={**os.environ, "PEER_DATA": str(OUT / "peer")}).stdout
+
+
+def state():
+    return json.loads(STATE.read_text()) if STATE.exists() else {}
+
+
+def relay():
+    return state().get("mode") == "relay"
+
+
+def remember(**values):
+    OUT.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps({**state(), **values}, indent=1))
+
+
+def wait_until(check, what, timeout, every=0.4):
+    end = time.monotonic() + timeout
+    while True:
+        value = check()
+        if value:
+            return value
+        if time.monotonic() > end:
+            raise Fail(f"timeout after {timeout}s waiting for {what}")
+        time.sleep(every)
+
+
+# ---- build -----------------------------------------------------------------------------------------------------
+
+
+def build(wait_minutes=0):
+    """Builds the Mac app. Another agent's half-finished edit breaks the build; `wait_minutes` retries instead."""
+    cmd = ["xcodebuild", "-project", ROOT / "Digues.xcodeproj", "-scheme", "Digues Mac", "-destination",
+           "platform=macOS,arch=arm64", "-derivedDataPath", OUT / "dd", "build", "-quiet"]
+    end = time.monotonic() + wait_minutes * 60
+    while True:
+        result = sh(*cmd, check=False, cwd=ROOT)
+        lines = (result.stdout + result.stderr).splitlines()
+        issues = sorted({line for line in lines if " error: " in line or " warning: " in line})
+        (OUT / "build.log").write_text("\n".join(issues) + f"\nexit {result.returncode}\n")
+        if result.returncode == 0:
+            break
+        errors = [line for line in issues if " error: " in line]
+        print(f"build failed ({len(errors)} errors), first: {errors[0] if errors else lines[-1:]}", flush=True)
+        if time.monotonic() > end:
+            raise Fail(f"build broken, see {OUT / 'build.log'}")
+        time.sleep(60)
+    warnings = [line for line in issues if "blake3_neon" not in line]
+    print(f"build OK, {len(warnings)} warnings besides the known blake3_neon one")
+    for line in warnings:
+        print("  " + line)
+    stage()
+
+
+def stage():
+    """Copies the product and re-signs it under the QA bundle id, with the entitlements it was built with."""
+    built = OUT / "dd/Build/Products/Debug/Digues.app"
+    stop()
+    shutil.rmtree(APP.parent, ignore_errors=True)
+    APP.parent.mkdir(parents=True)
+    sh("ditto", built, APP)
+    entitlements = APP.parent / "entitlements.plist"
+    entitlements.write_bytes(
+        subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", built], capture_output=True, check=True).stdout)
+    sh("plutil", "-replace", "CFBundleIdentifier", "-string", BUNDLE_ID, APP / "Contents/Info.plist")
+    sh("codesign", "--force", "--sign", "-", "--entitlements", entitlements, APP)
+    if not plistlib.loads(entitlements.read_bytes()).get("com.apple.security.app-sandbox"):
+        raise Fail("the build is not sandboxed any more: its profiles would not be isolated by bundle id")
+    print(f"staged {APP} as {BUNDLE_ID}")
+
+
+# ---- throwaway profile -------------------------------------------------------------------------------------------
+
+
+def seed_device_chat(rpc, account):
+    """Local messages that need no relay: enough text to page through, then one incoming message of each kind."""
+    fixtures = PEER.parent / "fixtures"
+    for i in range(1, SEEDED + 1):  # labelled, so a second run adds nothing
+        rpc.add_device_message(account.id, f"qa-seed-{i:03d}", {"text": f"seed {i:03d}"})
+    for label, name, viewtype in (("image", "photo.jpg", "Image"), ("file", "document.pdf", "File"),
+                                  ("voice", "voice.m4a", "Voice")):
+        message = {"text": f"qa device {label}", "file": str(fixtures / name), "viewtype": viewtype}
+        rpc.add_device_message(account.id, f"qa-device-{label}", message)
+    rpc.add_device_message(account.id, "qa-device-last", {"text": "qa device last"})
+
+
+def offline_peer_vcard():
+    """A second profile that never goes online, only to give the Mac profile a contact with a key."""
+    with open(OUT / "peer-offline-rpc.log", "w") as log, \
+            Rpc(OUT / "peer-offline/accounts", rpc_server_path=str(SERVER), stderr=log) as rpc:
+        dc = DeltaChat(rpc)
+        accounts = dc.get_all_accounts()
+        account = accounts[0] if accounts else dc.add_account()
+        if not account.is_configured():
+            account.set_config("displayname", PEER_NAME)
+            account.add_pseudo_transport("test-peer@offline.invalid")
+        return rpc.make_vcard(account.id, [1])  # 1 = self
+
+
+def setup(relay):
+    """Creates the Mac profile inside the QA container, a peer contact and seeded history. Safe to re-run.
+    Without `relay` nothing touches the network: the profiles get pseudo transports and messages stay pending."""
+    mode = "relay" if relay else "offline"
+    if state().get("mode") not in (None, mode):
+        raise Fail(f"the QA container holds a {state()['mode']} profile: run `qa reset` first")
+    if not BINARY.exists():
+        raise Fail("no staged app: run `qa build` first")
+    stop()
+    if not ACCOUNTS.exists():
+        # The first launch makes the sandbox container; a plain snapshot run quits by itself and uses no network.
+        subprocess.run([BINARY, "-DiguesSnapshot"], capture_output=True, timeout=60)
+        if not ACCOUNTS.exists():
+            raise Fail(f"the app did not create {ACCOUNTS}")
+    vcard = None if relay else offline_peer_vcard()
+    if relay:
+        print(peer("init").strip())
+    with open(OUT / "profile-rpc.log", "w") as log, Rpc(ACCOUNTS, rpc_server_path=str(SERVER), stderr=log) as rpc:
+        dc = DeltaChat(rpc)
+        accounts = dc.get_all_accounts()
+        account = accounts[0] if accounts else dc.add_account()
+        if not account.is_configured():
+            account.set_config("displayname", MAC_NAME)
+            if relay:
+                print("creating the Mac profile on nine.testrun.org ...", flush=True)
+                account.add_transport_from_qr(RELAY)
+            else:
+                account.add_pseudo_transport("mac-qa@offline.invalid")
+        rpc.select_account(account.id)
+        remember(mode=mode)
+        seed_device_chat(rpc, account)
+        if relay and not state().get("joined"):
+            account.start_io()
+            print(peer("join", account.get_qr_code()).strip(), flush=True)
+            chat = wait_until(lambda: next((c for c in account.get_chatlist() if c.get_basic_snapshot().name == PEER_NAME),
+                                           None), "the peer's chat in the Mac profile", 60)
+            chat.send_text("qa first from mac")
+            wait_until(rpc.is_sending_finished, "the Mac profile's first message to leave", 60)
+            print(peer("send", "text", "qa first from peer").strip())
+            print(peer("send", "text", "qa latest from peer").strip())
+            rpc.wait_for_all_work_done(account.id)
+        elif not relay and not state().get("joined"):
+            contact = account.get_contact_by_id(rpc.import_vcard_contents(account.id, vcard)[0])
+            chat = contact.create_chat()
+            first = chat.send_text("qa first from mac")
+            fixtures = PEER.parent / "fixtures"
+            chat.send_message(text="qa mac image", file=str(fixtures / "photo.jpg"), viewtype="Image")
+            chat.send_message(text="qa mac file", file=str(fixtures / "document.pdf"), viewtype="File")
+            chat.send_message(file=str(fixtures / "voice.m4a"), viewtype="Voice")
+            chat.send_message(text="qa mac reply", quoted_msg=first.id)
+            first.send_reaction("👍")
+            chat.send_text("qa latest from mac")
+        remember(joined=True)
+        print(f"{mode} Mac profile ready: <{account.list_transports()[0]['addr']}> in {ACCOUNTS}")
+
+
+def reset():
+    """Deletes the QA container, the peer and the staged state. The real app's container is another folder."""
+    stop()
+    assert CONTAINER.name == BUNDLE_ID and BUNDLE_ID.endswith(".qa")
+    for path in (CONTAINER, OUT / "peer", OUT / "peer-offline", STATE):
+        if path.is_dir():
+            shutil.rmtree(path)
+        elif path.exists():
+            path.unlink()
+    print("reset: the next `qa setup` creates new profiles")
+
+
+# ---- the app, off screen ---------------------------------------------------------------------------------------
+
+
+def app_pid():
+    pid = state().get("pid")
+    if not pid:
+        return None
+    command = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True).stdout
+    return pid if str(BINARY) in command else None
+
+
+def launch():
+    """Starts the staged app off screen. Only a relay profile starts the network."""
+    if app_pid():
+        current = state()
+        if current.get("snapshot") and Path(current["snapshot"]).is_file():
+            return current
+        stop()
+    if not (ACCOUNTS / "accounts.toml").exists():
+        raise Fail("no profile: run `qa setup` first")
+    log = OUT / "app.log"
+    png = CONTAINER / "Data/tmp" / f"qa-{uuid.uuid4().hex}.png"
+    with open(log, "w") as out:
+        process = subprocess.Popen(
+            # Core's network only starts for a relay profile; an offline run never opens a connection.
+            [BINARY, "-DiguesSnapshot", "-DiguesSnapshotInteractive", "-DiguesSnapshotPNG", png, *(["-DiguesSnapshotNetwork"] if relay() else []),
+             "-ApplePersistenceIgnoreState", "YES"],
+            stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+
+    def window():
+        if process.poll() is not None:
+            raise Fail(f"the app exited with {process.returncode}, see {log}")
+        lines = [line for line in log.read_text(errors="replace").splitlines() if line.startswith("window ")]
+        return int(lines[-1].split()[1]) if lines and png.is_file() else None
+
+    try:
+        number = wait_until(window, "the first offscreen PNG and window number", 40)
+    except Fail:
+        if process.poll() is None:
+            process.terminate()
+        raise
+    remember(pid=process.pid, window=number, snapshot=str(png))
+    size_window(process.pid, number, WINDOW)
+    return state()
+
+
+def stop():
+    pid = app_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        wait_until(lambda: not app_pid(), "the app to quit", 10)
+    path = state().get("snapshot")
+    if path:
+        png = Path(path)
+        if png.parent == CONTAINER / "Data/tmp" and png.name.startswith("qa-"):
+            png.unlink(missing_ok=True)
+            png.with_suffix(".png.window").unlink(missing_ok=True)
+
+
+# ---- cua-driver ------------------------------------------------------------------------------------------------
+
+SESSION = "digues-mac-qa"
+SIDEBAR = 300  # the sidebar's default width; the QA container never resizes it
+INPUTS = ("AXTextField", "AXTextArea", "AXSearchField")
+
+
+def cua(tool, check=True, **args):
+    result = subprocess.run(["cua-driver", tool, json.dumps({**args, "session": SESSION})], capture_output=True, text=True)
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        data = {"summary": (result.stdout or result.stderr).strip()}
+    if check and (result.returncode or data.get("effect") == "refused" or data.get("isError") or data.get("code")):
+        raise Fail(f"cua-driver {tool} refused: {str(data.get('summary') or data)[:300]}")
+    return data
+
+
+def windows(pid):
+    return cua("list_windows", pid=pid).get("windows", [])
+
+
+def size_window(pid, number, size):
+    bounds = next(w["bounds"] for w in windows(pid) if w["window_id"] == number)
+    cua("set_window_frame", pid=pid, window_id=number, x=bounds["x"], y=bounds["y"], width=size[0], height=size[1])
+
+
+class Driver:
+    """The app's main window: reads its accessibility tree, sends background input, takes screenshots.
+    Positions are window points; `pane` means right of the sidebar."""
+
+    def __init__(self, run_dir, flow):
+        app = launch()
+        self.pid, self.window, self.dir, self.flow, self.count = app["pid"], app["window"], run_dir, flow, 0
+        self.target = {"pid": self.pid, "window_id": self.window}
+        self.shots = []
+        self.png = Path(app["snapshot"])
+        self.capture_lock = threading.Lock()
+        bounds = next(w["bounds"] for w in windows(self.pid) if w["window_id"] == self.window)
+        self.origin = (bounds["x"], bounds["y"])
+        self.size = (bounds["width"], bounds["height"])
+
+    def capture(self, output, window=None):
+        with self.capture_lock:
+            previous = self.png.stat()
+            self.png.with_suffix(".png.window").write_text(str(window or self.window))
+            offset = (OUT / "app.log").stat().st_size
+            os.kill(self.pid, signal.SIGUSR1)
+
+            def saved():
+                current = self.png.stat()
+                if (current.st_ino, current.st_mtime_ns) != (previous.st_ino, previous.st_mtime_ns):
+                    return True
+                with (OUT / "app.log").open("rb") as log:
+                    log.seek(offset)
+                    for line in log:
+                        if line.startswith(b"snapshot-error "):
+                            raise Fail(line.decode(errors="replace").strip())
+                return False
+
+            wait_until(saved, f"window {window or self.window} to write its PNG", 8, every=0.02)
+            shutil.copyfile(self.png, output)
+
+    def elements(self, window=None, visible=True):
+        data = cua("get_window_state", pid=self.pid, window_id=window or self.window, tree_format="elements",
+                   include_screenshot=False, max_elements=3000)
+        nodes = data.get("elements", []) + data.get("observations", [])
+        frame = next((e.get("frame") for e in nodes if e.get("role") == "AXWindow"), None)
+        origin = (frame["x"], frame["y"]) if frame else self.origin
+        size = (frame["w"], frame["h"]) if frame else self.size
+        found = []
+        for element in nodes:
+            frame = element.get("frame")
+            if not frame or element.get("role") in ("AXWindow", "AXMenuBar", "AXMenuBarItem"):
+                continue
+            text = " ".join(str(element.get(key) or "") for key in ("label", "value", "title", "description", "help"))
+            x, y = frame["x"] - origin[0], frame["y"] - origin[1]
+            # Table rows scrolled out of view stay in the tree; a flow may only assert what is on screen.
+            if visible and window is None and not (-frame["h"] < y < size[1] and -frame["w"] < x < size[0]):
+                continue
+            found.append({**element, "text": text, "x": x, "y": y, "w": frame["w"], "h": frame["h"]})
+        return found
+
+    def find(self, needle, pane=None, roles=None, window=None):
+        """Elements whose text contains `needle`. `pane`: True keeps the chat pane, False the sidebar."""
+        return [e for e in self.elements(window)
+                if needle.lower() in e["text"].lower()
+                and (pane is None or (e["x"] >= SIDEBAR) == pane)
+                and (roles is None or e.get("role") in roles)]
+
+    def messages(self):
+        return [e for e in self.elements() if e["x"] >= SIDEBAR and e["role"] == "AXCell"
+                and "AXShowMenu" in (e.get("actions") or []) and e["h"] > 0]
+
+    def pane_text(self):
+        """Everything readable in the chat pane except what is typed in a text input."""
+        rows = [e for e in self.elements() if e["x"] >= SIDEBAR and e.get("role") not in INPUTS]
+        # A row and the group inside it carry the same label: count it once.
+        return "\n".join({(e["text"], e["x"], e["y"], e["w"], e["h"]): e["text"] for e in rows}.values())
+
+    def wait(self, needle, timeout=15, **kw):
+        return wait_until(lambda: self.find(needle, **kw), f"“{needle}” to show", timeout)
+
+    def wait_text(self, check, what, timeout=15):
+        return wait_until(lambda: check(self.pane_text()), what, timeout)
+
+    def click(self, element, right=False):
+        """Perform the same control action through accessibility on this offscreen window."""
+        token = element.get("element_token")
+        if not token:
+            raise Fail(f"no accessible action on {element['role']} “{element['text'].strip()}”")
+        if right:
+            return cua("right_click", check=False, **self.target, element_token=token)
+        return cua("click", **self.target, element_token=token)
+
+    def type(self, text, element):
+        return cua("type_text", **self.target, text=text, element_token=element["element_token"])
+
+    def key(self, key, element=None, modifiers=()):
+        token = {"element_token": element["element_token"]} if element else {}
+        if modifiers:
+            return cua("hotkey", check=False, **self.target, keys=[*modifiers, key])
+        return cua("press_key", check=False, **self.target, key=key, **token)
+
+    def scroll_pane(self, direction, amount=20):
+        middle = self.size[1] / 2
+        rows = [e for e in self.elements() if e["x"] >= SIDEBAR and e.get("element_token")
+                and e["role"] in ("AXCell", "AXStaticText", "AXGroup", "AXTable", "AXScrollArea")]
+        if not rows:
+            raise Fail("no accessible scroll target in the chat history")
+        anchor = min(rows, key=lambda e: abs(e["y"] + e["h"] / 2 - middle))
+        return cua("scroll", **self.target, element_token=anchor["element_token"], direction=direction, amount=amount)
+
+    def shot(self, label, window=None):
+        self.count += 1
+        path = self.dir / f"{self.flow}-{self.count:02d}-{label}.png"
+        self.capture(path, window)
+        self.shots.append(path)
+        return path
+
+    def popups(self):
+        """Menus and extra windows the app has open besides its main window."""
+        return [w for w in windows(self.pid)  # a closed window stays listed, off screen
+                if w["window_id"] != self.window and w["bounds"]["height"] > 30 and w["is_on_screen"]]
+
+    @contextmanager
+    def burst(self, label):
+        """Consecutive native frames while the block runs, to catch layout shift and flicker.
+        Prints the sequence of distinct frames: a letter that comes back (A B A) is a state that flickered."""
+        folder = self.dir / f"{self.flow}-burst-{label}"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        done = threading.Event()
+
+        failures = []
+
+        def capture():
+            try:
+                index = 0
+                while not done.is_set():
+                    index += 1
+                    self.capture(folder / f"f{index:03d}.png")
+            except (OSError, Fail) as error:
+                failures.append(error)
+
+        thread = threading.Thread(target=capture)
+        thread.start()
+        try:
+            yield
+            time.sleep(1.0)
+        finally:
+            done.set()
+            thread.join()
+        if failures:
+            raise Fail(f"burst capture failed: {failures[0]}")
+        # Crop in backing pixels from the size of the actual PNG.
+        with (folder / "f001.png").open("rb") as first:
+            first.seek(16)
+            pixels, _ = struct.unpack(">II", first.read(8))
+        scale = pixels / self.size[0]
+        crop = (f"crop={int((self.size[0] - SIDEBAR - 1) * scale)}:{int((self.size[1] - 110) * scale)}:"
+                f"{int((SIDEBAR + 1) * scale)}:{int(50 * scale)}")
+        hashes = sh("ffmpeg", "-loglevel", "error", "-framerate", "1", "-i", folder / "f%03d.png", "-vf", crop,
+                    "-f", "framemd5", "-", check=False).stdout
+        letters, seen = [], {}
+        names = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        for line in hashes.splitlines():
+            if not line.startswith("#"):
+                letters.append(seen.setdefault(line.split(",")[-1].strip(), names[len(seen) % len(names)]))
+        sheet = self.dir / f"{self.flow}-burst-{label}.png"
+        sh("ffmpeg", "-y", "-loglevel", "error", "-framerate", "1", "-i", folder / "f%03d.png", "-vf",
+           "scale=550:-1,tile=4x5", "-frames:v", "1", sheet, check=False)
+        flicker = any(letters[i] != letters[i - 1] and letters[i] in letters[: i - 1] for i in range(2, len(letters)))
+        print(f"  burst {label}: {len(letters)} frames, states {' '.join(letters)}"
+              f"{'  <- a state came back: flicker?' if flicker else ''}  sheet {sheet}", flush=True)
+
+
+# ---- flows -----------------------------------------------------------------------------------------------------
+# Each flow returns the reason it passed, or raises Fail / Skip with the reason.
+
+FLOWS = {}
+DEVICE_CHAT = "Device messages"
+
+
+class Skip(Exception):
+    pass
+
+
+def flow(function):
+    FLOWS[function.__name__.replace("_", "-")] = function
+    return function
+
+
+def nonce():
+    return uuid.uuid4().hex[:6]
+
+
+def open_chat(d, name):
+    rows = d.find(name, pane=False)
+    if not rows:
+        raise Fail(f"no “{name}” row in the sidebar")
+    d.click(rows[0])
+    try:
+        d.wait(name, pane=True, timeout=8)
+    except Fail:
+        raise Fail(f"clicked “{name}” in the sidebar; its name never showed in the chat pane header") from None
+
+
+def composer(d):
+    inputs = [e for e in d.elements() if e["x"] >= SIDEBAR and e.get("role") in INPUTS and e.get("element_token")]
+    if not inputs:
+        raise Fail("no text input in the chat pane")
+    return max(inputs, key=lambda e: e["y"])
+
+
+def needs_relay():
+    if not relay():
+        raise Skip("needs two profiles on a relay: `qa reset`, then `qa setup --relay`")
+
+
+@flow
+def open_chat_flow(d):
+    """Click a chat in the sidebar: it opens on the right, and clicking another one replaces it."""
+    open_chat(d, DEVICE_CHAT)
+    with d.burst("open"):
+        open_chat(d, PEER_NAME)
+        sample = wait_until(lambda: next((e["label"] for e in d.messages() if "qa " in e["text"]
+                                          and "qa device" not in e["text"] and e.get("label")), None),
+                            f"{PEER_NAME}'s messages in the pane", 8)
+    d.shot("peer")
+    text = d.pane_text()
+    if "Select a chat" in text:
+        raise Fail("the empty-pane placeholder is still showing behind the chat")
+    if "qa device last" in text:
+        raise Fail(f"the pane still shows {DEVICE_CHAT} after switching to {PEER_NAME}")
+    composer(d)
+    open_chat(d, DEVICE_CHAT)
+    d.wait_text(lambda text: "qa device last" in text and sample not in text,
+                f"{DEVICE_CHAT} to replace {PEER_NAME} in the pane", 8)
+    d.shot("device")
+    return "both chats open with their header, their messages and a composer; switching replaces the content"
+
+
+FLOWS["open-chat"] = FLOWS.pop("open-chat-flow")
+
+
+@flow
+def send(d):
+    """Type in the composer, press Return: the message shows in the history, the composer empties, the peer gets it."""
+    open_chat(d, PEER_NAME)
+    text = f"qa send {nonce()}"
+    cua("set_value", check=False, **d.target, element_token=composer(d)["element_token"], value="")  # a draft of an earlier run
+    d.type(text, composer(d))
+    if text not in composer(d)["text"]:
+        raise Fail("typed into the composer but the text is not in it")
+    d.shot("typed")
+    with d.burst("send"):
+        d.key("return", composer(d))
+        try:
+            d.wait_text(lambda pane: text in pane, "the sent text in the history", 8)
+        except Fail:
+            left = "still holds the text" if text in composer(d)["text"] else "is empty"
+            raise Fail(f"pressed Return: the message never showed in the history (the composer {left})") from None
+    d.shot("sent")
+    if text in composer(d)["text"]:
+        raise Fail("the message shows in the history but the composer was not cleared")
+    if not relay():
+        return "typed text is sent into the history and the composer clears; delivery needs --relay (stays pending offline)"
+    wait_until(lambda: text in peer("status"), "the peer to receive the message", 60, every=3)
+    d.shot("delivered")
+    return "sent, shown in the history, composer cleared, and received by the peer (check the tick in the screenshot)"
+
+
+def receive(d, peer_args, expect, what):
+    needs_relay()
+    open_chat(d, PEER_NAME)
+    with d.burst("arrive"):
+        print("  " + peer(*peer_args).strip().replace("\n", "\n  "), flush=True)
+        d.wait_text(expect, what, 60)
+    d.shot("arrived")
+
+
+@flow
+def receive_text(d):
+    text = f"qa in text {nonce()}"
+    receive(d, ("send", "text", text), lambda pane: text in pane, "the peer's text in the open chat")
+    return "a text from the peer shows live in the open chat"
+
+
+@flow
+def receive_reply(d):
+    text = f"qa in reply {nonce()}"
+    needs_relay()
+    import re
+
+    mine = re.findall(r"^\s*\d+ app .*?'(.*)'", peer("status"), re.M)  # the peer quotes the Mac's latest message
+    quoted = mine[-1] if mine else ""
+    receive(d, ("reply", text), lambda pane: text in pane, "the peer's reply in the open chat")
+    if not quoted or not any(quoted in e["text"] for e in d.find(text, pane=True)):
+        raise Fail(f"the reply “{text}” arrived without the quoted message “{quoted}” in its row")
+    return "a reply from the peer shows live with the quoted message"
+
+
+def has_image(d):
+    return [e for e in d.elements() if e["x"] >= SIDEBAR and e.get("role") == "AXImage" and min(e["w"], e["h"]) >= 80]
+
+
+def has_voice(d):
+    import re
+
+    return re.search(r"\b\d:\d\d\b", "\n".join(e["text"] for e in d.elements() if e["x"] >= SIDEBAR and e["y"] > 60))
+
+
+@flow
+def receive_image(d):
+    caption = f"qa in image {nonce()}"
+    receive(d, ("send", "image", caption), lambda pane: caption in pane, "the image's caption in the open chat")
+    if not has_image(d):
+        raise Fail("the caption arrived but the pane exposes no image of 80 pt or more (see the screenshot)")
+    return "an image from the peer shows live with its caption"
+
+
+@flow
+def receive_file(d):
+    receive(d, ("send", "file"), lambda pane: "document.pdf" in pane, "the file name document.pdf in the open chat")
+    return "a file from the peer shows live with its name"
+
+
+@flow
+def receive_voice(d):
+    before = d.pane_text()
+    receive(d, ("send", "voice"), lambda pane: pane != before, "anything new in the open chat")
+    wait_until(lambda: has_voice(d), "a voice row with a duration like 0:07", 20)
+    return "a voice message from the peer shows live with its duration"
+
+
+@flow
+def receive_reaction(d):
+    needs_relay()
+    open_chat(d, PEER_NAME)
+    emoji = next(e for e in ("🔥", "🎉", "❤️", "😮") if e not in d.pane_text())
+    receive(d, ("react", emoji), lambda pane: emoji in pane, f"the reaction {emoji} on the Mac's latest message")
+    return f"the peer's reaction {emoji} shows live"
+
+
+@flow
+def receive_edit(d):
+    old, new = f"qa to edit {nonce()}", f"qa edited {nonce()}"
+    receive(d, ("send", "text", old), lambda pane: old in pane, "the peer's text in the open chat")
+    receive(d, ("edit", new), lambda pane: new in pane and old not in pane, "the edited text to replace the old one")
+    return "the peer's edit replaces the text live"
+
+
+@flow
+def receive_delete(d):
+    text = f"qa to delete {nonce()}"
+    receive(d, ("send", "text", text), lambda pane: text in pane, "the peer's text in the open chat")
+    receive(d, ("delete-for-all",), lambda pane: text not in pane, "the deleted message to disappear")
+    return "the peer's delete removes the message live"
+
+
+@flow
+def seeded_types(d):
+    """No relay needed: the seeded image, file, voice, reply and reaction render when their chat opens."""
+    missing = []
+    open_chat(d, DEVICE_CHAT)
+    try:
+        d.wait_text(lambda pane: "qa device last" in pane, f"{DEVICE_CHAT} history", 8)
+    except Fail:
+        missing.append("device chat history")
+    pane = d.pane_text()
+    for label, ok in (("incoming image caption", "qa device image" in pane), ("incoming image itself", has_image(d)),
+                      ("incoming file name", "document.pdf" in pane), ("incoming voice duration", has_voice(d))):
+        if not ok:
+            missing.append(label)
+    d.shot("device")
+    if not relay():
+        open_chat(d, PEER_NAME)
+        d.wait_text(lambda pane: "qa latest from mac" in pane, f"{PEER_NAME} history", 8)
+        checks = {
+            "outgoing image": lambda pane: has_image(d),
+            "outgoing file name": lambda pane: "document.pdf" in pane,
+            "outgoing voice duration": lambda pane: has_voice(d),
+            "quote in the reply": lambda pane: any("qa first from mac" in e["text"] for e in d.find("qa mac reply", pane=True)),
+            "reaction 👍": lambda pane: "👍" in pane,
+        }
+        d.shot("peer")
+        for _ in range(4):  # earlier runs add messages, so the seeded rows may be above the first screen
+            pane = d.pane_text()
+            checks = {label: check for label, check in checks.items() if not check(pane)}
+            if not checks:
+                break
+            d.scroll_pane("up", 8)
+        missing += list(checks)
+    if missing:
+        raise Fail("not rendered (or not exposed to accessibility): " + ", ".join(missing))
+    return "seeded image, file, voice, reply quote and reaction all render"
+
+
+@flow
+def scroll_older(d):
+    """Scroll up in a chat with more than one page: the oldest message loads and the view does not jump."""
+    open_chat(d, DEVICE_CHAT)
+    d.wait_text(lambda pane: "qa device last" in pane, "the newest seeded message", 8)
+    if "seed 001" in d.pane_text():
+        raise Fail(f"the whole history ({SEEDED} messages) is in the pane at once: nothing is paged or virtualised")
+    d.shot("bottom")
+    with d.burst("scroll"):
+        for _ in range(3):
+            d.scroll_pane("up")
+    for attempt in range(60):
+        if "seed 001" in d.pane_text():
+            d.shot("top")
+            return f"reached the oldest message after {attempt + 3} scrolls"
+        d.scroll_pane("up", 30)
+    d.shot("stuck")
+    seeds = sorted(line for line in d.pane_text().split() if line.isdigit())
+    raise Fail(f"scrolled up 63 times and never reached “seed 001” (lowest seed number readable: {seeds[:1] or 'none'})")
+
+
+def menu_at(d, element, expect):
+    before = {w["window_id"] for w in d.popups()}
+    d.click(element, right=True)
+    try:
+        menu = wait_until(lambda: [w for w in d.popups() if w["window_id"] not in before], "a context menu", 4)[0]
+    except Fail:
+        raise Fail("right-clicked it: no menu opened") from None
+    try:
+        items = wait_until(lambda: [e["text"].strip() for e in d.elements(visible=False)
+                                    if e["role"] == "AXMenuItem" and e["text"].strip()], "the native menu items", 4)
+        d.shot("menu", window="menu")
+    finally:
+        d.key("escape")
+    if any(w["window_id"] not in before for w in d.popups()):
+        menus = [e for e in d.elements(visible=False) if e["role"] == "AXMenu" and e.get("element_token")]
+        if menus:
+            cua("click", check=False, **d.target, element_token=menus[-1]["element_token"], action="cancel")
+    if not any(word.lower() in " ".join(items).lower() for word in expect):
+        raise Fail(f"the menu opened without any of {expect}: {items}")
+    return f"menu items: {', '.join(items)} (menu size {menu['bounds']['width']:.0f}×{menu['bounds']['height']:.0f})"
+
+
+@flow
+def context_menu(d):
+    """Right-click a message: its menu opens."""
+    open_chat(d, PEER_NAME)
+    message = wait_until(d.messages, "a visible message with a context menu", 8)[-1]
+    return menu_at(d, message, ("Reply", "Copy"))
+
+
+def pick(d, row_text, item):
+    """Right-click the row with `row_text` and choose a menu item (or a reaction button) by its title."""
+    d.click(d.wait(row_text, pane=True, timeout=8)[0], right=True)
+    try:
+        choice = wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") in ("AXMenuItem", "AXButton")
+                                     and e["text"].strip().startswith(item) and e["y"] != 0], f"“{item}” in the menu", 4)[0]
+    except Fail:
+        d.key("escape")
+        raise
+    cua("click", **d.target, element_token=choice["element_token"])
+    time.sleep(0.6)
+
+
+@flow
+def message_actions(d):
+    """What the peer's reply, reaction, edit and delete do to a row, done from the Mac's own menu (no relay needed)."""
+    open_chat(d, PEER_NAME)
+    base, reply, edited = f"qa act {nonce()}", f"qa answer {nonce()}", f"qa changed {nonce()}"
+
+    def send_text(text):
+        d.type(text, composer(d))
+        d.key("return", composer(d))
+        d.wait_text(lambda pane: text in pane, f"“{text}” in the history", 8)
+
+    cua("set_value", check=False, **d.target, element_token=composer(d)["element_token"], value="")
+    send_text(base)
+    done = []
+    pick(d, base, "Reply")
+    d.shot("replying")
+    send_text(reply)
+    if not any(base in e["text"] for e in d.find(reply, pane=True)):
+        raise Fail(f"Reply, typed, Return: “{reply}” was sent without the quote of “{base}” (done so far: {done})")
+    done.append("reply with quote")
+    with d.burst("react"):
+        pick(d, reply, "❤️")
+        d.wait_text(lambda pane: "❤️" in pane, "the ❤️ reaction on the row", 6)
+    done.append("reaction")
+    pick(d, reply, "Edit")
+    d.shot("editing")
+    if reply not in composer(d)["text"]:
+        raise Fail(f"Edit did not put the message text in the composer (done so far: {done})")
+    cua("set_value", **d.target, element_token=composer(d)["element_token"], value=edited)
+    with d.burst("edit"):
+        d.key("return", composer(d))
+        d.wait_text(lambda pane: edited in pane and reply not in pane, "the edited text to replace the old one", 8)
+    done.append("edit in place")
+    with d.burst("delete"):
+        pick(d, edited, "Delete for me")
+        if not all(d.find(text, pane=True, roles=("AXCell",)) for text in (base, edited)):
+            raise Fail("chat history disappeared from accessibility during delete confirmation")
+        confirm = [e for e in d.elements() if e.get("role") == "AXButton" and e["text"].strip().startswith("Delete for me")]
+        if not confirm:
+            raise Fail("the delete confirmation is missing")
+        d.shot("confirm")
+        cua("click", **d.target, element_token=confirm[0]["element_token"])
+        d.wait_text(lambda pane: edited not in pane and base in pane, "the deleted row to go away and the rest to stay", 8)
+    done.append("delete")
+    d.shot("after")
+    return ", ".join(done) + " all update the history in place"
+
+
+@flow
+def chat_menu(d):
+    """Right-click a chat in the sidebar: its menu opens."""
+    return menu_at(d, d.find(PEER_NAME, pane=False)[0], ("Archive", "Pin", "Mute", "Delete"))
+
+
+@flow
+def search(d):
+    """Find an older message from another chat, clear the search, then open the match with the keyboard."""
+    def field():
+        return [e for e in d.elements() if e["x"] < SIDEBAR and e.get("role") in INPUTS and e.get("element_token")]
+
+    def find_seed():
+        d.key("k", modifiers=("cmd",))
+        search_input = wait_until(field, "the sidebar search field", 5)[0]
+        d.type("seed 042", search_input)
+        return d.wait("seed 042", pane=False, roles=("AXStaticText",), timeout=8)
+
+    open_chat(d, PEER_NAME)
+    try:
+        find_seed()
+    finally:
+        d.shot("results")
+    if d.find(PEER_NAME, pane=False):
+        raise Fail(f"searching “seed 042” still lists {PEER_NAME}, which has no such message")
+    cua("set_value", check=False, **d.target, element_token=field()[0]["element_token"], value="")
+    d.key("escape", field()[0] if field() else None)
+    d.wait(PEER_NAME, pane=False, timeout=5)
+
+    find_seed()
+    d.key("down", field()[0])
+    if not d.find(PEER_NAME, pane=True):
+        raise Fail("moving the search highlight switched the open conversation")
+    d.key("return", field()[0])
+    d.wait(DEVICE_CHAT, pane=True, timeout=8)
+    d.wait("seed 042", pane=True, roles=("AXCell",), timeout=8)
+    d.shot("opened-match")
+    return "search filters the sidebar, clears, and opens the matching message when Return is pressed"
+
+
+def close_window(d, window):
+    close = [e for e in d.elements(window) if e.get("subrole") == "AXCloseButton"]
+    if close:
+        cua("click", check=False, pid=d.pid, window_id=window, element_token=close[0]["element_token"])
+        time.sleep(0.5)
+
+
+@flow
+def settings(d):
+    """⌘, opens Settings."""
+    for window in d.popups():  # one left open by an earlier run
+        close_window(d, window["window_id"])
+    before = {w["window_id"] for w in d.popups()}
+    d.key(",", modifiers=("cmd",))
+    try:
+        opened = wait_until(lambda: [w for w in d.popups() if w["window_id"] not in before] or d.find("Settings", pane=True),
+                            "a Settings window or pane after ⌘,", 5)
+    except Fail:
+        raise Fail("⌘, did nothing: no Settings window, pane or menu item") from None
+    window = opened[0].get("window_id")
+    if window:
+        d.shot("settings", window=window)
+        rows = sorted({str(e.get("label") or e.get("value") or "").strip() for e in d.elements(window)} - {""})[:14]
+        close_window(d, window)
+        return f"Settings opened in its own window: {', '.join(rows)}"
+    d.shot("settings")
+    return "Settings opened in the main window"
+
+
+def run_flows(names, run):
+    run_dir = OUT / "runs" / run
+    run_dir.mkdir(parents=True, exist_ok=True)
+    saved = run_dir / "results.json"
+    results = json.loads(saved.read_text()) if saved.exists() else {}  # a rerun of one flow keeps the others
+    for name in names:
+        driver = None
+        try:
+            driver = Driver(run_dir, name)
+            results[name] = ("PASS", FLOWS[name](driver))
+        except Skip as skipped:
+            results[name] = ("SKIP", str(skipped))
+        except Fail as failure:
+            results[name] = ("FAIL", str(failure))
+        except Exception as error:  # noqa: BLE001  a broken flow must not hide the others
+            results[name] = ("FAIL", f"harness error: {error!r}")
+        if driver and results[name][0] == "FAIL" and app_pid():
+            try:
+                driver.shot("failed")
+            except (OSError, Fail) as error:
+                results[name] = ("FAIL", f"{results[name][1]}. Capture failed: {error}")
+        verdict, reason = results[name]
+        shots = "".join(f"\n  {path}" for path in (driver.shots if driver else []))
+        print(f"{verdict} {name}: {reason}{shots}", flush=True)
+    saved.write_text(json.dumps(results, indent=1, ensure_ascii=False))
+    count = {verdict: sum(results[name][0] == verdict for name in names) for verdict in ("PASS", "FAIL", "SKIP")}
+    print(f"{count['PASS']} passed, {count['FAIL']} failed, {count['SKIP']} skipped; screenshots in {run_dir}")
+    return count["FAIL"] == 0
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="qa", description=__doc__)
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("build", help="build and stage the app").add_argument(
+        "--wait", type=int, default=0, metavar="MIN", help="retry a broken build every minute for this long")
+    sub.add_parser("setup", help="create the throwaway Mac profile, a peer contact and seeded history").add_argument(
+        "--relay", action="store_true",
+        help="real profiles on nine.testrun.org that exchange messages; without it everything stays on this Mac")
+    sub.add_parser("launch", help="start the app off screen (flows do it themselves)")
+    sub.add_parser("stop", help="quit the app")
+    sub.add_parser("reset", help="delete the QA container and the peer")
+    sub.add_parser("peer", help="run a scripts/test-peer command as the QA peer").add_argument("args", nargs=argparse.REMAINDER)
+    for name, help in (("flow", "run one or more flows"), ("all", "run every flow")):
+        command = sub.add_parser(name, help=help)
+        if name == "flow":
+            command.add_argument("names", nargs="+", choices=sorted(FLOWS), metavar="flow")
+        command.add_argument("--run", default=time.strftime("%m%d-%H%M%S"), help="folder name under runs/")
+    args = parser.parse_args()
+    try:
+        if args.cmd == "build":
+            build(args.wait)
+        elif args.cmd == "peer":
+            print(peer(*args.args), end="")
+        elif args.cmd in ("flow", "all"):
+            if args.cmd == "all":
+                stop()  # every full run starts from a cold app
+            sys.exit(0 if run_flows(args.names if args.cmd == "flow" else list(FLOWS), args.run) else 1)
+        elif args.cmd == "setup":
+            setup(args.relay)
+        else:
+            result = {"launch": launch, "stop": stop, "reset": reset}[args.cmd]()
+            if args.cmd == "launch":
+                print(f"pid {result['pid']} window {result['window']}")
+    except Fail as failure:
+        sys.exit(f"FAIL {args.cmd}: {failure}")
+
+
+if __name__ == "__main__":
+    main()

@@ -10,18 +10,22 @@
 		A10000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000011 /* Chatmail */; };
 		A10000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* WebRTC */; };
 		A20000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000011 /* Chatmail */; };
+		A20000000000000000000111 /* FakeChatCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000121 /* FakeChatCore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000020 /* Digues.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Digues.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000120 /* DiguesTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiguesTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000120 /* DiguesMacTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DiguesMacTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A10000000000000000000021 /* Digues.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Digues.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000020 /* Digues.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = "Digues Mac.app"; path = Digues.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000121 /* FakeChatCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiguesTests/FakeChatCore.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000030 /* Digues */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Digues; sourceTree = "<group>"; };
 		A10000000000000000000130 /* DiguesTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesTests; sourceTree = "<group>"; };
+		A20000000000000000000130 /* DiguesMacTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesMacTests; sourceTree = "<group>"; };
 		A30000000000000000000030 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		A20000000000000000000030 /* DiguesMac */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesMac; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -37,6 +41,13 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		A10000000000000000000140 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20000000000000000000140 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -62,6 +73,7 @@
 				A10000000000000000000130 /* DiguesTests */,
 				A30000000000000000000030 /* Shared */,
 				A20000000000000000000030 /* DiguesMac */,
+				A20000000000000000000130 /* DiguesMacTests */,
 				A10000000000000000000051 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -72,6 +84,7 @@
 				A10000000000000000000020 /* Digues.app */,
 				A10000000000000000000120 /* DiguesTests.xctest */,
 				A20000000000000000000020 /* Digues.app */,
+				A20000000000000000000120 /* DiguesMacTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -125,6 +138,26 @@
 			productReference = A10000000000000000000120 /* DiguesTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A20000000000000000000160 /* DiguesMacTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A20000000000000000000190 /* Build configuration list for PBXNativeTarget "DiguesMacTests" */;
+			buildPhases = (
+				A20000000000000000000161 /* Sources */,
+				A20000000000000000000140 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A20000000000000000000171 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A20000000000000000000130 /* DiguesMacTests */,
+			);
+			name = DiguesMacTests;
+			productName = DiguesMacTests;
+			productReference = A20000000000000000000120 /* DiguesMacTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 		A20000000000000000000060 /* Digues Mac */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A20000000000000000000090 /* Build configuration list for PBXNativeTarget "Digues Mac" */;
@@ -159,6 +192,13 @@
 			remoteGlobalIDString = A10000000000000000000060;
 			remoteInfo = Digues;
 		};
+		A20000000000000000000172 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A20000000000000000000060;
+			remoteInfo = "Digues Mac";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -166,6 +206,11 @@
 			isa = PBXTargetDependency;
 			target = A10000000000000000000060 /* Digues */;
 			targetProxy = A10000000000000000000172 /* PBXContainerItemProxy */;
+		};
+		A20000000000000000000171 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A20000000000000000000060 /* Digues Mac */;
+			targetProxy = A20000000000000000000172 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -213,6 +258,7 @@
 				A10000000000000000000060 /* Digues */,
 				A10000000000000000000160 /* DiguesTests */,
 				A20000000000000000000060 /* Digues Mac */,
+				A20000000000000000000160 /* DiguesMacTests */,
 			);
 		};
 /* End PBXProject section */
@@ -265,6 +311,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A20000000000000000000161 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A20000000000000000000111 /* FakeChatCore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -415,6 +469,23 @@
 			};
 			name = Debug;
 		};
+		A20000000000000000000191 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6626TRP9F2;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.DiguesMacTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Digues.app/Contents/MacOS/Digues";
+			};
+			name = Debug;
+		};
 		A10000000000000000000192 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -427,6 +498,23 @@
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Digues.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Digues";
+			};
+			name = Release;
+		};
+		A20000000000000000000192 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 6626TRP9F2;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.DiguesMacTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 6.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Digues.app/Contents/MacOS/Digues";
 			};
 			name = Release;
 		};
@@ -447,6 +535,9 @@
 				INFOPLIST_FILE = "DiguesMac-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to scan QR codes.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Digues uses the local network to link your other device.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -454,7 +545,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_MODULE_NAME = Digues;
 				PRODUCT_NAME = Digues;
 				SDKROOT = macosx;
@@ -483,6 +574,9 @@
 				INFOPLIST_FILE = "DiguesMac-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to scan QR codes.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Digues uses the local network to link your other device.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -490,7 +584,7 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 0.2.0;
-				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.mac;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_MODULE_NAME = Digues;
 				PRODUCT_NAME = Digues;
 				SDKROOT = macosx;
@@ -528,6 +622,15 @@
 			buildConfigurations = (
 				A10000000000000000000191 /* Debug */,
 				A10000000000000000000192 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A20000000000000000000190 /* Build configuration list for PBXNativeTarget "DiguesMacTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A20000000000000000000191 /* Debug */,
+				A20000000000000000000192 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

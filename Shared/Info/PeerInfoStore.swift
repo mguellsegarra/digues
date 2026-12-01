@@ -149,6 +149,30 @@ final class PeerInfoStore {
         await perform("leave_group", [accountId, chatId])
     }
 
+    func addMember(_ contactId: Int) async throws {
+        _ = try await client.request("add_contact_to_chat", [accountId, chatId, contactId], as: CoreNull.self)
+        reload()
+    }
+
+    func removeMember(_ contactId: Int) async throws {
+        _ = try await client.request("remove_contact_from_chat", [accountId, chatId, contactId], as: CoreNull.self)
+        reload()
+    }
+
+    func inviteQR() async throws -> String {
+        try await client.getChatSecurejoinQRCode(accountId: accountId, chatId: chatId)
+    }
+
+    func renameChat(_ name: String) async throws {
+        _ = try await client.request("set_chat_name", [accountId, chatId, name], as: CoreNull.self)
+        reload()
+    }
+
+    func renameContact(_ contactId: Int, to name: String) async throws {
+        _ = try await client.request("change_contact_name", [accountId, contactId, name], as: CoreNull.self)
+        reload()
+    }
+
     func clearHistory() async {
         do {
             let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)

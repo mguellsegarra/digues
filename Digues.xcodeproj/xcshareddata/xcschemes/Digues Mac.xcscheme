@@ -7,16 +7,24 @@
          </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
-   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "YES">
+   <TestAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv = "NO">
       <Testables>
+         <TestableReference skipped = "NO">
+            <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A20000000000000000000160" BuildableName = "DiguesMacTests.xctest" BlueprintName = "DiguesMacTests" ReferencedContainer = "container:Digues.xcodeproj"></BuildableReference>
+         </TestableReference>
       </Testables>
+      <CommandLineArguments>
+         <CommandLineArgument argument = "-DiguesTempStore" isEnabled = "YES"/>
+         <CommandLineArgument argument = "-DiguesSnapshot" isEnabled = "YES"/>
+         <CommandLineArgument argument = "-DiguesSnapshotInteractive" isEnabled = "YES"/>
+      </CommandLineArguments>
    </TestAction>
    <LaunchAction buildConfiguration = "Debug" selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB" launchStyle = "0" useCustomWorkingDirectory = "NO" ignoresPersistentStateOnLaunch = "NO" debugDocumentVersioning = "YES" debugServiceExtension = "internal" allowLocationSimulation = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A20000000000000000000060" BuildableName = "Digues.app" BlueprintName = "Digues Mac" ReferencedContainer = "container:Digues.xcodeproj"></BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
-   <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "YES" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
+   <ProfileAction buildConfiguration = "Release" shouldUseLaunchSchemeArgsEnv = "NO" savedToolIdentifier = "" useCustomWorkingDirectory = "NO" debugDocumentVersioning = "YES">
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference BuildableIdentifier = "primary" BlueprintIdentifier = "A20000000000000000000060" BuildableName = "Digues.app" BlueprintName = "Digues Mac" ReferencedContainer = "container:Digues.xcodeproj"></BuildableReference>
       </BuildableProductRunnable>

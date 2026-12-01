@@ -4,31 +4,6 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-/// Single photo/video sizing.
-enum MediaSizing {
-    static let maxSize = CGSize(width: 300, height: 380)
-    static let minSize = CGSize(width: 170, height: 74)
-    static let videoMaxHorizontalHeight: CGFloat = 250
-    static let videoMaxVerticalHeight: CGFloat = 360
-    static let stickerMaxSide: CGFloat = 184
-
-    /// Aspect-fits `dimensions` into the caps, then grows to the minimum size (the picture is cropped to fill).
-    static func size(for dimensions: CGSize, isVideo: Bool, maxWidth: CGFloat) -> CGSize {
-        let dims = dimensions.width > 0 && dimensions.height > 0 ? dimensions : CGSize(width: 300, height: 200)
-        var cap = CGSize(width: min(maxSize.width, maxWidth), height: maxSize.height)
-        if isVideo { cap.height = dims.width > dims.height ? videoMaxHorizontalHeight : videoMaxVerticalHeight }
-        let scale = min(cap.width / dims.width, cap.height / dims.height)
-        let fitted = CGSize(width: (dims.width * scale).rounded(), height: (dims.height * scale).rounded())
-        return CGSize(width: min(cap.width, max(minSize.width, fitted.width)), height: max(minSize.height, fitted.height))
-    }
-
-    static func stickerSize(for dimensions: CGSize) -> CGSize {
-        guard dimensions.width > 0, dimensions.height > 0 else { return CGSize(width: stickerMaxSide, height: stickerMaxSide) }
-        let scale = min(stickerMaxSide / dimensions.width, stickerMaxSide / dimensions.height)
-        return CGSize(width: (dimensions.width * scale).rounded(), height: (dimensions.height * scale).rounded())
-    }
-}
-
 extension ChatMessage {
     /// A captionless photo, GIF or video draws its reactions under the bubble instead of inside it.
     var reactionsOutsideBubble: Bool {
@@ -182,43 +157,14 @@ struct ReactionFooterLayout: Layout {
     }
 }
 
-enum BubbleFormat {
-    static func fileSize(_ bytes: Int64?) -> String? {
-        guard let bytes, bytes > 0 else { return nil }
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+typealias ChatThumbnailImage = UIImage
+
+extension BubbleImageCache {
+    static func wrap(_ pixels: CGImage, for path: String) -> ChatThumbnailImage { UIImage(cgImage: pixels) }
+
+    static func still(_ path: String) -> CGImage? {
+        UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1280)?.cgImage
     }
-
-    /// Duration string: m:ss, h:mm:ss past an hour.
-    /// "m:ss", or "h:mm:ss" from an hour; negative or non-finite input reads "0:00".
-    static func duration(seconds: Double) -> String {
-        duration(seconds: Int(exactly: min(max(0, seconds.isFinite ? seconds.rounded(.down) : 0), 1e9)) ?? 0)
-    }
-
-    static func duration(seconds: Int) -> String {
-        let h = seconds / 3600, m = seconds / 60 % 60, s = seconds % 60
-        return h > 0 ? String(format: "%d:%02d:%02d", h, m, s) : String(format: "%d:%02d", m, s)
-    }
-
-    /// Reaction count in the locale's compact notation: 1234 -> "1.2K" ("1,2 k" in Catalan). Truncates, so the count never reads higher than it is.
-    static func compactCount(_ count: Int, locale: Locale = .current) -> String {
-        count.formatted(
-            .number.notation(.compactName).precision(.fractionLength(0...1)).rounded(rule: .down).locale(locale))
-    }
-}
-
-/// Decoded pictures and video first frames, cached by file path.
-enum BubbleImageCache {
-    struct Entry: @unchecked Sendable {
-        let file: String
-        let image: UIImage
-        let durationSeconds: Int?
-    }
-
-    // NSCache is thread-safe.
-    nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
-    private final class Box { let entry: Entry; init(_ entry: Entry) { self.entry = entry } }
-
-    static func cached(_ path: String) -> Entry? { cache.object(forKey: path as NSString)?.entry }
 
     nonisolated(unsafe) private static let sizes = NSCache<NSString, NSValue>()
 
@@ -235,43 +181,6 @@ enum BubbleImageCache {
         let size = rotated ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
         sizes.setObject(NSValue(cgSize: size), forKey: path as NSString)
         return size
-    }
-
-    /// `held` while it still shows `file`, else whatever is warm for `file`: never another file's picture.
-    static func entry(_ held: Entry?, for file: String?) -> Entry? {
-        guard let file else { return nil }
-        return held?.file == file ? held : cached(file)
-    }
-
-    static func load(_ path: String, isVideo: Bool) async -> Entry? {
-        if let hit = cached(path) { return hit }
-        let entry: Entry?
-        if isVideo {
-            entry = await videoFrame(path)
-        } else {
-            entry = await Task.detached(priority: .userInitiated) {
-                UIImage.downsampled(contentsOfFile: path, maxPixelSize: 1280).map {
-                    Entry(file: path, image: $0, durationSeconds: nil)
-                }
-            }.value
-        }
-        if let entry { cache.setObject(Box(entry), forKey: path as NSString) }
-        return entry
-    }
-
-    private static func videoFrame(_ path: String) async -> Entry? {
-        let asset = AVURLAsset(url: URL(fileURLWithPath: path))
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 900, height: 900)
-        guard let frame = try? await generator.image(at: .zero).image else { return nil }
-        let seconds = (try? await asset.load(.duration)).flatMap { wholeSeconds($0.seconds) }
-        return Entry(file: path, image: UIImage(cgImage: frame), durationSeconds: seconds)
-    }
-
-    /// nil for a duration a file can report but `Int` can't hold (indefinite, NaN, huge) or that is negative.
-    static func wholeSeconds(_ seconds: Double) -> Int? {
-        Int(exactly: seconds.rounded()).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 

@@ -1,0 +1,266 @@
+import Chatmail
+import Foundation
+import Observation
+
+/// Owns the editable buffer across a quick return to the same conversation and serializes core writes for it.
+@MainActor @Observable
+final class ChatComposition {
+    private struct Key: Hashable {
+        let account: Int, chat: Int
+    }
+    private static var retained: [Key: ChatComposition] = [:]
+    private static var removingAccounts: Set<Int> = []
+    private let key: Key
+    private var store: ChatStore
+    private(set) var text = ""
+    private(set) var reply: ChatMessage?
+    private(set) var edit: ChatMessage?
+    private var editText = ""
+    private(set) var sending = false
+    private(set) var attachments: [OutgoingAttachment] = []
+    private(set) var caption = ""
+    private var attachmentQuote: ChatMessage?
+    private(set) var failedText: (text: String, mode: ComposerMode?)?
+    private(set) var error: String?
+    private var awaitsInitialDraft = false
+    private var draftVersion: ChatStore.DraftVersion?
+    private(set) var needsDraftReview = false
+    private var dirty = false
+    private var revision = 0
+    private var active = true
+    @ObservationIgnored private var debounce: Task<Void, Never>?
+    @ObservationIgnored private var operation: Task<Void, Never>?
+    private var sequence = 0
+
+    var input: String { edit == nil ? text : editText }
+    private var canStartWork: Bool { Self.retained[key] === self && !Self.removingAccounts.contains(key.account) }
+    private var canSend: Bool { canStartWork && !awaitsInitialDraft && !needsDraftReview && !sending }
+
+    static func open(_ store: ChatStore) -> ChatComposition {
+        let key = Key(account: store.accountId, chat: store.chatId)
+        let buffer = retained[key] ?? ChatComposition(store: store, key: key)
+        buffer.store = store
+        buffer.active = true
+        buffer.awaitsInitialDraft = true
+        buffer.seedDraftIfReady()
+        retained[key] = buffer
+        return buffer
+    }
+
+    private init(store: ChatStore, key: Key) {
+        self.store = store
+        self.key = key
+    }
+
+    func seedDraftIfReady() {
+        guard awaitsInitialDraft, !sending, let version = store.draftVersion else { return }
+        awaitsInitialDraft = false
+        if dirty {
+            if version != draftVersion, version.text != nil || version.quoteId != nil,
+                version.text != (text.isEmpty ? nil : text) || version.quoteId != reply?.id
+            {
+                needsDraftReview = true
+            }
+        } else {
+            text = store.draft ?? ""
+            reply = store.draftReply
+        }
+        draftVersion = version
+    }
+
+    func resolveDraft(keepingEdits: Bool) {
+        guard needsDraftReview else { return }
+        needsDraftReview = false
+        error = nil
+        if keepingEdits {
+            save()
+        } else {
+            text = store.draft ?? ""
+            reply = store.draftReply
+            dirty = false
+            revision += 1
+        }
+    }
+
+    func setInput(_ value: String) {
+        guard input != value else { return }
+        if edit != nil { editText = value; return }
+        text = value
+        changed()
+    }
+
+    func setReply(_ message: ChatMessage?) {
+        edit = nil
+        reply = message
+        changed()
+    }
+
+    func edit(_ message: ChatMessage?) {
+        edit = message
+        editText = message?.text ?? ""
+    }
+
+    func leave() {
+        active = false
+        edit(nil)
+        _ = save()
+    }
+
+    private func changed() {
+        dirty = true
+        revision += 1
+        debounce?.cancel()
+        debounce = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+            self?.save()
+        }
+    }
+
+    @discardableResult
+    func save() -> Task<Void, Never>? {
+        debounce?.cancel()
+        guard canStartWork else { return operation }
+        return enqueue { [self] in
+            seedDraftIfReady()
+            if dirty {
+                guard !awaitsInitialDraft, !needsDraftReview else { return }
+                let version = revision, destination = store
+                let saved = await destination.saveDraft(text, replyingTo: reply)
+                guard destination === store else { return }
+                if saved {
+                    draftVersion = destination.draftVersion
+                    if version == revision { dirty = false }
+                } else {
+                    error = destination.error ?? String(localized: "Couldn't save the draft.")
+                }
+            }
+            releaseIfClean()
+        }
+    }
+
+    private func releaseIfClean() {
+        if !active, !dirty, !sending, attachments.isEmpty, failedText == nil, Self.retained[key] === self {
+            Self.retained[key] = nil
+        }
+    }
+
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        sequence += 1
+        let version = sequence, previous = operation
+        let task = Task {
+            await previous?.value
+            await work()
+            if sequence == version { operation = nil }
+        }
+        operation = task
+        return task
+    }
+
+    func sendText() {
+        guard canSend, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        let mode = edit.map(ComposerMode.edit) ?? reply.map(ComposerMode.reply)
+        let submitted = input
+        if edit != nil { edit(nil) } else { text = ""; reply = nil; changed() }
+        submit(submitted, mode: mode)
+    }
+
+    func dismissFailedText() { failedText = nil; error = nil }
+
+    func retryText() {
+        guard canSend, let failedText else { return }
+        self.failedText = nil
+        submit(failedText.text, mode: failedText.mode)
+    }
+
+    private func submit(_ submitted: String, mode: ComposerMode?) {
+        sending = true
+        error = nil
+        let version = revision, destination = store
+        _ = enqueue { [self] in
+            let success = await destination.send(submitted, mode: mode)
+            sending = false
+            if !success {
+                error = destination.error
+                if case .edit(let message) = mode, edit == nil {
+                    edit = message; editText = submitted
+                } else if version == revision, text.isEmpty, edit == nil {
+                    text = submitted
+                    if case .reply(let original) = mode { reply = original }
+                    changed()
+                } else {
+                    failedText = (submitted, mode)
+                }
+            }
+            _ = save()
+        }
+    }
+
+    func stage(_ items: [OutgoingAttachment]) {
+        guard canStartWork else {
+            Task { await ChatAttachmentSource.discard(items) }
+            return
+        }
+        if attachments.isEmpty { caption = text; attachmentQuote = reply }
+        attachments.append(contentsOf: items)
+    }
+
+    func discardAttachments() {
+        guard !sending else { return }
+        let discarded = attachments
+        attachments = []
+        caption = ""
+        attachmentQuote = nil
+        Task { await ChatAttachmentSource.discard(discarded) }
+        releaseIfClean()
+    }
+
+    func sendAttachments(caption: String) {
+        guard canSend, !attachments.isEmpty else { return }
+        self.caption = caption
+        sending = true
+        error = nil
+        let batch = attachments, quote = attachmentQuote, version = revision, destination = store
+        _ = enqueue { [self] in
+            let remaining = await destination.send(batch, caption: caption.isEmpty ? nil : caption, quoting: quote)
+            let sent = batch.count - remaining.count
+            attachments = remaining
+            if sent > 0 { attachmentQuote = nil }
+            if remaining.isEmpty {
+                self.caption = ""
+                if revision == version { text = ""; reply = nil; changed() }
+            } else {
+                error = destination.error
+            }
+            await ChatAttachmentSource.discard(Array(batch.prefix(sent)))
+            sending = false
+            _ = save()
+        }
+    }
+
+    static func flushAll() async -> Bool {
+        let buffers = Array(retained.values)
+        for buffer in buffers { await buffer.save()?.value }
+        return retained.values.allSatisfy { !$0.dirty && !$0.sending }
+    }
+
+    static func withAccountRemoval(_ account: Int, remove: () async throws -> Void) async throws {
+        removingAccounts.insert(account)
+        defer { removingAccounts.remove(account) }
+        // Let submitted sends finish using their files before core closes the account.
+        for buffer in retained.values where buffer.key.account == account {
+            buffer.debounce?.cancel()
+            await buffer.operation?.value
+        }
+        try await remove()
+        var files: [OutgoingAttachment] = []
+        for (key, buffer) in retained where key.account == account {
+            files.append(contentsOf: buffer.attachments)
+            retained[key] = nil
+        }
+        await ChatAttachmentSource.discard(files)
+    }
+
+    static var hasUnsentItems: Bool {
+        retained.values.contains { !$0.attachments.isEmpty || $0.failedText != nil }
+    }
+}

@@ -1,0 +1,142 @@
+import AppKit
+import Chatmail
+
+@MainActor
+final class ChatSearchBar: NSView, NSSearchFieldDelegate {
+    private let client: any CoreClient
+    private let store: ChatStore
+    private let search = ChatSearch()
+    private var work: Task<Void, Never>?
+    private let field = NSSearchField()
+    private let glass = NSGlassEffectView()
+    private let count = NSTextField(labelWithString: "")
+    private lazy var older = chatButton(
+        "chevron.up", String(localized: "Previous result"), target: self, action: #selector(previous))
+    private lazy var newer = chatButton("chevron.down", String(localized: "Next result"), target: self, action: #selector(next))
+    private lazy var close = chatButton("xmark", String(localized: "Close search"), target: self, action: #selector(hide))
+    private var selectedId: Int?
+    private var selectedFilter: ChatSearch.Filter?
+    var onJump: ((Int) -> Void)?
+    var onQuery: ((String, Int?) -> Void)?
+    var onClose: (() -> Void)?
+
+    init(client: any CoreClient, store: ChatStore) {
+        self.client = client
+        self.store = store
+        super.init(frame: .zero)
+        isHidden = true
+        field.placeholderString = String(localized: "Search in chat")
+        field.delegate = self
+        count.font = MacTypography.chatListDate
+        count.textColor = .secondaryLabelColor
+        count.alignment = .right
+        glass.cornerRadius = 20
+        for child in [glass, field, count, older, newer, close] { addSubview(child) }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        // A floating glass bar 12 from the sides, under the header capsules.
+        glass.frame = CGRect(x: 12, y: (bounds.height - 40) / 2, width: bounds.width - 24, height: 40)
+        let buttons = CGFloat(3 * 28) + 22
+        let reserved = min(count.intrinsicContentSize.width + 12, bounds.width / 2)
+        field.frame = CGRect(
+            x: 22, y: (bounds.height - 24) / 2, width: max(80, bounds.width - buttons - reserved - 38), height: 24)
+        count.frame = CGRect(x: field.frame.maxX + 4, y: (bounds.height - 16) / 2, width: reserved, height: 16)
+        for (i, button) in [older, newer, close].enumerated() {
+            button.frame = CGRect(x: bounds.width - buttons + CGFloat(i * 28), y: (bounds.height - 28) / 2, width: 28, height: 28)
+        }
+    }
+
+    func show() {
+        isHidden = false
+        superview?.needsLayout = true
+        window?.makeFirstResponder(field)
+        field.selectText(nil)
+        update()
+    }
+
+    @objc func hide() { closeSearch(restoresFocus: true) }
+
+    func closeSearch(restoresFocus: Bool) {
+        guard !isHidden else { return }
+        work?.cancel()
+        selectedFilter = nil
+        selectedId = nil
+        search.query = ""
+        field.stringValue = ""
+        isHidden = true
+        onQuery?("", nil)
+        if restoresFocus { onClose?() }
+        superview?.needsLayout = true
+    }
+
+    func controlTextDidChange(_ notification: Notification) {
+        search.query = field.stringValue
+        resolve()
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        switch commandSelector {
+        case #selector(cancelOperation(_:)): hide()
+        case #selector(insertNewline(_:)):
+            if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { next() } else { previous() }
+        default: return false
+        }
+        return true
+    }
+
+    func handle(_ event: CoreEvent) {
+        guard !isHidden else { return }
+        let before = search.revision
+        search.handle(event, accountId: store.accountId, chatId: store.chatId)
+        if search.revision != before { resolve() }
+    }
+
+    private func resolve() {
+        work?.cancel()
+        if selectedFilter != search.filter { onQuery?(search.filter.query, nil) }
+        update()
+        work = Task { [weak self, search, store, client] in
+            let id = await search.resolve(client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages)
+            guard !Task.isCancelled, let self, !self.isHidden else { return }
+            self.update()
+            let changed = self.selectedFilter != search.filter || self.selectedId != id
+            self.selectedFilter = search.filter
+            self.selectedId = id
+            self.onQuery?(search.filter.query, id)
+            if let id, changed { self.onJump?(id) }
+        }
+    }
+
+    private func update() {
+        let n = search.ids.count
+        if let error = search.error {
+            count.stringValue = error
+        } else if search.filter.isEmpty || !search.isCurrent {
+            count.stringValue = ""
+        } else if n == 0 {
+            count.stringValue = String(localized: "No results")
+        } else {
+            count.stringValue = String(localized: "\(search.index + 1) of \(n)")
+        }
+        older.isEnabled = search.isCurrent && search.index + 1 < n
+        newer.isEnabled = search.isCurrent && search.index > 0
+        needsLayout = true
+    }
+
+    private func select(_ index: Int) {
+        if let id = search.choose(index) {
+            selectedId = id
+            onQuery?(search.filter.query, id)
+            onJump?(id)
+        }
+        update()
+    }
+
+    @objc private func previous() { select(search.index + 1) }
+    @objc private func next() { select(search.index - 1) }
+    isolated deinit { work?.cancel() }
+}

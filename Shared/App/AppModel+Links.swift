@@ -16,10 +16,11 @@ struct LinkPrompt: Identifiable {
     var actions: [Action] = []
 }
 
-/// A chat waiting to be shown, with the profile it belongs to.
+/// A chat waiting to be shown, with the profile it belongs to and an optional target message.
 struct PendingChat: Equatable {
     let accountId: Int
     let chatId: Int
+    var messageId: Int? = nil
 }
 
 /// What `check_qr` returns; only the fields the prompts show. Field names are snake_case on the wire.
@@ -99,7 +100,7 @@ extension AppModel {
         else { return false }
         let chat = PendingChat(accountId: accountId, chatId: chatId)
         guard accountId != current else {
-            chatToOpen = chat
+            requestOpenChat(chat)
             return true
         }
         // Never switch profiles because a link said so: ask first.
@@ -109,7 +110,7 @@ extension AppModel {
             actions: [
                 LinkPrompt.Action(title: String(localized: "Switch Profile")) { [self] in
                     try await switchAccount(to: accountId)
-                    chatToOpen = chat
+                    requestOpenChat(chat)
                 }
             ])
         return true
@@ -135,7 +136,7 @@ extension AppModel {
         }
     }
 
-    private func prompt(for scan: QRScan, qr: String, accountId: Int, client: RPCClient) async throws -> LinkPrompt {
+    private func prompt(for scan: QRScan, qr: String, accountId: Int, client: any CoreClient) async throws -> LinkPrompt {
         func contactName() async throws -> String {
             guard let id = scan.contactId else { return "" }
             return try await client.getContact(accountId: accountId, contactId: id).displayName

@@ -39,22 +39,27 @@ xcodebuild -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform
   -derivedDataPath build/dd-mac build -quiet
 
 # Lint: must report nothing
-xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac
+xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac DiguesMacTests
 
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
 
 # Tests (Swift Testing, hosted in the app) on a simulator
 xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
+
+# Mac tests use an offscreen host with a temporary account store.
+xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64'
 ```
 
 - A change is done when both apps build with no new warnings, lint is empty and the tests pass. A change to
   `Shared/` always builds both.
 - Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
   version (27.2)". Don't silence it.
-- Look at the Mac app without a visible window: run its binary with `-DiguesSnapshot` (debug builds). It puts the
-  window behind everything, off screen, prints `window <number>` and quits after 4 s; capture it meanwhile with
-  `screencapture -x -o -l <number> out.png`. Add `-DiguesOfflineDemo` for a profile without a relay.
+- Look at the Mac app off screen by running its Debug binary with `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.
+  Set `png` to an absolute, sandbox-writable path such as `$HOME/Library/Containers/dev.ondori.Digues/Data/tmp/chat.png`.
+  Once the content is ready, the app prints its window number and writes the full window at backing scale. It quits after
+  four seconds. Add `-DiguesSnapshotSize 2506x1409` for a content size larger than the screen. Add `-DiguesSnapshotInteractive` to keep it running and `kill -USR1 "$pid"` to refresh the PNG after
+  each action. Add `-DiguesOfflineDemo` for a profile without a relay. `scripts/mac-qa/qa` uses its own container.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.

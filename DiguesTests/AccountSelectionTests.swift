@@ -46,6 +46,48 @@ struct AccountSelectionTests {
         #expect(await configured.ids == [8, fresh])
     }
 
+    @MainActor @Test(arguments: [true, false], [true, false])
+    func failedSetupRestoresThePreviouslyActiveProfile(linkDevice: Bool, hasWorkspace: Bool) async throws {
+        let core = Accounts(ids: [4, 8], selected: 8, configured: [4: true, 8: true])
+        let model = AppModel(client: core)
+        if hasWorkspace { try await model.switchAccount(to: 8) }
+        await #expect(throws: Accounts.Failure.unexpectedRequest) {
+            if linkDevice {
+                try await model.addSecondDeviceProfile(qr: "test")
+            } else {
+                try await model.createAdditionalProfile(name: "Test", relay: .init(domain: "example.invalid", location: ""))
+            }
+        }
+        #expect(await core.ids == [4, 8])
+        #expect(model.phase == (hasWorkspace ? .ready(accountId: 8) : .starting))
+        #expect(try await AccountSelection.restore(in: core) == 8)
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func deletingTheActiveProfileRetiresItsWorkspaceBeforeCoreRemoval(canReadNext: Bool) async throws {
+        let configured = canReadNext ? [4: true, 8: true] : [8: true]
+        let core = Accounts(ids: [4, 8], selected: 8, configured: configured)
+        let gate = FakeChatCore()
+        gate.hold("remove_account#1")
+        let model = AppModel(client: core) { _, remove in
+            await gate.checkpoint("remove_account")
+            try await remove()
+        }
+        try await model.switchAccount(to: 8)
+        let deletion = Task { try await model.deleteAccount(8) }
+        try await gate.waitUntilHeld("remove_account#1")
+        #expect(model.phase == .starting)
+        gate.release("remove_account#1")
+        if canReadNext {
+            try await deletion.value
+            #expect(model.phase == .ready(accountId: 4))
+        } else {
+            await #expect(throws: Accounts.Failure.unreadable) { try await deletion.value }
+            #expect(model.phase == .onboarding)
+        }
+        #expect(await core.ids == [4])
+    }
+
     @Test(arguments: [nil, 4] as [Int?])
     func anUnreadableStoredProfileFailsStartup(selected: Int?) async {
         let core = Accounts(ids: [4, 2], selected: selected, configured: [2: true])
@@ -95,6 +137,11 @@ private actor Accounts: CoreClient {
             configured[id] = false
             selected = id
             data = try JSONEncoder().encode(id)
+        case "remove_account":
+            let id = try #require(params.first as? Int)
+            ids.removeAll { $0 == id }
+            if selected == id { selected = ids.first }
+            data = Data("null".utf8)
         default:
             throw Failure.unexpectedRequest
         }

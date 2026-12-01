@@ -1,6 +1,5 @@
 import ImageIO
 import SwiftUI
-import UIKit
 
 /// What the user picked on the Appearance screen. Stored as JSON in UserDefaults and resolved into the
 /// `DiguesTheme` the root view puts in the environment.
@@ -99,7 +98,7 @@ struct AppearanceSettings: Codable, Hashable {
     /// `preset` with the accent override and its chat background applied.
     func theme(
         _ preset: DiguesThemePreset, chat: String? = nil,
-        photo: (String) -> UIImage? = { _ in nil }
+        photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
         var theme = preset.theme
         baseStyle(for: currentStyleID).apply(to: &theme)
@@ -173,7 +172,7 @@ enum ChatBackground: Codable, Hashable {
     /// missing photo), so the theme's wallpaper stays.
     func palette(
         over base: DiguesTheme.WallpaperPalette,
-        photo: (String) -> UIImage?
+        photo: (String) -> WallpaperImage?
     ) -> DiguesTheme.WallpaperPalette? {
         switch self {
         case .pattern(let id, let hexes, let intensity):
@@ -192,7 +191,7 @@ enum ChatBackground: Codable, Hashable {
         case .solid(let hex):
             return .init(kind: .solid, baseBackground: Color(hex: hex), meshColors: [Color(hex: hex)], patternIntensity: 0)
         case .scenery(let scene, let blurred, let dimmed):
-            guard let image = UIImage(named: "WallpaperPhoto-\(scene.rawValue)") else { return nil }
+            guard let image = WallpaperImage.namedWallpaper("WallpaperPhoto-\(scene.rawValue)") else { return nil }
             return .init(
                 kind: .photo(image, blurred: blurred, dimmed: dimmed), baseBackground: base.baseBackground,
                 meshColors: base.meshColors, patternIntensity: 0)
@@ -255,15 +254,13 @@ private extension Color {
     /// Same hue, with saturation mapped through `saturation` and a fixed brightness.
     func withHSB(saturation: (Double) -> Double, brightness: Double) -> Color {
         var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
+        PlatformColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
         return Color(hue: h, saturation: saturation(s), brightness: brightness)
     }
 }
 
 extension DiguesTheme {
-    /// Custom bubble fills keep legible text and timestamps at either end of the colour picker.
-    mutating func setMessageColors(_ colors: [Color]) {
-        guard let color = colors.last else { return }
+    static func textColor(over colors: [Color]) -> Color {
         func linear(_ byte: UInt32) -> Double {
             let c = Double(byte & 0xFF) / 255
             return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
@@ -274,7 +271,13 @@ extension DiguesTheme {
         }
         let blackContrast = ((luminances.min() ?? 0) + 0.05) / 0.05
         let whiteContrast = 1.05 / ((luminances.max() ?? 1) + 0.05)
-        let ink: Color = blackContrast > whiteContrast ? .black : .white
+        return blackContrast > whiteContrast ? .black : .white
+    }
+
+    /// Custom bubble fills keep legible text and timestamps at either end of the colour picker.
+    mutating func setMessageColors(_ colors: [Color]) {
+        guard let color = colors.last else { return }
+        let ink = Self.textColor(over: colors)
         bubbles.outgoingFillColors = colors
         bubbles.outgoingHighlightedFill = color.mix(with: ink, by: 0.15)
         bubbles.outgoingText = ink
@@ -347,6 +350,7 @@ extension DiguesTheme {
 /// Owns the persisted `AppearanceSettings` and the photos chat backgrounds use.
 @MainActor @Observable
 final class AppearanceStore {
+    static let shared = AppearanceStore()
     static let defaultsKey = "appearance"
     static let photoDirectory = URL.applicationSupportDirectory.appending(path: "Wallpapers", directoryHint: .isDirectory)
 
@@ -365,7 +369,7 @@ final class AppearanceStore {
     @ObservationIgnored private let defaults: UserDefaults
     /// Pruning deletes unknown files here, so tests pass their own directory.
     @ObservationIgnored private let photoDirectory: URL
-    @ObservationIgnored private var photos: [String: UIImage] = [:]
+    @ObservationIgnored private var photos: [String: WallpaperImage] = [:]
     @ObservationIgnored private var draftPhotos: [String: Data] = [:]
 
     init(defaults: UserDefaults = .standard, photoDirectory: URL = AppearanceStore.photoDirectory) {
@@ -391,7 +395,7 @@ final class AppearanceStore {
         theme(settings.preset(isDark: isDark), chat: chat)
     }
 
-    func photo(named file: String) -> UIImage? { photos[file] }
+    func photo(named file: String) -> WallpaperImage? { photos[file] }
 
     /// Keep persisted photo handles ready before a chat or theme tile asks for its first frame.
     func prepareWallpapers() async {
@@ -403,10 +407,10 @@ final class AppearanceStore {
         for (file, image) in loaded where current.contains(file) { photos[file] = image }
     }
 
-    @concurrent private static func readPhotos(_ files: Set<String>, directory: URL) async -> [String: UIImage] {
-        var images: [String: UIImage] = [:]
+    @concurrent private static func readPhotos(_ files: Set<String>, directory: URL) async -> [String: WallpaperImage] {
+        var images: [String: WallpaperImage] = [:]
         for file in files where !Task.isCancelled && isFileName(file) {
-            images[file] = UIImage(contentsOfFile: directory.appending(path: file).path)
+            images[file] = WallpaperImage.readWallpaper(at: directory.appending(path: file))
         }
         return images
     }
@@ -431,7 +435,7 @@ final class AppearanceStore {
         }
     }
 
-    @concurrent private static func preparePhoto(_ data: Data) async throws -> (UIImage, Data) {
+    @concurrent private static func preparePhoto(_ data: Data) async throws -> (WallpaperImage, Data) {
         try Task.checkCancellation()
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
@@ -442,7 +446,7 @@ final class AppearanceStore {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { throw CocoaError(.fileReadCorruptFile) }
-        let image = UIImage(cgImage: pixels)
+        let image = WallpaperImage.fromWallpaperPixels(pixels)
         guard let jpeg = image.jpegData(compressionQuality: 0.85) else { throw CocoaError(.fileWriteUnknown) }
         try Task.checkCancellation()
         return (image, jpeg)

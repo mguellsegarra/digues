@@ -1,0 +1,303 @@
+import AppKit
+import Chatmail
+
+/// The sidebar column: a glass card 8 pt inside the window's top, leading and bottom edges, holding the Contacts or
+/// Chats tab and a floating glass tab bar over its bottom.
+/// Settings opens the Settings window; its panes are fixed-size preference panes, so the tab keeps its selection.
+@MainActor
+final class SidebarViewController: NSViewController {
+    let chats: ChatListViewController
+    private let session: CoreSession
+    private let accountId: Int
+    private var contacts: SidebarContactsViewController?
+    private let tabBar = SidebarTabBar()
+    private let card = NSGlassEffectView()
+    private let content = NSView()
+    var onOpenChat: ((Int) -> Void)?
+    var onNewContact: (() -> Void)?
+    var onShowMyQR: (() -> Void)?
+
+    init(chats: ChatListViewController, session: CoreSession, accountId: Int) {
+        self.chats = chats
+        self.session = session
+        self.accountId = accountId
+        super.init(nibName: nil, bundle: nil)
+        chats.onReveal = { [weak self] in self?.show(.chats) }
+        tabBar.onSelect = { [weak self] in self?.show($0) }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func loadView() {
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: MacMetrics.sidebarWidth, height: 700))
+        card.cornerRadius = 20
+        // A light wash makes the card read lighter than the window behind it in both appearances.
+        card.tintColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+                ? .white.withAlphaComponent(0.07) : .white.withAlphaComponent(0.6)
+        }
+        content.wantsLayer = true
+        content.layer?.cornerRadius = 20
+        content.layer?.cornerCurve = .continuous
+        content.layer?.masksToBounds = true
+        card.contentView = content
+        root.addSubview(card)
+        addChild(chats)
+        content.addSubview(chats.view)
+        content.addSubview(tabBar)
+        view = root
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        let inset: CGFloat = 8
+        card.frame = CGRect(x: inset, y: inset, width: view.bounds.width - inset, height: view.bounds.height - 2 * inset)
+        let bounds = content.bounds
+        chats.view.frame = bounds
+        contacts?.view.frame = bounds
+        let width = min(500, max(0, bounds.width - 40))
+        tabBar.frame = CGRect(
+            x: floor((bounds.width - width) / 2), y: SidebarTabBar.bottomGap, width: width, height: SidebarTabBar.height)
+    }
+
+    func show(_ tab: SidebarTabBar.Tab) {
+        switch tab {
+        case .settings:
+            NSApp.sendAction(#selector(DiguesMenuActions.openSettings(_:)), to: nil, from: self)
+            return
+        case .contacts where contacts == nil:
+            let list = SidebarContactsViewController(session: session, accountId: accountId)
+            list.onOpenChat = { [weak self] in self?.onOpenChat?($0) }
+            list.onNewContact = { [weak self] in self?.onNewContact?() }
+            list.onShowMyQR = { [weak self] in self?.onShowMyQR?() }
+            addChild(list)
+            content.addSubview(list.view, positioned: .below, relativeTo: tabBar)
+            list.view.frame = content.bounds
+            contacts = list
+        default: break
+        }
+        tabBar.selected = tab
+        chats.view.isHidden = tab != .chats
+        contacts?.view.isHidden = tab != .contacts
+    }
+}
+
+/// Floating glass capsule with the Contacts, Chats and Settings tabs: 48 tall, 16 above the bottom edge.
+@MainActor
+final class SidebarTabBar: NSView {
+    enum Tab: Int, CaseIterable { case contacts, chats, settings }
+    static let height: CGFloat = 48
+    static let bottomGap: CGFloat = 16
+    /// What a list under the bar keeps free at its bottom.
+    static let reservedHeight = height + bottomGap
+    private let glass = NSGlassEffectView()
+    private let selection = NSView()
+    private var buttons: [NSButton] = []
+    var selected = Tab.chats { didSet { needsLayout = true } }
+    var onSelect: ((Tab) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        glass.cornerRadius = Self.height / 2
+        let content = NSView()
+        glass.contentView = content
+        addSubview(glass)
+        selection.wantsLayer = true
+        content.addSubview(selection)
+        let items: [(Tab, String, String)] = [
+            (.contacts, "person.crop.circle.fill", String(localized: "Contacts")),
+            (.chats, "bubble.left.and.bubble.right.fill", String(localized: "Chats")),
+            (.settings, "gearshape.fill", String(localized: "Settings")),
+        ]
+        for (tab, symbol, title) in items {
+            let button = chatButton(symbol, title, target: self, action: #selector(choose(_:)))
+            button.tag = tab.rawValue
+            button.symbolConfiguration = .init(pointSize: 19, weight: .regular)
+            content.addSubview(button)
+            buttons.append(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    @objc private func choose(_ sender: NSButton) {
+        if let tab = Tab(rawValue: sender.tag) { onSelect?(tab) }
+    }
+
+    override func layout() {
+        super.layout()
+        glass.frame = bounds
+        // Items share the width inside a 4 pt inset; the selected one sits on a capsule of the text colour.
+        let inner: CGFloat = 4
+        let width = bounds.width - 2 * inner
+        for (index, button) in buttons.enumerated() {
+            let left = floor(inner + width * CGFloat(index) / CGFloat(buttons.count))
+            let right = floor(inner + width * CGFloat(index + 1) / CGFloat(buttons.count))
+            button.frame = CGRect(x: left, y: inner, width: right - left, height: bounds.height - 2 * inner)
+            let isSelected = button.tag == selected.rawValue
+            button.contentTintColor = isSelected ? .controlAccentColor : .secondaryLabelColor
+            if isSelected { selection.frame = button.frame }
+        }
+        selection.layer?.cornerRadius = selection.frame.height / 2
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            selection.layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(dark ? 0.12 : 0.08).cgColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+}
+
+/// The Contacts tab: the address book with search; a click opens the chat with that contact on the right.
+@MainActor
+final class SidebarContactsViewController: NSViewController, NSTableViewDataSource, NSTableViewDelegate,
+    NSSearchFieldDelegate
+{
+    private let session: CoreSession
+    private let store: ContactsStore
+    private var eventToken: UUID?
+    private var loop: ObservationLoop?
+    private var openTask: Task<Void, Never>?
+    private let addButton = NSButton()
+    private let qrButton = NSButton()
+    private lazy var header = SidebarHeader(trailing: [qrButton, addButton])
+    private let table = NSTableView()
+    private let scroll = NSScrollView()
+    private let empty = NSTextField(wrappingLabelWithString: "")
+    var onOpenChat: ((Int) -> Void)?
+    var onNewContact: (() -> Void)?
+    var onShowMyQR: (() -> Void)?
+
+    init(session: CoreSession, accountId: Int) {
+        self.session = session
+        store = ContactsStore(client: session.client, accountId: accountId)
+        super.init(nibName: nil, bundle: nil)
+        eventToken = session.events.register { [weak self] in self?.store.handle($0) }
+        loop = ObservationLoop { [weak self] in self?.apply() }
+        store.reload()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    isolated deinit {
+        if let eventToken { session.events.unregister(eventToken) }
+        loop?.cancel()
+        openTask?.cancel()
+    }
+
+    override func loadView() {
+        header.title.stringValue = String(localized: "Contacts")
+        header.placeholder = String(localized: "Search contacts")
+        header.search.delegate = self
+        header.search.setAccessibilityLabel(String(localized: "Search contacts"))
+        addButton.image = NSImage(
+            systemSymbolName: "person.badge.plus", accessibilityDescription: String(localized: "New Contact"))
+        addButton.toolTip = String(localized: "New Contact")
+        addButton.target = self
+        addButton.action = #selector(newContact)
+        qrButton.image = NSImage(systemSymbolName: "qrcode", accessibilityDescription: String(localized: "My Invite QR"))
+        qrButton.toolTip = String(localized: "My Invite QR")
+        qrButton.target = self
+        qrButton.action = #selector(showMyQR)
+        for button in [addButton, qrButton] { button.contentTintColor = .controlAccentColor }
+
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("contact"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.rowHeight = 52
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        table.dataSource = self
+        table.delegate = self
+        table.target = self
+        table.action = #selector(openClicked)
+        scroll.documentView = table
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = false
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.contentInsets.bottom = SidebarTabBar.reservedHeight
+        empty.font = MacTypography.body
+        empty.textColor = .secondaryLabelColor
+        empty.alignment = .center
+        empty.isHidden = true
+
+        let root = FlippedView(frame: NSRect(x: 0, y: 0, width: MacMetrics.sidebarWidth, height: 700))
+        for child in [header, scroll, empty] { root.addSubview(child) }
+        view = root
+        apply()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        let bounds = view.bounds
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: SidebarHeader.height)
+        scroll.frame = CGRect(x: 0, y: SidebarHeader.height, width: bounds.width, height: bounds.height - SidebarHeader.height)
+        let text = empty.sizeThatFits(NSSize(width: bounds.width - 48, height: .greatestFiniteMagnitude))
+        empty.frame = CGRect(x: 24, y: floor(scroll.frame.midY - text.height / 2), width: bounds.width - 48, height: text.height)
+    }
+
+    private func apply() {
+        _ = (store.contacts, store.isLoaded, store.query)
+        guard isViewLoaded else { return }
+        table.reloadData()
+        empty.isHidden = !(store.isLoaded && store.contacts.isEmpty)
+        empty.stringValue =
+            store.query.isEmpty
+            ? String(localized: "No contacts yet. Share your invite QR or add a contact by link.")
+            : String(localized: "No contacts match \"\(store.query)\".")
+        view.needsLayout = true
+    }
+
+    func controlTextDidChange(_ obj: Notification) { store.query = header.search.stringValue }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { store.contacts.count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell =
+            tableView.makeView(withIdentifier: ContactRowCellView.identifier, owner: nil) as? ContactRowCellView
+            ?? ContactRowCellView()
+        guard store.contacts.indices.contains(row) else { return nil }
+        let contact = store.contacts[row]
+        cell.configure(contact, checkboxState: nil)
+        cell.onPress = { [weak self] in self?.open(contact) }
+        return cell
+    }
+
+    func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        let rowView = ChatListRowView()
+        rowView.isSearchResult = true
+        return rowView
+    }
+
+    @objc private func openClicked() {
+        let row = table.clickedRow >= 0 ? table.clickedRow : table.selectedRow
+        guard store.contacts.indices.contains(row) else { return }
+        open(store.contacts[row])
+    }
+
+    private func open(_ contact: PeerContact) {
+        openTask?.cancel()
+        openTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let chatId = try await store.chatId(for: contact)
+                guard !Task.isCancelled else { return }
+                onOpenChat?(chatId)
+            } catch {
+                guard !Task.isCancelled, let window = view.window else { return }
+                let alert = NSAlert()
+                alert.messageText = error.localizedDescription
+                alert.beginSheetModal(for: window, completionHandler: nil)
+            }
+        }
+    }
+
+    @objc private func newContact() { onNewContact?() }
+    @objc private func showMyQR() { onShowMyQR?() }
+}

@@ -6,6 +6,26 @@ import UniformTypeIdentifiers
 @testable import Digues
 
 struct GalleryDecodeLimitTests {
+    @MainActor @Test func preparedPhotosStayWarmUntilTheHistoryCanDisplayThem() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let side = CGSize(width: 1280, height: 1280)
+        let jpeg = UIGraphicsImageRenderer(size: side, format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.systemBlue.setFill()
+            context.fill(CGRect(origin: .zero, size: side))
+        }
+        let photos = (0..<12).map { directory.appending(path: "\($0).jpg") }
+        for photo in photos {
+            try jpeg.write(to: photo)
+            _ = try #require(await BubbleImageCache.load(photo.path, isVideo: false))
+        }
+        #expect(photos.allSatisfy { BubbleImageCache.cached($0.path) != nil })
+    }
+
     private func gif(frames: Int, side: Int) throws -> String {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".gif")
         let destination = try #require(

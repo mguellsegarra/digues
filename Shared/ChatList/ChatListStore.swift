@@ -221,8 +221,33 @@ final class ChatListStore {
         run("set_chat_visibility", chatIds.map { [accountId, $0, archive ? "Archived" : "Normal"] }, removing: chatIds)
     }
 
+    private struct MuteDuration: Encodable, Sendable {
+        let kind: String
+        var duration: Int64?
+    }
+
     func setMuted(_ chat: ChatListItem, _ muted: Bool) {
-        run("set_chat_mute_duration", [[accountId, chat.id, ["kind": muted ? "Forever" : "NotMuted"]]])
+        setMuted(chat, seconds: muted ? nil : 0)
+    }
+
+    /// nil seconds mutes forever; 0 unmutes; positive values mute for that duration.
+    func setMuted(_ chat: ChatListItem, seconds: Int64?) {
+        let payload: MuteDuration =
+            switch seconds {
+            case .none: MuteDuration(kind: "Forever")
+            case .some(0): MuteDuration(kind: "NotMuted")
+            case .some(let value): MuteDuration(kind: "Until", duration: value)
+            }
+        run("set_chat_mute_duration", [[accountId, chat.id, payload]])
+    }
+
+    func acceptContactRequest(_ chatId: Int) {
+        run("accept_chat", [[accountId, chatId]])
+    }
+
+    func blockChat(_ chatId: Int) {
+        remove(chatId, archiving: false)
+        run("block_chat", [[accountId, chatId]], removing: [chatId])
     }
 
     func delete(_ chatId: Int) { delete([chatId]) }
