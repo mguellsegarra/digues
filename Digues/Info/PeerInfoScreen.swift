@@ -397,23 +397,27 @@ struct PeerInfoScreen: View {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                     if index > 0 { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
-                    Button {
+                    let copy = {
                         UIPasteboard.general.string = row.value
                         DiguesHaptics.tap()
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.label).font(.system(size: 15)).foregroundStyle(theme.list.primaryText)
-                            Text(row.value).font(.system(size: 17)).foregroundStyle(
-                                row.accent ? theme.accent : theme.list.primaryText
-                            )
-                            .multilineTextAlignment(.leading)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    // A tap gesture rather than a Button, so links in the bio stay tappable.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.label).font(.system(size: 15)).foregroundStyle(theme.list.primaryText)
+                        Text(row.accent ? AttributedString(row.value) : MessageLinks.attributed(row.value))
+                            .font(.system(size: 17))
+                            .foregroundStyle(row.accent ? theme.accent : theme.list.primaryText)
+                            .tint(theme.accent)
+                            .multilineTextAlignment(.leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: copy)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction(.default, copy)
                     .accessibilityHint(Text("Copies the \(row.label)", comment: "The value is a profile field: address or bio"))
                 }
             }

@@ -72,8 +72,12 @@ public struct SettingsIconBadge: View {
                     )
                 )
 
+            // Each symbol fits the same box, so wide glyphs (a laptop, two gears) don't overflow the squircle.
             Image(systemName: systemName)
-                .font(.system(size: (size * 0.56).rounded(), weight: .semibold))
+                .resizable()
+                .fontWeight(.semibold)
+                .scaledToFit()
+                .frame(width: size * 0.62, height: size * 0.62)
                 .foregroundStyle(.white)
         }
         .frame(width: size, height: size)

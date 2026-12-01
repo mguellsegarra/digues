@@ -16,7 +16,7 @@ struct SecondDeviceView: View {
         Form {
             Section {
                 Label("On your other device, open Delta Chat or Digues.", systemImage: "1.circle.fill")
-                Label("Go to Settings \u{2192} Add Second Device.", systemImage: "2.circle.fill")
+                Label("Go to Settings \u{2192} Link a Device (in Delta Chat: Add Second Device).", systemImage: "2.circle.fill")
                 Label("Scan its QR code, paste the code text here, or pick a screenshot of the QR.", systemImage: "3.circle.fill")
             } footer: {
                 Text("Both devices stay connected to the same profile. Keep the other device open until the transfer ends.")
@@ -56,7 +56,7 @@ struct SecondDeviceView: View {
                             ProgressView().tint(.white); Text("Transferring…")
                         }
                     } else {
-                        Text("Add as Second Device")
+                        Text("Link This Device")
                     }
                 }
                 .buttonStyle(.primary)

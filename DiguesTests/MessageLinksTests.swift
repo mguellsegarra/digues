@@ -28,6 +28,19 @@ struct MessageLinksTests {
         #expect(MessageLinks.firstWebURL(in: "visit example.com today")?.host() == "example.com")
     }
 
+    @Test(arguments: [
+        ("Fem mulassa.cat.", "https://mulassa.cat"), ("see delta.chat/en/help, ok", "https://delta.chat/en/help"),
+        ("ondori.dev", "https://ondori.dev"), ("x.eus i y.es", "https://x.eus"),
+    ])
+    func bareDomainsWithOtherTLDsBecomeWebLinks(text: String, url: String) {
+        #expect(MessageLinks.webURLs(in: text).first?.absoluteString == url)
+    }
+
+    @Test(arguments: ["file.txt", "main.py", "v1.2", "e.g. this", "a@b.cat", "hola.que tal"])
+    func fileNamesAndAddressesStayPlainText(text: String) {
+        #expect(MessageLinks.webURLs(in: text).isEmpty)
+    }
+
     @Test func cacheKeyIsStablePerURL() throws {
         let a = try #require(URL(string: "https://example.org/a"))
         let b = try #require(URL(string: "https://example.org/b"))

@@ -19,7 +19,7 @@ struct SettingsProfile {
         do { readBio = try await bio ?? "" } catch { Log.warning("reading the bio failed: \(error)") }
         return Self(
             name: (try? await name) ?? "",
-            address: (try? await addresses)?.map(\.addr).joined(separator: ", ") ?? "",
+            address: (try? await addresses)?.map(\.addr).joined(separator: "\n") ?? "",
             bio: readBio,
             avatar: path.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) })
     }
@@ -92,9 +92,17 @@ struct SettingsView: View {
                         Text(profile.address)
                             .font(DiguesTypography.settingsSubtitle)
                             .foregroundStyle(theme.list.secondaryText)
-                            .lineLimit(1)
                             .padding(.top, 1)
+                        if let bio = profile.bio, !bio.isEmpty {
+                            Text(MessageLinks.attributed(bio))
+                                .font(DiguesTypography.settingsSubtitle)
+                                .foregroundStyle(theme.list.primaryText)
+                                .tint(theme.accent)
+                                .padding(.top, 8)
+                        }
                     }
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
                     .opacity(editing ? 0 : 1)
                     .accessibilityHidden(editing)
                     Button("Set New Photo") { pickingPhoto = true }
@@ -134,7 +142,7 @@ struct SettingsView: View {
             TabNavigationLink {
                 AddSecondDeviceView(client: client, accountId: accountId)
             } label: {
-                SettingsRow(title: "Add Second Device", icon: "laptopcomputer.and.iphone", color: .orange)
+                SettingsRow(title: "Link a Device", icon: "laptopcomputer.and.iphone", color: .green)
             }
         }
         Section {
@@ -151,12 +159,12 @@ struct SettingsView: View {
             TabNavigationLink {
                 PrivacySettingsView()
             } label: {
-                SettingsRow(title: "Privacy and Security", icon: "lock.fill", color: .gray)
+                SettingsRow(title: "Privacy and Security", icon: "hand.raised.fill", color: .blue)
             }
             TabNavigationLink {
                 AdvancedSettingsView()
             } label: {
-                SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
+                SettingsRow(title: "Advanced", icon: "gearshape.fill", color: .gray)
             }
         } footer: {
             Text(verbatim: "Digues \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")")

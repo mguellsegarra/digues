@@ -111,7 +111,7 @@ struct AddSecondDeviceView: View {
 
     var body: some View {
         QRCodeScreen(
-            title: "Add Second Device",
+            title: "Link a Device",
             footer: state == .finished
                 ? "Transfer finished. The new device is ready."
                 : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends.",
