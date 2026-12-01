@@ -68,7 +68,7 @@ def main():
                         "One, two, three, four, five. Over and out."], check=True)
         # AAC in m4a, like Delta Chat iOS records: AVFoundation plays it natively.
         ffmpeg("-i", speech, "-ac", 1, "-ar", 44100, "-c:a", "aac", "-b:a", "48k", OUT / "voice.m4a")
-    pdf(OUT / "document.pdf", ["Digues test document", "Sent by the test peer."])
+    pdf(OUT / "document.pdf", ["Digui test document", "Sent by the test peer."])
 
     files = sorted(OUT.iterdir())
     for f in files:

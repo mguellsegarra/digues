@@ -1,6 +1,6 @@
 # Test peer
 
-A second Delta Chat account ("Test Peer", on nine.testrun.org) driven from the command line, to test incoming messages in the Digues simulator app. It uses `deltachat-rpc-server` built for macOS from `core-build/core`.
+A second Delta Chat account ("Test Peer", on nine.testrun.org) driven from the command line, to test incoming messages in the Digui simulator app. It uses `deltachat-rpc-server` built for macOS from `core-build/core`.
 
 ## Setup
 

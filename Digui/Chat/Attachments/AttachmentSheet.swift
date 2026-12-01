@@ -1,0 +1,486 @@
+import AVFoundation
+import Photos
+import PhotosUI
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Attachment menu: a bottom sheet with the photo grid (camera first, numbered selection),
+/// a floating Gallery/File tab bar that turns into a caption field and send button once something is selected.
+struct AttachmentSheet: View {
+    /// Returns false on failure.
+    /// Returns the attachments not sent; empty means all went out.
+    let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
+
+    enum Tab { case gallery, file }
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.diguiTheme) private var theme
+    @State private var library: PhotoLibrary
+    @State private var tab = Tab.gallery
+    /// Local identifiers in selection order; the order gives the check numbers.
+    @State private var selection: [String] = []
+    @State private var showsSelectedOnly = false
+    /// PhotosUI fallback while the app lacks NSPhotoLibraryUsageDescription.
+    @State private var pickerItems: [PhotosPickerItem] = []
+    /// What a partly failed send of the selection left; Send retries only these. A new selection starts over.
+    @State private var unsent: [OutgoingAttachment]?
+    /// What a failed send from the File tab or the camera left; the alert's Retry sends only these.
+    @State private var retryItems: [OutgoingAttachment] = []
+    @State private var galleryFileItems: [PhotosPickerItem] = []
+    @State private var caption = ""
+    @State private var isSending = false
+    @State private var showsFileImporter = false
+    @State private var showsCamera = false
+    @State private var showsSystemPicker = false
+    @State private var showsError = false
+    @State private var detent = PresentationDetent.fraction(0.75)
+    /// Grid scroll distance from rest; drives the top edge effect.
+    @State private var gridOffset: CGFloat = 0
+    @FocusState private var captionFocused: Bool
+    @Namespace private var tabLens
+
+    /// 16 top + 44 buttons + 8 bottom; the grid scrolls beneath it.
+    static let headerHeight: CGFloat = 68
+
+    /// `library` is one the chat prepared before presenting the sheet (its first thumbnails already decoded).
+    init(library: PhotoLibrary? = nil, onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]) {
+        self.onSend = onSend
+        _library = State(initialValue: library ?? PhotoLibrary())
+    }
+
+    private let usesPhotoKit = PhotoLibrary.hasUsageDescription
+    private var sheetBackground: Color { tab == .file ? theme.list.blocksBackground : theme.list.plainBackground }
+    private var selectedCount: Int { usesPhotoKit ? selection.count : pickerItems.count }
+    private var isSelecting: Bool { tab == .gallery && selectedCount > 0 }
+
+    /// The edge fades in past 5pt of scroll and turns dark (white title) past 30pt.
+    private var topEdgeVisible: Bool { tab == .gallery && gridOffset >= 5 }
+    private var isDarkBar: Bool { tab == .gallery && gridOffset >= 30 && !showsSelectedOnly }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            topEdge
+            header
+        }
+        .overlay(alignment: .bottom) {
+            ZStack(alignment: .bottom) {
+                if tab == .gallery { bottomEdge }
+                Group {
+                    if isSelecting { captionPanel.transition(.opacity) } else { tabBar.transition(.opacity) }
+                }
+                .animation(.easeInOut(duration: 0.2), value: isSelecting)
+            }
+            // Both panels are measured from the sheet's bottom edge, not the home-indicator safe area.
+            .ignoresSafeArea(.container, edges: .bottom)
+        }
+        .background(sheetBackground)
+        // The initial top inset is floor(height * 0.2488); scrolling the grid up expands to full height.
+        .presentationDetents([.fraction(0.75), .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(sheetBackground)
+        .interactiveDismissDisabled(isSending)
+        .task { if usesPhotoKit { await library.start() } }
+        .onDisappear { library.stop() }
+        .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            guard case .success(let urls) = result, !urls.isEmpty else { return }
+            send { try urls.map(AttachmentExport.copyDocument) }
+        }
+        .onChange(of: selection) { unsent = nil }
+        .onChange(of: pickerItems) { unsent = nil }
+        .onChange(of: galleryFileItems) { _, items in
+            guard !items.isEmpty else { return }
+            galleryFileItems = []
+            send { try await load(items, asFile: true) }
+        }
+        .fullScreenCover(isPresented: $showsCamera) {
+            CameraPicker { result in
+                showsCamera = false
+                if let result { sendCaptured(result) }
+            }
+            .ignoresSafeArea()
+        }
+        .alert("Couldn't send", isPresented: $showsError) {
+            if !retryItems.isEmpty {
+                Button("Retry") {
+                    let items = retryItems
+                    send { items }
+                }
+            }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("The attachment could not be prepared. Try again.")
+        }
+    }
+
+    // MARK: - Edge effects
+
+    /// Top edge effect: 77pt; sheet colour at 0.8 near the top, black 0.48 with blur 12 past 30pt.
+    private var topEdge: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).mask(DiguiEdgeGradient.darkTop).opacity(isDarkBar ? 1 : 0)
+            DiguiEdgeGradient.darkTop.opacity(0.48).opacity(isDarkBar ? 1 : 0)
+            DiguiEdgeGradient.gradient(sheetBackground, solidAt: .top).opacity(isDarkBar ? 0 : 0.8)
+        }
+        .frame(height: 77)
+        .opacity(topEdgeVisible ? 1 : 0)
+        .animation(.easeInOut(duration: 0.5), value: topEdgeVisible)
+        .animation(.easeInOut(duration: 0.5), value: isDarkBar)
+        .allowsHitTesting(false)
+    }
+
+    /// Bottom edge effect: 88pt blurred fade of the sheet colour at 0.65 behind the panels.
+    private var bottomEdge: some View {
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial).mask(DiguiEdgeGradient.gradient(.black, solidAt: .bottom))
+            if !showsSelectedOnly { DiguiEdgeGradient.gradient(sheetBackground, solidAt: .bottom).opacity(0.65) }
+        }
+        .frame(height: 88)
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        ZStack {
+            title
+            HStack {
+                glassButton("xmark", label: String(localized: "Close")) { dismiss() }
+                Spacer()
+                if isSelecting {
+                    Menu {
+                        Button {
+                            send(asFile: true)
+                        } label: {
+                            Label(selectedCount > 1 ? "Send as Files" : "Send as File", systemImage: "doc")
+                        }
+                    } label: {
+                        glassIcon("ellipsis")
+                    }
+                    .accessibilityLabel("More")
+                    .transition(.scale.combined(with: .opacity))
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+        .frame(height: Self.headerHeight)
+        .animation(.spring(duration: 0.3), value: isSelecting)
+    }
+
+    private var titleColor: Color { isDarkBar ? .white : theme.list.primaryText }
+
+    @ViewBuilder private var title: some View {
+        if tab == .file {
+            Text("File").font(DiguiTypography.navTitle).foregroundStyle(titleColor)
+        } else if usesPhotoKit && selectedCount > 0 {
+            // "All | N Selected" segments; the second shows only the picked items.
+            HStack(spacing: 0) {
+                segment(String(localized: "All"), isOn: !showsSelectedOnly) { showsSelectedOnly = false }
+                segment(String(localized: "\(selectedCount) Selected"), isOn: showsSelectedOnly) { showsSelectedOnly = true }
+            }
+            .padding(3)
+            .diguiGlassPill(.panel)
+        } else if usesPhotoKit && showsAlbumMenu {
+            albumMenu
+        } else {
+            Text("Recents").font(DiguiTypography.navTitle).foregroundStyle(titleColor)
+        }
+    }
+
+    /// While albums are still being counted, a non-empty library keeps the chevron it will almost surely have.
+    private var showsAlbumMenu: Bool { library.albums.map { $0.count > 1 } ?? !library.assets.isEmpty }
+
+    /// Picker title: title with the expand chevron opens the album list.
+    private var albumMenu: some View {
+        Menu {
+            ForEach(library.albums ?? [], id: \.collection.localIdentifier) { album in
+                Button {
+                    library.select(album.collection)
+                } label: {
+                    Text(PhotoLibrary.title(album.collection))
+                    Text(album.count, format: .number)
+                }
+            }
+        } label: {
+            HStack(spacing: 1) {
+                Text(PhotoLibrary.title(library.album)).font(DiguiTypography.navTitle).foregroundStyle(titleColor)
+                // Expand chevron: 24pt canvas, primary text at 0.4 (white at 0.5 on the dark bar), 1pt below centre.
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(isDarkBar ? .white.opacity(0.5) : theme.list.primaryText.opacity(0.4))
+                    .frame(width: 24, height: 24)
+                    .offset(y: 1)
+            }
+            .contentShape(Rectangle())  // title + chevron are centred together
+        }
+        .accessibilityLabel("Album: \(PhotoLibrary.title(library.album))")
+        .onChange(of: library.album) { gridOffset = 0 }
+    }
+
+    private func segment(_ text: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: 15, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(theme.list.primaryText)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background { if isOn { Capsule().fill(theme.list.primaryText.opacity(0.1)) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func glassButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { glassIcon(icon) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+    }
+
+    private func glassIcon(_ icon: String) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(theme.list.primaryText)
+            .frame(width: 44, height: 44)
+            .diguiGlassCircle(.panel, interactive: true)
+    }
+
+    // MARK: - Content
+
+    @ViewBuilder private var content: some View {
+        switch tab {
+        case .gallery: gallery
+        case .file: fileTab.padding(.top, Self.headerHeight)
+        }
+    }
+
+    @ViewBuilder private var gallery: some View {
+        if !usesPhotoKit {
+            // shortcut: system picker until the app has NSPhotoLibraryUsageDescription; then the PhotoKit grid below.
+            VStack(spacing: 16) {
+                Text(pickerItems.isEmpty ? "Choose photos and videos to send." : "\(pickerItems.count) selected")
+                    .font(.system(size: 15))
+                    .foregroundStyle(theme.list.secondaryText)
+                Button {
+                    showsSystemPicker = true
+                } label: {
+                    Text(pickerItems.isEmpty ? "Choose from Library" : "Change Selection")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 24)
+                        .frame(height: 52)
+                        .diguiGlassPill(.tinted(theme.accent), interactive: true)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.top, Self.headerHeight)
+            .photosPicker(
+                isPresented: $showsSystemPicker, selection: $pickerItems, selectionBehavior: .ordered,
+                matching: .any(of: [.images, .videos]), photoLibrary: .shared())
+        } else {
+            switch library.status {
+            case .authorized, .limited:
+                MediaPickerGrid(
+                    assets: showsSelectedOnly ? AnyRandomAccessCollection(selectedAssets) : library.assets,
+                    imageManager: library.imageManager,
+                    thumbnails: library.thumbnails,
+                    selection: selection,
+                    showsCamera: !showsSelectedOnly && library.album == nil,
+                    showsLimitedBanner: library.status == .limited && !showsSelectedOnly,
+                    topInset: Self.headerHeight,
+                    onToggle: toggle,
+                    onCamera: { if CameraPicker.isAvailable { showsCamera = true } },
+                    onScroll: { gridOffset = $0 }
+                )
+                .id(library.album?.localIdentifier)  // a new album starts at the top
+            case .notDetermined:
+                Color.clear
+            default:
+                MediaAccessPlaceholder().padding(.top, Self.headerHeight)
+            }
+        }
+    }
+
+    private var selectedAssets: [PHAsset] { library.assets(withIdentifiers: selection) }
+
+    private func toggle(_ asset: PHAsset) {
+        if let index = selection.firstIndex(of: asset.localIdentifier) {
+            selection.remove(at: index)
+            if selection.isEmpty { showsSelectedOnly = false }
+        } else {
+            selection.append(asset.localIdentifier)
+        }
+    }
+
+    /// File tab: pick photos to send uncompressed, or any file from Files.
+    private var fileTab: some View {
+        List {
+            Section {
+                let accent = theme.accent
+                PhotosPicker(selection: $galleryFileItems, matching: .any(of: [.images, .videos]), photoLibrary: .shared()) {
+                    Self.fileRow(String(localized: "Select from Gallery"), icon: "photo.on.rectangle", accent: accent)
+                }
+                Button {
+                    showsFileImporter = true
+                } label: {
+                    Self.fileRow(String(localized: "Select from Files"), icon: "folder", accent: theme.accent)
+                }
+            }
+            .listRowBackground(theme.list.blockCardBackground)
+        }
+        .listStyle(.insetGrouped)
+        .scrollContentBackground(.hidden)
+        .disabled(isSending)
+    }
+
+    private nonisolated static func fileRow(_ title: String, icon: String, accent: Color) -> some View {
+        Label {
+            Text(title).font(.system(size: 17)).foregroundStyle(accent)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(accent)
+        }
+    }
+
+    // MARK: - Bottom panel
+
+    /// Floating glass tab capsule: 62pt tall, 160pt wide for two tabs, Liquid Lens behind the selection.
+    private var tabBar: some View {
+        HStack(spacing: 0) {
+            tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
+            tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
+        }
+        .padding(3)
+        .frame(width: 160, height: 62)
+        .diguiGlassPill(.panel)
+        .padding(.bottom, 22)  // glass panel inset
+        .animation(DiguiMotion.tabLiquidLens, value: tab)
+    }
+
+    private func tabButton(_ value: Tab, title: String, icon: String) -> some View {
+        let isOn = tab == value
+        return Button {
+            tab = value
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.system(size: 22))
+                    .frame(width: 30, height: 30)
+                Text(title).font(DiguiTypography.tabLabel)
+            }
+            .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if isOn {
+                    Capsule().fill(theme.list.primaryText.opacity(0.08)).matchedGeometryEffect(id: "lens", in: tabLens)
+                }
+            }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// Glass caption field: one 40pt capsule (radius 20) with the 40x34 send capsule 3pt inside its
+    /// right end. Insets: 28pt sides and bottom; 16pt sides and 8pt above the keyboard while typing.
+    private var captionPanel: some View {
+        HStack(alignment: .bottom, spacing: 0) {
+            TextField("Add a caption...", text: $caption, axis: .vertical)
+                .font(DiguiTypography.composerInput())
+                .lineLimit(1...6)
+                .focused($captionFocused)
+                .padding(.leading, 13)
+                .padding(.trailing, 14)
+                .padding(.vertical, 9)
+                .frame(minHeight: 40)
+            Button {
+                send(asFile: false)
+            } label: {
+                ZStack {
+                    if isSending {
+                        ProgressView().tint(theme.composer.sendButtonIcon)
+                    } else {
+                        Image(systemName: "arrow.up").font(.system(size: 17, weight: .bold))
+                    }
+                }
+                .foregroundStyle(theme.composer.sendButtonIcon)
+                .frame(width: 40, height: 34)
+                .diguiGlassPill(.tinted(theme.composer.sendButtonBackground), interactive: true)
+            }
+            .buttonStyle(.plain)
+            .disabled(isSending)
+            .padding(3)
+            .accessibilityLabel("Send \(selectedCount)")
+        }
+        .diguiGlass(.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: true)
+        .padding(.horizontal, captionFocused ? 16 : 28)
+        .padding(.bottom, captionFocused ? 8 : 28)
+        .animation(.spring(duration: 0.4, bounce: 0), value: captionFocused)
+    }
+
+    // MARK: - Sending
+
+    private func send(asFile: Bool) {
+        if let unsent {
+            send(keepingUnsent: true) { unsent }
+        } else if usesPhotoKit {
+            let assets = selectedAssets
+            send(keepingUnsent: true) {
+                var items: [OutgoingAttachment] = []
+                for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
+                return items
+            }
+        } else {
+            let items = pickerItems
+            send(keepingUnsent: true) { try await load(items, asFile: asFile) }
+        }
+    }
+
+    private func load(_ items: [PhotosPickerItem], asFile: Bool) async throws -> [OutgoingAttachment] {
+        var result: [OutgoingAttachment] = []
+        for item in items {
+            guard let data = try await item.loadTransferable(type: Data.self) else { throw AttachmentExport.ExportError.noData }
+            result.append(try await AttachmentExport.write(data, type: item.supportedContentTypes.first, asFile: asFile))
+        }
+        return result
+    }
+
+    private func sendCaptured(_ result: CameraPicker.Result) {
+        send {
+            switch result {
+            case .photo(let image):
+                guard let data = image.jpegData(compressionQuality: 0.9) else { throw AttachmentExport.ExportError.noData }
+                return [try await AttachmentExport.write(data, type: .jpeg, asFile: false)]
+            case .video(let url):
+                let name = AttachmentExport.renamed(url.lastPathComponent, to: "mp4")
+                let output = try await AttachmentExport.compressVideo(AVURLAsset(url: url), filename: name)
+                return [OutgoingAttachment(url: output, viewtype: "Video", filename: name)]
+            }
+        }
+    }
+
+    /// Prepares the private copies, hands them to the chat with the caption, and closes on success.
+    private func send(keepingUnsent: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]) {
+        guard !isSending else { return }
+        isSending = true
+        retryItems = []
+        let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                let items = try await prepare()
+                let rest = await onSend(items, text.isEmpty ? nil : text)
+                if rest.isEmpty {
+                    dismiss()
+                    return
+                }
+                if keepingUnsent { unsent = rest } else { retryItems = rest }
+            } catch {
+                Log.warning("attachment send failed: \(error)")
+            }
+            isSending = false
+            showsError = true
+        }
+    }
+}
