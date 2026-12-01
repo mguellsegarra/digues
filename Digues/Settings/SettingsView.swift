@@ -4,7 +4,10 @@ import SwiftUI
 
 struct SettingsProfile {
     var name: String
+    /// The primary address; the rest of the relays are counted on the Relays row.
     var address: String
+    /// nil when the relays couldn't be listed.
+    var relayCount: Int?
     /// nil when core couldn't be read, so saving never mistakes that for an empty bio.
     var bio: String?
     var avatar: UIImage?
@@ -13,14 +16,15 @@ struct SettingsProfile {
     static func load(_ client: RPCClient, accountId: Int) async -> Self {
         async let name = client.getConfig(accountId: accountId, key: "displayname")
         async let bio = client.getConfig(accountId: accountId, key: "selfstatus")
-        async let addresses = client.listTransports(accountId: accountId)
+        async let transports = client.listTransports(accountId: accountId)
         async let ownContact = client.getContact(accountId: accountId, contactId: 1)
         let contact = try? await ownContact
         var readBio: String?
         do { readBio = try await bio ?? "" } catch { Log.warning("reading the bio failed: \(error)") }
         return Self(
             name: (try? await name) ?? "",
-            address: (try? await addresses)?.map(\.addr).joined(separator: "\n") ?? "",
+            address: contact?.address ?? "",
+            relayCount: (try? await transports)?.count,
             bio: readBio,
             avatar: contact?.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
             color: contact?.color)
@@ -83,19 +87,15 @@ struct SettingsView: View {
         Section {
             VStack(spacing: 0) {
                 AvatarView(style: avatarStyle, name: profile.name, image: profile.avatar, size: DiguesMetrics.Settings.avatarSize)
-                // Both modes keep the header's height, so the avatar stays put while edit mode crossfades.
-                ZStack(alignment: .top) {
-                    ProfileTitle(profile: profile)
-                        .opacity(editing ? 0 : 1)
-                        .accessibilityHidden(editing)
+                if editing {
                     Button("Set New Photo") { pickingPhoto = true }
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.accent)
                         .buttonStyle(.borderless)
                         .padding(.top, 14)
-                        .opacity(editing ? 1 : 0)
-                        .disabled(!editing)
-                        .accessibilityHidden(!editing)
+                        .transition(.opacity)
+                } else {
+                    ProfileTitle(profile: profile).transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -135,7 +135,9 @@ struct SettingsView: View {
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId)
             } label: {
-                SettingsRow(title: "Relays", icon: "server.rack", color: .orange)
+                SettingsRow(
+                    title: "Relays", icon: "server.rack", color: .orange,
+                    detail: profile.relayCount.flatMap { $0 > 1 ? "\($0)" : nil })
             }
         }
         Section {

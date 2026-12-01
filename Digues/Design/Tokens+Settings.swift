@@ -9,8 +9,8 @@ extension DiguesMetrics {
         static let sectionSpacing: CGFloat = 24
         /// Scroll distance after which the name has gone under the bar and shows as the nav title.
         static let titleRevealOffset: CGFloat = 150
-        /// Subtitle centre to first card ≈ 57pt on the reference build; the section spacing adds the rest.
-        static let headerBottomPadding: CGFloat = 22
+        /// Last header line to first card ≈ 28pt, a touch more than the gap between cards.
+        static let headerBottomPadding: CGFloat = 4
         /// Pulls the header up under the transparent nav bar so the avatar sits between the glass buttons.
         static let listTopMargin: CGFloat = -39
     }
