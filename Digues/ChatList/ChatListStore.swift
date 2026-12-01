@@ -42,18 +42,25 @@ final class ChatListStore {
     var query = "" { didSet { if query != oldValue { reload() } } }
     let client: any CoreClient
     private let reloader = Coalescer()
-    /// Newest archived chats, for the Archived Chats row.
-    private var archivedTop: [ChatListItem] = []
+    /// Newest archived chats, for the Archived Chats row and its long-press preview.
+    private(set) var archivedTop: [ChatListItem] = []
     /// Bumped by each local edit of `rows`; a load that started before it is stale and dropped.
     private var edits = 0
     /// Chats a running archive or delete is taking out; loads leave them out until core is done with all of them.
     private var leaving: Set<Int> = []
+    /// The Archived Chats row shows only while pulled down; remembered per profile.
+    var archiveHidden: Bool {
+        didSet { UserDefaults.standard.set(archiveHidden, forKey: Self.archiveHiddenKey(accountId)) }
+    }
 
     init(client: any CoreClient, accountId: Int, archived: Bool = false) {
         self.client = client
         self.accountId = accountId
         self.archived = archived
+        archiveHidden = UserDefaults.standard.bool(forKey: Self.archiveHiddenKey(accountId))
     }
+
+    static func archiveHiddenKey(_ accountId: Int) -> String { "archiveHidden.\(accountId)" }
 
     func handle(_ event: CoreEvent) {
         guard event.contextId == accountId || event.kind == .overflow else { return }

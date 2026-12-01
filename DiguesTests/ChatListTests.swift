@@ -25,6 +25,14 @@ struct ChatListTests {
         #expect(full == [true, false, true, false, true])
     }
 
+    @Test func hiddenArchiveIsRememberedPerProfile() {
+        let key = ChatListStore.archiveHiddenKey(-7)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        ChatListStore(client: ListCore(ids: [], failing: 0), accountId: -7).archiveHidden = true
+        #expect(ChatListStore(client: ListCore(ids: [], failing: 0), accountId: -7).archiveHidden)
+        #expect(!ChatListStore(client: ListCore(ids: [], failing: 0), accountId: -8).archiveHidden)
+    }
+
     @Test func archivingUpdatesArchiveRowInPlace() throws {
         let old = try chat(9, pinned: false, updated: 5).chat!
         let rows = [

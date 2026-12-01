@@ -179,8 +179,19 @@ struct ChatListContent: View {
     /// The list's top safe area (status bar + navigation bar), to pin the active field under the status bar.
     @State private var safeTop: CGFloat = 0
     @State private var keyboardHold = KeyboardHold()
+    /// A hidden archive shows after a pull past the top, until it scrolls out of sight.
+    @State private var archiveRevealed = false
+    @State private var toast: ArchiveToast?
+    @State private var toastDismissal: Task<Void, Never>?
 
     private static let searchBandID = "search-band"
+    private static let archiveRevealPull: CGFloat = 60
+
+    /// The rows on screen: a hidden archive is left out until it's revealed.
+    private var rows: [ChatListStore.Row] {
+        guard store.archiveHidden, !archiveRevealed else { return store.rows }
+        return store.rows.filter { $0.chat != nil }
+    }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -189,11 +200,12 @@ struct ChatListContent: View {
                     $0.contentOffset.y + $0.contentInsets.top
                 } action: { _, offset in
                     scrollOffset = offset
+                    updateArchiveReveal(offset: offset)
                 }
                 .onScrollPhaseChange { _, phase in
                     guard phase == .idle, searchActive?.wrappedValue == false,
                         let reveal = SearchPillScroll.snapTarget(offset: scrollOffset),
-                        let target = reveal ? Self.searchBandID : store.rows.first?.id
+                        let target = reveal ? Self.searchBandID : rows.first?.id
                     else { return }
                     withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(target, anchor: .top) }
                 }
@@ -204,12 +216,18 @@ struct ChatListContent: View {
                 }
                 // Activating removes the band row so the rows slide up under the field; from a scrolled list, go to the top.
                 .onChange(of: searchActive?.wrappedValue) { _, active in
-                    if active == true, scrollOffset > 0, let first = store.rows.first?.id {
+                    if active == true, scrollOffset > 0, let first = rows.first?.id {
                         withAnimation(DiguesMotion.standardSpring) { proxy.scrollTo(first, anchor: .top) }
                     }
                 }
                 .overlay(alignment: .top) {
                     if let searchActive { searchBand(searchActive) }
+                }
+                .overlay(alignment: .bottom) {
+                    if let toast {
+                        ArchiveToastView(toast: toast)
+                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
                 .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
                 .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
@@ -234,7 +252,7 @@ struct ChatListContent: View {
     }
 
     private var list: some View {
-        let rows = store.rows
+        let rows = rows
         return List(selection: $selection) {
             if let searchActive, !searchActive.wrappedValue {
                 Color.clear
@@ -409,17 +427,137 @@ struct ChatListContent: View {
     }
 
     private func archiveRow(unread: Int, names: [String]) -> some View {
-        Button {
+        let hidden = store.archiveHidden
+        return Button {
             open(.archive)
         } label: {
-            ArchivedChatsRow(unread: unread, names: names)
+            ArchivedChatsRow(unread: unread, names: names, isHidden: hidden)
         }
         .listRowBackground(theme.chatList.background)
         .selectionDisabled()
-        .contextMenu {
-            Button("Mark All as Read", systemImage: "checkmark.message") { store.markArchiveRead() }
-                .disabled(unread == 0)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button {
+                setArchiveHidden(!hidden)
+            } label: {
+                Label(hidden ? "Pin" : "Hide", systemImage: hidden ? "arrow.down.to.line" : "arrow.up.to.line")
+            }
+            .tint(hidden ? theme.chatList.swipePin : theme.chatList.swipeArchive)
         }
+        .background { archiveMenu(unread: unread) }
+    }
+
+    /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
+    private func archiveMenu(unread: Int) -> RowContextMenu {
+        let store = store, open = open, hidden = store.archiveHidden
+        let setHidden = { (hidden: Bool) in setArchiveHidden(hidden) }
+        return RowContextMenu(
+            isEnabled: editMode?.wrappedValue.isEditing != true,
+            menu: {
+                UIMenu(children: [
+                    UIAction(
+                        title: String(localized: "Mark All as Read"), image: UIImage(systemName: "checkmark.message"),
+                        attributes: unread == 0 ? .disabled : []
+                    ) { _ in store.markArchiveRead() },
+                    UIAction(
+                        title: hidden ? String(localized: "Pin in Chat List") : String(localized: "Hide from Chat List"),
+                        image: UIImage(systemName: hidden ? "pin" : "pin.slash")
+                    ) { _ in setHidden(!hidden) },
+                ])
+            },
+            preview: { environment in
+                let card = ArchivePreviewCard(items: store.archivedTop)
+                let controller = UIHostingController(rootView: card.environment(\.self, environment))
+                controller.preferredContentSize = card.size
+                return controller
+            }, commit: { open(.archive) })
+    }
+
+    private func setArchiveHidden(_ hidden: Bool) {
+        withAnimation(DiguesMotion.standardSpring) {
+            store.archiveHidden = hidden
+            archiveRevealed = false
+        }
+        showToast(hidden ? .hidden : .pinned)
+    }
+
+    /// Pulling a hidden archive into view inserts its row; scrolling it well out of sight hides it again.
+    private func updateArchiveReveal(offset: CGFloat) {
+        guard store.archiveHidden, searchActive?.wrappedValue == false, case .archive? = store.rows.first else { return }
+        if !archiveRevealed, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
+            DiguesHaptics.impact(.medium)
+            withAnimation(DiguesMotion.standardSpring) { archiveRevealed = true }
+        } else if archiveRevealed, offset > SearchPill.bandHeight + 2 * DiguesMetrics.ChatList.rowHeight {
+            archiveRevealed = false
+        }
+    }
+
+    private func showToast(_ kind: ArchiveToast) {
+        toastDismissal?.cancel()
+        withAnimation(DiguesMotion.standardSpring) { toast = kind }
+        toastDismissal = Task {
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            withAnimation(DiguesMotion.standardSpring) { toast = nil }
+        }
+    }
+}
+
+enum ArchiveToast {
+    case pinned, hidden
+}
+
+/// Glass note over the tab bar after the archive is pinned or hidden, saying how to undo it.
+struct ArchiveToastView: View {
+    let toast: ArchiveToast
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: toast == .pinned ? "info.circle" : "archivebox")
+                .font(.system(size: 22))
+                .frame(width: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(toast == .pinned ? "Archive pinned" : "Archive hidden")
+                    .font(DiguesFont(size: 15, weight: .semibold))
+                Text(
+                    toast == .pinned ? "Swipe left on the archive to hide it." : "Pull down to see the archive."
+                )
+                .font(DiguesFont(size: 15))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(theme.chrome.navBarPrimaryText)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .diguesGlassCard(.panel, cornerRadius: 22)
+        .padding(.horizontal, DiguesMetrics.TabBar.sideMargin - 13)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Long-press peek of the archive: its newest chats under an "Archived Chats" title.
+struct ArchivePreviewCard: View {
+    let items: [ChatListItem]
+    @Environment(\.diguesTheme) private var theme
+
+    private static let titleHeight: CGFloat = 56
+
+    var size: CGSize {
+        let width = min((UIApplication.shared.activeWindow?.bounds.width ?? 390) - 32, 400)
+        return CGSize(width: width, height: Self.titleHeight + CGFloat(items.count) * DiguesMetrics.ChatList.rowHeight)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Archived Chats")
+                .font(DiguesTypography.navTitle)
+                .foregroundStyle(theme.chatList.titleText)
+                .frame(height: Self.titleHeight)
+            ForEach(items, id: \.id) { ChatListRow(item: $0) }
+            Spacer(minLength: 0)
+        }
+        .frame(width: size.width, height: size.height, alignment: .top)
+        .background(theme.chatList.background)
     }
 }
 
@@ -581,12 +719,14 @@ struct StableTitle: View {
 struct ArchivedChatsRow: View {
     let unread: Int
     let names: [String]
+    /// A hidden archive (shown by pulling down) gets the grey avatar; a pinned one the accent.
+    var isHidden = false
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         ChatListRowLayout(
             avatar: {
-                AvatarView(style: .archived(isActive: unread > 0), size: DiguesMetrics.ChatList.avatarSize)
+                AvatarView(style: .archived(isActive: !isHidden), size: DiguesMetrics.ChatList.avatarSize)
             },
             title: {
                 Text("Archived Chats")
