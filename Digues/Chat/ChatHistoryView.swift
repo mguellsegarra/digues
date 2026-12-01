@@ -560,6 +560,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if case let .message(message, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
+        let sentSticker = inserted.contains { id in
+            if case let .message(message, _, _, _, _, _)? = itemsById[id] {
+                return message.isOutgoing && message.viewType == "Sticker"
+            }
+            return false
+        }
         let keyboard = view.keyboardLayoutGuide.layoutFrame.height
         let fieldBottom = view.bounds.height - max(keyboard, view.window?.safeAreaInsets.bottom ?? 0) - 8
         let fieldLeading = DiguesMetrics.Composer.horizontalEdgeInset + 40 + DiguesMetrics.Composer.elementGap
@@ -568,7 +574,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let layer = cell.layer
             layer.removeAnimation(forKey: "insertion.y")
             layer.removeAnimation(forKey: "insertion.x")
-            if inserted.contains(id), sent, let frame = cell.bubbleFrame {
+            if inserted.contains(id), sentSticker, let frame = cell.bubbleFrame,
+                StickerFlight.fly(
+                    to: cell.contentView.convert(frame, to: nil), over: view, arrived: { [weak cell] in cell?.alpha = 1 })
+            {
+                // The copy flying above the keyboard stands in for the row until it lands.
+                cell.alpha = 0
+            } else if inserted.contains(id), sent, let frame = cell.bubbleFrame {
                 let bubble = cell.contentView.convert(frame, to: view)
                 layer.add(
                     DiguesHistoryMotion.curve(

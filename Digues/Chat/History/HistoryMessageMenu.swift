@@ -126,6 +126,10 @@ final class HistoryMessageMenu: UIViewController {
             [actions, message] in actions.pin(message, !pinned)
         }
         addRow(String(localized: "Forward"), icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
+        if message.viewType == "Sticker", message.file != nil {
+            addRow(String(localized: "Add to Stickers"), icon: "face.smiling") { [actions, message] in actions.addSticker(message)
+            }
+        }
         addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
         view.addSubview(imageView)
         view.accessibilityViewIsModal = true

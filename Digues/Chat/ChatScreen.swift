@@ -43,6 +43,7 @@ private struct ChatScreenContent: View {
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
+    @State private var addingSticker: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
     @State private var keyboardHold = KeyboardHold()
@@ -141,6 +142,7 @@ private struct ChatScreenContent: View {
             }
         }
         .environment(\.chatActions, actions)
+        .addingSticker($addingSticker)
         .sheet(isPresented: $showsAttachments) {
             AttachmentSheet(library: attachmentLibrary) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
@@ -292,7 +294,9 @@ private struct ChatScreenContent: View {
     /// The closures live as long as the screen, so they hold bindings and a weak store, never the view: a view copy
     /// holds `actions` itself. Runs again when the theme changes, which the media viewer copies.
     private func bindActions() {
-        let (mode, forwarding, quickLook, jump) = ($composerMode, $forwarding, $quickLookURL, $jumpTarget)
+        let (mode, forwarding, quickLook, jump, addingSticker) = (
+            $composerMode, $forwarding, $quickLookURL, $jumpTarget, $addingSticker
+        )
         actions.reply = { mode.wrappedValue = .reply($0) }
         actions.react = { [weak store] message, emoji in Task { await store?.react(message, emoji) } }
         actions.edit = { mode.wrappedValue = .edit($0) }
@@ -321,6 +325,7 @@ private struct ChatScreenContent: View {
         actions.download = { [weak store] message in Task { await store?.download(message) } }
         actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
         actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
+        actions.addSticker = { addingSticker.wrappedValue = $0 }
         actions.hidesLinkPreview = { [weak store] message in
             guard let store else { return false }
             return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)
@@ -601,6 +606,13 @@ private struct ChatScreenContent: View {
                                 filename: url.lastPathComponent)
                         ],
                         caption: nil, quoting: quoting
+                    ).isEmpty
+                },
+                onSendSticker: { sticker in
+                    let file = URL(fileURLWithPath: StickerLibrary.shared.path(sticker))
+                    return await store.send(
+                        [OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.displayName)],
+                        caption: nil, quoting: replyTarget
                     ).isEmpty
                 },
                 onSendInline: { result, kind in

@@ -34,6 +34,7 @@ STATES = {10: "in-fresh", 13: "in-noticed", 16: "in-seen", 18: "out-preparing", 
 MEDIA = {  # kind: (fixture, viewtype)
     "image": ("photo.jpg", "Image"),
     "gif": ("anim.gif", "Gif"),
+    "sticker": ("anim.gif", "Sticker"),
     "video": ("video.mp4", "Video"),
     "file": ("document.pdf", "File"),
     "audio": ("audio.mp3", "Audio"),

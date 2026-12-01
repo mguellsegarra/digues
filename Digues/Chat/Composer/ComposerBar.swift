@@ -8,6 +8,7 @@ struct ComposerBar: View {
     let onSendText: (String, ComposerMode?, Bool) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
+    let onSendSticker: (Sticker) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onLeave: (String, ComposerMode?) -> Void
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
@@ -19,7 +20,7 @@ struct ComposerBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.hairline) private var hairline
     @State private var focused = false
-    @State private var emoji = false
+    @State private var keyboard = ComposerKeyboard.text
     @State private var text: String
     @State private var beforeEdit = ""
     @State private var sendingText = false
@@ -36,6 +37,7 @@ struct ComposerBar: View {
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false,
         onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
+        onSendSticker: @escaping (Sticker) async -> Bool = { _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         newestMessageId: Int? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
@@ -47,6 +49,7 @@ struct ComposerBar: View {
         self.onSendText = onSendText
         self.onAttach = onAttach
         self.onSendVoice = onSendVoice
+        self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
         self.newestMessageId = newestMessageId
     }
@@ -144,7 +147,7 @@ struct ComposerBar: View {
         .onChange(of: isSearching) {
             if isSearching {
                 focused = false
-                emoji = false
+                keyboard = .text
                 interruptRecording()
             }
         }
@@ -155,6 +158,7 @@ struct ComposerBar: View {
             } else if case .edit(let message) = new {
                 beforeEdit = text
                 text = message.text
+                if keyboard == .stickers { keyboard = .emoji }
             } else if case .edit = old {
                 text = beforeEdit
             }
@@ -166,6 +170,7 @@ struct ComposerBar: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
         .task(id: typedURL) { await loadLinkPreview() }
         .onChange(of: newestMessageId) { _, _ in clearSentText() }
+        .onAppear { StickerLibrary.shared.reload() }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { interruptRecording() }
         }
@@ -189,8 +194,9 @@ struct ComposerBar: View {
 
     private var field: some View {
         ComposerTextView(
-            text: $text, focused: $focused, emoji: $emoji,
-            textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent)
+            text: $text, focused: $focused, keyboard: $keyboard,
+            textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
+            stickerPanel: StickerPanel(theme: theme, onSend: sendSticker, onEmoji: { keyboard = .emoji })
         )
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
@@ -220,13 +226,15 @@ struct ComposerBar: View {
         }
     }
 
-    /// The smiley inside the field swaps the keyboard for emoji and back.
+    /// The smiley inside the field swaps the keyboard for the sticker panel (emoji when there are no stickers, or while
+    /// editing) and back.
     private var emojiToggle: some View {
         Button {
-            emoji.toggle()
+            let emojiOnly = isEditing || StickerLibrary.shared.packs.isEmpty
+            keyboard = keyboard != .text ? .text : emojiOnly ? .emoji : .stickers
             focused = true
         } label: {
-            Image(systemName: emoji ? "keyboard" : "face.smiling")
+            Image(systemName: keyboard != .text ? "keyboard" : "face.smiling")
                 .font(.system(size: 22))
                 .foregroundStyle(theme.composer.placeholderText)
                 .contentTransition(.symbolEffect(.replace))
@@ -236,7 +244,7 @@ struct ComposerBar: View {
         // 32pt wide, 4pt from the edge: the icon keeps its centre 20pt in.
         .padding(.trailing, 4)
         .buttonStyle(.pressDim)
-        .accessibilityLabel(emoji ? "Show keyboard" : "Show emoji keyboard")
+        .accessibilityLabel(keyboard != .text ? "Show keyboard" : "Show emoji and stickers")
     }
 
     private var sendButton: some View {
@@ -397,6 +405,11 @@ struct ComposerBar: View {
                 withTransaction(Transaction(animation: nil)) { text = typed }
             }
         }
+    }
+
+    private func sendSticker(_ sticker: Sticker) {
+        let context = mode
+        Task { if await onSendSticker(sticker), case .reply = context, mode == context { mode = nil } }
     }
 
     private func sendVoice() {

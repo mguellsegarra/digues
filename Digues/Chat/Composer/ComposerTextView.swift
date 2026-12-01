@@ -1,15 +1,19 @@
 import SwiftUI
 import UIKit
 
-/// UIKit text view for the composer: SwiftUI's TextField can't switch to the emoji keyboard or cap growth
+/// What the smiley toggle shows in the keyboard's place.
+enum ComposerKeyboard { case text, emoji, stickers }
+
+/// UIKit text view for the composer: SwiftUI's TextField can't swap the keyboard for emoji or stickers, or cap growth
 /// at a fixed line count with a 0.1 s height transition.
 struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
-    /// Show the system emoji keyboard instead of the user's current one (the smiley toggle).
-    @Binding var emoji: Bool
+    /// What takes the keyboard's place: the user's keyboard, the system emoji keyboard, or the sticker panel.
+    @Binding var keyboard: ComposerKeyboard
     var textColor: UIColor
     var tint: UIColor
+    var stickerPanel: StickerPanel
 
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
@@ -68,8 +72,11 @@ struct ComposerTextView: UIViewRepresentable {
             view.restyle()
         }
         view.tintColor = tint
-        if view.wantsEmoji != emoji {
-            view.wantsEmoji = emoji
+        context.coordinator.panel.rootView = stickerPanel
+        let panel = keyboard == .stickers ? context.coordinator.panelView() : nil
+        if view.wantsEmoji != (keyboard == .emoji) || view.inputView !== panel {
+            view.wantsEmoji = keyboard == .emoji
+            view.inputView = panel
             if view.isFirstResponder { view.reloadInputViews() }
         }
         // Defer: becoming first responder during a SwiftUI update re-enters the keyboard layout.
@@ -98,9 +105,44 @@ struct ComposerTextView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    final class Coordinator: NSObject, UITextViewDelegate {
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ComposerTextView
-        init(_ parent: ComposerTextView) { self.parent = parent }
+        let panel: UIHostingController<StickerPanel>
+        /// The system keyboard's last height, so the sticker panel takes exactly its room; until one has shown, a
+        /// typical portrait height.
+        private var keyboardHeight: CGFloat = 336
+        private var observer: NSObjectProtocol?
+
+        init(_ parent: ComposerTextView) {
+            self.parent = parent
+            panel = UIHostingController(rootView: parent.stickerPanel)
+            super.init()
+            observer = NotificationCenter.default.addObserver(
+                forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
+            ) { [weak self] note in
+                guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, end.height > 100
+                else { return }
+                MainActor.assumeIsolated { self?.keyboardHeight = end.height }
+            }
+        }
+
+        isolated deinit {
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+        }
+
+        /// The panel in a keyboard-styled input view of the keyboard's height.
+        func panelView() -> UIInputView {
+            if let host = panel.view.superview as? UIInputView {
+                if host.frame.height != keyboardHeight { host.frame.size.height = keyboardHeight }
+                return host
+            }
+            let host = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: keyboardHeight), inputViewStyle: .keyboard)
+            panel.view.backgroundColor = .clear
+            panel.view.frame = host.bounds
+            panel.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.addSubview(panel.view)
+            return host
+        }
 
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
@@ -135,7 +177,7 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidEndEditing(_ view: UITextView) {
             if parent.focused { parent.focused = false }
-            if parent.emoji { parent.emoji = false }
+            if parent.keyboard != .text { parent.keyboard = .text }
         }
     }
 

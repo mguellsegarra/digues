@@ -25,6 +25,8 @@ import SwiftUI
     /// Pins (true) or unpins (false) a message.
     var pin: (ChatMessage, Bool) -> Void = { _, _ in }
     var isPinned: (ChatMessage) -> Bool = { _ in false }
+    /// Keeps a received sticker in a local pack.
+    var addSticker: (ChatMessage) -> Void = { _ in }
     /// The message was sent with its link preview removed.
     var hidesLinkPreview: (ChatMessage) -> Bool = { _ in false }
 
@@ -66,7 +68,7 @@ enum ComposerMode: Equatable {
 struct OutgoingAttachment: Identifiable, Sendable {
     let id = UUID()
     let url: URL
-    /// Core viewtype: "Image", "Gif", "Video", "File", "Audio", "Voice".
+    /// Core viewtype: "Image", "Gif", "Sticker", "Video", "File", "Audio", "Voice".
     let viewtype: String
     let filename: String
 }

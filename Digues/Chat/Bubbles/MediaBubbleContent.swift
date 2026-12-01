@@ -181,11 +181,12 @@ struct AnimatedImageView: UIViewRepresentable {
     }
 }
 
-/// Bubbleless sticker with a floating timestamp pill.
+/// Bubbleless sticker with a floating timestamp pill; animated GIF and WebP stickers play.
 struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
     @State private var entry: BubbleImageCache.Entry?
+    @State private var animated: (file: String, image: UIImage)?
 
     init(message: ChatMessage, status: MessageDeliveryStatus?) {
         self.message = message
@@ -198,7 +199,9 @@ struct StickerContent: View {
         let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
         let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : picture?.image.size ?? .zero)
         Group {
-            if let image = picture?.image {
+            if let animated, animated.file == message.file {
+                AnimatedImageView(image: animated.image)
+            } else if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Color.clear
@@ -209,9 +212,20 @@ struct StickerContent: View {
             MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
         }
         .task(id: message.file) {
-            guard let file = message.file, entry?.file != file else { return }
-            let loaded = await BubbleImageCache.load(file, isVideo: false)
-            if !Task.isCancelled { entry = loaded }
+            guard let file = message.file else { return }
+            if entry?.file != file {
+                let loaded = await BubbleImageCache.load(file, isVideo: false)
+                guard !Task.isCancelled else { return }
+                entry = loaded
+            }
+            // Two points per side keep the frames small; the sticker is at most 184pt.
+            let frames = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+                guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil),
+                    CGImageSourceGetCount(source) > 1
+                else { return nil }
+                return UIImage.gallery(contentsOfFile: file, maxFrameSide: Int(MediaSizing.stickerMaxSide) * 2)
+            }.value
+            if !Task.isCancelled, let frames, frames.images != nil { animated = (file, frames) }
         }
         .accessibilityLabel("Sticker")
     }

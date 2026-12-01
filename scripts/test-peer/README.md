@@ -47,6 +47,7 @@ $peer send text "hello"
 $peer send image                  # fixtures/photo.jpg, 1600x1200
 $peer send image "with a caption" # every media kind takes an optional caption
 $peer send gif                    # 320x240, 2 s
+$peer send sticker                # the same GIF, viewtype Sticker
 $peer send video                  # 640x360 H.264 + AAC, 5 s
 $peer send file                   # PDF
 $peer send audio                  # MP3, 8 s
