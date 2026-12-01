@@ -27,35 +27,59 @@ struct AppearanceMediaRows: View {
     }
 }
 
-/// Appearance → Stickers and Emoji: large emoji and the sticker packs on this iPhone.
+/// Appearance → Stickers and Emoji, also opened as a sheet from the composer panel's settings button: large emoji, pack
+/// order, and the sticker packs on this iPhone, which Edit selects, reorders, deletes and shares.
 struct StickerSettingsView: View {
+    /// In the panel's sheet: a close button, and packs open inside the sheet.
+    var isSheet = false
     @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
+    @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
     @Environment(\.diguesTheme) private var theme
-    @State private var deleting: StickerPack?
+    @Environment(\.dismiss) private var dismiss
+    @State private var editMode = EditMode.inactive
+    @State private var selection = Set<String>()
+    @State private var deleting: [StickerPack] = []
     @State private var importing = false
     @State private var imported: Int?
     private let library = StickerLibrary.shared
 
+    private var selectedPacks: [StickerPack] { library.packs.filter { selection.contains($0.name) } }
+
     var body: some View {
-        List {
+        List(selection: $selection) {
             Section {
                 Toggle("Large Emoji", isOn: $largeEmoji)
                     .tint(theme.list.switchOn)
+                Toggle("Dynamic Pack Order", isOn: $dynamicOrder)
+                    .tint(theme.list.switchOn)
             } footer: {
-                Text("Messages with one to three emoji show them large, without a bubble.")
+                Text("Recently used sticker sets will be displayed above the older ones.")
                     .font(DiguesTypography.listSectionFooter)
             }
             Section {
                 ForEach(library.packs) { pack in
-                    TabNavigationLink {
-                        StickerPackView(pack: pack)
-                    } label: {
+                    if editMode.isEditing {
                         row(pack)
+                    } else if isSheet {
+                        NavigationLink {
+                            StickerPackView(pack: pack)
+                        } label: {
+                            row(pack)
+                        }
+                    } else {
+                        TabNavigationLink {
+                            StickerPackView(pack: pack)
+                        } label: {
+                            row(pack)
+                        }
                     }
                 }
-                Button("Import Stickers…") { importing = true }
-                    .font(DiguesTypography.listRowTitle)
-                    .foregroundStyle(theme.accent)
+                .onMove { library.movePacks(fromOffsets: $0, toOffset: $1) }
+                if !editMode.isEditing {
+                    Button("Import Stickers…") { importing = true }
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.accent)
+                }
             } header: {
                 Text("My Stickers")
             } footer: {
@@ -66,7 +90,30 @@ struct StickerSettingsView: View {
             }
         }
         .appearanceList()
+        .environment(\.editMode, $editMode)
         .navigationTitle("Stickers and Emoji")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isSheet {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                }
+            }
+            if !library.packs.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(editMode.isEditing ? "Done" : "Edit") {
+                        withAnimation {
+                            editMode = editMode.isEditing ? .inactive : .active
+                            selection = []
+                        }
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if editMode.isEditing { selectionActions }
+        }
+        .onChange(of: library.packs.isEmpty) { _, empty in if empty { editMode = .inactive } }
         .onAppear { library.reload() }
         .importingStickers(isPresented: $importing) { imported = $0 }
         .alert("Import Stickers", isPresented: Binding(get: { imported != nil }, set: { if !$0 { imported = nil } })) {
@@ -75,15 +122,38 @@ struct StickerSettingsView: View {
             Text("^[\(imported ?? 0) sticker](inflect: true) added.")
         }
         .confirmationDialog(
-            "Delete Sticker Pack?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            "Delete Sticker Packs?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
             titleVisibility: .visible, presenting: deleting
-        ) { pack in
-            Button("Delete Pack", role: .destructive) {
-                Task { await library.remove(pack) }
+        ) { packs in
+            Button("Delete", role: .destructive) {
+                selection = []
+                Task { for pack in packs { await library.remove(pack) } }
             }
-        } message: { pack in
-            Text("\(pack.name) and its stickers are removed from this iPhone.")
+        } message: { _ in
+            Text("The selected packs and their stickers are removed from this iPhone.")
         }
+    }
+
+    /// Delete and Share for the selected packs, floating over the list.
+    private var selectionActions: some View {
+        HStack {
+            Button("Delete") { deleting = selectedPacks }
+                .foregroundStyle(theme.list.destructive)
+                .padding(.horizontal, 20)
+                .frame(height: 48)
+                .diguesGlassPill(interactive: true)
+            Spacer()
+            ShareLink(items: selectedPacks.flatMap(\.stickers).map { URL(fileURLWithPath: library.path($0)) }) {
+                Text("Share")
+                    .padding(.horizontal, 20)
+                    .frame(height: 48)
+                    .diguesGlassPill(interactive: true)
+            }
+        }
+        .font(DiguesTypography.listRowTitle)
+        .disabled(selection.isEmpty)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
     }
 
     private func row(_ pack: StickerPack) -> some View {
@@ -101,7 +171,7 @@ struct StickerSettingsView: View {
         .accessibilityElement(children: .combine)
         // Not the destructive role: that removes the row before the question is answered.
         .swipeActions(allowsFullSwipe: false) {
-            Button("Delete", systemImage: "trash") { deleting = pack }
+            Button("Delete", systemImage: "trash") { deleting = [pack] }
                 .tint(theme.list.destructive)
         }
     }

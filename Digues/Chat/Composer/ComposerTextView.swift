@@ -1,15 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// What the smiley toggle shows in the keyboard's place.
-enum ComposerKeyboard { case text, emoji, stickers }
+/// What takes the keyboard's place: the user's keyboard or the GIF, sticker and emoji panel.
+enum ComposerKeyboard { case text, panel }
 
-/// UIKit text view for the composer: SwiftUI's TextField can't swap the keyboard for emoji or stickers, or cap growth
+/// UIKit text view for the composer: SwiftUI's TextField can't swap the keyboard for the panel, or cap growth
 /// at a fixed line count with a 0.1 s height transition.
 struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
-    /// What takes the keyboard's place: the user's keyboard, the system emoji keyboard, or the sticker panel.
     @Binding var keyboard: ComposerKeyboard
     var textColor: UIColor
     var tint: UIColor
@@ -78,10 +77,12 @@ struct ComposerTextView: UIViewRepresentable {
             view.accentColor = tint
             view.restyle()
         }
-        context.coordinator.panel.rootView = stickerPanel
-        let panel = keyboard == .stickers ? context.coordinator.panelView() : nil
-        if view.wantsEmoji != (keyboard == .emoji) || view.inputView !== panel {
-            view.wantsEmoji = keyboard == .emoji
+        var panelContent = stickerPanel
+        panelContent.onInsert = { [weak view] in view?.insertText($0) }
+        panelContent.onDelete = { [weak view] in view?.deleteBackward() }
+        context.coordinator.panel.rootView = panelContent
+        let panel = keyboard == .panel ? context.coordinator.panelView(width: view.window?.bounds.width ?? 0) : nil
+        if view.inputView !== panel {
             view.inputView = panel
             if view.isFirstResponder { view.reloadInputViews() }
         }
@@ -136,13 +137,14 @@ struct ComposerTextView: UIViewRepresentable {
             if let observer { NotificationCenter.default.removeObserver(observer) }
         }
 
-        /// The panel in a keyboard-styled input view of the keyboard's height.
-        func panelView() -> UIInputView {
+        /// The panel in a keyboard-styled input view of the keyboard's height. Built at the window's width: the paged
+        /// panel lays out its saved page in the first pass, and a zero width there would land on the first page.
+        func panelView(width: CGFloat) -> UIInputView {
             if let host = panel.view.superview as? UIInputView {
                 if host.frame.height != keyboardHeight { host.frame.size.height = keyboardHeight }
                 return host
             }
-            let host = UIInputView(frame: CGRect(x: 0, y: 0, width: 0, height: keyboardHeight), inputViewStyle: .keyboard)
+            let host = UIInputView(frame: CGRect(x: 0, y: 0, width: width, height: keyboardHeight), inputViewStyle: .keyboard)
             panel.view.backgroundColor = .clear
             panel.view.frame = host.bounds
             panel.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -319,33 +321,6 @@ struct ComposerTextView: UIViewRepresentable {
             replace(textRange, withText: replacement)
             selectedRange = select
             delegate?.textViewDidChange?(self)
-        }
-
-        var wantsEmoji = false {
-            didSet {
-                guard wantsEmoji != oldValue else { return }
-                // The system now treats emoji as the current keyboard; hand back the one the user had.
-                if wantsEmoji { previous = super.textInputMode } else { restoring = previous; context += 1 }
-            }
-        }
-        private var previous: UITextInputMode?
-        private var restoring: UITextInputMode?
-        private var context = 0
-
-        // UIKit keeps showing emoji when asked for the mode it already considers current; a new context rebuilds it.
-        override var textInputContextIdentifier: String? { "dev.ondori.Digues.composer.\(context)" }
-
-        override var textInputMode: UITextInputMode? {
-            if wantsEmoji, let mode = UITextInputMode.activeInputModes.first(where: { $0.primaryLanguage == "emoji" }) {
-                return mode
-            }
-            return restoring ?? super.textInputMode
-        }
-
-        override func resignFirstResponder() -> Bool {
-            // The keyboard reads textInputMode lazily, so the hand-back holds until editing ends.
-            restoring = nil
-            return super.resignFirstResponder()
         }
 
         // Keep the field's own scroll at the caret once it's capped; it starts at the top when it first overflows.

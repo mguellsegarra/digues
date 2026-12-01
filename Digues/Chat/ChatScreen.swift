@@ -606,10 +606,9 @@ private struct ChatScreenContent: View {
                         caption: nil, quoting: quoting
                     ).isEmpty
                 },
-                onSendSticker: { sticker in
-                    let file = URL(fileURLWithPath: StickerLibrary.shared.path(sticker))
-                    return await store.send(
-                        [OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.displayName)],
+                onSendSticker: { file, name in
+                    await store.send(
+                        [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
                         caption: nil, quoting: replyTarget
                     ).isEmpty
                 },
@@ -626,6 +625,7 @@ private struct ChatScreenContent: View {
                         caption: nil, quoting: quoting
                     ).isEmpty
                 },
+                loadChatStickers: { await store.stickersInChats() },
                 newestMessageId: store.messages.last?.id,
                 onLeave: { [store] text, mode in
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
