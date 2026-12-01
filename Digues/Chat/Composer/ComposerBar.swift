@@ -5,7 +5,8 @@ struct ComposerBar: View {
     @Binding var mode: ComposerMode?
     let isSearching: Bool
     /// The text, the reply or edit, and whether the user removed the link preview.
-    let onSendText: (String, ComposerMode?, Bool) async -> Bool
+    /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
+    let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
     let onSendSticker: (Sticker) async -> Bool
@@ -28,7 +29,7 @@ struct ComposerBar: View {
     @State private var clearOnArrival: String?
     @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
-    @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
+    @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     /// The link the panel shows, and its preview once loaded (nil while loading).
     @State private var linkPreviewURL: URL?
     @State private var linkPreview: LinkPreview?
@@ -37,7 +38,7 @@ struct ComposerBar: View {
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false,
-        onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
+        onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendSticker: @escaping (Sticker) async -> Bool = { _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
@@ -61,7 +62,8 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
-    private var typedURL: URL? { linkPreviewsEnabled ? MessageLinks.firstWebURL(in: text) : nil }
+    /// Only a link whose preview will be sent shows a panel.
+    private var typedURL: URL? { sendsLinkPreviews && !isEditing ? MessageLinks.firstWebURL(in: text) : nil }
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
     /// The searches offered while `@` and the start of a name are typed.
@@ -346,7 +348,7 @@ struct ComposerBar: View {
             return
         }
         guard url != linkPreviewURL, url != dismissedLinkURL else { return }
-        if let hit = LinkPreviewStore.cached(url) {
+        if let hit = LinkPreviewStore.cached(url), hit.imageFile != nil {
             linkPreviewURL = url
             linkPreview = hit
             return
@@ -356,8 +358,8 @@ struct ComposerBar: View {
         linkPreview = nil
         let loaded = await LinkPreviewStore.load(url)
         guard !Task.isCancelled, linkPreviewURL == url else { return }
-        // No preview for this link: the sent bubble won't have one either.
-        if let loaded { linkPreview = loaded } else { linkPreviewURL = nil }
+        // Only a picture is sent: without one the message goes as plain text, so the panel leaves.
+        if let loaded, loaded.imageFile != nil { linkPreview = loaded } else { linkPreviewURL = nil }
     }
 
     private func interruptRecording() {
@@ -374,11 +376,13 @@ struct ComposerBar: View {
         let (draft, message, context) = (text, trimmed, mode)
         let hidesLinkPreview = typedURL != nil && typedURL == dismissedLinkURL
         let isEdit = if case .edit = context { true } else { false }
+        // Only a loaded preview with a picture goes along; one still loading isn't waited for.
+        let preview = sendsLinkPreviews && !isEdit && !hidesLinkPreview && linkPreviewURL == typedURL ? linkPreview : nil
         sendingText = true
         // The store shows a pending row before core answers; the field clears in the frame that row lands.
         if !isEdit { clearOnArrival = draft }
         Task {
-            let success = await onSendText(message, context, hidesLinkPreview)
+            let success = await onSendText(message, context, hidesLinkPreview, preview?.imageFile == nil ? nil : preview)
             sendingText = false
             if success {
                 if mode == context { mode = nil }

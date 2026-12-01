@@ -83,7 +83,10 @@ final class ChatStore {
 
     /// Sends text, or applies an edit when `mode` is `.edit`. Returns false on failure so the caller keeps the text.
     /// A new message shows at once as a pending row (clock) and becomes the core message in the same row.
-    func send(_ text: String, mode: ComposerMode? = nil, hidesLinkPreview: Bool = false) async -> Bool {
+    /// With `linkPreview`, its image goes as the message's picture and `text` as its caption.
+    func send(
+        _ text: String, mode: ComposerMode? = nil, hidesLinkPreview: Bool = false, linkPreview: LinkPreview? = nil
+    ) async -> Bool {
         if case .edit(let message) = mode {
             return await perform { try await client.sendEditRequest(accountId: accountId, messageId: message.id, newText: text) }
         }
@@ -100,7 +103,13 @@ final class ChatStore {
                 LinkPreviewStore.setHidden(false, accountId: accountId, messageId: pendingId, in: linkPreviewDefaults)
             }
         }
-        if let placeholder = ChatMessage.pending(id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted) {
+        let image = linkPreview.flatMap { preview in
+            preview.imageFile.map { LinkPreviewStore.directory.appendingPathComponent($0) }
+                .map { (file: $0, width: Int(preview.imageWidth), height: Int(preview.imageHeight)) }
+        }
+        if let placeholder = ChatMessage.pending(
+            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted, image: image)
+        {
             inFlight[pendingId] = placeholder
             localGeneration += 1
             if !leavesJump { messages.append(placeholder) }
@@ -111,7 +120,9 @@ final class ChatStore {
         do {
             let id = try await client.sendMsg(
                 accountId: accountId, chatId: chatId,
-                data: MessageData(text: text, quotedMessageId: mode?.quotedId))
+                data: MessageData(
+                    text: text, viewtype: image == nil ? nil : "Image", file: image?.file.path,
+                    filename: image?.file.lastPathComponent, quotedMessageId: mode?.quotedId))
             if hidesLinkPreview { LinkPreviewStore.setHidden(true, accountId: accountId, messageId: id, in: linkPreviewDefaults) }
             rowKeys[id] = pendingId
             sentIds[pendingId] = id
@@ -387,8 +398,9 @@ extension ChatStore {
             var running = 0
             for message in messages {
                 guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
-                    if LinkPreviewStore.isEnabled, !message.text.isEmpty, let url = MessageLinks.firstWebURL(in: message.text),
-                        LinkPreviewStore.cached(url) == nil
+                    // Only plain text rows get a card; a picture still downloading doesn't.
+                    if LinkPreviewStore.isEnabled, message.viewType == "Text", !message.text.isEmpty,
+                        let url = MessageLinks.firstWebURL(in: message.text), LinkPreviewStore.cached(url) == nil
                     {
                         links.append(url)
                     }
@@ -420,7 +432,8 @@ extension ChatStore {
         guard !links.isEmpty, PowerSaving.shared.allows(.preloadMedia) else { return }
         // One at a time, newest first; the caller doesn't wait for the network.
         Task { [links] in
-            for url in links.reversed() { _ = await LinkPreviewStore.load(url) }
+            // Turning received previews off stops the queue even while sending ones keep fetching allowed.
+            for url in links.reversed() where LinkPreviewStore.isEnabled { _ = await LinkPreviewStore.load(url) }
         }
     }
 }
@@ -431,8 +444,11 @@ private extension ComposerMode {
 }
 
 extension ChatMessage {
-    /// A local outgoing text row shown while core encrypts and stores the message (state 20 = pending, clock).
-    static func pending(id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, now: Date = .now) -> ChatMessage? {
+    /// A local outgoing row (text, or a link preview picture with its caption) shown while core encrypts and stores the message (state 20 = pending, clock).
+    static func pending(
+        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?,
+        image: (file: URL, width: Int, height: Int)? = nil, now: Date = .now
+    ) -> ChatMessage? {
         let time = Int64(now.timeIntervalSince1970)
         var json: [String: Any] = [
             "id": id, "chatId": chatId, "fromId": 1, "text": text, "state": 20,
@@ -440,6 +456,13 @@ extension ChatMessage {
             "sender": ["id": 1, "displayName": "", "address": "", "color": "#000000"],
             "viewType": "Text", "dimensionsWidth": 0, "dimensionsHeight": 0, "isInfo": false, "systemMessageType": "Unknown",
         ]
+        if let image {
+            json["viewType"] = "Image"
+            json["file"] = image.file.path
+            json["fileName"] = image.file.lastPathComponent
+            json["dimensionsWidth"] = image.width
+            json["dimensionsHeight"] = image.height
+        }
         if let quoted {
             json["quote"] = [
                 "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": chatId,

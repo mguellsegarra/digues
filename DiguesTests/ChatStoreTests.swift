@@ -47,6 +47,29 @@ struct ChatStoreTests {
         #expect(!LinkPreviewStore.isHidden(accountId: 1, messageId: -1, in: defaults))  // the pending row's entry is gone
     }
 
+    @Test func aSentLinkPreviewGoesAsThePictureWithTheTextAsCaption() async throws {
+        let core = FakeChatCore()
+        core.hold("send_msg#1")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        let preview = LinkPreview(
+            url: URL(string: "https://example.org")!, site: "example.org", title: "Example", imageFile: "abc.jpg",
+            imageWidth: 600, imageHeight: 300)
+        let send = Task { await store.send("look https://example.org", linkPreview: preview) }
+        try await core.waitUntilHeld("send_msg#1")
+
+        let pending = try #require(store.messages.last)
+        #expect(pending.viewType == "Image")
+        #expect(pending.file == LinkPreviewStore.directory.appendingPathComponent("abc.jpg").path)
+        #expect(pending.dimensionsWidth == 600 && pending.dimensionsHeight == 300)
+
+        core.release("send_msg#1")
+        #expect(await send.value)
+        let data = try #require(core.sent.first)
+        #expect(data.viewtype == "Image")
+        #expect(data.file == pending.file)
+        #expect(data.text == "look https://example.org")
+    }
+
     @Test func aFailedContactRefreshKeepsTheLoadedProfile() async throws {
         let core = FakeChatCore(singleContactId: 7, failingContactReads: [2])
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
@@ -248,6 +271,7 @@ final class FakeChatCore: CoreClient {
         var draft: String?
         var calls: [String: Int] = [:]
         var failingSends: Set<Int> = []
+        var sent: [MessageData] = []
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
@@ -267,6 +291,7 @@ final class FakeChatCore: CoreClient {
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
+    var sent: [MessageData] { state.withLock { $0.sent } }
     func release(_ key: String) { state.withLock { $0.held.removeValue(forKey: key) }?.resume() }
 
     /// Returns once `key` is held; the test's time limit cancels the wait and fails it if the call never runs.
@@ -337,6 +362,7 @@ final class FakeChatCore: CoreClient {
             if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
             json = String(
                 state.withLock { state in
+                    if let data = params[2] as? MessageData { state.sent.append(data) }
                     state.ids.append((state.ids.last ?? 0) + 1)
                     return state.ids.last!
                 })

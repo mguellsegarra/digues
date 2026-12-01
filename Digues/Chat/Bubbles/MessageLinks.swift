@@ -193,6 +193,8 @@ struct PageMetadata: Equatable, Sendable {
 @MainActor
 enum LinkPreviewStore {
     nonisolated static let enabledKey = "linkPreviewsEnabled"
+    /// Builds the preview of a typed link and sends its image with the text, so the receiver never fetches it; on by default.
+    nonisolated static let sendEnabledKey = "linkPreviewsSentWithMessage"
     private static let hiddenKey = "hiddenLinkPreviews"
     private static let hiddenLimit = 500
 
@@ -238,8 +240,13 @@ enum LinkPreviewStore {
         return URLSession(configuration: config)
     }()
 
-    /// Read at every network step: no fetch may start or go on once the user turns previews off.
+    /// Previews of received and shown messages.
     nonisolated static var isEnabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+
+    /// Read at every network step: no fetch may start or go on once the user turns both kinds of previews off.
+    nonisolated static var canFetch: Bool {
+        isEnabled || UserDefaults.standard.object(forKey: sendEnabledKey) as? Bool ?? true
+    }
 
     /// Stops every running fetch (Privacy settings calls it when previews are turned off).
     static func cancelAll() {
@@ -269,7 +276,7 @@ enum LinkPreviewStore {
     static func load(_ url: URL) async -> LinkPreview? {
         if let hit = cached(url) { return hit }
         let key = key(for: url)
-        guard isEnabled, isWeb(url), !failed.contains(key) else { return nil }
+        guard canFetch, isWeb(url), !failed.contains(key) else { return nil }
         if let running = inFlight[key] { return await running.value }
         let task = Task<LinkPreview?, Never> { await build(url, key: key) }
         inFlight[key] = task
@@ -286,16 +293,16 @@ enum LinkPreviewStore {
     /// Fetching, parsing, image encoding and disk writes, off the main actor.
     @concurrent private nonisolated static func build(_ url: URL, key: String) async -> LinkPreview? {
         guard let (page, finalURL) = await fetch(url, limit: pageLimit, accepting: { $0.contains("html") }),
-            isEnabled, !Task.isCancelled
+            canFetch, !Task.isCancelled
         else { return nil }
         // shortcut: decodes UTF-8, else Latin-1; pages in other declared charsets may show mojibake.
         let html = String(data: page, encoding: .utf8) ?? String(data: page, encoding: .isoLatin1) ?? ""
         let metadata = PageMetadata.parse(html: html, base: finalURL)
         var imageFile: String?
         var size = CGSize.zero
-        if let imageURL = metadata.image, isEnabled,
+        if let imageURL = metadata.image, canFetch,
             let (data, _) = await fetch(imageURL, limit: imageLimit, accepting: { $0.hasPrefix("image/") }, whole: true),
-            isEnabled, !Task.isCancelled, let image = downsampled(data), let jpeg = image.jpegData(compressionQuality: 0.8)
+            canFetch, !Task.isCancelled, let image = downsampled(data), let jpeg = image.jpegData(compressionQuality: 0.8)
         {
             try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             if (try? jpeg.write(to: directory.appendingPathComponent(key + ".jpg"))) != nil {
@@ -323,7 +330,7 @@ enum LinkPreviewStore {
         _ url: URL, limit: Int, accepting: (String) -> Bool,
         whole: Bool = false
     ) async -> (Data, URL)? {
-        guard isEnabled, isWeb(url) else { return nil }
+        guard canFetch, isWeb(url) else { return nil }
         let task = session.dataTask(with: url)
         let body = PreviewBody()
         task.delegate = body
@@ -355,7 +362,7 @@ enum LinkPreviewStore {
                     break
                 }
             }
-            guard isEnabled, !Task.isCancelled, let finalURL = accepted() else { return nil }
+            guard canFetch, !Task.isCancelled, let finalURL = accepted() else { return nil }
             return (data, finalURL)
         } catch {
             return nil

@@ -599,8 +599,8 @@ private struct ChatScreenContent: View {
         } else if store.chat?.canSend == true {
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
-                onSendText: { text, mode, hidesLinkPreview in
-                    await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview)
+                onSendText: { text, mode, hidesLinkPreview, linkPreview in
+                    await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
                 },
                 onAttach: openAttachments,
                 onSendVoice: { url in
