@@ -74,6 +74,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         profileRoutes.setObject(arrival, forKey: controller)
         offersProfileTransitions = !UIAccessibility.isReduceMotionEnabled
         pushViewController(controller, animated: true)
+        if offersProfileTransitions { profileSwipe.arrive() }
     }
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
