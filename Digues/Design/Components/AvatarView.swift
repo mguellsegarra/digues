@@ -215,12 +215,12 @@ public struct AvatarView: View {
         case .peer(let id):
             DiguesAvatarPalette.gradient(for: id, coreColor: coreColor)
         case .deviceMessages, .savedMessages:
-            DiguesAvatarPalette.accentSystemGradient
+            accentGradient
         case .contactRequests:
             DiguesAvatarPalette.contactRequestsGradient
         case .archived(let isActive):
             if isActive {
-                DiguesAvatarPalette.accentSystemGradient
+                accentGradient
             } else if theme.isDark {
                 DiguesAvatarPalette.archivedInactiveDarkGradient
             } else {
@@ -231,6 +231,12 @@ public struct AvatarView: View {
         case .symbol(_, let top, let bottom), .initials(let top, let bottom):
             (top, bottom)
         }
+    }
+
+    /// The preset's own accent keeps the drawn gradient; a custom accent tints the system avatars.
+    private var accentGradient: (top: Color, bottom: Color) {
+        guard theme.accent != theme.preset.theme.accent else { return DiguesAvatarPalette.accentSystemGradient }
+        return (theme.accent.mix(with: .white, by: 0.2), theme.accent)
     }
 
     private var symbolName: String? {
