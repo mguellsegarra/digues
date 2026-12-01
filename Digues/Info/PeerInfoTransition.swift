@@ -192,7 +192,8 @@ extension CGRect {
         self.opening = opening
     }
 
-    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.4 }
+    // Closing is a quick settle with no overshoot: the chat should be back before the eye follows the card.
+    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.3 }
     func transitionDuration(using context: (any UIViewControllerContextTransitioning)?) -> TimeInterval { response * 1.35 }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
@@ -320,7 +321,7 @@ extension CGRect {
         draw(opening ? 0 : 1)
         if fullPhoto, landing == nil { arrival.lend(Set(flights.map(\.0)).subtracting([.avatar])) }
 
-        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0.22)
+        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0)
         animation.addAnimations { [opening] in
             UIView.animateKeyframes(withDuration: duration, delay: 0) {
                 for sample in 1...24 {

@@ -402,12 +402,12 @@ private struct ChatScreenContent: View {
                 LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
                     switch value {
                     case .first: openSearch()
-                    case .second: openInfo(expandAvatar: false)
+                    case .second: openInfo(fromAvatar: false)
                     }
                 }
             )
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { openInfo(expandAvatar: false) }
+            .accessibilityAction { openInfo(fromAvatar: false) }
             .accessibilityAction(named: "Search") { openSearch() }
             .accessibilityHint("Opens the profile")
     }
@@ -434,12 +434,12 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private func openInfo(expandAvatar: Bool) {
+    private func openInfo(fromAvatar: Bool) {
         guard let chat = store.chat, !chat.isDeviceChat, !loadingInfo else { return }
         let request = photoRequest
         let pendingPhoto = preparePhoto(request)
         if let infoStore, pendingPhoto == nil {
-            showInfo(infoStore, photo: infoPhoto, expandAvatar: expandAvatar)
+            showInfo(infoStore, photo: infoPhoto, fromAvatar: fromAvatar)
             return
         }
         loadingInfo = true
@@ -452,7 +452,7 @@ private struct ChatScreenContent: View {
             guard !Task.isCancelled else { return }
             infoStore = info
             loadingInfo = false
-            showInfo(info, photo: infoPhoto?.path == photoRequest.path ? infoPhoto : nil, expandAvatar: expandAvatar)
+            showInfo(info, photo: infoPhoto?.path == photoRequest.path ? infoPhoto : nil, fromAvatar: fromAvatar)
         }
     }
 
@@ -485,10 +485,10 @@ private struct ChatScreenContent: View {
         return task
     }
 
-    private func showInfo(_ info: PeerInfoStore, photo: PeerInfoPhoto?, expandAvatar: Bool) {
+    private func showInfo(_ info: PeerInfoStore, photo: PeerInfoPhoto?, fromAvatar: Bool) {
         tabRouter?.push(
             PeerInfoScreen(
-                session: session, chatStore: store, store: info, photo: photo, expandAvatar: expandAvatar,
+                session: session, chatStore: store, store: info, photo: photo,
                 onSearch: {
                     openSearch(focusReady: false)
                     tabRouter?.returnHere { searchFocusReady = true }
@@ -498,7 +498,7 @@ private struct ChatScreenContent: View {
                 tabRouter?.returnHere()
             }.environment(\.chatActions, actions)
                 .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId)),
-            zoomFrom: expandAvatar ? .avatar : .title, needsInitials: photo == nil)
+            zoomFrom: fromAvatar ? .avatar : .title, needsInitials: photo == nil)
     }
 
     private var headerLabel: some View {
@@ -530,7 +530,7 @@ private struct ChatScreenContent: View {
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
         Button {
-            openInfo(expandAvatar: true)
+            openInfo(fromAvatar: true)
         } label: {
             avatar.frame(width: 44, height: 44).contentShape(Circle())
                 .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }

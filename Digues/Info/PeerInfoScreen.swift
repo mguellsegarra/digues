@@ -14,7 +14,7 @@ struct PeerInfoScreen: View {
     @State private var selectedPane: PeerInfoPane?
     @State private var offset: CGFloat = 0
     @State private var scrollPhase: ScrollPhase = .idle
-    @State private var isExpanded: Bool
+    @State private var isExpanded = false
     @State private var tabPinFraction: CGFloat = 0
     @State private var loadedPhoto: PeerInfoPhoto?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -31,16 +31,13 @@ struct PeerInfoScreen: View {
         var id: Self { self }
     }
 
-    /// `expandAvatar` opens with the photo already expanded (the chat's avatar button does that).
     /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
     init(
         session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, photo: PeerInfoPhoto? = nil,
-        expandAvatar: Bool = false,
         onSearch: @escaping () -> Void, onJump: @escaping (Int) -> Void
     ) {
         self.session = session
         let currentPhoto = photo.flatMap { $0.path == PeerInfoPhoto.path(chat: chatStore.chat, peer: chatStore.peer) ? $0 : nil }
-        _isExpanded = State(initialValue: expandAvatar && currentPhoto != nil)
         _loadedPhoto = State(initialValue: currentPhoto)
         self.chatStore = chatStore
         self.onJump = onJump
