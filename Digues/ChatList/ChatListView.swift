@@ -84,11 +84,18 @@ struct ChatListView: View {
     /// capsule fading behind.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            Text("Chats")
-                .font(DiguesTypography.navTitle)
-                .opacity(searchActive ? 0 : 1)
-                .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
-                .accessibilityHidden(searchActive)
+            HStack(spacing: 6) {
+                if store.connection != nil {
+                    ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
+                }
+                Text(store.connection?.title ?? "Chats")
+                    .font(DiguesTypography.navTitle)
+                    .contentTransition(.opacity)
+            }
+            .animation(.easeInOut(duration: 0.15), value: store.connection)
+            .opacity(searchActive ? 0 : 1)
+            .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
+            .accessibilityHidden(searchActive)
         }
         if !searchActive {
             ToolbarItem(placement: .topBarLeading) {

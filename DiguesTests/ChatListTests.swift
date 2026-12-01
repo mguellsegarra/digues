@@ -25,6 +25,14 @@ struct ChatListTests {
         #expect(full == [true, false, true, false, true])
     }
 
+    @Test(
+        arguments: [
+            (1000, ChatListStore.Connection.waitingForNetwork), (2000, .connecting), (3000, .updating), (4000, nil),
+        ] as [(Int, ChatListStore.Connection?)])
+    func headerFollowsCoreConnectivity(value: Int, expected: ChatListStore.Connection?) {
+        #expect(ChatListStore.Connection(connectivity: value) == expected)
+    }
+
     @Test func hiddenArchiveIsRememberedPerProfile() {
         let key = ChatListStore.archiveHiddenKey(-7)
         defer { UserDefaults.standard.removeObject(forKey: key) }

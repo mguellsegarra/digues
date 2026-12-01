@@ -47,6 +47,9 @@ final class ChatListStore {
     /// Unread messages in unmuted chats of the whole list, search or not (the Chats tab badge).
     private(set) var unread = 0
     private(set) var error: String?
+    /// Shown in the header instead of "Chats" while core isn't connected; nil when online.
+    private(set) var connection: Connection?
+    private var connectivityTask: Task<Void, Never>?
     let client: any CoreClient
     private let reloader = Coalescer()
     /// Newest archived chats, for the Archived Chats row and its long-press preview.
@@ -75,7 +78,50 @@ final class ChatListStore {
         case .chatlistChanged, .chatlistItemChanged, .msgsChanged, .incomingMsg, .incomingMsgBunch, .msgsNoticed,
             .msgDelivered, .msgRead, .msgFailed, .chatModified, .reactionsChanged, .overflow, .unknown("ContactsChanged"):
             reload()
+            if event.kind == .overflow { refreshConnectivity() }
+        case .connectivityChanged: refreshConnectivity()
         default: break
+        }
+    }
+
+    enum Connection: Equatable {
+        case waitingForNetwork, connecting, updating
+
+        /// Core's DC_CONNECTIVITY_* bands: 1000 not connected, 2000 connecting, 3000 working, 4000 connected.
+        init?(connectivity: Int) {
+            switch connectivity {
+            case ..<2000: self = .waitingForNetwork
+            case ..<3000: self = .connecting
+            case ..<4000: self = .updating
+            default: return nil
+            }
+        }
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .waitingForNetwork: "Waiting for network…"
+            case .connecting: "Connecting…"
+            case .updating: "Updating…"
+            }
+        }
+    }
+
+    func refreshConnectivity() {
+        guard !archived else { return }
+        connectivityTask?.cancel()
+        connectivityTask = Task {
+            let value: Int
+            do { value = try await client.getConnectivity(accountId: accountId) } catch {
+                Log.warning("Connectivity read failed: \(error.localizedDescription)")
+                return
+            }
+            let next = Connection(connectivity: value)
+            // Short drops while online don't flash the header.
+            if connection == nil, next != nil {
+                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            connection = next
         }
     }
 

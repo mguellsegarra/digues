@@ -131,6 +131,7 @@ private struct MainTabView: View {
         .onAppear {
             chats.reload()
             contacts.reload()
+            chats.refreshConnectivity()
         }
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
