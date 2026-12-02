@@ -585,8 +585,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return false
         }
         let keyboard = view.keyboardLayoutGuide.layoutFrame.height
-        let fieldBottom = view.bounds.height - max(keyboard, view.window?.safeAreaInsets.bottom ?? 0) - 8
-        let fieldLeading = DiguesMetrics.Composer.horizontalEdgeInset + 40 + DiguesMetrics.Composer.elementGap
+        let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
+        let insets = DiguesMetrics.Composer.insets(keyboardPresented: keyboard > safeBottom + 1, safeBottom: safeBottom)
+        let fieldBottom = view.bounds.height - max(keyboard, safeBottom) - insets.bottom
+        let fieldLeading = insets.horizontal + DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
         for case let cell as HistoryMessageCell in collectionView.visibleCells {
             guard let id = cell.item?.id else { continue }
             let layer = cell.layer

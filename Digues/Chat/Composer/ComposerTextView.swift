@@ -14,6 +14,7 @@ struct ComposerTextView: UIViewRepresentable {
     var tint: UIColor
     /// Whether `@gif ` / `@pic ` starts an inline search here (not while editing or recording).
     var inlineSearch = false
+    var inputPaused = false
     var stickerPanel: StickerPanel
 
     /// At most 12 lines, then the field scrolls.
@@ -82,6 +83,7 @@ struct ComposerTextView: UIViewRepresentable {
         panelContent.onDelete = { [weak view] in view?.deleteBackward() }
         context.coordinator.panel.rootView = panelContent
         let panel = keyboard == .panel ? context.coordinator.panelView(width: view.window?.bounds.width ?? 0) : nil
+        panel?.isUserInteractionEnabled = !inputPaused
         if view.inputView !== panel {
             view.inputView = panel
             if view.isFirstResponder { view.reloadInputViews() }
@@ -150,6 +152,10 @@ struct ComposerTextView: UIViewRepresentable {
             panel.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.addSubview(panel.view)
             return host
+        }
+
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            !parent.inputPaused
         }
 
         func textViewDidChange(_ view: UITextView) {

@@ -4,6 +4,7 @@ import SwiftUI
 struct ComposerBar: View {
     @Binding var mode: ComposerMode?
     let isSearching: Bool
+    let keyboardPresented: Bool
     /// The text, the reply or edit, and whether the user removed the link preview.
     /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
     let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
@@ -32,6 +33,7 @@ struct ComposerBar: View {
     @State private var clearOnArrival: String?
     @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
+    @State private var discardedAt: Date?
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     /// The link the panel shows, and its preview once loaded (nil while loading).
     @State private var linkPreviewURL: URL?
@@ -42,7 +44,7 @@ struct ComposerBar: View {
 
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
-        mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false,
+        mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
@@ -52,6 +54,7 @@ struct ComposerBar: View {
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.isSearching = isSearching
+        self.keyboardPresented = keyboardPresented
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
@@ -81,14 +84,22 @@ struct ComposerBar: View {
     private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }
 
     private var controls: some View {
-        HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
+        let insets = DiguesMetrics.Composer.insets(
+            keyboardPresented: keyboardPresented, safeBottom: UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
+        return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible {
                 Button(action: onAttach) {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 21))
-                        .foregroundStyle(theme.composer.inputText)
-                        .frame(width: 40, height: 40)
-                        .diguesGlassCircle(.panel, interactive: true)
+                    Group {
+                        if let discardedAt, !reduceMotion {
+                            RecordingDiscardGlyph(started: discardedAt)
+                        } else {
+                            Image(systemName: "paperclip")
+                        }
+                    }
+                    .font(.system(size: 21))
+                    .foregroundStyle(theme.composer.inputText)
+                    .frame(width: 40, height: 40)
+                    .diguesGlassCircle(.panel, interactive: true)
                 }
                 .buttonStyle(.pressDim)
                 .disabled(isEditing)
@@ -111,12 +122,20 @@ struct ComposerBar: View {
                         .transition(.opacity)
                 }
                 HStack(alignment: .bottom, spacing: 0) {
-                    if recordingVisible {
-                        RecordingPanel(recording: recording)
-                            .disabled(recording.phase == .sending)
-                    } else {
-                        field
-                        emojiToggle
+                    ZStack {
+                        // Keep the text view's keyboard and the microphone at their touch-down height.
+                        HStack(alignment: .bottom, spacing: 0) {
+                            field
+                            emojiToggle
+                        }
+                        .opacity(recordingVisible ? 0 : 1)
+                        .allowsHitTesting(!recordingVisible)
+                        .accessibilityHidden(recordingVisible)
+
+                        if recordingVisible {
+                            RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
+                                .disabled(recording.phase == .sending)
+                        }
                     }
                     if showSend, inlineQuery != nil {
                         clearButton.transition(.opacity)
@@ -128,17 +147,29 @@ struct ComposerBar: View {
             .diguesGlassCard(cornerRadius: 20)
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
             .background(alignment: .top) { InlineSuggestionPanel(kinds: inlineSuggestions, onPick: pickSuggestion) }
+            // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
+            // Only a flick: a slow drag down may be selecting text.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 12).onEnded { drag in
+                    let flick = drag.predictedEndTranslation.height - drag.translation.height
+                    guard focused, !recordingVisible, drag.translation.height > 20, flick > 40,
+                        drag.translation.height > abs(drag.translation.width) * 1.5
+                    else { return }
+                    focused = false
+                }
+            )
             .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
         }
         .overlay(alignment: .bottomTrailing) {
-            microphone
+            RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
                 .offset(x: showSend ? 56 : 0)
                 .opacity(showSend ? 0 : 1)
                 .allowsHitTesting(!showSend)
                 .accessibilityHidden(showSend)
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showSend)
-        .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: recordingVisible)
+        .padding(.horizontal, insets.horizontal)
         // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
         .overlay(alignment: .top) {
             if let stripQuery {
@@ -150,23 +181,24 @@ struct ComposerBar: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.4), value: inlineSuggestions)
-        .padding(.bottom, 8)
-        // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
-        // Only a flick: a slow drag down may be selecting text.
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12).onEnded { drag in
-                let flick = drag.predictedEndTranslation.height - drag.translation.height
-                guard focused, !recordingVisible, drag.translation.height > 20, flick > 40,
-                    drag.translation.height > abs(drag.translation.width) * 1.5
-                else { return }
-                focused = false
-            }
-        )
+        .padding(.bottom, insets.bottom)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             if !isSearching { controls }
+        }
+        .onChange(of: recording.phase) { old, new in
+            if (old == .locked || old == .holding) && new == .idle {
+                discardedAt = .now
+            } else if new == .arming {
+                discardedAt = nil
+            }
+        }
+        .task(id: discardedAt) {
+            guard discardedAt != nil else { return }
+            do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
+            discardedAt = nil
         }
         .onChange(of: isSearching) {
             if isSearching {
@@ -224,7 +256,7 @@ struct ComposerBar: View {
         ComposerTextView(
             text: $text, focused: $focused, keyboard: $keyboard,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
-            inlineSearch: !isEditing && !recordingVisible,
+            inlineSearch: !isEditing && !recordingVisible, inputPaused: recordingVisible,
             stickerPanel: StickerPanel(
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
@@ -300,62 +332,6 @@ struct ComposerBar: View {
         .buttonStyle(.plain)
         .accessibilityLabel(voicePreview ? "Send voice message" : isEditing ? "Save edit" : "Send")
         .disabled(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty))
-    }
-
-    private var microphone: some View {
-        let holding = recording.phase == .holding
-        let locked = recording.phase == .locked
-        return ZStack {
-            if holding || locked {
-                RecordingBlob(level: recording.level, time: recording.elapsed)
-                    .allowsHitTesting(false)
-                Image(systemName: locked ? "arrow.up" : "mic.fill")
-                    .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: "mic")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(theme.composer.inputText)
-                    .frame(width: 40, height: 40)
-                    .diguesGlassCircle()
-                    .accessibilityHidden(true)
-            }
-
-            if !locked && !showSend {
-                MicrophoneTouch(
-                    began: { recording.press() }, moved: recording.move,
-                    ended: { if recording.lift(distance: $0, velocity: $1) { sendVoice() } },
-                    cancelled: {
-                        if recording.phase == .arming || recording.phase == .holding { recording.discard() }
-                    },
-                    accessibleStart: { recording.press(accessible: true) }
-                )
-                .frame(width: 44, height: 44)
-            }
-            if holding {
-                RecordingLock(distance: recording.slide.height)
-            } else if locked {
-                Button(action: sendVoice) {
-                    Color.clear.frame(width: 110, height: 110).contentShape(Rectangle())
-                }
-                .accessibilityLabel("Send voice message")
-                Button {
-                    recording.finish()
-                } label: {
-                    Image(systemName: "pause.fill")
-                        .font(.system(size: 16))
-                        .foregroundStyle(theme.composer.inputText)
-                        .frame(width: 40, height: 40)
-                        .diguesGlassCircle(.panel, interactive: true)
-                }
-                .accessibilityLabel("Stop and preview")
-                .offset(y: -98)
-            }
-        }
-        .buttonStyle(.plain)
-        .frame(width: 40, height: 40)
-        .offset(x: recording.slide.width * 0.2, y: recording.slide.height * 0.4)
     }
 
     /// While a link is typed by hand the panel keeps the previous one until typing pauses, so it doesn't flicker.

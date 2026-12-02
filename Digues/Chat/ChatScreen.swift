@@ -589,6 +589,7 @@ private struct ChatScreenContent: View {
         } else if store.chat?.canSend == true, store.hasReadDraft {
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
+                keyboardPresented: keyboardHold.isPresented,
                 onSendText: { text, mode, hidesLinkPreview, linkPreview in
                     await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
                 },

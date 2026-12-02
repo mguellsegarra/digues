@@ -67,6 +67,10 @@ extension DiguesMetrics {
         public static let actionBarSideInset: CGFloat = 16
         public static let actionBarButtonHeight: CGFloat = 44
         public static let readOnlyBarHeight: CGFloat = 40
+
+        static func insets(keyboardPresented: Bool, safeBottom: CGFloat) -> (horizontal: CGFloat, bottom: CGFloat) {
+            keyboardPresented ? (horizontalEdgeInset, 8) : (26, max(-10, 8 - safeBottom))
+        }
     }
 
     public enum List {
