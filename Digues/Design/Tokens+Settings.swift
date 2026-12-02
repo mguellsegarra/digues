@@ -13,6 +13,8 @@ extension DiguesMetrics {
         static let headerBottomPadding: CGFloat = 4
         /// Pulls the header up under the transparent nav bar so the avatar sits between the glass buttons.
         static let listTopMargin: CGFloat = -39
+        /// Profiles list: 36pt avatar, the row takes the list's own padding around it.
+        static let profileRowAvatarSize: CGFloat = 36
     }
 }
 

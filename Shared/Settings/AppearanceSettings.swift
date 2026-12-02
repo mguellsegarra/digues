@@ -33,6 +33,16 @@ struct AppearanceSettings: Codable, Hashable {
 
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 
+    /// A removed profile takes its conversation styles and their wallpaper galleries; the store then prunes
+    /// the photos nothing else uses.
+    mutating func forget(accountId: Int) {
+        let prefix = "\(accountId):"
+        chats = chats.filter { !$0.key.hasPrefix(prefix) }
+        if let gallery = wallpaperGallery?.filter({ !$0.key.hasPrefix(prefix) }) {
+            wallpaperGallery = gallery.isEmpty ? nil : gallery
+        }
+    }
+
     /// The stored background for a theme, or for one chat when `chat` is set.
     func background(_ preset: DiguesThemePreset, chat: String?) -> ChatBackground? {
         if let chat { return chats[chat]?.background }

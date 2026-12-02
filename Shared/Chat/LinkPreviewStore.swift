@@ -89,6 +89,12 @@ enum LinkPreviewStore {
         if hide { hidden = Array((hidden + [entry]).suffix(hiddenLimit)) }
         defaults.set(hidden, forKey: hiddenKey)
     }
+
+    /// Drops the entries of a removed profile.
+    static func forget(accountId: Int, in defaults: UserDefaults) {
+        guard let hidden = defaults.stringArray(forKey: hiddenKey) else { return }
+        defaults.set(hidden.filter { !$0.hasPrefix("\(accountId):") }, forKey: hiddenKey)
+    }
     /// New folder name: entries made by the old LinkPresentation loader have no description.
     nonisolated static let directory: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("LinkPreviewsOG", isDirectory: true)

@@ -99,6 +99,22 @@ final class AccountsLocationTests {
         #expect(try Data(contentsOf: db) == original)
     }
 
+    @Test func aWorkingProfileOpensNextToAnUnlistedDatabase() async throws {
+        let (support, group) = try makeDirs()
+        let shared = group.appending(path: "accounts")
+        let client = try CoreSession(directory: shared).client
+        let id = try await client.addAccount()
+        _ = try await client.request("add_pseudo_transport", [id, "listed@example.invalid"], as: CoreNull.self)
+        let unlisted = shared.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: unlisted, withIntermediateDirectories: true)
+        try Data("Existing account data".utf8).write(to: unlisted.appending(path: "dc.db"))
+
+        let opened = try await AccountsLocation.open(support: support, group: group)
+
+        #expect(opened.accountId == id)
+        #expect(FileManager.default.fileExists(atPath: unlisted.appending(path: "dc.db").path))
+    }
+
     @Test func aKnownInstallationWaitsForItsProfileWhileAFreshInstallCanOnboard() async throws {
         let (support, _) = try makeDirs()
         await #expect(throws: AccountsLocation.ProfileUnavailable.self) {

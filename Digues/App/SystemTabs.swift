@@ -8,6 +8,8 @@ struct SystemTabs: UIViewControllerRepresentable {
     @Binding var profile: SettingsProfile
     let chatRouter: TabRouter
     let unread: Int
+    /// Unread messages in the other profiles, on the Settings tab where they are listed.
+    let otherProfilesUnread: Int
     @Environment(AppModel.self) private var model
     @Environment(AppearanceStore.self) private var appearance
 
@@ -22,14 +24,17 @@ struct SystemTabs: UIViewControllerRepresentable {
         let settings = tab(
             String(localized: "Settings"), image: "gear", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
-        return TabNavigationController(contacts: people, chats: messages, settings: settings)
+        let tabs = TabNavigationController(contacts: people, chats: messages, settings: settings)
+        model.screens.tabs = tabs
+        return tabs
     }
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
         let theme = context.environment.diguesTheme
         tabs.view.tintColor = UIColor(theme.accent)
         tabs.showUnreadCount(
-            unread, background: UIColor(theme.chrome.tabBadgeBackground), text: UIColor(theme.chrome.tabBadgeText))
+            unread, otherProfiles: otherProfilesUnread, background: UIColor(theme.chrome.tabBadgeBackground),
+            text: UIColor(theme.chrome.tabBadgeText))
     }
 
     private func tab(_ title: String, image: String, router: TabRouter, root: some View) -> UINavigationController {
@@ -45,6 +50,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     let tabs = UITabBarController()
     private let root = UIViewController()
     private let chats: UINavigationController
+    private let settings: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
@@ -79,6 +85,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
         self.chats = chats
+        self.settings = settings
         super.init(nibName: nil, bundle: nil)
         tabs.viewControllers = [contacts, chats, settings]
         tabs.selectedViewController = chats
@@ -177,11 +184,21 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         offersProfileTransitions = canSwipe
     }
 
-    func showUnreadCount(_ count: Int, background: UIColor, text: UIColor) {
-        let item = chats.tabBarItem
-        item?.badgeColor = background
-        item?.setBadgeTextAttributes([.foregroundColor: text], for: .normal)
-        item?.badgeValue = count > 0 ? String(count) : nil
+    func showUnreadCount(_ count: Int, otherProfiles: Int = 0, background: UIColor, text: UIColor) {
+        for (item, count) in [(chats.tabBarItem, count), (settings.tabBarItem, otherProfiles)] {
+            item?.badgeColor = background
+            item?.setBadgeTextAttributes([.foregroundColor: text], for: .normal)
+            item?.badgeValue = count > 0 ? String(count) : nil
+        }
+        settings.tabBarItem.accessibilityValue =
+            otherProfiles > 0 ? String(localized: "\(otherProfiles) unread in other profiles") : nil
+    }
+
+    /// Every screen above the tab roots leaves now, without animation, so each runs what it does on leaving.
+    func closeDetails() {
+        view.window?.rootViewController?.dismiss(animated: false)
+        suspended = [:]
+        popToRootViewController(animated: false)
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {

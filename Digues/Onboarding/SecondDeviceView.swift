@@ -4,12 +4,15 @@ import SwiftUI
 /// "I already have a profile": copies an existing Delta Chat profile from another device.
 struct SecondDeviceView: View {
     @Environment(AppModel.self) private var model
-    @State private var code = ""
+    @State private var code: String
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
     @State private var working = false
     @State private var error: String?
     @FocusState private var codeFocused: Bool
+
+    /// `code` prefills the field with a code scanned elsewhere in the app.
+    init(code: String = "") { _code = State(initialValue: code) }
 
     var body: some View {
         Form {
@@ -93,7 +96,12 @@ struct SecondDeviceView: View {
         error = nil
         Task {
             do {
-                try await model.addSecondDevice(qr: trimmedCode)
+                // Next to a profile already in use the new one is added; on first run it finishes the pending setup.
+                if case .ready = model.phase {
+                    try await model.addSecondDeviceProfile(qr: trimmedCode)
+                } else {
+                    try await model.addSecondDevice(qr: trimmedCode)
+                }
             } catch {
                 self.error = error.localizedDescription
             }

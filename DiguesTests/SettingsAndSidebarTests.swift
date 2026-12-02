@@ -283,6 +283,8 @@ private actor SettingsSpyCore: CoreClient {
                 + "]"
         case "get_all_account_ids":
             json = "[1]"
+        case "is_configured":
+            json = "true"
         case "get_contacts":
             json =
                 "["

@@ -12,7 +12,9 @@ final class AppModel {
         case failed(String)
     }
 
-    private(set) var phase: Phase = .starting
+    private(set) var phase: Phase = .starting {
+        didSet { if case .ready(let accountId) = phase { screens.select(accountId: accountId) } }
+    }
     private var activeAccountId: Int? { if case .ready(let id) = phase { id } else { nil } }
     private(set) var session: CoreSession?
     /// nil until a scene reports it; a background refresh launch may never have one.
@@ -32,8 +34,17 @@ final class AppModel {
     private(set) var openChatSequence = 0
     /// Called on macOS when a clicked notification needs the main window brought forward.
     @ObservationIgnored var onActivateForNotification: (() -> Void)?
-    /// One profile setup at a time: both onboarding screens share the unfinished account.
+    /// One profile operation at a time: setup, switching and removal all move core's selected account.
     private(set) var isSettingUp = false
+    /// The account a setup is configuring, so Cancel can stop it.
+    private var settingUpAccountId: Int?
+    let profiles = ProfileStore()
+    /// What each app does on screen around a profile change.
+    let screens = ProfileScreens()
+    /// Notifications being built; a background refresh waits for them before iOS suspends the app.
+    @ObservationIgnored var notificationPosts: [UUID: Task<Void, Never>] = [:]
+    /// The Add Profile sheet of the iPhone, shown over whatever is open.
+    var addProfile: AddProfileRequest?
     /// Link that arrived before the profile was known.
     var queuedLink: DeepLink?
 
@@ -41,16 +52,21 @@ final class AppModel {
     let calls = CallManager()
     /// Set up at init, so a tap that cold-launches the app still reaches it.
     private let notificationTaps = NotificationTaps()
+    @ObservationIgnored private let defaults: UserDefaults
     private let withAccountRemoval: @MainActor (Int, () async throws -> Void) async throws -> Void
 
+    /// `defaults` holds what the app keeps per profile; hosted tests pass their own, never the real app's.
     init(
         client: (any CoreClient)? = nil,
+        defaults: UserDefaults = .standard,
         withAccountRemoval: @escaping @MainActor (Int, () async throws -> Void) async throws -> Void = { _, remove in
             try await remove()
         }
     ) {
         self.client = client
+        self.defaults = defaults
         self.withAccountRemoval = withAccountRemoval
+        if let client { profiles.attach(client) }
         notificationTaps.model = self
         if Self.supportsUserNotifications {
             UNUserNotificationCenter.current().delegate = notificationTaps
@@ -87,10 +103,18 @@ final class AppModel {
             // Before anything can make core write a text of its own.
             await StockStrings.apply(to: session.client)
             session.events.register { [weak self] in self?.notifyIfInactive($0) }
+            profiles.attach(session.client)
+            session.events.register { [profiles] in profiles.handle($0) }
             calls.attach(session)
+            #if os(iOS)
+                // A call names its profile only when there is more than one to tell apart.
+                calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
+            #endif
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             session.events.start()
             if let accountId {
+                // Before the first screen: Settings lists the profiles in its first frame.
+                await profiles.reload().value
                 phase = .ready(accountId: accountId)
                 reconcileIO()
                 #if DEBUG
@@ -101,7 +125,11 @@ final class AppModel {
                 await writeDebugInvite(session.client, accountId: accountId)
             } else {
                 #if DEBUG
-                    if ProcessInfo.processInfo.arguments.contains("-DiguesOfflineDemo") {
+                    if ProcessInfo.processInfo.arguments.contains("-DiguesDemoProfiles") {
+                        let accountId = try await makeDemoProfiles(session.client)
+                        await profiles.reload().value
+                        phase = .ready(accountId: accountId)
+                    } else if ProcessInfo.processInfo.arguments.contains("-DiguesOfflineDemo") {
                         phase = .ready(accountId: try await makeOfflineDemoAccount(session.client))
                     } else {
                         phase = .onboarding
@@ -145,9 +173,7 @@ final class AppModel {
         try await client.selectAccount(accountId: accountId)
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
-        phase = .ready(accountId: accountId)
-        reconcileIO()
-        await writeDebugInvite(client, accountId: accountId)
+        await show(accountId, client: client)
     }
 
     /// Joins an existing Delta Chat profile as a second device, from the QR the other device shows.
@@ -169,18 +195,59 @@ final class AppModel {
         try await client.selectAccount(accountId: accountId)
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
+        await show(accountId, client: client)
+    }
+
+    /// Selects another configured profile; its screens replace the current ones.
+    func switchAccount(to accountId: Int) async throws {
+        guard let client, activeAccountId != accountId else { return }
+        // A call keeps its own profile's screens and network; it ends before the profile changes.
+        guard calls.call == nil else {
+            throw OnboardingError(String(localized: "Finish the call before changing profiles."))
+        }
+        try beginProfileChange()
+        defer { isSettingUp = false }
+        // Loaded while the current screens stay up, so the new ones arrive complete.
+        await screens.prepare(accountId, client: client)
+        try await client.selectAccount(accountId: accountId)
+        publish(accountId)
+        await writeDebugInvite(client, accountId: accountId)
+    }
+
+    /// A switch asked from the profile list or the Chats menu; a failure shows as an alert.
+    func selectProfile(_ accountId: Int) {
+        guard !isSettingUp else { return }
+        run(LinkPrompt.Action(title: "") { [self] in try await switchAccount(to: accountId) })
+    }
+
+    /// Shows a profile core has already selected: after a setup, or as the one left after a removal.
+    private func show(_ accountId: Int, client: any CoreClient) async {
+        await profiles.reload().value
+        await screens.prepare(accountId, client: client)
+        addProfile = nil
+        publish(accountId)
+        await writeDebugInvite(client, accountId: accountId)
+    }
+
+    private func publish(_ accountId: Int) {
+        leaveOpenScreens(for: accountId)
         phase = .ready(accountId: accountId)
         reconcileIO()
     }
 
-    /// Selects another configured profile (a link that names it); the main tabs restart for it.
-    func switchAccount(to accountId: Int) async throws {
-        guard let client else { return }
-        try beginProfileChange()
-        defer { isSettingUp = false }
-        try await client.selectAccount(accountId: accountId)
-        phase = .ready(accountId: accountId)
-        reconcileIO()
+    /// Nothing of the outgoing profile outlives its screens: they close (a chat saves its draft as it leaves), and
+    /// prompts or routes meant for it are dropped.
+    private func leaveOpenScreens(for destination: Int?) {
+        screens.leave()
+        linkPrompt = nil
+        if chatToOpen?.accountId != destination { chatToOpen = nil }
+    }
+
+    /// Closes the Add Profile sheet; a setup still running is stopped and cleans up after itself.
+    func cancelAddProfile() {
+        addProfile = nil
+        guard let client, let accountId = settingUpAccountId else { return }
+        Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: CoreNull.self) }
     }
 
     /// Summary of a configured profile, for Settings → Profiles.
@@ -228,22 +295,64 @@ final class AppModel {
         guard let client else { return }
         try beginProfileChange()
         defer { isSettingUp = false }
-        let accountId = try await AccountSelection.add(in: client, replacing: activeAccountId) { accountId in
+        let accountId = try await add(in: client) { accountId in
             try await client.setConfig(accountId: accountId, key: "displayname", value: name)
             try await client.addTransportFromQR(accountId: accountId, qr: relay.accountQR)
         }
-        AccountsLocation.rememberConfiguredProfile()
-        phase = .ready(accountId: accountId)
-        reconcileIO()
-        await writeDebugInvite(client, accountId: accountId)
+        await show(accountId, client: client)
     }
+
+    /// Adds a profile from an invite, like Parla GTK: a relay code makes the profile on that relay; a contact,
+    /// group or channel invite makes a chatmail profile, joins with it and opens the chat.
+    func createAdditionalProfile(inviteCode code: String) async throws {
+        guard let client else { return }
+        try beginProfileChange()
+        defer { isSettingUp = false }
+        let joined = Joined()
+        let accountId = try await add(in: client) { accountId in
+            switch try await client.checkQR(accountId: accountId, qr: code).kind {
+            case "account", "login":
+                try await client.addTransportFromQR(accountId: accountId, qr: code)
+            case "askVerifyContact", "askVerifyGroup", "askJoinBroadcast":
+                try await client.addTransportFromQR(accountId: accountId, qr: ChatmailRelay.all[0].accountQR)
+                await joined.set(try await client.request("secure_join", [accountId, code], as: Int.self))
+            default:
+                throw OnboardingError(String(localized: "This code can't create a profile."))
+            }
+        }
+        await show(accountId, client: client)
+        if let chatId = joined.chatId { requestOpenChat(PendingChat(accountId: accountId, chatId: chatId)) }
+    }
+
+    /// The chat an invite joined, handed out of the setup closure.
+    @MainActor private final class Joined {
+        var chatId: Int?
+        func set(_ chatId: Int) { self.chatId = chatId }
+    }
+
+    /// Adds and configures an account next to the profile on screen; a failed or cancelled setup removes it again.
+    private func add(in client: any CoreClient, configure: @escaping @Sendable (Int) async throws -> Void) async throws -> Int {
+        // The new profile's screens replace the ones the call belongs to.
+        guard calls.call == nil else {
+            throw OnboardingError(String(localized: "Finish the call before changing profiles."))
+        }
+        defer { settingUpAccountId = nil }
+        let accountId = try await AccountSelection.add(in: client, replacing: activeAccountId) { [weak self] accountId in
+            await self?.noteSetup(of: accountId)
+            try await configure(accountId)
+        }
+        AccountsLocation.rememberConfiguredProfile()
+        return accountId
+    }
+
+    private func noteSetup(of accountId: Int) { settingUpAccountId = accountId }
 
     /// Adds an existing profile as a second device from Settings and switches to it.
     func addSecondDeviceProfile(qr: String) async throws {
         guard let client else { return }
         try beginProfileChange()
         defer { isSettingUp = false }
-        let accountId = try await AccountSelection.add(in: client, replacing: activeAccountId) { accountId in
+        let accountId = try await add(in: client) { accountId in
             let kind = try await client.checkQR(accountId: accountId, qr: qr).kind
             guard kind == "backup2" else {
                 throw OnboardingError(
@@ -253,35 +362,65 @@ final class AppModel {
             }
             try await client.getBackup(accountId: accountId, qr: qr)
         }
-        AccountsLocation.rememberConfiguredProfile()
-        phase = .ready(accountId: accountId)
-        reconcileIO()
+        await show(accountId, client: client)
     }
 
     /// Deletes a profile. If it was active, switches to another configured profile or returns to onboarding.
     func deleteAccount(_ accountId: Int) async throws {
         guard let client else { return }
+        // Removing stops the profile's network, and replacing the screens would take the call's.
+        guard calls.call == nil else {
+            throw OnboardingError(String(localized: "Finish the call before changing profiles."))
+        }
         try beginProfileChange()
         defer {
             isSettingUp = false
             handleQueuedLink()
         }
         let wasActive = activeAccountId == accountId
-        if wasActive { phase = .starting }
+        // Read while the profile still exists: what the app keeps about its files is keyed by their folder.
+        let blobs = (try? await client.request("get_blob_dir", [accountId], as: String?.self)) ?? nil
+        #if os(iOS)
+            // The iPhone shows the next profile first, loaded, so no empty screen stands in while core deletes this one.
+            let next = wasActive ? profiles.profiles.first { $0.id != accountId }?.id : nil
+        #else
+            let next: Int? = nil
+        #endif
+        if let next {
+            await screens.prepare(next, client: client)
+            try await client.selectAccount(accountId: next)
+            publish(next)
+        } else if wasActive {
+            leaveOpenScreens(for: nil)
+            phase = .starting
+        }
         do {
             try await withAccountRemoval(accountId) { try await client.removeAccount(accountId: accountId) }
         } catch {
-            if wasActive { phase = .failed(error.localizedDescription) }
+            // With the next profile already on screen, the alert reports it; the profile is still listed.
+            if wasActive, next == nil { phase = .failed(error.localizedDescription) }
             throw error
         }
         if pendingAccountId == accountId { pendingAccountId = nil }
-        guard wasActive else { return }
+        // What the app kept about the profile outside core goes with it.
+        screens.forget(accountId: accountId, files: blobs.map { URL(filePath: $0) }, in: defaults)
+        ChatListStore.forget(accountId: accountId, in: defaults)
+        LinkPreviewStore.forget(accountId: accountId, in: defaults)
+        clearDeliveredNotifications(accountId: accountId)
+        if chatToOpen?.accountId == accountId { chatToOpen = nil }
+        await profiles.reload().value
+        if let next { await writeDebugInvite(client, accountId: next) }
+        guard wasActive, next == nil else { return }
         do {
             if let fallback = try await AccountSelection.restore(in: client) {
+                await screens.prepare(fallback, client: client)
                 phase = .ready(accountId: fallback)
+                await writeDebugInvite(client, accountId: fallback)
             } else {
                 AccountsLocation.clearConfiguredProfile()
                 phase = .onboarding
+                // No profile is left to invite to: this only deletes the file.
+                await writeDebugInvite(client, accountId: accountId)
             }
             reconcileIO()
         } catch {
@@ -313,10 +452,13 @@ final class AppModel {
     /// Test peers (scripts/test-peer) read this to secure-join the simulator profile without scanning a QR code.
     private func writeDebugInvite(_ client: any CoreClient, accountId: Int) async {
         #if DEBUG
-            if let invite = try? await client.getChatSecurejoinQRCode(accountId: accountId),
-                let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
-            {
-                try? invite.write(to: docs.appending(path: "invite.txt"), atomically: true, encoding: .utf8)
+            guard let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+            let file = docs.appending(path: "invite.txt")
+            if let invite = try? await client.getChatSecurejoinQRCode(accountId: accountId) {
+                try? invite.write(to: file, atomically: true, encoding: .utf8)
+            } else {
+                // Never leave the invite of another profile for a peer to join.
+                try? FileManager.default.removeItem(at: file)
             }
         #endif
     }
@@ -400,6 +542,32 @@ final class AppModel {
             _ = try? await client.request("create_broadcast", [accountId, "Release Notes"], as: Int.self)
         }
 
+        /// Three offline profiles, the second with unread messages: screenshots of the switcher without a relay.
+        private func makeDemoProfiles(_ client: RPCClient) async throws -> Int {
+            var ids: [Int] = []
+            for (name, address, unread) in [
+                ("Anna", "anna@nine.testrun.org", 0), ("Feina", "anna.feina@chatmail.cat", 3),
+                ("Club", "club@arcanechat.me", 0),
+            ] {
+                let id = try await client.addAccount()
+                _ = try await client.request("add_pseudo_transport", [id, address], as: CoreNull.self)
+                try await client.setConfig(accountId: id, key: "displayname", value: name)
+                for index in 0..<max(unread, 1) {
+                    _ = try await client.addDeviceMessage(
+                        accountId: id, label: "digues-demo-\(index)", text: "Welcome to Digues.")
+                }
+                if unread == 0 {
+                    for chat in try await client.getChatlistEntries(accountId: id) {
+                        try await client.marknoticedChat(accountId: id, chatId: chat)
+                    }
+                }
+                ids.append(id)
+            }
+            guard let first = ids.first else { throw CoreError.invalidResponse }
+            try await client.selectAccount(accountId: first)
+            return first
+        }
+
         /// Debug seed for screenshots of outgoing bubbles: needs a configured profile (Saved Messages needs an address).
         private func seedOutgoing(_ client: RPCClient, accountId: Int) async throws {
             let selfChat = try await client.request("create_chat_by_contact_id", [accountId, 1], as: Int.self)  // 1 = self
@@ -410,6 +578,12 @@ final class AppModel {
                 text: "A longer outgoing message wraps onto a second line, and the time and checks follow the last line.")
         }
     #endif
+}
+
+/// Opens the Add Profile sheet: on its choices, or straight on the transfer with a scanned second-device code.
+struct AddProfileRequest: Identifiable {
+    let id = UUID()
+    var backupCode: String?
 }
 
 nonisolated enum AccountSelection {

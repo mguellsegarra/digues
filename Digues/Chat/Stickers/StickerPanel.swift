@@ -585,6 +585,13 @@ private struct GifPage: View {
         origin = frames[id].map { ($0, path, .now) }
     }
 
+    /// Drops a take-off and a copy in the air: their chat is going away.
+    static func cancel() {
+        origin = nil
+        window?.isHidden = true
+        window = nil
+    }
+
     /// Flies the sticker sent within the last two seconds onto `target` (screen coordinates); false when there is none,
     /// and the row then shows as usual. Each take-off is used once.
     static func fly(to target: CGRect, over view: UIView, arrived: @escaping () -> Void) -> Bool {

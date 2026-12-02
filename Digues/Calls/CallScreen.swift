@@ -47,6 +47,12 @@ struct CallScreen: View {
             status
                 .font(DiguesTypography.callStatus)
                 .foregroundStyle(.secondary)
+            if let profile = call.profile {
+                Text(verbatim: profile)
+                    .font(DiguesTypography.callStatus)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)

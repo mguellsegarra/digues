@@ -37,7 +37,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     var id: String { name }
 }
 
-/// The stickers on this device, in Parla's flat folder format. Not per profile: a sticker is a file, not an id.
+/// The stickers on this device, in Parla's flat folder format. The packs and their order are not per profile:
+/// a sticker is a file, not an id. What was sent recently is.
 @MainActor @Observable final class StickerLibrary {
     static let shared = StickerLibrary(
         directory: URL.applicationSupportDirectory.appending(path: "Stickers", directoryHint: .isDirectory))
@@ -52,6 +53,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     static let orderKey = "stickerPackOrder"
     static let recentKey = "recentStickers"
+    /// Where the selected profile's recents are stored; the bare key until a profile is selected.
+    @ObservationIgnored private var recentKey = StickerLibrary.recentKey
     /// Settings → Stickers and Emoji → Dynamic Pack Order: sending a sticker moves its pack to the top. On by default.
     static let dynamicOrderKey = "stickerDynamicPackOrder"
     static let recentLimit = 20
@@ -59,7 +62,20 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     init(directory: URL, defaults: UserDefaults = .standard) {
         self.directory = directory
         self.defaults = defaults
-        recent = defaults.stringArray(forKey: Self.recentKey) ?? []
+        recent = defaults.stringArray(forKey: recentKey) ?? []
+    }
+
+    static func recentKey(_ accountId: Int) -> String { "\(recentKey).\(accountId)" }
+
+    /// Recents follow the profile on screen.
+    func select(accountId: Int) {
+        recentKey = Self.recentKey(accountId)
+        // Recents from before profiles had their own go to the first profile that opens.
+        if let shared = defaults.stringArray(forKey: Self.recentKey) {
+            if defaults.object(forKey: recentKey) == nil { defaults.set(shared, forKey: recentKey) }
+            defaults.removeObject(forKey: Self.recentKey)
+        }
+        recent = defaults.stringArray(forKey: recentKey) ?? []
     }
 
     /// Recently sent stickers that are still in the library.
@@ -73,9 +89,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     /// Remembers a sent sticker and, with Dynamic Pack Order on, moves its pack to the top. Both show the next time the
     /// panel opens (`applyStoredOrder`), so the grid never moves under the finger.
     func noteSent(_ sticker: Sticker) {
-        let stored = defaults.stringArray(forKey: Self.recentKey) ?? []
+        let stored = defaults.stringArray(forKey: recentKey) ?? []
         let recent = [sticker.fileName] + stored.filter { $0 != sticker.fileName }
-        defaults.set(Array(recent.prefix(Self.recentLimit)), forKey: Self.recentKey)
+        defaults.set(Array(recent.prefix(Self.recentLimit)), forKey: recentKey)
         if defaults.object(forKey: Self.dynamicOrderKey) as? Bool ?? true {
             let names = storedOrder.isEmpty ? packs.map(\.name) : storedOrder
             defaults.set([sticker.pack] + names.filter { $0 != sticker.pack }, forKey: Self.orderKey)
@@ -84,7 +100,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     /// Publishes what `noteSent` stored; synchronous, so the panel's first frame already has it.
     func applyStoredOrder() {
-        let stored = defaults.stringArray(forKey: Self.recentKey) ?? []
+        let stored = defaults.stringArray(forKey: recentKey) ?? []
         if recent != stored { recent = stored }
         let ordered = Self.ordered(packs, by: storedOrder)
         if ordered != packs { packs = ordered }
@@ -92,7 +108,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     func clearRecent() {
         recent = []
-        defaults.removeObject(forKey: Self.recentKey)
+        defaults.removeObject(forKey: recentKey)
     }
 
     /// Settings' drag to reorder.
@@ -122,7 +138,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         reloads.run { [weak self] in
             guard let self else { return }
             let scanned = await Self.scan(directory)
-            recent = defaults.stringArray(forKey: Self.recentKey) ?? []
+            recent = defaults.stringArray(forKey: recentKey) ?? []
             packs = Self.ordered(scanned, by: storedOrder)
         }
     }

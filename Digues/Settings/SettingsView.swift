@@ -8,6 +8,7 @@ struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
     @Environment(\.diguesTheme) private var theme
+    @Environment(AppModel.self) private var model
     @Binding var profile: SettingsProfile
     @Environment(\.tabRouter) private var router
     @State private var editing = false
@@ -20,6 +21,8 @@ struct SettingsView: View {
     @State private var photo: PhotosPickerItem?
     @State private var pickingPhoto = false
     @State private var headerScrolledAway = false
+    /// The profile a swipe asked to remove, until the alert is answered.
+    @State private var removal: Profile?
 
     var body: some View {
         List {
@@ -40,6 +43,27 @@ struct SettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .rootTabBarHidden(editing)
+        .alert(
+            Text("Remove \(removal?.address ?? "")?"),
+            isPresented: Binding {
+                removal != nil
+            } set: {
+                if !$0 { removal = nil }
+            },
+            presenting: removal
+        ) { profile in
+            Button("Remove Profile", role: .destructive) {
+                model.run(
+                    LinkPrompt.Action(title: "") { [model] in
+                        try await model.deleteAccount(profile.id)
+                    })
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text(
+                "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back."
+            )
+        }
         .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }
@@ -97,12 +121,24 @@ struct SettingsView: View {
                 }
             }
         }
+        ProfilesSection(accountId: accountId) { removal = $0 }
         Section {
+            // With one profile there is no Profiles section yet, so adding one starts here.
+            if model.profiles.profiles.count < 2 {
+                Button {
+                    model.addProfile = AddProfileRequest()
+                } label: {
+                    SettingsRow(title: "Add Profile", icon: "plus", color: .blue)
+                }
+                .buttonStyle(.plain)
+            }
             TabNavigationLink {
                 AddSecondDeviceView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(title: "Link a Device", icon: "laptopcomputer.and.iphone", color: .green)
             }
+            // Offering the profile to another device stops its network, and with it the call.
+            .disabled(model.calls.call?.accountId == accountId)
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId)
             } label: {

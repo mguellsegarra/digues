@@ -34,7 +34,9 @@ extension AppModel {
             let chatId = event.chatId, let msgId = event.msgId
         else { return }
         let accountId = event.contextId
-        Task {
+        let post = UUID()
+        notificationPosts[post] = Task {
+            defer { notificationPosts[post] = nil }
             do {
                 let chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
                 if chat.isMuted { return }
@@ -46,6 +48,8 @@ extension AppModel {
                 guard fresh > 0 else { return }
                 let content = UNMutableNotificationContent()
                 content.title = info.chatName
+                // With one profile the banner stays as it was; with more it names the one that got the message.
+                if profiles.profiles.count > 1, let profile = profiles.name(of: accountId) { content.subtitle = profile }
                 if NotificationPreferences.showsPreview() {
                     content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)]
                         .compactMap { $0 }.joined(separator: ": ")
@@ -59,7 +63,7 @@ extension AppModel {
                 }
                 content.threadIdentifier = "\(accountId)-\(chatId)"
                 content.userInfo = ["accountId": accountId, "chatId": chatId]
-                let shown = await withAvatar(content, chat: chat, sender: info.summaryPrefix, thread: content.threadIdentifier)
+                let shown = await withAvatar(content, accountId: accountId, chat: chat, sender: info.summaryPrefix)
                 try await UNUserNotificationCenter.current().add(
                     UNNotificationRequest(identifier: "\(accountId)-\(msgId)", content: shown, trigger: nil))
             } catch {
@@ -70,26 +74,9 @@ extension AppModel {
 
     /// Shows the chat's picture instead of the app icon, on the iPhone, its paired watch and the Mac.
     private func withAvatar(
-        _ content: UNMutableNotificationContent, chat: ChatInfo, sender: String?, thread: String
+        _ content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: String?
     ) async -> UNNotificationContent {
-        let photo = await Self.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
-        let image = photo.map { INImage(imageData: $0) }
-        let isGroup = chat.chatType != "Single"
-        let person = INPerson(
-            personHandle: INPersonHandle(value: thread, type: .unknown), nameComponents: nil,
-            displayName: isGroup ? sender : chat.name, image: isGroup ? nil : image, contactIdentifier: nil,
-            customIdentifier: thread)
-        let me = INPerson(
-            personHandle: INPersonHandle(value: "me", type: .unknown), nameComponents: nil, displayName: nil, image: nil,
-            contactIdentifier: nil, customIdentifier: nil, isMe: true)
-        let intent = INSendMessageIntent(
-            recipients: isGroup ? [me, person] : nil, outgoingMessageType: .outgoingMessageText, content: content.body,
-            speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: chat.name) : nil,
-            conversationIdentifier: thread, serviceName: nil, sender: person, attachments: nil)
-        #if os(iOS)
-            // macOS has no group picture on the intent; its group notifications keep the app icon.
-            if isGroup { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
-        #endif
+        let intent = await messageNotificationIntent(for: content, accountId: accountId, chat: chat, sender: sender)
         let interaction = INInteraction(intent: intent, response: nil)
         interaction.direction = .incoming
         do {
@@ -101,19 +88,56 @@ extension AppModel {
         }
     }
 
+    func messageNotificationIntent(
+        for content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: String?
+    ) async -> INSendMessageIntent {
+        let thread = content.threadIdentifier
+        let photo = await Self.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
+        let image = photo.map { INImage(imageData: $0) }
+        let isGroup = chat.chatType != "Single"
+        let person = INPerson(
+            personHandle: INPersonHandle(value: thread, type: .unknown), nameComponents: nil,
+            displayName: isGroup ? sender : chat.name, image: isGroup ? nil : image, contactIdentifier: nil,
+            customIdentifier: thread)
+        let me = INPerson(
+            // Each profile is its own "me": the system must not merge their conversations.
+            personHandle: INPersonHandle(value: "me-\(accountId)", type: .unknown), nameComponents: nil, displayName: nil,
+            image: nil,
+            contactIdentifier: nil, customIdentifier: nil, isMe: true)
+        // The intent replaces the content's own subtitle with its conversation name, so the profile travels there:
+        // alone under a contact's name, after the group's name in a group.
+        let profile = content.subtitle.isEmpty ? nil : content.subtitle
+        let conversation = isGroup ? [chat.name, profile].compactMap { $0 }.joined(separator: " · ") : profile
+        let intent = INSendMessageIntent(
+            recipients: conversation == nil ? nil : [me, person], outgoingMessageType: .outgoingMessageText,
+            content: content.body, speakableGroupName: conversation.map { INSpeakableString(spokenPhrase: $0) },
+            conversationIdentifier: thread, serviceName: nil, sender: person, attachments: nil)
+        #if os(iOS)
+            // macOS has no group picture on the intent; its group notifications keep the app icon.
+            if isGroup { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
+        #endif
+        return intent
+    }
+
     @concurrent
     private static func imageData(atPath path: String?) async -> Data? {
         guard let path else { return nil }
         return try? Data(contentsOf: URL(filePath: path))
     }
 
-    func clearDeliveredNotifications(accountId: Int, chatId: Int) {
+    /// Clears the delivered notifications of one chat, or of a whole profile when `chatId` is nil.
+    func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil) {
         guard Self.supportsUserNotifications else { return }
-        let thread = "\(accountId)-\(chatId)"
+        let thread = "\(accountId)-" + (chatId.map(String.init) ?? "")
         Task {
             let center = UNUserNotificationCenter.current()
             let notifications = await center.deliveredNotifications()
-            let ids = notifications.filter { $0.request.content.threadIdentifier == thread }.map(\.request.identifier)
+            let ids =
+                notifications.filter {
+                    let id = $0.request.content.threadIdentifier
+                    return chatId == nil ? id.hasPrefix(thread) : id == thread
+                }
+                .map(\.request.identifier)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }

@@ -83,26 +83,67 @@ struct ChatListView: View {
         content().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
     }
 
+    private var title: some View {
+        // Every state stays laid out and only crossfades, so the title keeps one width and the bar never re-centres it.
+        ZStack {
+            titleLayer(visible: store.connection == nil) { Text("Chats") }
+            ForEach(ChatListStore.Connection.allCases, id: \.self) { connection in
+                titleLayer(visible: store.connection == connection) {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
+                        Text(connection.title)
+                    }
+                }
+            }
+        }
+        .font(DiguesTypography.navTitle)
+        .lineLimit(1)
+        .animation(.easeInOut(duration: 0.25), value: store.connection)
+    }
+
+    /// The profiles in core's order: a checkmark on the one shown, and the unread count of another in place of its address.
+    @ViewBuilder private func profileMenu(_ profiles: [Profile]) -> some View {
+        ForEach(profiles) { profile in
+            let isActive = profile.id == store.accountId
+            Button {
+                model.selectProfile(profile.id)
+            } label: {
+                Text(profile.name)
+                if !isActive, profile.unread > 0 {
+                    Text("\(profile.unread) unread messages")
+                } else {
+                    Text(profile.address)
+                }
+                if isActive { Image(systemName: "checkmark") }
+            }
+        }
+        Divider()
+        Button("Add Profile", systemImage: "plus") { model.addProfile = AddProfileRequest() }
+    }
+
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
     /// safe area without animation and the rows jump. The items draw their own glass so they leave without an empty
     /// capsule fading behind.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            // Every state stays laid out and only crossfades, so the title keeps one width and the bar never re-centres it.
-            ZStack {
-                titleLayer(visible: store.connection == nil) { Text("Chats") }
-                ForEach(ChatListStore.Connection.allCases, id: \.self) { connection in
-                    titleLayer(visible: store.connection == connection) {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
-                            Text(connection.title)
+            let profiles = model.profiles.profiles
+            Group {
+                // From two profiles on, the title opens the switcher.
+                if profiles.count > 1 {
+                    Menu {
+                        profileMenu(profiles)
+                    } label: {
+                        HStack(spacing: 4) {
+                            title
+                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                         }
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
                     }
+                    .accessibilityLabel("Switch Profile")
+                } else {
+                    title
                 }
             }
-            .font(DiguesTypography.navTitle)
-            .lineLimit(1)
-            .animation(.easeInOut(duration: 0.25), value: store.connection)
             .opacity(searchActive ? 0 : 1)
             .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
             .accessibilityHidden(searchActive)
@@ -331,7 +372,7 @@ struct ChatListContent: View {
                 ContentUnavailableView {
                     Label("Couldn't load chats", systemImage: "exclamationmark.triangle")
                 } actions: {
-                    Button("Retry", action: store.reload)
+                    Button("Retry") { store.reload() }
                 }
             } else if store.isLoaded, rows.isEmpty {
                 ContentUnavailableView(

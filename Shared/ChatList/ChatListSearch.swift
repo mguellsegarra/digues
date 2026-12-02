@@ -48,15 +48,17 @@ import Observation
     private let client: any CoreClient
     private let accountId: Int
     private let defaults: UserDefaults
-    private var recentKey: String { "recentSearchChats.\(accountId)" }
+    private var recentKey: String { Self.recentKey(accountId) }
     private static let pageSize = 32
 
     init(client: any CoreClient, accountId: Int, defaults: UserDefaults = .standard) {
         self.client = client
         self.accountId = accountId
         self.defaults = defaults
-        recentIDs = defaults.array(forKey: "recentSearchChats.\(accountId)") as? [Int] ?? []
+        recentIDs = defaults.array(forKey: Self.recentKey(accountId)) as? [Int] ?? []
     }
+
+    static func recentKey(_ accountId: Int) -> String { "recentSearchChats.\(accountId)" }
 
     func restart() {
         revision += 1

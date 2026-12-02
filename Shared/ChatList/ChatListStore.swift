@@ -72,6 +72,12 @@ final class ChatListStore {
 
     static func archiveHiddenKey(_ accountId: Int) -> String { "archiveHidden.\(accountId)" }
 
+    /// Drops what the chat list and its search remember about a removed profile.
+    static func forget(accountId: Int, in defaults: UserDefaults) {
+        defaults.removeObject(forKey: archiveHiddenKey(accountId))
+        defaults.removeObject(forKey: ChatListSearch.recentKey(accountId))
+    }
+
     func handle(_ event: CoreEvent) {
         guard event.contextId == accountId || event.kind == .overflow else { return }
         switch event.kind {
@@ -122,7 +128,8 @@ final class ChatListStore {
         }
     }
 
-    func reload() { reloader.run { await self.load() } }
+    @discardableResult
+    func reload() -> Task<Void, Never> { reloader.run { await self.load() } }
 
     func item(_ id: Int) -> ChatListItem? { rows.lazy.compactMap(\.chat).first { $0.id == id } }
 

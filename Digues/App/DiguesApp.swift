@@ -12,6 +12,7 @@ struct DiguesApp: App {
                 .environment(model)
                 .environment(appearance)
                 .task {
+                    model.screens.appearance = appearance
                     await appearance.prepareWallpapers()
                     await model.start()
                     guard case .ready = model.phase else { return }

@@ -14,6 +14,8 @@ final class Call: Identifiable {
     let accountId: Int
     let chatId: Int
     let name: String
+    /// The profile an incoming call reached, when there are several to tell apart.
+    let profile: String?
     let avatarPath: String?
     let direction: Direction
     let hasVideo: Bool
@@ -27,11 +29,13 @@ final class Call: Identifiable {
     fileprivate(set) var isSpeakerOn: Bool
 
     fileprivate init(
-        accountId: Int, chat: ChatInfo, direction: Direction, hasVideo: Bool, messageId: Int?, offer: String?
+        accountId: Int, chat: ChatInfo, direction: Direction, hasVideo: Bool, messageId: Int?, offer: String?,
+        profile: String? = nil
     ) {
         self.accountId = accountId
         chatId = chat.id
         name = chat.name
+        self.profile = profile
         avatarPath = chat.profileImage
         self.direction = direction
         self.hasVideo = hasVideo
@@ -52,6 +56,8 @@ final class CallManager: NSObject {
     var failure: String?
     /// The call started or ended; core's network must keep running during a call, even in the background.
     @ObservationIgnored var onCallChanged: (() -> Void)?
+    /// The name of a profile, or nil when there is only one and nothing to tell apart.
+    @ObservationIgnored var profileName: ((Int) -> String?)?
 
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var setupTask: Task<Void, Never>?
@@ -61,6 +67,8 @@ final class CallManager: NSObject {
     private let audio = RTCAudioSession.sharedInstance()
     /// What the caller hears while the other side rings.
     @ObservationIgnored private var ringback: AVAudioPlayer?
+    /// Incoming calls whose chat is still being read, as "account-message"; one that ends meanwhile never rings.
+    @ObservationIgnored private var pendingRings: Set<String> = []
 
     override init() {
         #if targetEnvironment(simulator)
@@ -273,12 +281,16 @@ final class CallManager: NSObject {
                 }
             }
         case .incomingCallAccepted:
+            if event.fromThisDevice == false, let messageId = event.msgId {
+                pendingRings.remove("\(event.contextId)-\(messageId)")
+            }
             // Answered on another device of this profile.
             guard let call, call.accountId == event.contextId, call.messageId == event.msgId, event.fromThisDevice == false
             else { return }
             provider?.reportCall(with: call.id, endedAt: nil, reason: .answeredElsewhere)
             finish(call, tellCore: false)
         case .callEnded:
+            if let messageId = event.msgId { pendingRings.remove("\(event.contextId)-\(messageId)") }
             guard let call, call.accountId == event.contextId, call.messageId == event.msgId else { return }
             provider?.reportCall(with: call.id, endedAt: nil, reason: .remoteEnded)
             finish(call, tellCore: false)
@@ -290,12 +302,15 @@ final class CallManager: NSObject {
     /// A second call while one is going on keeps ringing elsewhere until core ends it as missed.
     private func ring(accountId: Int, chatId: Int, messageId: Int, offer: String, video: Bool) {
         guard call == nil, let client else { return }
+        let ring = "\(accountId)-\(messageId)"
+        pendingRings.insert(ring)
         Task {
-            let chat: ChatInfo
-            do { chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId) } catch { return }
-            guard self.call == nil else { return }
+            let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
+            guard pendingRings.remove(ring) != nil, let chat, self.call == nil else { return }
+            let profile = profileName?(accountId)
             let call = Call(
-                accountId: accountId, chat: chat, direction: .incoming, hasVideo: video, messageId: messageId, offer: offer)
+                accountId: accountId, chat: chat, direction: .incoming, hasVideo: video, messageId: messageId, offer: offer,
+                profile: profile)
             self.call = call
             onCallChanged?()
             guard let provider else {
@@ -304,7 +319,7 @@ final class CallManager: NSObject {
             }
             let update = CXCallUpdate()
             update.remoteHandle = CXHandle(type: .generic, value: chat.name)
-            update.localizedCallerName = chat.name
+            update.localizedCallerName = profile.map { "\(chat.name) (\($0))" } ?? chat.name
             update.hasVideo = video
             update.supportsHolding = false
             update.supportsGrouping = false

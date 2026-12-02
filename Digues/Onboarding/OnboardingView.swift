@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Chatmail onboarding: pick a name and a relay, get an address. Same flow as Parla GTK.
 struct OnboardingView: View {
+    /// Add Profile: the same form in a sheet over a profile already in use, without the welcome.
+    var isSheet = false
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @State private var name = ""
@@ -12,28 +14,8 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    VStack(spacing: 12) {
-                        // The app icon's glyph, in its plum-to-violet gradient.
-                        Image("DeltaGlyph")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(height: 84)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
-                                    startPoint: .bottomLeading, endPoint: .topTrailing)
-                            )
-                            .accessibilityHidden(true)
-                        Text("Welcome to Digues")
-                            .font(DiguesTypography.onboardingTitle)
-                        Text("Private chat over email. Pick a name and a relay to get your address.")
-                            .font(DiguesTypography.onboardingSubtitle)
-                            .multilineTextAlignment(.center)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                if !isSheet {
+                    welcome
                 }
 
                 Section("Your name") {
@@ -71,12 +53,47 @@ struct OnboardingView: View {
 
                 Section {
                     NavigationLink("I Already Have a Profile") { SecondDeviceView() }
-                        .foregroundStyle(theme.accent)
-                        .disabled(model.isSettingUp)
+                    if isSheet {
+                        NavigationLink("Use Invite Code") { InviteCodeView() }
+                    }
                 }
+                .foregroundStyle(theme.accent)
+                .disabled(model.isSettingUp)
             }
             .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(isSheet ? Text("Add Profile") : Text(verbatim: ""))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if isSheet {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.cancelAddProfile() } }
+                }
+            }
+        }
+    }
+
+    private var welcome: some View {
+        Section {
+            VStack(spacing: 12) {
+                // The app icon's glyph, in its plum-to-violet gradient.
+                Image("DeltaGlyph")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 84)
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
+                            startPoint: .bottomLeading, endPoint: .topTrailing)
+                    )
+                    .accessibilityHidden(true)
+                Text("Welcome to Digues")
+                    .font(DiguesTypography.onboardingTitle)
+                Text("Private chat over email. Pick a name and a relay to get your address.")
+                    .font(DiguesTypography.onboardingSubtitle)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .listRowBackground(Color.clear)
         }
     }
 
@@ -89,7 +106,12 @@ struct OnboardingView: View {
         error = nil
         Task {
             do {
-                try await model.createChatmailProfile(name: name.trimmingCharacters(in: .whitespaces), relay: relay)
+                let name = name.trimmingCharacters(in: .whitespaces)
+                if isSheet {
+                    try await model.createAdditionalProfile(name: name, relay: relay)
+                } else {
+                    try await model.createChatmailProfile(name: name, relay: relay)
+                }
             } catch {
                 self.error = error.localizedDescription
             }

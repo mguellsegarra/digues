@@ -95,7 +95,7 @@ extension AppModel {
     @discardableResult
     func openChat(accountId: Int, chatId: Int) async -> Bool {
         // The profile can change while core answers, so it is read after the await.
-        guard let client, await Self.chatExists(client, accountId: accountId, chatId: chatId),
+        guard let client, let info = await Self.existingChat(client, accountId: accountId, chatId: chatId),
             case .ready(let current) = phase
         else { return false }
         let chat = PendingChat(accountId: accountId, chatId: chatId)
@@ -103,10 +103,11 @@ extension AppModel {
             requestOpenChat(chat)
             return true
         }
-        // Never switch profiles because a link said so: ask first.
+        // Never switch profiles because a link said so: ask first, naming the chat and its profile.
         linkPrompt = LinkPrompt(
             title: String(localized: "Open Chat in Another Profile?"),
-            message: String(localized: "This link opens a chat in a different profile."),
+            message: profiles.name(of: accountId).map { String(localized: "\u{201C}\(info.name)\u{201D} is in \($0).") }
+                ?? String(localized: "This link opens a chat in a different profile."),
             actions: [
                 LinkPrompt.Action(title: String(localized: "Switch Profile")) { [self] in
                     try await switchAccount(to: accountId)
@@ -117,12 +118,16 @@ extension AppModel {
     }
 
     static func chatExists(_ client: any CoreClient, accountId: Int, chatId: Int) async -> Bool {
+        await existingChat(client, accountId: accountId, chatId: chatId) != nil
+    }
+
+    private static func existingChat(_ client: any CoreClient, accountId: Int, chatId: Int) async -> ChatInfo? {
         guard chatId > DeepLink.lastSpecialChatId,
             let accounts = try? await client.getAllAccountIds(), accounts.contains(accountId),
             (try? await client.isConfigured(accountId: accountId)) == true,
-            let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
-        else { return false }
-        return chat.id == chatId
+            let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId), chat.id == chatId
+        else { return nil }
+        return chat
     }
 
     private func handleQR(_ text: String, accountId: Int) async {
@@ -202,13 +207,20 @@ extension AppModel {
                         DiguesHaptics.success()
                     }
                 ])
-        case "backup2", "backupTooNew":
+        case "backup2":
             return LinkPrompt(
                 title: String(localized: "Second Device"),
                 message: String(
                     localized:
-                        "This code copies a profile to a new device. On the new device, choose \u{201C}I Already Have a Profile\u{201D} while setting up Digues."
-                ))
+                        "Both devices stay connected to the same profile. Keep the other device open until the transfer ends."
+                ),
+                actions: [
+                    .init(title: String(localized: "Add Profile")) { [self] in addProfile = AddProfileRequest(backupCode: qr) }
+                ])
+        case "backupTooNew":
+            return LinkPrompt(
+                title: String(localized: "Second Device"),
+                message: String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first."))
         case "withdrawVerifyContact", "withdrawVerifyGroup", "withdrawJoinBroadcast":
             return LinkPrompt(
                 title: String(localized: "Deactivate QR Code"),

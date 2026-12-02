@@ -87,8 +87,12 @@ struct SystemTabsTests {
         #expect(chats.tabBarItem.badgeValue == "12")
         #expect(chats.tabBarItem.badgeColor == .systemPink)
         #expect(settings.tabBarItem.badgeValue == nil)
-        stack.showUnreadCount(0, background: .systemPink, text: .black)
+        stack.showUnreadCount(0, otherProfiles: 3, background: .systemPink, text: .black)
         #expect(chats.tabBarItem.badgeValue == nil)
+        #expect(settings.tabBarItem.badgeValue == "3")
+        #expect(settings.tabBarItem.badgeColor == .systemPink)
+        stack.showUnreadCount(0, background: .systemPink, text: .black)
+        #expect(settings.tabBarItem.badgeValue == nil)
 
         chatRouter.openFromTabRoot(Text("Linked chat"))
         #expect(stack.tabs.selectedViewController === chats)

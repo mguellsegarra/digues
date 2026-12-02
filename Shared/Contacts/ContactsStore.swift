@@ -20,7 +20,8 @@ final class ContactsStore {
         if event.kind == .overflow || event.kind == .unknown("ContactsChanged") { reload() }
     }
 
-    func reload() { reloader.run { await self.load() } }
+    @discardableResult
+    func reload() -> Task<Void, Never> { reloader.run { await self.load() } }
 
     private func load() async {
         let search = query.trimmingCharacters(in: .whitespaces)

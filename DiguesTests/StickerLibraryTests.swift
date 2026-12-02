@@ -117,6 +117,31 @@ struct StickerLibraryTests {
         #expect(reopened.packs.map(\.name) == ["Cats", "Bees", "Ants", "Aardvarks"])
     }
 
+    @Test func recentStickersBelongToTheSelectedProfileWhilePacksStayShared() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for name in ["Ants____a.png", "Bees____b.png"] { try Data([1]).write(to: root.appending(path: name)) }
+        let defaults = try Self.defaults()
+        defaults.set(["Ants____a.png"], forKey: StickerLibrary.recentKey)  // sent before profiles had their own
+        let library = StickerLibrary(directory: root, defaults: defaults)
+        await library.reload().value
+        let bee = try #require(library.packs.last?.stickers.first)
+
+        library.select(accountId: 1)
+        #expect(library.recentStickers.map(\.pack) == ["Ants"])
+        library.select(accountId: 2)
+        #expect(library.recentStickers.isEmpty)
+        library.noteSent(bee)
+        library.applyStoredOrder()
+        #expect(library.recentStickers == [bee])
+        #expect(library.packs.map(\.name) == ["Bees", "Ants"])
+
+        library.select(accountId: 1)
+        #expect(library.recentStickers.map(\.pack) == ["Ants"])
+        #expect(library.packs.map(\.name) == ["Bees", "Ants"])
+    }
+
     @Test(arguments: [("😂", "happy", true), ("❤️", "love", true), ("👍", "approve", true), ("🍕", "love", false)])
     func moodsMatchEmojiByUnicodeName(_ emoji: String, _ mood: String, _ matches: Bool) throws {
         let mood = try #require(EmojiCatalog.moods.first { $0.id == mood })

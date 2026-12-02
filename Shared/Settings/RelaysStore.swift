@@ -91,7 +91,8 @@ final class RelaysStore {
         discovery = .scanning
         var addresses: [String] = []
         do {
-            for profile in try await client.getAllAccountIds() {
+            // An unfinished setup has no contacts and may be mid-import.
+            for profile in try await client.getAllAccountIds() where try await client.isConfigured(accountId: profile) {
                 let contacts = try await client.request("get_contacts", [profile, 0, String?.none], as: [ContactInfo].self)
                 addresses += contacts.map(\.address)
             }

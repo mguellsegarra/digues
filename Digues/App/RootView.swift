@@ -7,6 +7,15 @@ struct RootView: View {
 
     var body: some View {
         content
+            .sheet(
+                item: Binding {
+                    model.addProfile
+                } set: {
+                    if $0 == nil { model.cancelAddProfile() }
+                }
+            ) { request in
+                AddProfileSheet(request: request)
+            }
             .preferredColorScheme(appearance.settings.colorScheme)
             .modifier(AutoNightUpdates())
             .appEnvironment(model, appearance: appearance)
@@ -50,7 +59,7 @@ struct RootView: View {
         case .ready(let accountId):
             if let session = model.session {
                 MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
-                    .id(accountId)  // a link may switch profiles; start the stores over
+                    .id(accountId)  // another profile gets its own tabs and stores
             }
         case .failed(let message):
             ContentUnavailableView(
@@ -100,8 +109,11 @@ private struct MainTabView: View {
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
         self.model = model
         self.session = session
-        _chats = State(initialValue: ChatListStore(client: session.client, accountId: accountId))
-        _contacts = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
+        // A switch brings its stores loaded, so the tabs show in the first frame; a launch loads them here.
+        let prepared = model.screens.prepared.flatMap { $0.accountId == accountId ? $0 : nil }
+        _chats = State(initialValue: prepared?.chats ?? ChatListStore(client: session.client, accountId: accountId))
+        _contacts = State(initialValue: prepared?.contacts ?? ContactsStore(client: session.client, accountId: accountId))
+        _profile = State(initialValue: prepared?.profile)
         _chatRouter = State(initialValue: TabRouter(model: model, appearance: appearance))
     }
 
@@ -110,7 +122,8 @@ private struct MainTabView: View {
             if let profile = Binding($profile), contacts.isLoaded, chats.isLoaded || chats.error != nil {
                 SystemTabs(
                     session: session, chats: chats, contacts: contacts, profile: profile,
-                    chatRouter: chatRouter, unread: chats.unread
+                    chatRouter: chatRouter, unread: chats.unread,
+                    otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
                 )
                 .ignoresSafeArea()
                 .task(id: model.chatToOpen) {

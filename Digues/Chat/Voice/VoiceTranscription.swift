@@ -40,12 +40,24 @@ final class VoiceTranscripts {
         }
         states[key] = .running
         Task {
+            let result: State
             do {
-                states[key] = .done(try await Self.transcribe(key.file))
+                result = .done(try await Self.transcribe(key.file))
             } catch {
-                states[key] = .failed(error.localizedDescription)
+                result = .failed(error.localizedDescription)
             }
+            // Its profile may have been removed while this ran.
+            if states[key] == .running { states[key] = result }
         }
+    }
+
+    /// Drops the transcripts of a removed profile: `directory` is the folder that held its files.
+    func forget(under directory: URL) {
+        let prefix = directory.standardizedFileURL.path(percentEncoded: false)
+        let prefixed = prefix.hasSuffix("/") ? prefix : prefix + "/"
+        let isInside = { (key: Key) in key.file.standardizedFileURL.path(percentEncoded: false).hasPrefix(prefixed) }
+        states = states.filter { !isInside($0.key) }
+        expanded = expanded.filter { !isInside($0) }
     }
 
     nonisolated static func transcribe(_ file: URL) async throws -> String {
