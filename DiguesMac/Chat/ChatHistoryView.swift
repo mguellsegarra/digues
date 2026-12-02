@@ -119,12 +119,12 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
         themeLoop = ObservationLoop { [weak self] in self?.applyTheme() }
         NotificationCenter.default.addObserver(
-            self, selector: #selector(preferencesChanged), name: UserDefaults.didChangeNotification,
+            self, selector: #selector(systemChanged(_:)), name: UserDefaults.didChangeNotification,
             object: UserDefaults.standard)
         NotificationCenter.default.addObserver(
             self, selector: #selector(preferencesChanged), name: NSColor.systemColorsDidChangeNotification, object: nil)
         for name in [NSLocale.currentLocaleDidChangeNotification, .NSSystemTimeZoneDidChange, .NSCalendarDayChanged] {
-            NotificationCenter.default.addObserver(self, selector: #selector(invalidateGeometry), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(systemChanged(_:)), name: name, object: nil)
         }
         loop = ObservationLoop { [weak self] in self?.update() }
         playbackLoop = ObservationLoop { [weak self] in
@@ -174,7 +174,15 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         invalidateGeometry()
     }
 
-    @objc private func invalidateGeometry() {
+    /// Day, clock, locale and defaults changes can arrive on any thread (the midnight one always does).
+    @objc nonisolated private func systemChanged(_ note: Notification) {
+        let preferences = note.name == UserDefaults.didChangeNotification
+        Task { @MainActor [weak self] in
+            if preferences { self?.preferencesChanged() } else { self?.invalidateGeometry() }
+        }
+    }
+
+    private func invalidateGeometry() {
         guard loop != nil else { return }
         cache.removeAll()
         update()

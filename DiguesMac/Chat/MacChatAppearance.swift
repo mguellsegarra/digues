@@ -15,11 +15,14 @@ final class MacChatAppearance: NSObject {
         guard loop == nil else { return }
         loop = ObservationLoop { [weak self] in self?.update() }
         for name in [NSApplication.didBecomeActiveNotification, .NSSystemClockDidChange, .NSSystemTimeZoneDidChange] {
-            NotificationCenter.default.addObserver(self, selector: #selector(update), name: name, object: nil)
+            NotificationCenter.default.addObserver(self, selector: #selector(systemChanged), name: name, object: nil)
         }
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(update), name: NSWorkspace.didWakeNotification, object: nil)
     }
+
+    /// Clock and time zone changes can arrive on any thread.
+    @objc nonisolated private func systemChanged() { Task { @MainActor [weak self] in self?.update() } }
 
     @objc private func update() {
         clock?.cancel()
