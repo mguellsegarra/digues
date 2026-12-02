@@ -16,9 +16,20 @@ extension AppModel {
 
     func requestNotificationPermission() {
         guard Self.supportsUserNotifications else { return }
+        #if os(macOS)
+            let reply = UNTextInputNotificationAction(
+                identifier: Self.replyActionId, title: String(localized: "Reply"), options: [],
+                textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
+            UNUserNotificationCenter.current().setNotificationCategories([
+                UNNotificationCategory(identifier: Self.replyCategoryId, actions: [reply], intentIdentifiers: [])
+            ])
+        #endif
         // Asks once; later calls return the stored answer.
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
+
+    nonisolated static let replyCategoryId = "chat-reply"
+    nonisolated static let replyActionId = "reply"
 
     /// Last notification that played a sound; a fetch can bring dozens of messages at once.
     private static var lastSoundAt: ContinuousClock.Instant?
@@ -63,6 +74,9 @@ extension AppModel {
                 }
                 content.threadIdentifier = "\(accountId)-\(chatId)"
                 content.userInfo = ["accountId": accountId, "chatId": chatId]
+                #if os(macOS)
+                    content.categoryIdentifier = Self.replyCategoryId
+                #endif
                 let shown = await withAvatar(content, accountId: accountId, chat: chat, sender: info.summaryPrefix)
                 try await UNUserNotificationCenter.current().add(
                     UNNotificationRequest(identifier: "\(accountId)-\(msgId)", content: shown, trigger: nil))
@@ -142,6 +156,26 @@ extension AppModel {
         }
     }
 
+    /// Sends the text typed into a notification's Reply field to that chat, in the profile the notification names.
+    func sendNotificationReply(accountId: Int, chatId: Int, text: String) async {
+        guard let client, await Self.chatExists(client, accountId: accountId, chatId: chatId) else { return }
+        do {
+            _ = try await client.sendMsg(
+                accountId: accountId, chatId: chatId,
+                data: MessageData(text: text, viewtype: nil, file: nil, filename: nil, quotedMessageId: nil))
+            clearDeliveredNotifications(accountId: accountId, chatId: chatId)
+        } catch {
+            // The typed text would be lost, so a notification hands it back.
+            let content = UNMutableNotificationContent()
+            content.title = String(localized: "Reply not sent")
+            content.body = text
+            content.threadIdentifier = "\(accountId)-\(chatId)"
+            content.userInfo = ["accountId": accountId, "chatId": chatId]
+            try? await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        }
+    }
+
     func handleNotificationTap(accountId: Int, chatId: Int) {
         onActivateForNotification?()
         handle(.chat(accountId: accountId, chatId: chatId))
@@ -176,8 +210,17 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let accountId = info["accountId"] as? Int
         let chatId = info["chatId"] as? Int
+        let reply = (response as? UNTextInputNotificationResponse).flatMap {
+            $0.actionIdentifier == AppModel.replyActionId ? $0.userText.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+        }
         Task { @MainActor in
-            if let accountId, let chatId { model?.handleNotificationTap(accountId: accountId, chatId: chatId) }
+            if let reply {
+                if let accountId, let chatId, !reply.isEmpty {
+                    await model?.sendNotificationReply(accountId: accountId, chatId: chatId, text: reply)
+                }
+            } else if let accountId, let chatId {
+                model?.handleNotificationTap(accountId: accountId, chatId: chatId)
+            }
             completionHandler()
         }
     }

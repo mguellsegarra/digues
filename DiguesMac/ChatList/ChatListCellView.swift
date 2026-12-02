@@ -142,9 +142,9 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         title.stringValue = item.name
         deviceBadge.isHidden = !item.isDeviceTalk
         muteIcon.isHidden = !item.isMuted
-        // Saved messages never leave this account, so they carry no receipt.
-        deliveryStatus.status = item.isSelfTalk ? nil : MessageDeliveryStatus(coreState: item.summaryStatus)
-        date.stringValue = item.lastUpdatedDate.map { ChatListDate.format($0) } ?? ""
+        // Saved messages stay on this device. Drafts have no delivery time or receipt.
+        deliveryStatus.status = item.isSelfTalk || isDraft ? nil : MessageDeliveryStatus(coreState: item.summaryStatus)
+        date.stringValue = isDraft ? "" : item.lastUpdatedDate.map { ChatListDate.format($0) } ?? ""
         badge.count = item.freshMessageCounter
         badge.isMuted = item.isMuted
         pin.isHidden = !item.isPinned || item.freshMessageCounter > 0
@@ -266,7 +266,7 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         }
 
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
-        badge.frame = CGRect(x: right - badgeSize.width, y: 38, width: badgeSize.width, height: badgeSize.height)
+        badge.frame = CGRect(x: right - badgeSize.width, y: 40, width: badgeSize.width, height: badgeSize.height)
         pin.frame = CGRect(x: right - 16, y: 38, width: 16, height: 16)
         let trailing = badge.isHidden ? (pin.isHidden ? 0 : 22) : badgeSize.width + 6
         let previewWidth = max(0, right - trailing - textX)
@@ -315,38 +315,47 @@ final class DeliveryStatusView: NSView {
     }
 }
 
-/// Unread count pill; grey for muted chats.
+/// The unread count on chat rows and the smaller red count on the Chats tab.
 @MainActor
 final class UnreadBadge: NSView {
+    enum Style { case row, tab }
+    private let style: Style
     private let label = NSTextField(labelWithString: "")
+    private static let font = NSFont.systemFont(ofSize: 11, weight: .medium)
 
     var count = 0 {
         didSet {
             label.stringValue = count > 999 ? "999+" : "\(count)"
-            isHidden = count == 0
+            isHidden = count <= 0
         }
     }
     var isMuted = false { didSet { updateColors() } }
     var isSelected = false { didSet { updateColors() } }
     var colors = SidebarColors.initial { didSet { updateColors() } }
 
-    private func updateColors() {
-        label.textColor = isSelected ? colors.selection : isMuted ? colors.mutedBadgeText : colors.badgeText
-        needsDisplay = true
-    }
-
-    init() {
+    init(style: Style = .row) {
+        self.style = style
         super.init(frame: .zero)
-        label.font = MacTypography.badge
+        label.font = Self.font
         label.alignment = .center
         addSubview(label)
         isHidden = true
+        updateColors()
     }
 
     required init?(coder: NSCoder) { nil }
 
+    private func updateColors() {
+        label.textColor =
+            style == .tab ? .white : isSelected ? colors.selection : isMuted ? colors.mutedBadgeText : colors.badgeText
+        needsDisplay = true
+    }
+
     override var fittingSize: NSSize {
-        NSSize(width: max(20, ceil(label.intrinsicContentSize.width) + 12), height: 20)
+        let text = label.intrinsicContentSize
+        if style == .tab { return NSSize(width: max(16, ceil(text.width) + 6), height: 16) }
+        let height = ceil(Self.font.ascender - Self.font.descender) + 7
+        return NSSize(width: max(height, CGFloat(label.stringValue.count) * 10 - 3, ceil(text.width) + 8), height: height)
     }
 
     override func layout() {
@@ -355,54 +364,215 @@ final class UnreadBadge: NSView {
         label.frame = CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height)
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
     override func draw(_ dirtyRect: NSRect) {
-        let fill: NSColor = isSelected ? colors.selectedText : isMuted ? colors.mutedBadge : colors.badge
+        let fill: NSColor =
+            if style == .tab { .chatListColor(dark: 0xEF5B5B, light: 0xFF3B30) } else {
+                isSelected ? colors.selectedText : isMuted ? colors.mutedBadge : colors.badge
+            }
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
     }
 }
 
-/// Selected rows get an accent plate inset 3 pt with 14 pt corners. A hairline runs under each chat from the text
-/// column (full width under the last pinned chat), and none touches a selected row.
+/// Selection, keyboard and drag feedback share one plate behind the row's content.
 @MainActor
 final class ChatListRowView: NSTableRowView {
     var colors = SidebarColors.initial {
         didSet {
             guard colors != oldValue else { return }
             for case let cell as any SidebarThemedCell in subviews { cell.colors = colors }
+            updatePlate()
             needsDisplay = true
         }
     }
+    var isSearchResult = false { didSet { updatePlate() } }
+    var isArchive = false { didSet { updatePlate() } }
+    var isKeyboardHighlighted = false {
+        didSet {
+            guard isKeyboardHighlighted != oldValue else { return }
+            updatePlate(animated: true)
+            adjacentRow(-1)?.needsDisplay = true
+        }
+    }
+    var separatorX: CGFloat? { didSet { if separatorX != oldValue { needsDisplay = true } } }
+
+    private let plate = CALayer()
+    private var hasLaidOut = false
+    private var plates: RevealPlatesView?
+    private(set) var revealOffset: CGFloat = 0
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        clipsToBounds = true
+        plate.cornerRadius = 14
+        plate.cornerCurve = .continuous
+        plate.opacity = 0
+        layer?.insertSublayer(plate, at: 0)
+    }
+
+    required init?(coder: NSCoder) { nil }
 
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
         (subview as? any SidebarThemedCell)?.colors = colors
     }
 
-    var isSearchResult = false
-    /// Where the bottom hairline starts; nil draws none.
-    var separatorX: CGFloat? { didSet { if separatorX != oldValue { needsDisplay = true } } }
-
     override var isNextRowSelected: Bool { didSet { needsDisplay = true } }
+    override var isSelected: Bool { didSet { if oldValue != isSelected { updatePlate(animated: true) } } }
+    override var isTargetForDropOperation: Bool {
+        didSet {
+            guard oldValue != isTargetForDropOperation else { return }
+            updatePlate(animated: true)
+            adjacentRow(-1)?.needsDisplay = true
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        hasLaidOut = false
+        updatePlate()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updatePlate()
+    }
+
+    private func updatePlate(animated: Bool = false) {
+        let selected = isSelected && !isArchive
+        let opacity: Float = selected || isKeyboardHighlighted || isTargetForDropOperation ? 1 : 0
+        let from = plate.presentation()?.opacity ?? plate.opacity
+        let needsFade = animated && hasLaidOut && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if opacity > 0 {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                plate.backgroundColor = (selected && !isSearchResult ? colors.selection : colors.separator).cgColor
+            }
+        }
+        if opacity != plate.opacity && needsFade {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = from
+            fade.toValue = opacity
+            fade.duration = 0.2
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            plate.add(fade, forKey: "opacity")
+        } else if !needsFade {
+            plate.removeAnimation(forKey: "opacity")
+        }
+        plate.opacity = opacity
+        CATransaction.commit()
+        needsDisplay = true
+    }
+
+    private func adjacentRow(_ delta: Int) -> ChatListRowView? {
+        guard let table = enclosingScrollView?.documentView as? NSTableView else { return nil }
+        let index = table.row(for: self)
+        guard index >= 0, (0..<table.numberOfRows).contains(index + delta) else { return nil }
+        return table.rowView(atRow: index + delta, makeIfNecessary: false) as? ChatListRowView
+    }
+
+    override func layout() {
+        super.layout()
+        layoutReveal(animated: false)
+        hasLaidOut = window != nil
+    }
 
     override func drawBackground(in dirtyRect: NSRect) {
-        guard let separatorX, !isSelected, !isNextRowSelected else { return }
+        guard let separatorX, !isSelected, !isNextRowSelected, !isKeyboardHighlighted, !isTargetForDropOperation,
+            revealOffset == 0
+        else { return }
+        if let next = adjacentRow(1), next.isTargetForDropOperation || next.isKeyboardHighlighted || next.revealOffset != 0 {
+            return
+        }
         colors.separator.setFill()
         CGRect(x: separatorX, y: bounds.height - 1, width: bounds.width - separatorX, height: 1).fill()
     }
 
-    override func drawSelection(in dirtyRect: NSRect) {
-        (isSearchResult ? NSColor.unemphasizedSelectedContentBackgroundColor : colors.selection).setFill()
-        NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 14, yRadius: 14).fill()
+    override func drawSelection(in dirtyRect: NSRect) {}
+    override func drawDraggingDestinationFeedback(in dirtyRect: NSRect) {}
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        isTargetForDropOperation = true
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        isTargetForDropOperation = false
+        super.draggingExited(sender)
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        isTargetForDropOperation = false
+        super.draggingEnded(sender)
     }
 
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
-        isSearchResult ? .normal : super.interiorBackgroundStyle
+        isSearchResult || !isSelected ? .normal : super.interiorBackgroundStyle
     }
 
     override var isEmphasized: Bool {
         get { true }
         set {}
+    }
+
+    func beginReveal(_ actions: RevealSet) {
+        let view = plates ?? RevealPlatesView()
+        view.actions = actions
+        if plates == nil {
+            plates = view
+            addSubview(view, positioned: .above, relativeTo: nil)
+        }
+    }
+
+    func setReveal(_ offset: CGFloat, animated: Bool, closing: Bool = false) {
+        guard plates != nil else { return }
+        if (revealOffset == 0) != (offset == 0) {
+            needsDisplay = true
+            adjacentRow(-1)?.needsDisplay = true
+        }
+        revealOffset = offset
+        let animate = animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = animate ? 0.2 : 0
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layoutReveal(animated: animate)
+        } completionHandler: { [weak self] in
+            guard closing else { return }
+            Task { @MainActor in
+                guard let self, self.revealOffset == 0 else { return }
+                self.plates?.removeFromSuperview()
+                self.plates = nil
+            }
+        }
+    }
+
+    private func layoutReveal(animated: Bool) {
+        let inset = bounds.insetBy(dx: 3, dy: 3)
+        CATransaction.begin()
+        CATransaction.setDisableActions(!animated)
+        CATransaction.setAnimationDuration(0.2)
+        plate.frame = inset.offsetBy(dx: revealOffset, dy: 0)
+        CATransaction.commit()
+        guard let plates else { return }
+        for case let cell as any SidebarThemedCell in subviews {
+            let origin = NSPoint(x: revealOffset, y: cell.frame.minY)
+            if animated { cell.animator().setFrameOrigin(origin) } else { cell.setFrameOrigin(origin) }
+        }
+        if revealOffset != 0 {
+            plates.show(leading: revealOffset > 0, fullSwipe: abs(revealOffset) >= bounds.width * RowRevealController.fullSwipe)
+        }
+        let width = min(inset.width, max(0, abs(revealOffset) - 3))
+        let frame = CGRect(x: plates.leading ? inset.minX : inset.maxX - width, y: inset.minY, width: width, height: inset.height)
+        if animated { plates.animator().frame = frame } else { plates.frame = frame }
+    }
+
+    func revealedAction(atWindowPoint point: NSPoint) -> RevealAction? {
+        guard let plates, revealOffset != 0 else { return nil }
+        return plates.action(at: plates.convert(point, from: nil))
     }
 }
 
@@ -411,7 +581,7 @@ final class ChatListRowView: NSTableRowView {
 @MainActor
 final class ArchiveLinkCellView: NSTableCellView, SidebarThemedCell {
     static let identifier = NSUserInterfaceItemIdentifier("ArchiveLinkCell")
-    static let height: CGFloat = 35
+    nonisolated static let height: CGFloat = 35
     private let capsule = NSView()
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: String(localized: "Archived Chats"))

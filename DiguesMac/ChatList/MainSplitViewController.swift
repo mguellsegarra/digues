@@ -15,6 +15,7 @@ final class MainSplitViewController: NSSplitViewController {
     private let model: AppModel
     private let detailHost = DetailHostController()
     private var routeLoop: ObservationLoop?
+    private var eventToken: UUID?
     private var opening: Task<Void, Never>?
     private weak var loadingChat: ChatViewController?
     private var requestedId: Int?
@@ -36,18 +37,25 @@ final class MainSplitViewController: NSSplitViewController {
         splitView.dividerStyle = .thin
         let column = NSSplitViewItem(viewController: sidebar)
         column.minimumThickness = MacMetrics.sidebarWidth
-        column.maximumThickness = 420
         column.canCollapse = false
         // Window resizes go to the chat pane; the sidebar keeps its width.
         column.holdingPriority = NSLayoutConstraint.Priority(rawValue: 260)
         let detail = NSSplitViewItem(viewController: detailHost)
-        detail.minimumThickness = 380
+        detail.minimumThickness = 350
         addSplitViewItem(column)
         addSplitViewItem(detail)
         splitView.autosaveName = "DiguesSidebar"
         list.onOpenChat = { [weak self] item in self?.open(item) }
         list.onRequestOpenChat = { [weak self] in self?.open(chatId: $0, messageId: $1) }
         sidebar.onOpenChat = { [weak self] in self?.open(chatId: $0) }
+        // The sidebar drags between 300 and the window width minus the chat's minimum; the autosave keeps the width.
+        ConnectionStatus.shared.refresh(client: session.client, accountId: accountId)
+        eventToken = session.events.register { [weak self] event in
+            guard let self, event.contextId == self.accountId || event.kind == .overflow else { return }
+            if event.kind == .connectivityChanged || event.kind == .overflow {
+                ConnectionStatus.shared.refresh(client: self.session.client, accountId: self.accountId)
+            }
+        }
         routeLoop = ObservationLoop { [weak self] in
             guard let self, let route = self.model.chatToOpen, route.accountId == self.accountId,
                 case .ready(self.accountId) = self.model.phase
@@ -110,7 +118,22 @@ final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    /// A 10 pt strip around the divider grabs the drag, with the resize cursor.
+    override func splitView(
+        _ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect, forDrawnRect drawnRect: NSRect,
+        ofDividerAt dividerIndex: Int
+    ) -> NSRect {
+        drawnRect.insetBy(dx: -5, dy: 0)
+    }
+
+    func focusComposer() -> Bool {
+        guard let chat = detailHost.currentChat else { return false }
+        chat.composer.focus()
+        return true
+    }
+
     isolated deinit {
+        if let eventToken { session.events.unregister(eventToken) }
         opening?.cancel()
         routeLoop?.cancel()
     }

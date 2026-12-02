@@ -7,12 +7,18 @@ final class SidebarHeader: NSView {
     static let titleRow: CGFloat = 50
     static let height: CGFloat = 90
     let title = NSTextField(labelWithString: "")
-    let search = NSSearchField()
+    let search = SidebarSearchField()
+    var onFocus: (() -> Void)?
+    var isSearching = false {
+        didSet { if oldValue != isSearching { updateSearch(animated: false) } }
+    }
+    private let outline = NSView()
     private let divider = NSBox()
     // NSSearchField no longer centres its placeholder: an idle field shows this centred glass and text instead.
     private let idleIcon = NSImageView()
     private let idleText = NSTextField(labelWithString: "")
-    private var searchIcon: NSButtonCell?
+    private let spinner = NSProgressIndicator()
+    private var focused = false
     private let back: NSButton?
     private let trailing: [NSButton]
     override var isFlipped: Bool { true }
@@ -29,32 +35,48 @@ final class SidebarHeader: NSView {
         title.lineBreakMode = .byTruncatingTail
         search.sendsSearchStringImmediately = true
         search.sendsWholeSearchString = false
-        search.controlSize = .large
+        search.font = MacTypography.chatListPreview
         // An outlined capsule over the card, without the system field's grey fill.
         search.isBezeled = false
         search.drawsBackground = false
         search.focusRingType = .none
-        search.wantsLayer = true
-        search.layer?.borderWidth = 1
-        searchIcon = (search.cell as? NSSearchFieldCell)?.searchButtonCell
+        outline.wantsLayer = true
+        outline.layer?.cornerRadius = 15
+        outline.layer?.borderWidth = 1
+        outline.setAccessibilityElement(false)
+        (search.cell as? NSSearchFieldCell)?.searchButtonCell = nil
+        search.placeholderString = ""
+        search.onFocus = { [weak self] in self?.setFocused(true) }
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
+        spinner.isHidden = true
         idleIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         idleIcon.symbolConfiguration = .init(pointSize: 12, weight: .medium)
         idleIcon.contentTintColor = .placeholderTextColor
         idleText.font = MacTypography.chatListPreview
         idleText.textColor = .placeholderTextColor
-        for view in [idleIcon, idleText] { view.setAccessibilityElement(false) }
+        spinner.setAccessibilityLabel(String(localized: "Searching"))
+        spinner.wantsLayer = true
+        for view in [idleIcon, idleText] as [NSView] {
+            view.wantsLayer = true
+            view.setAccessibilityElement(false)
+        }
         for name in [
             NSControl.textDidBeginEditingNotification, NSControl.textDidEndEditingNotification,
             NSControl.textDidChangeNotification,
         ] {
-            NotificationCenter.default.addObserver(self, selector: #selector(updateIdle), name: name, object: search)
+            NotificationCenter.default.addObserver(self, selector: #selector(searchTextChanged(_:)), name: name, object: search)
         }
         divider.boxType = .separator
+        divider.wantsLayer = true
         for button in trailing + [back].compactMap({ $0 }) {
             button.isBordered = false
             button.symbolConfiguration = .init(pointSize: 16, weight: .regular)
         }
-        for child in [title, search, idleIcon, idleText, divider] + trailing + [back].compactMap({ $0 }) { addSubview(child) }
+        for child in [title, outline, search, idleIcon, idleText, spinner, divider] + trailing + [back].compactMap({ $0 }) {
+            addSubview(child)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -63,8 +85,7 @@ final class SidebarHeader: NSView {
     var placeholder = "" {
         didSet {
             idleText.stringValue = placeholder
-            search.placeholderString = placeholder
-            updateIdle()
+            updateSearch(animated: false)
         }
     }
 
@@ -75,16 +96,66 @@ final class SidebarHeader: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
-        return hit === idleIcon || hit === idleText ? search : hit
+        return hit === outline || hit === idleIcon || hit === idleText || hit === spinner ? self : hit
     }
 
-    @objc private func updateIdle() {
-        let idle = !search.isHidden && search.stringValue.isEmpty && search.currentEditor() == nil
-        idleIcon.isHidden = !idle
-        idleText.isHidden = !idle
-        (search.cell as? NSSearchFieldCell)?.searchButtonCell = idle ? nil : searchIcon
-        search.placeholderString = idle ? "" : placeholder
-        needsLayout = true
+    override func mouseDown(with event: NSEvent) {
+        if !search.isHidden, outline.frame.contains(convert(event.locationInWindow, from: nil)) {
+            window?.makeFirstResponder(search)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didUpdateNotification, object: nil)
+        if let window {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(checkFocus), name: NSWindow.didUpdateNotification, object: window)
+        }
+        checkFocus()
+    }
+
+    @objc private func checkFocus() {
+        setFocused(search.currentEditor() != nil && !search.isHidden)
+    }
+
+    private func setFocused(_ value: Bool) {
+        guard focused != value else { return }
+        focused = value
+        updateSearch(animated: true)
+        if value { onFocus?() }
+    }
+
+    @objc private func searchTextChanged(_ notification: Notification) {
+        updateSearch(animated: false)
+    }
+
+    private func updateSearch(animated: Bool) {
+        outline.isHidden = search.isHidden
+        let loading = isSearching && !search.isHidden
+        if spinner.isHidden == loading {
+            spinner.isHidden = !loading
+            if loading { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        }
+        idleIcon.isHidden = search.isHidden || loading
+        idleText.isHidden = search.isHidden || !search.stringValue.isEmpty
+        let animate = animated && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let alpha: CGFloat = focused && !search.isHidden ? 0 : 1
+        if divider.alphaValue != alpha {
+            let from = divider.layer?.presentation()?.opacity ?? Float(divider.alphaValue)
+            divider.alphaValue = alpha
+            if animate {
+                let fade = CABasicAnimation(keyPath: "opacity")
+                fade.fromValue = from
+                fade.toValue = alpha
+                fade.duration = 0.2
+                fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                divider.layer?.add(fade, forKey: "focus")
+            }
+        }
+        layoutSearchHint(animated: animate)
     }
 
     override func layout() {
@@ -99,17 +170,61 @@ final class SidebarHeader: NSView {
         let height = ceil(title.intrinsicContentSize.height)
         title.frame = CGRect(
             x: side, y: floor((Self.titleRow - height) / 2) - 2, width: max(0, bounds.width - 2 * side), height: height)
-        search.frame = CGRect(x: 10, y: Self.titleRow, width: bounds.width - 20, height: 30)
-        search.layer?.cornerRadius = search.frame.height / 2
+        outline.frame = CGRect(x: 10, y: Self.titleRow, width: max(0, bounds.width - 20), height: 30)
+        // The borderless field editor starts at its frame origin; reserve the glass and centre the editing line itself.
+        let line = ceil(MacTypography.chatListPreview.ascender - MacTypography.chatListPreview.descender) + 2
+        search.frame = CGRect(
+            x: outline.frame.minX + 26, y: floor(outline.frame.midY - line / 2),
+            width: max(0, outline.frame.width - 32), height: line)
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            search.layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor
+            outline.layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor
         }
         divider.frame = CGRect(x: 0, y: preferredHeight - 1, width: bounds.width, height: 1)
+        layoutSearchHint(animated: false)
+    }
+
+    private func layoutSearchHint(animated: Bool) {
+        guard search.frame.width > 0 else { return }
         let text = idleText.intrinsicContentSize
-        let iconWidth: CGFloat = 16
-        let start = floor(search.frame.midX - (iconWidth + 4 + text.width) / 2)
-        idleIcon.frame = CGRect(x: start, y: search.frame.midY - 8, width: iconWidth, height: 16)
-        idleText.frame = CGRect(
-            x: start + iconWidth + 4, y: floor(search.frame.midY - text.height / 2), width: ceil(text.width), height: text.height)
+        let centered = !focused && search.stringValue.isEmpty
+        let iconX =
+            centered
+            ? floor(outline.frame.midX - (20 + text.width) / 2)
+            : outline.frame.minX + 7
+        let textX = centered ? iconX + 20 : search.frame.minX + 2
+        let middle = outline.frame.midY
+        idleIcon.slideHorizontally(to: CGRect(x: iconX, y: middle - 8, width: 16, height: 16), duration: animated ? 0.2 : 0)
+        spinner.slideHorizontally(to: CGRect(x: iconX + 1, y: middle - 7, width: 14, height: 14), duration: animated ? 0.2 : 0)
+        idleText.slideHorizontally(
+            to: CGRect(
+                x: textX, y: floor(middle - text.height / 2),
+                width: min(ceil(text.width), max(0, search.frame.maxX - textX - 10)), height: text.height),
+            duration: animated ? 0.2 : 0)
+    }
+}
+
+extension NSView {
+    func slideHorizontally(to frame: CGRect, duration: TimeInterval) {
+        guard self.frame != frame else { return }
+        let from = self.frame.minX + (layer?.presentation()?.affineTransform().tx ?? 0)
+        self.frame = frame
+        guard duration > 0 else { return }
+        let slide = CABasicAnimation(keyPath: "transform.translation.x")
+        slide.fromValue = from - frame.minX
+        slide.toValue = 0
+        slide.duration = duration
+        slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer?.add(slide, forKey: "horizontalSlide")
+    }
+}
+
+/// A click can focus an empty search before AppKit sends the first text-editing notification.
+final class SidebarSearchField: NSSearchField {
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocus?() }
+        return accepted
     }
 }

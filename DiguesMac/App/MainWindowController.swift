@@ -36,6 +36,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         window.toolbar = NSToolbar(identifier: "DiguesMain")
         window.toolbarStyle = .unified
         window.isReleasedWhenClosed = false
+        window.collectionBehavior.insert(.fullScreenPrimary)
         window.contentViewController = root
         window.center()
         // Snapshot runs move the window off screen; saving that frame would hide the next normal launch.
@@ -143,7 +144,8 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
 
     private func show(_ controller: NSViewController) {
         root.show(controller)
-        window?.contentMinSize = NSSize(width: 680, height: 480)
+        let width = (controller as? MainWorkspaceViewController)?.split.minimumPaneWidth ?? 680
+        window?.contentMinSize = NSSize(width: width, height: 480)
         onContentReady?()
     }
 
@@ -304,6 +306,8 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         case .previousChat:
             workspace.split.list.selectAdjacentChat(delta: -1)
             return true
+        case .focusComposer:
+            return workspace.split.focusComposer()
         }
     }
 
@@ -326,6 +330,45 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
     @objc func jumpToChat(_ sender: Any?) {
         guard let item = sender as? NSMenuItem else { return }
         activeWorkspace?.split.list.selectChatAtIndex(item.tag)
+    }
+
+    @objc func openSavedMessages(_ sender: Any?) {
+        guard let ctx = readyContext else { return }
+        Task { [weak self] in
+            // Core creates the chat with yourself when it is missing; 1 is the self contact.
+            guard
+                let chatId = try? await ctx.session.client.request(
+                    "create_chat_by_contact_id", [ctx.accountId, 1], as: Int.self),
+                let self, case .ready(let current) = self.model.phase, current == ctx.accountId
+            else { return }
+            self.activeWorkspace?.split.open(chatId: chatId)
+        }
+    }
+
+    @objc func switchProfile(_ sender: Any?) {
+        guard let index = (sender as? NSMenuItem)?.tag else { return }
+        Task { [weak self] in
+            guard let self, let profiles = try? await model.listProfiles(), profiles.indices.contains(index),
+                !profiles[index].isActive
+            else { return }
+            guard await ChatComposition.flushAll() || confirmSwitchWithUnsavedDrafts() else { return }
+            do { try await model.switchAccount(to: profiles[index].id) } catch { NSApp.presentError(error) }
+        }
+    }
+
+    private func confirmSwitchWithUnsavedDrafts() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Switch profile anyway?")
+        alert.informativeText = String(localized: "Some drafts could not be saved. Switching profile will discard them.")
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.addButton(withTitle: String(localized: "Switch Profile")).hasDestructiveAction = true
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    @objc func showShortcuts(_ sender: Any?) {
+        guard readyContext != nil else { return }
+        presentOnRoot(ShortcutListController(menu: NSApp.mainMenu))
     }
 
     @objc func toggleChatInfo(_ sender: Any?) {
@@ -367,6 +410,9 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
             #selector(newContact(_:)),
             #selector(scanQRCode(_:)),
             #selector(addContactFromQRImage(_:)),
+            #selector(openSavedMessages(_:)),
+            #selector(switchProfile(_:)),
+            #selector(showShortcuts(_:)),
             #selector(searchAllChats(_:)):
             return ready
         case #selector(findInChat(_:)):
@@ -434,6 +480,7 @@ private final class MainWindow: DiguesWindow {
         case searchAllChats
         case nextChat
         case previousChat
+        case focusComposer
     }
 
     var onShortcut: ((Shortcut) -> Bool)?
@@ -446,6 +493,10 @@ private final class MainWindow: DiguesWindow {
         if flags == [.command, .option] {
             if event.keyCode == 125, onShortcut?(.nextChat) == true { return true }  // Down arrow
             if event.keyCode == 126, onShortcut?(.previousChat) == true { return true }  // Up arrow
+        }
+        // Tab goes to the message field unless the keyboard is already in a text field.
+        if flags.isEmpty, event.keyCode == 48, !(firstResponder is NSText), onShortcut?(.focusComposer) == true {
+            return true
         }
         return super.performKeyEquivalent(with: event)
     }

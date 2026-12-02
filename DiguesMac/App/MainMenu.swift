@@ -7,6 +7,7 @@ import AppKit
     @objc optional func openSettings(_ sender: Any?)
     @objc optional func showMainWindow(_ sender: Any?)
     @objc optional func openHelp(_ sender: Any?)
+    @objc optional func showShortcuts(_ sender: Any?)
 
     @objc optional func newMessage(_ sender: Any?)
     @objc optional func newGroup(_ sender: Any?)
@@ -22,6 +23,8 @@ import AppKit
     @objc optional func selectNextChat(_ sender: Any?)
     @objc optional func selectPreviousChat(_ sender: Any?)
     @objc optional func jumpToChat(_ sender: Any?)
+    @objc optional func openSavedMessages(_ sender: Any?)
+    @objc optional func switchProfile(_ sender: Any?)
     @objc optional func toggleChatInfo(_ sender: Any?)
     @objc optional func toggleReadChat(_ sender: Any?)
     @objc optional func toggleMuteChat(_ sender: Any?)
@@ -39,6 +42,7 @@ enum MainMenu {
         bar.addItem(submenu(fileMenu()))
         bar.addItem(submenu(editMenu()))
         bar.addItem(submenu(chatMenu()))
+        bar.addItem(submenu(viewMenu()))
         let window = windowMenu()
         bar.addItem(submenu(window))
         NSApp.windowsMenu = window
@@ -127,6 +131,10 @@ enum MainMenu {
         menu.addItem(withTitle: String(localized: "Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         menu.addItem(withTitle: String(localized: "Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         menu.addItem(withTitle: String(localized: "Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        let plain = menu.addItem(
+            withTitle: String(localized: "Paste and Match Style"), action: #selector(NSTextView.pasteAsPlainText(_:)),
+            keyEquivalent: "v")
+        plain.keyEquivalentModifierMask = [.command, .option, .shift]
         menu.addItem(withTitle: String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         menu.addItem(.separator())
         menu.addItem(
@@ -161,6 +169,18 @@ enum MainMenu {
             item.tag = index
         }
         menu.addItem(submenu(jumpMenu))
+        menu.addItem(
+            withTitle: String(localized: "Saved Messages"),
+            action: #selector(DiguesMenuActions.openSavedMessages(_:)), keyEquivalent: "0")
+        let profileMenu = NSMenu(title: String(localized: "Switch Profile"))
+        for index in 0..<9 {
+            let item = profileMenu.addItem(
+                withTitle: String(localized: "Profile \(index + 1)"),
+                action: #selector(DiguesMenuActions.switchProfile(_:)), keyEquivalent: "\(index + 1)")
+            item.keyEquivalentModifierMask = [.control]
+            item.tag = index
+        }
+        menu.addItem(submenu(profileMenu))
         menu.addItem(.separator())
 
         menu.addItem(
@@ -194,6 +214,15 @@ enum MainMenu {
         return menu
     }
 
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: String(localized: "View"))
+        let fullScreen = menu.addItem(
+            withTitle: String(localized: "Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)),
+            keyEquivalent: "f")
+        fullScreen.keyEquivalentModifierMask = [.command, .control]
+        return menu
+    }
+
     private static func windowMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "Window"))
         menu.addItem(
@@ -202,7 +231,7 @@ enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(
             withTitle: "Digues",
-            action: #selector(DiguesMenuActions.showMainWindow(_:)), keyEquivalent: "0")
+            action: #selector(DiguesMenuActions.showMainWindow(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         menu.addItem(
             withTitle: String(localized: "Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)),
@@ -215,6 +244,9 @@ enum MainMenu {
         menu.addItem(
             withTitle: String(localized: "Digues Help"),
             action: #selector(DiguesMenuActions.openHelp(_:)), keyEquivalent: "")
+        menu.addItem(
+            withTitle: String(localized: "Keyboard Shortcuts"),
+            action: #selector(DiguesMenuActions.showShortcuts(_:)), keyEquivalent: "/")
         return menu
     }
 }

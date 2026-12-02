@@ -15,14 +15,24 @@ struct ChatTextLayout {
     let lines: [Line]
     let size: CGSize
 
-    init(_ text: NSAttributedString, width: CGFloat) {
+    /// `truncated` keeps one line and ends it with an ellipsis when it is wider than `width`.
+    init(_ text: NSAttributedString, width: CGFloat, truncated: Bool = false) {
         self.text = text
-        let setter = CTFramesetterCreateWithAttributedString(text)
-        let path = CGPath(rect: CGRect(x: 0, y: 0, width: max(1, width), height: 10_000_000), transform: nil)
-        let frame = CTFramesetterCreateFrame(setter, CFRange(), path, nil)
+        let wrapped: [CTLine]
+        if truncated {
+            let line = CTLineCreateWithAttributedString(text)
+            let ellipsis = CTLineCreateWithAttributedString(
+                NSAttributedString(
+                    string: "…", attributes: text.length > 0 ? text.attributes(at: 0, effectiveRange: nil) : [:]))
+            wrapped = [CTLineCreateTruncatedLine(line, Double(max(1, width)), .end, ellipsis) ?? line]
+        } else {
+            let setter = CTFramesetterCreateWithAttributedString(text)
+            let path = CGPath(rect: CGRect(x: 0, y: 0, width: max(1, width), height: 10_000_000), transform: nil)
+            wrapped = CTFrameGetLines(CTFramesetterCreateFrame(setter, CFRange(), path, nil)) as? [CTLine] ?? []
+        }
         var lines: [Line] = []
         var y: CGFloat = 0, widest: CGFloat = 0
-        for line in CTFrameGetLines(frame) as? [CTLine] ?? [] {
+        for line in wrapped {
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             let length = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
             let baseline = y + ceil(ascent)
@@ -34,7 +44,7 @@ struct ChatTextLayout {
         size = CGSize(width: min(width, ceil(widest)), height: y)
     }
 
-    func draw(at origin: CGPoint, in context: CGContext) {
+    func draw(at origin: CGPoint, in context: CGContext, selected: NSRange? = nil, selectionColor: NSColor? = nil) {
         context.saveGState()
         context.textMatrix = .identity
         context.translateBy(x: origin.x, y: origin.y)
@@ -59,6 +69,10 @@ struct ChatTextLayout {
                     context.fill(CGRect(x: min(left, right), y: line.baseline - center / 2, width: abs(right - left), height: 1))
                 }
             }
+        }
+        if let selected, selected.length > 0, let selectionColor {
+            context.setFillColor(selectionColor.cgColor)
+            for rect in rects(for: selected) { context.fill(rect) }
         }
         context.scaleBy(x: 1, y: -1)
         for line in lines {
@@ -91,32 +105,75 @@ struct ChatTextLayout {
             } else {
                 return
             }
-            var rect = CGRect.null
-            var top: CGFloat = 0
-            for line in lines {
-                let characters = CTLineGetStringRange(line.line)
-                let intersection = NSIntersectionRange(run, NSRange(location: characters.location, length: characters.length))
-                if intersection.length > 0 {
-                    let start = CTLineGetOffsetForStringIndex(line.line, intersection.location, nil)
-                    let end = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(intersection), nil)
-                    rect = rect.union(CGRect(x: min(start, end), y: top, width: abs(end - start), height: line.bottom - top))
-                }
-                top = line.bottom
-            }
+            let rect = rects(for: run).reduce(CGRect.null) { $0.union($1) }
             if !rect.isNull { controls.append((rect.offsetBy(dx: origin.x, dy: origin.y), action, label)) }
         }
         return controls
     }
 
-    func target(at point: CGPoint) -> ChatTextTarget? {
+    /// The character boundary nearest to `point`, clamped to the text: above it is 0, below it the end.
+    func boundary(at point: CGPoint) -> Int {
+        guard point.y >= 0 else { return 0 }
+        guard let line = lines.first(where: { point.y < $0.bottom }) else { return text.length }
+        let index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: max(0, point.x), y: 0))
+        return index == kCFNotFound ? text.length : min(max(0, index), text.length)
+    }
+
+    /// At a change of writing direction a logical range can cover separate spans on the same line.
+    func rects(for range: NSRange) -> [CGRect] {
+        var rects: [CGRect] = []
+        var top: CGFloat = 0
+        for line in lines {
+            defer { top = line.bottom }
+            let coveredLine = CTLineGetStringRange(line.line)
+            guard NSIntersectionRange(range, NSRange(location: coveredLine.location, length: coveredLine.length)).length > 0
+            else {
+                continue
+            }
+            for run in CTLineGetGlyphRuns(line.line) as? [CTRun] ?? [] {
+                let characters = CTRunGetStringRange(run)
+                let span = NSRange(location: characters.location, length: characters.length)
+                let covered = NSIntersectionRange(range, span)
+                guard covered.length > 0, CTRunGetGlyphCount(run) > 0 else { continue }
+                var first = CGPoint.zero
+                CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
+                let last = first.x + CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil)
+                let reversed = CTRunGetStatus(run).contains(.rightToLeft)
+                func offset(_ index: Int) -> CGFloat {
+                    if index == span.location { return reversed ? last : first.x }
+                    if index == NSMaxRange(span) { return reversed ? first.x : last }
+                    return CTLineGetOffsetForStringIndex(line.line, index, nil)
+                }
+                let start = offset(covered.location), end = offset(NSMaxRange(covered))
+                rects.append(CGRect(x: min(start, end), y: top, width: abs(end - start), height: line.bottom - top))
+            }
+        }
+        return rects
+    }
+
+    /// Word clicks and links use the glyph under the pointer, even on the trailing half of its last character.
+    func character(at point: CGPoint) -> Int? {
         guard point.y >= 0, let line = lines.first(where: { point.y < $0.bottom }),
             point.x >= 0, point.x < line.width
         else { return nil }
-        var index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: point.x, y: 0))
-        if index > CTLineGetStringRange(line.line).location, CTLineGetOffsetForStringIndex(line.line, index, nil) > point.x {
-            index -= 1
+        for run in CTLineGetGlyphRuns(line.line) as? [CTRun] ?? [] {
+            for glyph in 0..<CTRunGetGlyphCount(run) {
+                let one = CFRange(location: glyph, length: 1)
+                var position = CGPoint.zero, advance = CGSize.zero
+                CTRunGetPositions(run, one, &position)
+                CTRunGetAdvances(run, one, &advance)
+                if point.x >= position.x, point.x < position.x + advance.width {
+                    var index = 0
+                    CTRunGetStringIndices(run, one, &index)
+                    return (0..<text.length).contains(index) ? index : nil
+                }
+            }
         }
-        guard (0..<text.length).contains(index) else { return nil }
+        return nil
+    }
+
+    func target(at point: CGPoint) -> ChatTextTarget? {
+        guard let index = character(at: point) else { return nil }
         if text.attribute(ChatMessageText.spoiler, at: index, effectiveRange: nil) != nil { return .reveal }
         return (text.attribute(.link, at: index, effectiveRange: nil) as? URL).map(ChatTextTarget.link)
     }
@@ -155,6 +212,14 @@ struct ChatRowStyle {
     var bubbleBorder: NSColor?
     var pill = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
     var pillText = NSColor.labelColor
+    var unreadBar = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
+    var unreadText = NSColor.secondaryLabelColor
+    var incomingSelection = NSColor.selectedTextBackgroundColor
+    var outgoingSelection = NSColor.selectedTextBackgroundColor
+    var plainSelection = NSColor.selectedTextBackgroundColor
+    /// Sender name colours, indexed like the avatar gradients.
+    var peerNames: [NSColor] = []
+    var isDark = false
     var font = MacTypography.body
     var corner: CGFloat = 14
 }
@@ -164,8 +229,14 @@ enum ChatRowAction {
 }
 
 struct ChatRowOptions: Equatable {
+    struct QuotedMedia: Equatable {
+        let file: String?
+        let isVideo: Bool
+    }
+
     var call: CallInfo?
     var preview: URL?
+    var quotedMedia: QuotedMedia?
     var revealed = false
     var query = ""
     var selected = false
@@ -186,9 +257,17 @@ struct ChatRowLayout {
     /// Space above the bubble; 2 more below it, so consecutive bubbles stand 4 apart.
     var gap: CGFloat = 2
     var parts: [TextPart] = []
+    /// The message text among `parts`, the one a pointer drag selects.
+    var bodyPart: Int?
+    var body: TextPart? { bodyPart.map { parts[$0] } }
+    var bodyText: String? { body?.layout.text.string }
     var panels: [(rect: CGRect, color: NSColor, radius: CGFloat)] = []
     var targets: [(CGRect, ChatRowAction)] = []
     var editColor: NSColor?
+    var selectionColor: NSColor?
+    /// The reply panel with its stripe colour, and the quoted message's picture inside it.
+    var quote: (rect: CGRect, tint: NSColor)?
+    var quoteImage: (media: ChatRowOptions.QuotedMedia, rect: CGRect)?
     /// The outgoing delivery receipt after the time, drawn with the iPhone's shapes.
     var receipt: (status: MessageDeliveryStatus, rect: CGRect, check: NSColor, clock: NSColor, failed: NSColor)?
     private var mediaInset: CGFloat = 0
@@ -205,10 +284,25 @@ struct ChatRowLayout {
     var border: NSColor?
     var corner: CGFloat
     var isPill = false
+    /// The unread bar spans the row: its width comes from the row, not from `size`.
+    var isBar = false
     var isOutgoing = false
 
-    static func textWidth(pane: CGFloat, group: Bool) -> CGFloat {
-        max(30, min(450, floor(pane * 0.75) - (group ? 36 : 0)) - 28)
+    /// Bubble margins: 13 from the pane edges, 49 on the left when the group avatar column is shown.
+    nonisolated static let margin: CGFloat = 13
+    nonisolated static let avatarSize: CGFloat = 36
+
+    /// Text width: at most 450, leaving the bubble insets (28), the far margin and room for a hover control (36 + 20).
+    nonisolated static func textWidth(pane: CGFloat, group: Bool) -> CGFloat {
+        max(30, min(450, pane - margin - (group ? avatarSize : 0) - 28 - 36 - 20))
+    }
+
+    /// The sender name colour: the palette hue matching the sender's avatar gradient.
+    static func peerColor(id: Int, coreColor: String?, style: ChatRowStyle) -> NSColor {
+        guard !style.peerNames.isEmpty else { return style.accent }
+        let gradient = DiguesAvatarPalette.gradient(for: id, coreColor: coreColor)
+        let index = DiguesAvatarPalette.peerGradients.firstIndex { $0.top == gradient.top } ?? 0
+        return style.peerNames[index % style.peerNames.count]
     }
 
     init(entry: ChatHistoryEntry, width: CGFloat, style: ChatRowStyle, options: ChatRowOptions) {
@@ -217,7 +311,18 @@ struct ChatRowLayout {
         border = style.bubbleBorder
         switch entry {
         case .spacer: return
-        case .unread: pill(String(localized: "Unread Messages"), width: width, style: style)
+        case .unread:
+            // A 32 pt row holding a 20 pt bar inset 10 at the sides, its label centred when drawn.
+            isBar = true
+            fill = style.unreadBar
+            corner = 10
+            let label = add(
+                String(localized: "Unread Messages"), font: MacTypography.body, color: style.unreadText, width: width,
+                at: .zero)
+            parts[0].origin.y = floor((20 - label.size.height) / 2)
+            size = CGSize(width: label.size.width, height: 20)
+            gap = 6
+            height = 32
         case .item(.day(let day, _)): pill(HistoryItem.dateLabel(day), width: width, style: style)
         case .item(.service(_, let text)): pill(text, width: width, style: style)
         case .item(.recovered(let message)):
@@ -243,13 +348,15 @@ struct ChatRowLayout {
             self.avatar = avatar ? message.sender : nil
             isOutgoing = message.isOutgoing
             fill = isOutgoing ? style.outgoing : style.incoming
+            selectionColor = isOutgoing ? style.outgoingSelection : style.incomingSelection
             let ink = isOutgoing ? style.outgoingText : style.incomingText
             let secondary = isOutgoing ? style.outgoingMeta : style.incomingMeta
             let x: CGFloat = isOutgoing ? 11 : 17
             var y: CGFloat = 8, used: CGFloat = 0
             if name {
                 let author = message.overrideSenderName ?? message.sender.displayName
-                let block = add(author, font: MacTypography.header, color: style.accent, width: width, at: CGPoint(x: x, y: y))
+                let color = Self.peerColor(id: message.sender.id, coreColor: message.sender.color, style: style)
+                let block = add(author, font: Self.nameFont, color: color, width: width, at: CGPoint(x: x, y: y))
                 y += block.size.height + 2
                 used = block.size.width
             }
@@ -263,25 +370,28 @@ struct ChatRowLayout {
                 used = max(used, title.size.width)
             }
             if let quote = message.quote {
-                let start = y
                 let content = MessageMarkup.preview(quote.text).replacingOccurrences(of: "\n", with: " ")
                 let author = quote.overrideSenderName ?? quote.authorDisplayName ?? String(localized: "Reply")
-                let quoteWidth = max(1, width - 14)
-                let label = add(
-                    author, font: .systemFont(ofSize: 11, weight: .semibold), color: accent, width: quoteWidth,
-                    at: CGPoint(x: x + 7, y: y + 3))
-                y += label.size.height + 3
-                let excerpt = add(
-                    String(content.prefix(110)), font: .systemFont(ofSize: 12), color: ink, width: quoteWidth,
-                    at: CGPoint(x: x + 7, y: y))
-                y += excerpt.size.height + 4
-                let box = CGRect(x: x, y: start, width: max(label.size.width, excerpt.size.width) + 14, height: y - start)
-                panels.append((box, accent.withAlphaComponent(0.12), 4))
-                panels.append((CGRect(x: x, y: start, width: 3, height: box.height), accent, 1))
-                if let id = quote.messageId, quote.chatId == nil || quote.chatId == message.chatId {
-                    targets.append((box, .quote(id)))
+                let tint =
+                    if isGroupColumn, let color = quote.authorDisplayColor {
+                        Self.peerColor(id: 0, coreColor: color, style: style)
+                    } else { accent }
+                let picture = quote.image.map { ChatRowOptions.QuotedMedia(file: $0, isVideo: false) } ?? options.quotedMedia
+                let media: CGFloat = picture == nil ? 0 : 36
+                let textWidth = max(1, width - 14 - media)
+                let title = ChatTextLayout(Self.string(author, Self.nameFont, tint), width: textWidth, truncated: true)
+                let excerpt = ChatTextLayout(Self.string(content, Self.replyFont, ink), width: textWidth, truncated: true)
+                let height = max(38, title.size.height + excerpt.size.height + 4)
+                let top = y + floor((height - title.size.height - excerpt.size.height) / 2)
+                parts.append(TextPart(layout: title, origin: CGPoint(x: x + 8 + media, y: top)))
+                parts.append(TextPart(layout: excerpt, origin: CGPoint(x: x + 8 + media, y: top + title.size.height)))
+                let box = CGRect(
+                    x: x, y: y, width: max(title.size.width, excerpt.size.width) + 14 + media, height: height)
+                if let picture {
+                    quoteImage = (picture, CGRect(x: x + 8, y: y + floor((height - 30) / 2), width: 30, height: 30))
                 }
-                y += 3
+                self.quote = (box, tint)
+                y += height + 8
                 used = max(used, box.width)
             }
             let kind = BubbleContentKind(message, showsLargeEmoji: options.largeEmoji)
@@ -378,7 +488,10 @@ struct ChatRowLayout {
                 ink: ink, accent: accent, revealed: options.revealed, query: options.query, selected: options.selected)
             let captionWidth = imageRect.map { max(1, $0.width - 2 * mediaInset) } ?? width
             let body = ChatTextLayout(attributed, width: captionWidth)
-            if !caption.isEmpty { parts.append(TextPart(layout: body, origin: CGPoint(x: x, y: y))) }
+            if !caption.isEmpty {
+                bodyPart = parts.count
+                parts.append(TextPart(layout: body, origin: CGPoint(x: x, y: y)))
+            }
             used = max(used, body.size.width)
             y += body.size.height
             if let url = options.preview {
@@ -393,23 +506,35 @@ struct ChatRowLayout {
             let reactions = message.reactions?.reactions ?? []
             var lastReaction: CGRect?
             if !reactions.isEmpty {
+                let tint = isOutgoing ? secondary : accent
+                let idle = isOutgoing ? secondary : style.isDark ? ink : accent
+                let inverted = isOutgoing ? (style.outgoingGradient.first ?? style.outgoing) : tint.reactionCountColor
                 var rx: CGFloat = 0
-                y += 3
+                y += 7
                 for reaction in reactions {
-                    let value =
-                        reaction.count > 1 ? "\(reaction.emoji) \(BubbleFormat.compactCount(reaction.count))" : reaction.emoji
-                    let label = ChatTextLayout(Self.string(value, .systemFont(ofSize: 12), ink), width: max(1, width - 12))
-                    let size = CGSize(width: label.size.width + 12, height: 22)
-                    if rx > 0, rx + size.width > captionWidth { y += 25; rx = 0 }
+                    let emoji = ChatTextLayout(Self.string(reaction.emoji, Self.reactionFont, ink), width: 100)
+                    let count = ChatTextLayout(
+                        Self.string(
+                            BubbleFormat.compactCount(reaction.count), MacTypography.body,
+                            reaction.isFromSelf ? inverted : idle), width: 100)
+                    let size = CGSize(width: max(34, 10 + 16 + 5 + count.size.width + 10), height: 26)
+                    if rx > 0, rx + size.width > captionWidth { y += 31; rx = 0 }
                     let box = CGRect(origin: CGPoint(x: x + rx, y: y), size: size)
                     lastReaction = box
-                    panels.append((box, accent.withAlphaComponent(reaction.isFromSelf ? 0.32 : 0.15), 11))
-                    parts.append(TextPart(layout: label, origin: CGPoint(x: box.minX + 6, y: box.midY - label.size.height / 2)))
+                    panels.append((box, reaction.isFromSelf ? tint : tint.withAlphaComponent(0.15), 13))
+                    parts.append(
+                        TextPart(
+                            layout: emoji,
+                            origin: CGPoint(
+                                x: box.minX + 10 + floor((16 - emoji.size.width) / 2),
+                                y: box.midY - emoji.size.height / 2)))
+                    parts.append(
+                        TextPart(layout: count, origin: CGPoint(x: box.minX + 31, y: box.midY - count.size.height / 2)))
                     targets.append((box, .react(reaction.isFromSelf ? nil : reaction.emoji)))
                     used = max(used, rx + size.width)
-                    rx += size.width + 3
+                    rx += size.width + 5
                 }
-                y += 24
+                y += 26
             }
             if kind != .call {
                 let stamp = message.date.formatted(date: .omitted, time: .shortened)
@@ -438,10 +563,23 @@ struct ChatRowLayout {
                     )
                 }
             }
+            if fill == nil { selectionColor = style.plainSelection }
+            if var panel = quote {
+                panel.rect.size.width = used
+                quote = panel
+                if let source = message.quote, let id = source.messageId, source.chatId == nil || source.chatId == message.chatId
+                {
+                    targets.append((panel.rect, .quote(id)))
+                }
+            }
             size = CGSize(width: used + 28, height: y + 8)
-            height = gap + size.height + 2
+            height = max(gap + size.height + 2, self.avatar == nil ? 0 : Self.avatarSize + gap + 2)
         }
     }
+
+    private static let nameFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    private static let replyFont = NSFont.systemFont(ofSize: 13)
+    private static let reactionFont = NSFont.systemFont(ofSize: 16)
 
     func mediaClip(in rect: CGRect) -> CGPath {
         guard mediaInset > 0 else { return CGPath(rect: rect, transform: nil) }
@@ -484,7 +622,18 @@ struct ChatRowLayout {
     }
 
     func origin(in rowWidth: CGFloat) -> CGPoint {
-        let x = isPill ? (rowWidth - size.width) / 2 : isOutgoing ? rowWidth - 12 - size.width : isGroupColumn ? 48.0 : 12.0
+        let margin = Self.margin
+        let x =
+            isBar
+            ? 10
+            : isPill
+                ? (rowWidth - size.width) / 2
+                : isOutgoing ? rowWidth - margin - size.width : isGroupColumn ? margin + Self.avatarSize : margin
         return CGPoint(x: floor(x), y: gap)
+    }
+
+    /// The drawn background: the bubble, or for the unread bar the row's width less 10 at each side.
+    func backgroundSize(in rowWidth: CGFloat) -> CGSize {
+        isBar ? CGSize(width: max(0, rowWidth - 20), height: size.height) : size
     }
 }

@@ -7,43 +7,51 @@ final class SearchSectionHeaderView: NSTableCellView, SidebarThemedCell {
     static let identifier = NSUserInterfaceItemIdentifier("SearchSectionHeader")
 
     private let titleLabel = NSTextField(labelWithString: "")
-    private let clearButton = NSButton(title: String(localized: "Clear"), target: nil, action: nil)
-    var colors = SidebarColors.initial { didSet { clearButton.contentTintColor = colors.accent } }
-    private var onClear: (() -> Void)?
+    private let button = NSButton(title: "", target: nil, action: nil)
+    private var action: (() -> Void)?
+    var colors = SidebarColors.initial {
+        didSet {
+            titleLabel.textColor = colors.secondary
+            button.contentTintColor = colors.secondary
+        }
+    }
 
     override var isFlipped: Bool { true }
 
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        titleLabel.font = .systemFont(ofSize: 11, weight: .semibold)
-        titleLabel.textColor = .secondaryLabelColor
-        clearButton.isBordered = false
-        clearButton.font = .systemFont(ofSize: 11, weight: .medium)
-        clearButton.contentTintColor = colors.accent
-        clearButton.target = self
-        clearButton.action = #selector(clearTapped)
-        clearButton.isHidden = true
+        titleLabel.font = MacTypography.chatListDate
+        titleLabel.textColor = colors.secondary
+        titleLabel.lineBreakMode = .byTruncatingTail
+        button.isBordered = false
+        button.font = MacTypography.chatListDate
+        button.contentTintColor = colors.secondary
+        button.target = self
+        button.action = #selector(pressed)
         addSubview(titleLabel)
-        addSubview(clearButton)
+        addSubview(button)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func configure(title: String, onClear: (() -> Void)? = nil) {
+    func configure(title: String, actionTitle: String?, action: (() -> Void)?) {
         titleLabel.stringValue = title.localizedUppercase
-        self.onClear = onClear
-        clearButton.isHidden = onClear == nil
+        self.action = action
+        button.isHidden = action == nil
+        button.title = actionTitle ?? ""
         needsLayout = true
     }
 
-    @objc private func clearTapped() { onClear?() }
+    @objc private func pressed() { action?() }
 
     override func layout() {
         super.layout()
-        let clearWidth = clearButton.isHidden ? 0 : ceil(clearButton.fittingSize.width) + 4
-        clearButton.frame = CGRect(x: bounds.width - 12 - clearWidth, y: 5, width: clearWidth, height: 18)
-        titleLabel.frame = CGRect(x: 12, y: 7, width: max(0, bounds.width - 24 - clearWidth), height: 15)
+        let width = button.isHidden ? 0 : ceil(button.fittingSize.width)
+        button.frame = CGRect(x: bounds.width - 10 - width, y: 0, width: width, height: bounds.height)
+        let height = ceil(titleLabel.fittingSize.height)
+        titleLabel.frame = CGRect(
+            x: 10, y: floor((bounds.height - height) / 2), width: max(0, bounds.width - 20 - width), height: height)
     }
 }
 
@@ -63,9 +71,9 @@ final class SearchPeerCellView: NSTableCellView, SidebarThemedCell {
     init() {
         super.init(frame: .zero)
         identifier = Self.identifier
-        nameLabel.font = MacTypography.chatListTitle
+        nameLabel.font = .systemFont(ofSize: 13, weight: .medium)
         nameLabel.lineBreakMode = .byTruncatingTail
-        subtitleLabel.font = MacTypography.chatListDate
+        subtitleLabel.font = MacTypography.chatListPreview
         subtitleLabel.lineBreakMode = .byTruncatingTail
         for view in [avatar, nameLabel, subtitleLabel, badge] as [NSView] { addSubview(view) }
     }
@@ -106,10 +114,10 @@ final class SearchPeerCellView: NSTableCellView, SidebarThemedCell {
 
     override func layout() {
         super.layout()
-        let avatarSize: CGFloat = 38
-        avatar.frame = CGRect(x: 12, y: (bounds.height - avatarSize) / 2, width: avatarSize, height: avatarSize)
-        let textX: CGFloat = 12 + avatarSize + 10
-        let right = bounds.width - 14
+        let avatarSize: CGFloat = 36
+        avatar.frame = CGRect(x: 10, y: (bounds.height - avatarSize) / 2, width: avatarSize, height: avatarSize)
+        let textX: CGFloat = 10 + avatarSize + 10
+        let right = bounds.width - 10
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
         badge.frame = CGRect(
             x: right - badgeSize.width, y: (bounds.height - badgeSize.height) / 2, width: badgeSize.width,
@@ -118,9 +126,74 @@ final class SearchPeerCellView: NSTableCellView, SidebarThemedCell {
         if subtitleLabel.isHidden {
             nameLabel.frame = CGRect(x: textX, y: (bounds.height - 19) / 2, width: textWidth, height: 19)
         } else {
-            nameLabel.frame = CGRect(x: textX, y: 9, width: textWidth, height: 18)
-            subtitleLabel.frame = CGRect(x: textX, y: 28, width: textWidth, height: 16)
+            nameLabel.frame = CGRect(x: textX, y: bounds.midY - 17, width: textWidth, height: 17)
+            subtitleLabel.frame = CGRect(x: textX, y: bounds.midY, width: textWidth, height: 17)
         }
+    }
+}
+
+@MainActor
+final class SearchShimmerCellView: NSTableCellView, SidebarThemedCell {
+    static let identifier = NSUserInterfaceItemIdentifier("SearchShimmerCell")
+    private let gradient = CAGradientLayer()
+    private let shapes = CAShapeLayer()
+    var colors = SidebarColors.initial { didSet { updateColors() } }
+    override var isFlipped: Bool { true }
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.identifier
+        wantsLayer = true
+        gradient.startPoint = CGPoint(x: 0, y: 0.5)
+        gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        gradient.locations = [0, 0.5, 1]
+        gradient.mask = shapes
+        layer?.addSublayer(gradient)
+        setAccessibilityElement(false)
+        updateColors()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let base = colors.secondary.withAlphaComponent(0.13).cgColor
+            gradient.colors = [base, colors.secondary.withAlphaComponent(0.26).cgColor, base]
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        gradient.removeAnimation(forKey: "shimmer")
+        guard window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let sweep = CABasicAnimation(keyPath: "locations")
+        sweep.fromValue = [-0.5, -0.25, 0]
+        sweep.toValue = [1, 1.25, 1.5]
+        sweep.duration = 1.2
+        sweep.timingFunction = CAMediaTimingFunction(name: .linear)
+        sweep.repeatCount = .infinity
+        gradient.add(sweep, forKey: "shimmer")
+    }
+
+    override func layout() {
+        super.layout()
+        let path = CGMutablePath()
+        path.addEllipse(in: CGRect(x: 10, y: bounds.midY - 18, width: 36, height: 36))
+        for (dy, width) in [(-10.0, 82.0), (5.0, 145.0)] {
+            let rect = CGRect(x: 56, y: bounds.midY + dy, width: max(0, min(width, bounds.width - 66)), height: 7)
+            path.addRoundedRect(in: rect, cornerWidth: 3.5, cornerHeight: 3.5)
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        gradient.frame = bounds
+        shapes.frame = bounds
+        shapes.path = path
+        CATransaction.commit()
     }
 }
 

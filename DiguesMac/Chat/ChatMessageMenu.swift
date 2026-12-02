@@ -5,9 +5,10 @@ import UniformTypeIdentifiers
 @MainActor
 private final class ChatMenuItem: NSMenuItem {
     private let perform: @MainActor () -> Void
-    init(_ title: String, symbol: String, action: @escaping @MainActor () -> Void) {
+    init(_ title: String, symbol: String, key: String = "", action: @escaping @MainActor () -> Void) {
         perform = action
-        super.init(title: title, action: #selector(invoke), keyEquivalent: "")
+        super.init(title: title, action: #selector(invoke), keyEquivalent: key)
+        keyEquivalentModifierMask = .command
         target = self
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
     }
@@ -29,7 +30,7 @@ private final class ReactionStrip: NSStackView {
         edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
         distribution = .fillEqually
         for emoji in ["👍", "❤️", "😂", "😮", "😢", "🎉"] {
-            let button = NSButton(title: emoji, target: self, action: #selector(choose(_:)))
+            let button = ChatHistoryButton(title: emoji, target: self, action: #selector(choose(_:)))
             button.isBordered = false
             button.font = .systemFont(ofSize: 20)
             button.setAccessibilityLabel(emoji)
@@ -50,6 +51,11 @@ extension ChatViewController {
     func menu(for message: ChatMessage, link: URL?) -> NSMenu {
         let menu = NSMenu()
         let canSend = store.chat?.canSend == true
+        let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
+        let sent = NSMenuItem(title: String(localized: "Sent at \(stamp)"), action: nil, keyEquivalent: "")
+        sent.isEnabled = false
+        menu.addItem(sent)
+        menu.addItem(.separator())
         if canSend {
             let selected = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji
             let strip = ReactionStrip(selected: selected) { [store] emoji in
@@ -61,17 +67,22 @@ extension ChatViewController {
             menu.addItem(item)
             menu.addItem(.separator())
         }
-        func add(_ title: String, _ symbol: String, _ action: @escaping @MainActor () -> Void) {
-            menu.addItem(ChatMenuItem(title, symbol: symbol, action: action))
+        func add(_ title: String, _ symbol: String, key: String = "", _ action: @escaping @MainActor () -> Void) {
+            menu.addItem(ChatMenuItem(title, symbol: symbol, key: key, action: action))
         }
         if canSend {
-            add(String(localized: "Reply"), "arrowshape.turn.up.left") { [weak self] in self?.composer.reply(message) }
+            add(String(localized: "Reply"), "arrowshape.turn.up.left", key: "r") { [weak self] in self?.composer.reply(message) }
             if message.isOutgoing && message.viewType == "Text" {
-                add(String(localized: "Edit"), "pencil") { [weak self] in self?.composer.edit(message) }
+                add(String(localized: "Edit"), "pencil", key: "e") { [weak self] in self?.composer.edit(message) }
             }
+            menu.addItem(.separator())
         }
-        if !message.text.isEmpty {
-            add(String(localized: "Copy"), "doc.on.doc") { SystemActions.copy(MessageMarkup.plainText(message.text)) }
+        if let row = view.window?.firstResponder as? ChatRowView, row.isDescendant(of: view),
+            row.row?.entry.message?.id == message.id, let selected = row.selectedText
+        {
+            add(String(localized: "Copy Selected Text"), "doc.on.doc", key: "c") { SystemActions.copy(selected) }
+        } else if !message.text.isEmpty {
+            add(String(localized: "Copy"), "doc.on.doc", key: "c") { SystemActions.copy(MessageMarkup.plainText(message.text)) }
         }
         if let link {
             let original: URL? =

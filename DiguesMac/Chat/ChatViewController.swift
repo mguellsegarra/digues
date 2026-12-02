@@ -84,7 +84,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     }
 
     override func loadView() {
-        let pane = ChatPaneView(frame: CGRect(x: 0, y: 0, width: 660, height: 700))
+        let pane = ChatPaneView(frame: CGRect(x: 0, y: 0, width: 660, height: 700), history: history, composer: composer)
         pane.wantsLayer = true
         pane.find = { [weak self] in self?.findInChat() }
         header.makeMenu = { [weak self] in self?.chatOptionsMenu() }
@@ -110,12 +110,13 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         retry.bezelStyle = .accessoryBarAction
         // The header, composer and bars float over the history, which scrolls underneath them.
         for child in [history, header, search, composer, readError, retry, confirmation] { pane.addSubview(child) }
-        pane.arrange = { [weak self] bounds in self?.arrange(bounds) }
+        pane.arrange = { [weak self] in self?.arrange($0) }
         pane.acceptsFiles = { [weak self] in
             self?.confirmation.isHidden == true && self?.store.chat?.canSend == true && self?.composer.buffer?.edit == nil
         }
         pane.drop = { [weak self] in self?.composer.stage($0) }
         composer.onResize = { [weak pane] in pane?.needsLayout = true }
+        composer.onJump = { [weak self] in self?.jump(to: $0) }
         composer.onSend = { [weak self] in
             self?.search.closeSearch(restoresFocus: false)
             self?.history.jumpToLatest()
@@ -124,7 +125,8 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         view = pane
     }
 
-    private func arrange(_ bounds: CGRect) {
+    private func arrange(_ pane: ChatPaneView) {
+        let bounds = pane.bounds
         let headerHeight = ChatHeaderView.height
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
         let searchHeight: CGFloat = search.isHidden ? 0 : 48
@@ -133,13 +135,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         let historyTop = errorTop + (readError.isHidden ? 0 : 32)
         retry.frame = CGRect(x: bounds.width - 68, y: errorTop + 4, width: 58, height: 24)
         readError.frame = CGRect(x: 12, y: errorTop + 8, width: max(1, retry.frame.minX - 20), height: 17)
-        let composerHeight = composer.height(for: bounds.width, paneHeight: bounds.height)
-        let height = max(composerHeight, confirmation.height(at: bounds.width))
-        composer.isHidden = composerHeight == 0 || !confirmation.isHidden
-        composer.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
-        confirmation.frame = composer.frame
-        history.frame = bounds
-        history.setInsets(top: historyTop, bottom: height)
+        pane.layoutHistory(top: historyTop, confirmation: confirmation)
     }
 
     func findInChat() {

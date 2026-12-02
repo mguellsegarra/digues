@@ -2,14 +2,25 @@ import AppKit
 import Chatmail
 
 @MainActor
-final class ChatRowView: NSView, NSDraggingSource {
+final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     static let reuse = NSUserInterfaceItemIdentifier("chatHistoryRow")
     private(set) var row: ChatRowLayout?
     private var avatar: AvatarView?
     weak var player: ChatVoicePlayer?
     var onAction: ((ChatMessage, ChatRowAction) -> Void)?
     var contextMenu: ((ChatMessage, URL?) -> NSMenu?)?
+    var onDisplay: ((ChatRowView) -> Void)?
     private var dragStart: CGPoint?
+    private enum Granularity { case character, word, paragraph }
+    /// Selected characters of the message text. The anchor is the unit the last plain click chose: drags and
+    /// shift-clicks grow the selection from it by the click's unit (character, word or paragraph).
+    private var selection = NSRange(location: 0, length: 0)
+    private var selectionAnchor: NSRange?
+    private var granularity = Granularity.character
+    private var isSelecting = false
+    private var quotePicture: CGImage?
+    private var quoteTask: Task<Void, Never>?
+    private weak var flashLayer: CALayer?
     private var resourceTask: Task<Void, Never>?
     private var image: CGImage?
     private var inlineFile: String?
@@ -26,15 +37,47 @@ final class ChatRowView: NSView, NSDraggingSource {
     override init(frame: NSRect) {
         super.init(frame: frame)
         identifier = Self.reuse
+        wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
     }
 
     required init?(coder: NSCoder) { nil }
 
+    override func viewWillDraw() {
+        super.viewWillDraw()
+        // Core Animation drops animations committed before the window is presented.
+        onDisplay?(self)
+    }
+
     func show(_ row: ChatRowLayout) {
         let previous = self.row
         self.row = row
+        if previous?.entry.id != row.entry.id || previous?.bodyText != row.bodyText {
+            selection = NSRange(location: 0, length: 0)
+            selectionAnchor = nil
+            isSelecting = false
+        }
+        if previous?.entry.id != row.entry.id {
+            layer?.removeAnimation(forKey: "arrival")
+            layer?.removeAnimation(forKey: "arrivalFade")
+            layer?.removeAnimation(forKey: "displacement")
+            flashLayer?.removeFromSuperlayer()
+        }
+        let media = row.quoteImage?.media
+        if media != previous?.quoteImage?.media {
+            quoteTask?.cancel()
+            quotePicture = media?.file.flatMap(BubbleImageCache.cached)?.image
+            if let media, let file = media.file, quotePicture == nil {
+                quoteTask = Task { [weak self] in
+                    let decoded = await BubbleImageCache.load(file, isVideo: media.isVideo)?.image
+                    guard !Task.isCancelled, let self, self.row?.quoteImage?.media == media else { return }
+                    self.quotePicture = decoded
+                    self.needsDisplay = true
+                }
+            }
+        }
+        window?.invalidateCursorRects(for: self)
         if previous?.entry.message?.file != row.entry.message?.file { setInlinePlayback(false) }
         let file = row.entry.message?.file
         if file != previous?.entry.message?.file || row.previewURL != previous?.previewURL || row.entry.id != previous?.entry.id {
@@ -195,7 +238,10 @@ final class ChatRowView: NSView, NSDraggingSource {
             movie.frame = box.offsetBy(dx: origin.x, dy: origin.y)
             movie.applyMask(row.mediaClip(in: movie.bounds))
         }
-        avatar?.frame = CGRect(x: 12, y: bounds.height - 30, width: 30, height: 30)
+        let side = ChatRowLayout.avatarSize
+        if let row {
+            avatar?.frame = CGRect(x: ChatRowLayout.margin, y: row.height - row.gap - side, width: side, height: side)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -208,11 +254,11 @@ final class ChatRowView: NSView, NSDraggingSource {
             bounds.fill()
         }
         context.translateBy(x: origin.x, y: origin.y)
-        let rect = CGRect(origin: .zero, size: row.size)
+        let rect = CGRect(origin: .zero, size: row.backgroundSize(in: bounds.width))
         if let fill = row.fill {
             fill.setFill()
-            if row.isPill {
-                let radius = min(rect.height / 2, 11)
+            if row.isPill || row.isBar {
+                let radius = row.isBar ? row.corner : min(rect.height / 2, 11)
                 NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
             } else {
                 let bubble = BubbleShape(
@@ -238,6 +284,25 @@ final class ChatRowView: NSView, NSDraggingSource {
         for panel in row.panels {
             panel.color.setFill()
             NSBezierPath(roundedRect: panel.rect, xRadius: panel.radius, yRadius: panel.radius).fill()
+        }
+        if let quote = row.quote {
+            context.saveGState()
+            NSBezierPath(roundedRect: quote.rect, xRadius: 5, yRadius: 5).addClip()
+            quote.tint.withAlphaComponent(0.1).setFill()
+            quote.rect.fill()
+            quote.tint.setFill()
+            CGRect(x: quote.rect.minX, y: quote.rect.minY, width: 3, height: quote.rect.height).fill()
+            context.restoreGState()
+        }
+        if let box = row.quoteImage?.rect {
+            let clip = CGPath(roundedRect: box, cornerWidth: 4, cornerHeight: 4, transform: nil)
+            if let quotePicture {
+                draw(quotePicture, in: box, clip: clip)
+            } else {
+                NSColor.secondaryLabelColor.withAlphaComponent(0.18).setFill()
+                context.addPath(clip)
+                context.fillPath()
+            }
         }
         if let box = row.imageRect {
             if let image = animatedFrame ?? image {
@@ -302,7 +367,12 @@ final class ChatRowView: NSView, NSDraggingSource {
                     clip: CGPath(roundedRect: thumbnail, cornerWidth: 7, cornerHeight: 7, transform: nil))
             }
         }
-        for part in row.parts { part.layout.draw(at: part.origin, in: context) }
+        if row.isBar { context.translateBy(x: floor((rect.width - row.size.width) / 2), y: 0) }
+        for (index, part) in row.parts.enumerated() {
+            part.layout.draw(
+                at: part.origin, in: context, selected: index == row.bodyPart ? selection : nil,
+                selectionColor: row.selectionColor)
+        }
         if let receipt = row.receipt {
             ReceiptGlyph.draw(
                 receipt.status, context: .bubble, size: MacTypography.bubbleTime.pointSize, in: receipt.rect,
@@ -346,14 +416,97 @@ final class ChatRowView: NSView, NSDraggingSource {
         return row.targets.first(where: { $0.0.contains(point) })?.1
     }
 
+    override var acceptsFirstResponder: Bool { true }
+
+    override func resignFirstResponder() -> Bool {
+        setSelection(NSRange(location: 0, length: 0))
+        selectionAnchor = nil
+        return true
+    }
+
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        guard let row, row.entry.message != nil else { return }
+        let origin = row.origin(in: bounds.width)
+        if let body = row.body {
+            let text = body.layout.text
+            text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { attributes, range, _ in
+                let hand = attributes[.link] != nil || attributes[ChatMessageText.spoiler] != nil
+                for rect in body.layout.rects(for: range) {
+                    addCursorRect(
+                        rect.offsetBy(dx: origin.x + body.origin.x, dy: origin.y + body.origin.y),
+                        cursor: hand ? .pointingHand : .iBeam)
+                }
+            }
+        }
+        for (box, _) in row.targets { addCursorRect(box.offsetBy(dx: origin.x, dy: origin.y), cursor: .pointingHand) }
+    }
+
+    /// Where `location` falls in the message text: its character boundary, or nil outside the text's box.
+    private func bodyBoundary(at location: CGPoint, clamped: Bool) -> Int? {
+        guard let row, let body = row.body else { return nil }
+        let origin = row.origin(in: bounds.width)
+        let point = CGPoint(x: location.x - origin.x - body.origin.x, y: location.y - origin.y - body.origin.y)
+        guard clamped || CGRect(origin: .zero, size: body.layout.size).contains(point) else { return nil }
+        if granularity != .character, let index = body.layout.character(at: point) { return index }
+        return body.layout.boundary(at: point)
+    }
+
+    private func setSelection(_ range: NSRange) {
+        guard range != selection else { return }
+        selection = range
+        needsDisplay = true
+    }
+
+    /// The character, word or paragraph at `index`; a paragraph leaves out its line break.
+    private func unit(at index: Int, in text: NSAttributedString) -> NSRange {
+        let string = text.string as NSString
+        switch granularity {
+        case .character: return NSRange(location: index, length: 0)
+        case .word: return string.length == 0 ? NSRange() : text.doubleClick(at: min(index, string.length - 1))
+        case .paragraph:
+            var start = 0, end = 0
+            string.getParagraphStart(&start, end: nil, contentsEnd: &end, for: NSRange(location: index, length: 0))
+            return NSRange(location: start, length: end - start)
+        }
+    }
+
+    private func extendSelection(to index: Int) {
+        guard let anchor = selectionAnchor, let text = row?.body?.layout.text else { return }
+        setSelection(NSUnionRange(anchor, unit(at: index, in: text)))
+    }
+
     override func mouseDown(with event: NSEvent) {
         let start = convert(event.locationInWindow, from: nil)
         dragStart = nil
-        guard let action = action(at: start) else { super.mouseDown(with: event); return }
-        if case .media = action { dragStart = start }
+        isSelecting = false
+        let extends = event.modifierFlags.contains(.shift) && event.clickCount == 1 && selectionAnchor != nil
+        granularity = event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .paragraph
+        if let action = action(at: start), !extends && event.clickCount == 1 || bodyBoundary(at: start, clamped: false) == nil {
+            if case .media = action { dragStart = start }
+            return
+        }
+        guard let index = bodyBoundary(at: start, clamped: false), let text = row?.body?.layout.text else {
+            setSelection(NSRange(location: 0, length: 0))
+            selectionAnchor = nil
+            super.mouseDown(with: event)
+            return
+        }
+        window?.makeFirstResponder(self)
+        if !extends {
+            selectionAnchor = unit(at: index, in: text)
+        }
+        isSelecting = true
+        extendSelection(to: index)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if isSelecting {
+            if let index = bodyBoundary(at: convert(event.locationInWindow, from: nil), clamped: true) {
+                extendSelection(to: index)
+            }
+            return
+        }
         guard let start = dragStart, let file = row?.entry.message?.file else { super.mouseDragged(with: event); return }
         let point = convert(event.locationInWindow, from: nil)
         guard hypot(point.x - start.x, point.y - start.y) >= 4 else { return }
@@ -371,6 +524,10 @@ final class ChatRowView: NSView, NSDraggingSource {
 
     override func mouseUp(with event: NSEvent) {
         dragStart = nil
+        if isSelecting {
+            isSelecting = false
+            return
+        }
         if let message = row?.entry.message, let target = action(at: convert(event.locationInWindow, from: nil)) {
             onAction?(message, target)
         } else {
@@ -390,6 +547,19 @@ final class ChatRowView: NSView, NSDraggingSource {
         return true
     }
 
+    var selectedText: String? {
+        guard selection.length > 0, let text = row?.body?.layout.text else { return nil }
+        return (text.string as NSString).substring(with: selection)
+    }
+
+    @objc func copy(_ sender: Any?) {
+        if let selectedText { SystemActions.copy(selectedText) }
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action != #selector(copy(_:)) || selection.length > 0
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let message = row?.entry.message, message.id > 0 else { return nil }
         let target = action(at: convert(event.locationInWindow, from: nil))
@@ -397,7 +567,78 @@ final class ChatRowView: NSView, NSDraggingSource {
         return contextMenu?(message, link)
     }
 
-    isolated deinit { resourceTask?.cancel(); inlineTask?.cancel(); movie?.stop() }
+    private func spring(_ keyPath: String) -> CASpringAnimation {
+        let animation = CASpringAnimation(perceptualDuration: 0.35, bounce: 0)
+        animation.keyPath = keyPath
+        animation.duration = 0.35
+        return animation
+    }
+
+    /// Presentation-only offsets leave the table's row frames and scrolling anchor at their final positions.
+    var arrivalOffset: CGFloat {
+        guard let layer, layer.animation(forKey: "displacement") != nil, let shown = layer.presentation() else { return 0 }
+        return (shown.position.y - layer.position.y) * layerDown
+    }
+
+    private var layerDown: CGFloat {
+        guard let layer, let parent = layer.superlayer else { return 1 }
+        let top = layer.convert(convertToLayer(CGPoint.zero), to: parent)
+        let below = layer.convert(convertToLayer(CGPoint(x: 0, y: 1)), to: parent)
+        return below.y >= top.y ? 1 : -1
+    }
+
+    func animateDisplacement(from offset: CGFloat) {
+        guard abs(offset) > 0.5, let layer else { return }
+        let slide = spring("position.y")
+        slide.isAdditive = true
+        slide.fromValue = offset * layerDown
+        slide.toValue = 0
+        layer.add(slide, forKey: "displacement")
+    }
+
+    func animateArrival() {
+        guard let row, let layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        let x = (row.isOutgoing ? bounds.width - 20 : row.origin(in: bounds.width).x) - layer.anchorPoint.x * bounds.width
+        let y = bounds.height / 2 - layer.anchorPoint.y * bounds.height
+        var start = CATransform3DMakeTranslation(x, y, 0)
+        start = CATransform3DScale(start, 0.1, 0.1, 1)
+        start = CATransform3DTranslate(start, -x, -y, 0)
+        let grow = spring("transform")
+        grow.fromValue = NSValue(caTransform3D: start)
+        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0
+        fade.toValue = 1
+        fade.duration = 0.35
+        layer.add(grow, forKey: "arrival")
+        layer.add(fade, forKey: "arrivalFade")
+    }
+
+    /// A tint over the whole row that springs to half opacity and back, marking where a jump landed.
+    func flash(_ color: NSColor) {
+        guard let layer else { return }
+        flashLayer?.removeFromSuperlayer()
+        let overlay = CALayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak overlay] in overlay?.removeFromSuperlayer() }
+        overlay.opacity = 0
+        overlay.frame = layer.bounds
+        overlay.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
+        overlay.backgroundColor = color.cgColor
+        layer.addSublayer(overlay)
+        flashLayer = overlay
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let pulse = reduced ? CABasicAnimation(keyPath: "opacity") : spring("opacity")
+        pulse.duration = 0.5
+        pulse.fromValue = reduced ? 0.5 : 0
+        pulse.toValue = 0.5
+        pulse.autoreverses = !reduced
+        overlay.add(pulse, forKey: "flash")
+        CATransaction.commit()
+    }
+
+    isolated deinit { resourceTask?.cancel(); quoteTask?.cancel(); inlineTask?.cancel(); movie?.stop() }
 
 }
 

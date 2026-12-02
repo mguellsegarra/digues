@@ -264,6 +264,13 @@ final class ChatListStore {
         run("delete_chat", chatIds.map { [accountId, $0] }, removing: chatIds)
     }
 
+    /// Deletes every message of the chat and keeps the chat.
+    func clearHistory(_ chatId: Int) async throws {
+        defer { reload() }
+        let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)
+        if !ids.isEmpty { try await client.deleteMessages(accountId: accountId, messageIds: ids) }
+    }
+
     func toggleRead(_ chat: ChatListItem) {
         if chat.freshMessageCounter > 0 {
             markRead([chat.id])

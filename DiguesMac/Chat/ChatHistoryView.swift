@@ -33,12 +33,11 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private let table = ChatMessageTable()
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("message"))
     private let scroll = OverlayScrollView()
-    private let day = NSTextField(labelWithString: "")
-    private let dayPill = NSView()
+    private let day = ChatFloatingDate()
     private let latestGlass = NSGlassEffectView.chatChrome()
     // A hidden glass view still draws its glass; hiding its container hides both.
     private let latestBox = NSView()
-    private let latest = NSButton()
+    private let latest = ChatHistoryButton()
     private let latestCount = UnreadBadge()
     /// Room the floating header and composer take at the top and bottom; the rows scroll underneath.
     private var insets = NSEdgeInsets()
@@ -51,7 +50,13 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private var resizing: Anchor?
     private var mutating = false
     private var unreadId: Int?
+    private var needsOpeningPosition = true
+    private var hasBound = false
     private var pendingJump: Int?
+    private var flashOnDisplay: Int?
+    private var arrivalsOnDisplay: Set<String> = []
+    private var scrollMotion: (start: CGFloat, end: CGFloat, began: CFTimeInterval, message: Int?)?
+    private var scrollTimer: Timer?
     private var followsLatest = false
     private var arrivals: Set<Int> = []
     private var displayedNewest = true
@@ -80,12 +85,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         scroll.contentView.postsBoundsChangedNotifications = true
         addSubview(wallpaper)
         addSubview(scroll)
-        day.font = MacTypography.datePill
-        day.alignment = .center
-        dayPill.wantsLayer = true
-        dayPill.isHidden = true
-        dayPill.addSubview(day)
-        addSubview(dayPill)
+        addSubview(day)
         latest.isBordered = false
         latest.image = NSImage(systemSymbolName: "chevron.down", accessibilityDescription: nil)
         latest.symbolConfiguration = .init(pointSize: 15, weight: .medium)
@@ -103,14 +103,43 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         NotificationCenter.default.addObserver(
             self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
             object: scroll.contentView)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(stopScrollMotion), name: NSScrollView.willStartLiveScrollNotification, object: scroll)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(userScrolled), name: NSScrollView.didLiveScrollNotification, object: scroll)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func prepareWallpaper() async { await wallpaper.prepareForDisplay() }
+    func prepareWallpaper() async {
+        async let prepared: Void = wallpaper.prepareForDisplay()
+        await prepareUnreadBoundary()
+        await prepared
+    }
+
+    /// A large unread backlog can start before the preloaded page. Find its boundary before the pane is presented.
+    private func prepareUnreadBoundary() async {
+        guard store.loadedAnchor == nil, !store.hasNewer, store.hasOlder, let count = store.chat?.freshMessageCounter,
+            count > 0
+        else { return }
+        func freshIds() -> [Int] { store.messages.compactMap { !$0.isOutgoing && $0.state == 10 ? $0.id : nil } }
+        var known = Set(freshIds())
+        guard known.count < count else { return }
+        while known.count < count, store.hasOlder, store.historyReadError == nil, let previous = store.oldestPageId {
+            store.loadOlder()
+            await store.loadNow()
+            guard !Task.isCancelled, store.loadedAnchor == nil, pendingJump == nil, !followsLatest else { return }
+            guard store.oldestPageId != previous else { break }
+            let fresh = freshIds()
+            known.formUnion(fresh)
+            if let first = fresh.first { unreadId = first }
+        }
+        needsOpeningPosition = true
+        update()
+    }
 
     func bind() {
-        unreadId = store.messages.first(where: { !$0.isOutgoing && $0.state == 10 })?.id
+        hasBound = true
         player.onChange = { [weak self] in
             guard let self else { return }
             for index in visibleRows() where entries[index].message?.viewType == "Voice" {
@@ -137,6 +166,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { stopScrollMotion() }
         updatePlayback()
     }
 
@@ -224,6 +254,13 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         style.outgoingAccent = NSColor(next.bubbles.outgoingAccentText)
         style.pill = NSColor(next.bubbles.servicePillBackground)
         style.pillText = NSColor(next.bubbles.pillText)
+        style.unreadBar = reference?.unreadBar ?? NSColor(next.bubbles.unreadBannerBackground)
+        style.unreadText = reference?.unreadText ?? NSColor(next.bubbles.unreadBannerText)
+        style.incomingSelection = reference?.incomingSelection ?? .selectedTextBackgroundColor
+        style.outgoingSelection = reference?.outgoingSelection ?? .selectedTextBackgroundColor
+        style.plainSelection = reference?.plainSelection ?? .selectedTextBackgroundColor
+        style.peerNames = reference?.peerNames ?? next.bubbles.groupAuthorPalette.map(NSColor.init)
+        style.isDark = dark
         style.bubbleBorder = nil
         if let reference {
             style.incoming = reference.incoming
@@ -277,6 +314,24 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         CGSize(width: scroll.contentSize.width, height: max(0, scroll.contentSize.height - insets.top - insets.bottom))
     }
 
+    private var visibleHistory: CGRect {
+        CGRect(x: 0, y: scroll.documentVisibleRect.minY + insets.top, width: visibleSize.width, height: visibleSize.height)
+    }
+
+    var lastVisibleEditableMessage: ChatMessage? {
+        guard displayedNewest, !store.hasNewer, atBottom, visibleHistory.height > 0 else { return nil }
+        return rows(in: visibleHistory).reversed().lazy.compactMap { self.entries[$0].message }.first {
+            $0.id > 0 && $0.isOutgoing && $0.viewType == "Text" && !$0.isInfo && $0.systemMessageType == "Unknown"
+        }
+    }
+
+    func scrollLine(older: Bool) {
+        let base = scrollMotion?.end ?? visibleHistory.minY
+        pendingJump = nil
+        followsLatest = false
+        move(to: base + (older ? -30 : 30))
+    }
+
     override func setFrameSize(_ newSize: NSSize) {
         if newSize != frame.size, resizing == nil, !entries.isEmpty { resizing = anchor() }
         super.setFrameSize(newSize)
@@ -301,6 +356,10 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private func update(keeping saved: Anchor? = nil) {
         guard !mutating else { return }
         let items = store.historyItems
+        let opening = hasBound && needsOpeningPosition && store.chat != nil && (store.historyReadError == nil || !items.isEmpty)
+        if opening, unreadId == nil {
+            unreadId = store.messages.first(where: { !$0.isOutgoing && $0.state == 10 })?.id
+        }
         var next: [ChatHistoryEntry] = [.spacer]
         for item in items {
             if let unreadId, item.messageId == unreadId { next.append(.unread) }
@@ -308,8 +367,25 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
         let anchor = saved ?? self.anchor()
         let old = entries, oldCache = cache, oldHeights = heights
-        let oldLast = old.last?.messageId
         let newestWasLoaded = displayedNewest
+        let appended: ArraySlice<ChatHistoryEntry>
+        if newestWasLoaded, !store.hasNewer, let last = old.last?.id, last != next.last?.id,
+            let index = next.lastIndex(where: { $0.id == last })
+        {
+            appended = next.suffix(from: index + 1)
+        } else {
+            appended = []
+        }
+        let animate =
+            !appended.isEmpty && !needsOpeningPosition && pendingJump == nil && scrollMotion == nil
+            && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        var oldPositions: [String: CGFloat] = [:]
+        if animate, case .bottom = anchor {
+            for index in visibleRows() {
+                let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
+                oldPositions[old[index].id] = table.rect(ofRow: index).minY - visibleHistory.minY + (cell?.arrivalOffset ?? 0)
+            }
+        }
         mutating = true
         defer { mutating = false }
         let width = max(1, scroll.contentSize.width)
@@ -318,10 +394,15 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         let largeEmoji = MediaPreferences.showsLargeEmoji
         let previews = LinkPreviewStore.isEnabled
         let calls = store.calls
+        let media = Dictionary(
+            uniqueKeysWithValues: store.messages.compactMap { message -> (Int, ChatRowOptions.QuotedMedia)? in
+                guard ["Image", "Gif", "Sticker", "Video"].contains(message.viewType) else { return nil }
+                return (message.id, .init(file: message.file, isVideo: message.viewType == "Video"))
+            })
         heights = next.map { entry in
             let group: Bool
             if case .item(.message(_, _, _, _, let column, _)) = entry { group = column } else { group = false }
-            let available = ChatRowLayout.textWidth(pane: width, group: group)
+            let available = entry == .unread ? max(1, width - 20) : ChatRowLayout.textWidth(pane: width, group: group)
             var options = ChatRowOptions()
             if let message = entry.message {
                 options.call = calls[message.id]
@@ -330,6 +411,17 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                 options.query = !searchQuery.isEmpty && message.text.localizedStandardContains(searchQuery) ? searchQuery : ""
                 options.selected = selectedHit == message.id
                 options.largeEmoji = largeEmoji
+                if let quote = message.quote, quote.image == nil, let id = quote.messageId,
+                    quote.chatId == nil || quote.chatId == message.chatId
+                {
+                    options.quotedMedia = media[id]
+                    if options.quotedMedia == nil, let previous = oldCache[entry.id],
+                        previous.layout.entry.message?.quote == quote
+                    {
+                        // Keep the reserved thumbnail when the original leaves the loaded page.
+                        options.quotedMedia = previous.options.quotedMedia
+                    }
+                }
                 if previews, message.file == nil,
                     !LinkPreviewStore.isHidden(
                         accountId: store.accountId, messageId: message.id,
@@ -356,6 +448,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         displayedNewest = !store.hasNewer
         entries = next
         let ids = next.map(\.id), oldIds = old.map(\.id)
+        var landed: Int?
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0
             context.allowsImplicitAnimation = false
@@ -386,30 +479,50 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             }
             table.layoutSubtreeIfNeeded()
             guard viewport.width > 0, viewport.height > 0 else { return }
+            if opening { needsOpeningPosition = false }
             if let id = pendingJump, let index = next.firstIndex(where: { $0.messageId == id }) {
                 pendingJump = nil
                 scrollTo(y: table.rect(ofRow: index).midY - viewport.height / 2)
+                landed = id
             } else if let id = pendingJump, store.loadedAnchor == id {
                 pendingJump = nil
                 restore(anchor)
             } else if followsLatest, !store.hasNewer {
                 followsLatest = false
                 restore(.bottom)
+            } else if opening, let index = next.firstIndex(of: .unread) {
+                scrollTo(y: table.rect(ofRow: index).minY)
             } else {
                 restore(anchor)
             }
         }
-        if case .rows = anchor, newestWasLoaded, let last = oldLast, let at = next.firstIndex(where: { $0.messageId == last }),
-            !store.hasNewer
-        {
-            arrivals.formUnion(
-                next.suffix(from: next.index(after: at)).compactMap { $0.message?.isOutgoing == false ? $0.messageId : nil })
+        if let landed { flash(landed) }
+        if animate {
+            let inserted = Set(appended.filter { $0.message != nil }.map(\.id)).subtracting(oldIds)
+            for index in rows(in: visibleHistory) {
+                let id = ids[index]
+                if inserted.contains(id) {
+                    arrivalsOnDisplay.insert(id)
+                    table.view(atColumn: 0, row: index, makeIfNecessary: false)?.needsDisplay = true
+                } else if let y = oldPositions[id],
+                    let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
+                {
+                    cell.animateDisplacement(from: y - (table.rect(ofRow: index).minY - visibleHistory.minY))
+                }
+            }
+        }
+        if case .rows = anchor {
+            arrivals.formUnion(appended.compactMap { $0.message?.isOutgoing == false ? $0.messageId : nil })
         }
         updateControls()
     }
 
     private func visibleRows() -> Range<Int> {
-        let range = table.rows(in: scroll.documentVisibleRect)
+        rows(in: scroll.documentVisibleRect)
+    }
+
+    private func rows(in rect: CGRect) -> Range<Int> {
+        let range = table.rows(in: rect)
         guard range.location != NSNotFound, range.location < entries.count else { return 0..<0 }
         return range.location..<min(entries.count, NSMaxRange(range))
     }
@@ -420,10 +533,10 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     private func anchor() -> Anchor {
         guard viewport.width > 0, viewport.height > 0, !entries.isEmpty, !(atBottom && displayedNewest) else { return .bottom }
-        let top = scroll.documentVisibleRect.minY + insets.top
-        let neighbors = visibleRows().compactMap { index -> (String, CGFloat)? in
+        let top = visibleHistory.minY
+        let neighbors = rows(in: visibleHistory).compactMap { index -> (String, CGFloat)? in
             let entry = entries[index]
-            guard entry.messageId != nil else { return nil }
+            guard entry.messageId != nil || entry == .unread else { return nil }
             return (entry.id, table.rect(ofRow: index).minY - top)
         }
         return .rows(neighbors)
@@ -431,11 +544,11 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     /// Puts document `y` at the top of the visible part, below the floating header.
     private func scrollTo(y: CGFloat) {
-        let lowest = table.bounds.height + insets.bottom - scroll.contentSize.height
-        let origin = max(-insets.top, min(y - insets.top, lowest))
-        scroll.contentView.scroll(to: CGPoint(x: 0, y: origin))
+        scroll.contentView.scroll(to: CGPoint(x: 0, y: clampedTop(y) - insets.top))
         scroll.reflectScrolledClipView(scroll.contentView)
     }
+
+    private func clampedTop(_ y: CGFloat) -> CGFloat { max(0, min(y, table.bounds.height - visibleSize.height)) }
 
     private func restore(_ anchor: Anchor) {
         switch anchor {
@@ -453,7 +566,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     @objc private func scrolled() {
         guard !mutating, resizing == nil, viewport == visibleSize, window != nil else { return }
         updateControls()
-        guard store.historyReadError == nil, pendingJump == nil, !followsLatest else { return }
+        guard store.historyReadError == nil, pendingJump == nil, scrollMotion == nil, !followsLatest else { return }
         let visible = scroll.documentVisibleRect
         if visible.minY < viewport.height, store.hasOlder, let first = store.oldestPageId, lastOldEdge != first {
             lastOldEdge = first
@@ -466,38 +579,33 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
     }
 
+    @objc private func userScrolled() {
+        stopScrollMotion()
+        day.didScroll()
+    }
+
     private func updateControls() {
         updatePlayback()
+        if flashOnDisplay != nil || !arrivalsOnDisplay.isEmpty {
+            let visible = rows(in: visibleHistory).map { entries[$0] }
+            arrivalsOnDisplay.formIntersection(visible.map(\.id))
+            if let id = flashOnDisplay, !visible.contains(where: { $0.messageId == id }) { flashOnDisplay = nil }
+        }
         let visible = visibleRows()
         store.protectVisible(Set(visible.compactMap { entries[$0].messageId }))
         if atBottom && !store.hasNewer { arrivals.removeAll() }
         latestBox.isHidden = atBottom && !store.hasNewer
         let waiting = max(arrivals.count, store.hasNewer ? store.chat?.freshMessageCounter ?? 0 : 0)
         latestCount.count = latestBox.isHidden ? 0 : waiting
-        var below = scroll.documentVisibleRect
-        below.origin.y += insets.top
-        let first = table.rows(in: below).location
-        if first != NSNotFound, entries.indices.contains(first), case .item(.message(let m, _, _, _, _, _)) = entries[first] {
-            day.stringValue = HistoryItem.dateLabel(m.sortDate)
-            dayPill.isHidden = false
-        } else {
-            dayPill.isHidden = true
-        }
+        let first = table.rows(in: visibleHistory).location
+        let date = entries.indices.contains(first) ? entries[first].message?.sortDate : nil
+        day.show(date.map { HistoryItem.dateLabel($0) }, background: palette?.datePill ?? style.pill, text: style.pillText)
         latest.contentTintColor = .labelColor
-        day.textColor = style.pillText
-        dayPill.layer?.backgroundColor = (palette?.datePill ?? style.pill).cgColor
         layoutControls()
     }
 
     private func layoutControls() {
-        // Date capsule: text + 16 wide, text + 6 tall, centred in a 30 pt band below the header.
-        let label = day.intrinsicContentSize
-        let pill = CGSize(width: ceil(label.width) + 16, height: ceil(label.height) + 6)
-        dayPill.frame = CGRect(
-            x: floor((bounds.width - pill.width) / 2), y: floor(bounds.height - insets.top - 15 - pill.height / 2),
-            width: pill.width, height: pill.height)
-        dayPill.layer?.cornerRadius = pill.height / 2
-        day.frame = CGRect(x: 0, y: 3, width: pill.width, height: ceil(label.height))
+        day.place(in: bounds, topInset: insets.top)
         latestBox.frame = CGRect(x: bounds.width - 12 - 40, y: insets.bottom + 18, width: 40, height: 40)
         latestGlass.frame = latestBox.bounds
         let badge = latestCount.fittingSize
@@ -522,16 +630,85 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     func jump(to id: Int) {
-        pendingJump = id
+        stopScrollMotion()
+        flashOnDisplay = nil
         followsLatest = false
-        if entries.contains(where: { $0.messageId == id }) { update() } else { store.include(id) }
+        if viewport.height > 0, let index = entries.firstIndex(where: { $0.messageId == id }) {
+            pendingJump = nil
+            move(to: table.rect(ofRow: index).midY - viewport.height / 2, message: id)
+        } else {
+            pendingJump = id
+            store.include(id)
+        }
     }
 
     @objc func jumpToLatest() {
+        stopScrollMotion()
+        flashOnDisplay = nil
         pendingJump = nil
         followsLatest = true
         store.showNewest()
         update()
+    }
+
+    private func flash(_ id: Int) {
+        guard let index = entries.firstIndex(where: { $0.messageId == id }) else { return }
+        flashOnDisplay = id
+        table.view(atColumn: 0, row: index, makeIfNecessary: false)?.needsDisplay = true
+    }
+
+    private func willDisplay(_ cell: ChatRowView) {
+        guard flashOnDisplay != nil || !arrivalsOnDisplay.isEmpty,
+            let entry = cell.row?.entry, let message = entry.messageId, cell.window?.isVisible == true,
+            !cell.isHiddenOrHasHiddenAncestor,
+            visibleHistory.intersects(cell.convert(cell.bounds, to: table))
+        else { return }
+        if arrivalsOnDisplay.remove(entry.id) != nil { cell.animateArrival() }
+        if flashOnDisplay == message {
+            flashOnDisplay = nil
+            cell.flash(MacPalette.focus)
+        }
+    }
+
+    private func move(to y: CGFloat, message: Int? = nil) {
+        stopScrollMotion()
+        let start = visibleHistory.minY, end = clampedTop(y)
+        guard abs(end - start) > 1, window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            scrollTo(y: end)
+            if window != nil, abs(end - start) > 1 { day.didScroll() }
+            if let message { flash(message) }
+            return
+        }
+        scrollMotion = (start, end, CACurrentMediaTime(), message)
+        let fps = max(60, window?.screen?.maximumFramesPerSecond ?? 60)
+        let timer = Timer(
+            timeInterval: 1 / Double(fps), target: self, selector: #selector(scrollFrame(_:)), userInfo: nil,
+            repeats: true)
+        scrollTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    @objc private func scrollFrame(_ timer: Timer) {
+        guard timer === scrollTimer, let motion = scrollMotion else { return }
+        var end = motion.end
+        if let id = motion.message {
+            guard let index = entries.firstIndex(where: { $0.messageId == id }) else { stopScrollMotion(); return }
+            end = clampedTop(table.rect(ofRow: index).midY - viewport.height / 2)
+        }
+        let t = min(1, max(0, (CACurrentMediaTime() - motion.began) / 0.35))
+        let progress = motion.message == nil ? t : t * t * (3 - 2 * t)
+        scrollTo(y: motion.start + (end - motion.start) * progress)
+        day.didScroll()
+        if t >= 1 {
+            stopScrollMotion()
+            if let id = motion.message { flash(id) }
+        }
+    }
+
+    @objc private func stopScrollMotion() {
+        scrollTimer?.invalidate()
+        scrollTimer = nil
+        scrollMotion = nil
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { entries.count }
@@ -544,8 +721,17 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         cell.onAction = onAction
         cell.contextMenu = contextMenu
         cell.player = player
+        cell.onDisplay = { [weak self] in self?.willDisplay($0) }
         cell.show(layout)
         return cell
+    }
+}
+
+@MainActor
+final class ChatHistoryButton: NSButton {
+    override func resetCursorRects() {
+        super.resetCursorRects()
+        if isEnabled { addCursorRect(bounds, cursor: .pointingHand) }
     }
 }
 

@@ -23,6 +23,7 @@ final class SidebarViewController: NSViewController {
         self.accountId = accountId
         super.init(nibName: nil, bundle: nil)
         chats.onReveal = { [weak self] in self?.show(.chats) }
+        chats.onChatsBadge = { [weak tabBar] count in tabBar?.chatsBadge = count }
         chats.onColors = { [weak self] colors in
             self?.content.layer?.backgroundColor = colors.card?.cgColor
             self?.tabBar.tint = colors.tint
@@ -98,7 +99,23 @@ final class SidebarTabBar: NSView {
     private let glass = NSGlassEffectView()
     private let selection = NSView()
     private var buttons: [NSButton] = []
-    var selected = Tab.chats { didSet { needsLayout = true } }
+    private let badge = UnreadBadge(style: .tab)
+    private var slidesSelection = false
+    var selected = Tab.chats {
+        didSet {
+            guard oldValue != selected else { return }
+            slidesSelection = true
+            needsLayout = true
+        }
+    }
+    var chatsBadge = 0 {
+        didSet {
+            badge.count = chatsBadge
+            buttons[Tab.chats.rawValue].setAccessibilityValue(
+                chatsBadge > 0 ? String(localized: "\(chatsBadge) unread messages") : nil)
+            needsLayout = true
+        }
+    }
     var tint = NSColor.controlAccentColor { didSet { needsLayout = true } }
     var onSelect: ((Tab) -> Void)?
 
@@ -122,6 +139,8 @@ final class SidebarTabBar: NSView {
             content.addSubview(button)
             buttons.append(button)
         }
+        badge.setAccessibilityElement(false)
+        content.addSubview(badge)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -142,8 +161,20 @@ final class SidebarTabBar: NSView {
             button.frame = CGRect(x: left, y: inner, width: right - left, height: bounds.height - 2 * inner)
             let isSelected = button.tag == selected.rawValue
             button.contentTintColor = isSelected ? tint : .secondaryLabelColor
-            if isSelected { selection.frame = button.frame }
+            if isSelected {
+                let animate =
+                    slidesSelection && window != nil && !selection.frame.isEmpty
+                    && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                selection.slideHorizontally(to: button.frame, duration: animate ? 0.22 : 0)
+            }
+            if button.tag == Tab.chats.rawValue, !badge.isHidden, let icon = button.cell?.imageRect(forBounds: button.bounds) {
+                let size = badge.fittingSize
+                badge.frame = CGRect(
+                    x: button.frame.minX + icon.maxX - 4, y: button.frame.minY + icon.maxY - size.height,
+                    width: size.width, height: size.height)
+            }
         }
+        slidesSelection = false
         selection.layer?.cornerRadius = selection.frame.height / 2
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua

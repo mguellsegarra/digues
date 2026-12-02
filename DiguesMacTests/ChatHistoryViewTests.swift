@@ -1,0 +1,211 @@
+import AppKit
+import Chatmail
+import Testing
+
+@testable import Digues
+
+enum ChatHistoryFixture {
+    static func message(_ id: Int, text: String = "Message", from: Int = 1, fields: [String: Any] = [:]) throws -> ChatMessage {
+        var source: [String: Any] = [
+            "id": id, "chatId": 10, "fromId": from, "text": text, "state": from == 1 ? 28 : 16,
+            "timestamp": 1_798_000_000, "sortTimestamp": 1_798_000_000, "receivedTimestamp": 1_798_000_000,
+            "sender": ["id": from, "displayName": "Guest", "address": "", "color": "#895DD5"] as [String: Any],
+            "viewType": "Text", "isInfo": false, "systemMessageType": "Unknown", "dimensionsWidth": 0, "dimensionsHeight": 0,
+        ]
+        source.merge(fields) { _, replacement in replacement }
+        return try JSONDecoder().decode(ChatMessage.self, from: JSONSerialization.data(withJSONObject: source))
+    }
+}
+
+private struct HistoryCore: CoreClient {
+    let base = FakeChatCore()
+    let messages: [Int: MessageResult]
+    let unread: Int
+
+    init(_ messages: [ChatMessage]) {
+        self.messages = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, .message($0)) })
+        unread = messages.filter { !$0.isOutgoing && $0.state == 10 }.count
+        base.setIds(messages.map(\.id))
+    }
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
+        switch method {
+        case "get_messages":
+            let ids = try #require(params[1] as? [Int])
+            let result = Dictionary(uniqueKeysWithValues: ids.compactMap { id in messages[id].map { (id, $0) } })
+            return try #require(result as? R)
+        case "get_full_chat_by_id":
+            let baseChat = try await base.getFullChatById(accountId: 1, chatId: 10)
+            let data = try JSONEncoder().encode(baseChat)
+            var chat = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            chat["freshMessageCounter"] = unread
+            return try JSONDecoder().decode(R.self, from: JSONSerialization.data(withJSONObject: chat))
+        default: return try await base.request(method, params, as: R.self)
+        }
+    }
+}
+
+@MainActor @Suite
+struct ChatHistoryViewTests {
+    @MainActor private struct Pane {
+        let window: NSWindow
+        let history: ChatHistoryView
+        let store: ChatStore
+        let scroll: NSScrollView
+        let table: NSTableView
+
+        var top: CGFloat { scroll.documentVisibleRect.minY + scroll.contentInsets.top }
+        var height: CGFloat { scroll.contentSize.height - scroll.contentInsets.top - scroll.contentInsets.bottom }
+
+        func cell(_ index: Int) throws -> ChatRowView {
+            try #require(table.view(atColumn: 0, row: index, makeIfNecessary: true) as? ChatRowView)
+        }
+
+        func present() throws {
+            history.wantsLayer = true
+            let right = NSScreen.screens.map(\.frame.maxX).max() ?? 0
+            window.setFrameOrigin(CGPoint(x: right + window.frame.width, y: 0))
+            if window.contentView !== history { window.contentView = history }
+            let clock = try #require(history.layer)
+            // Hold the presentation clock so the assertions inspect the first frame even on a busy host.
+            let now = clock.convertTime(CACurrentMediaTime(), from: nil)
+            clock.speed = 0
+            clock.timeOffset = now
+            window.orderBack(nil)
+            window.displayIfNeeded()
+        }
+
+        func displayedCell(_ index: Int) throws -> ChatRowView {
+            window.displayIfNeeded()
+            CATransaction.flush()
+            let row = try #require(table.rowView(atRow: index, makeIfNecessary: false))
+            return try #require(row.view(atColumn: 0) as? ChatRowView)
+        }
+    }
+
+    private func pane(_ core: any CoreClient, including id: Int? = nil, attached: Bool = true) async throws -> Pane {
+        let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
+        let store = ChatStore(
+            client: core, accountId: 1, chatId: 10, including: id, prepareMedia: { _ in },
+            linkPreviewDefaults: defaults, draftDefaults: defaults)
+        await store.loadNow()
+        let frame = CGRect(x: 0, y: 0, width: 500, height: 360)
+        let window = NSWindow(contentRect: frame, styleMask: [], backing: .buffered, defer: true)
+        let history = ChatHistoryView(store: store)
+        history.frame = frame
+        if attached { window.contentView = history }
+        history.setInsets(top: 42, bottom: 60)
+        history.bind()
+        history.layoutSubtreeIfNeeded()
+        let scroll = try #require(history.subviews.compactMap { $0 as? NSScrollView }.first)
+        let table = try #require(scroll.documentView as? NSTableView)
+        return Pane(window: window, history: history, store: store, scroll: scroll, table: table)
+    }
+
+    @Test func arrowKeysEditOnlyAVisibleOwnTextAtTheLatestEndAndOtherwiseScrollOneLine() async throws {
+        var messages = try (1...30).map { try ChatHistoryFixture.message($0) }
+        messages += [
+            try ChatHistoryFixture.message(31, from: 12),
+            try ChatHistoryFixture.message(32, fields: ["viewType": "File"]),
+            try ChatHistoryFixture.message(33, fields: ["isInfo": true]),
+            try ChatHistoryFixture.message(34, fields: ["systemMessageType": "GroupNameChanged"]),
+            try ChatHistoryFixture.message(-1),
+        ]
+        let pane = try await pane(HistoryCore(messages))
+        let bottom = pane.top
+        #expect(pane.history.lastVisibleEditableMessage?.id == 30)
+        pane.history.scrollLine(older: true)
+        #expect(abs(pane.top - (bottom - 30)) < 1)
+        #expect(pane.history.lastVisibleEditableMessage == nil)
+        pane.history.scrollLine(older: false)
+        #expect(pane.top == bottom)
+        #expect(pane.history.lastVisibleEditableMessage?.id == 30)
+    }
+
+    @Test func theLastEditableTextMustBeOnScreenAndThePageMustIncludeTheNewestMessage() async throws {
+        let messages = try (1...150).map { try ChatHistoryFixture.message($0, from: $0 <= 120 ? 1 : 12) }
+        let core = HistoryCore(messages)
+        let newest = try await pane(core)
+        #expect(newest.history.lastVisibleEditableMessage == nil)
+        let older = try await pane(core, including: 20)
+        try #require(older.store.hasNewer)
+        #expect(older.history.lastVisibleEditableMessage == nil)
+    }
+
+    @Test(arguments: [60, 160])
+    func theFirstUnreadBarOpensBelowTheHeaderEvenOutsideTheNewestPage(count: Int) async throws {
+        let messages = try (1...count).map {
+            try ChatHistoryFixture.message($0, from: 12, fields: ["state": $0 < 24 ? 16 : 10])
+        }
+        let pane = try await pane(HistoryCore(messages))
+        await pane.history.prepareWallpaper()
+        let index = pane.table.row(at: CGPoint(x: 20, y: pane.top + 1))
+        try #require(index >= 0)
+        #expect(try pane.cell(index).row?.entry == .unread)
+        #expect(try pane.cell(index + 1).row?.entry.messageId == 24)
+        #expect(abs(pane.table.rect(ofRow: index).minY - pane.top) < 1)
+        let offset = pane.top
+        pane.history.markEditing(48)
+        #expect(pane.top == offset)
+    }
+
+    @Test func jumpingToAnUnloadedMessageCentersAndHighlightsOnlyItsRow() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...180))
+        let pane = try await pane(core)
+        try pane.present()
+        defer { pane.window.orderOut(nil) }
+        try #require(!pane.store.messages.contains { $0.id == 32 })
+        pane.history.jump(to: 32)
+        await pane.store.loadNow()
+        let center = pane.top + pane.height / 2
+        let index = pane.table.row(at: CGPoint(x: 20, y: center))
+        try #require(index > 0)
+        let target = try pane.displayedCell(index)
+        #expect(target.row?.entry.messageId == 32)
+        #expect(abs(pane.table.rect(ofRow: index).midY - center) < 1)
+        #expect(target.layer?.sublayers?.contains { $0.animation(forKey: "flash") != nil } == true)
+        #expect(try pane.displayedCell(index - 1).layer?.sublayers?.contains { $0.animation(forKey: "flash") != nil } != true)
+        #expect(target.layer?.animation(forKey: "arrival") == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func anAppendAnimatesOnlyTheNewBubbleAndLeavesTheTableAtItsFinalGeometry(alreadyPresented: Bool) async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...30))
+        let pane = try await pane(core)
+        if alreadyPresented { try pane.present() }
+        defer { pane.window.orderOut(nil) }
+        let previous = pane.table.numberOfRows - 1
+        let before = pane.table.rect(ofRow: previous)
+        core.setIds(Array(1...31))
+        await pane.store.loadNow()
+        if !alreadyPresented {
+            CATransaction.flush()
+            try pane.present()
+        }
+        let last = try pane.displayedCell(previous + 1)
+        #expect(last.row?.entry.messageId == 31)
+        #expect(pane.table.rect(ofRow: previous).minY == before.minY)
+        #expect(try pane.displayedCell(previous).layer?.animation(forKey: "arrival") == nil)
+        #expect(pane.history.lastVisibleEditableMessage?.id == 31)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(last.layer?.animation(forKey: "arrival") is CASpringAnimation)
+            #expect(last.layer?.animation(forKey: "arrivalFade")?.duration == 0.35)
+        }
+    }
+
+    @Test func aJumpDuringPreloadHighlightsItsTargetWhenTheChatIsPresented() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...60))
+        let pane = try await pane(core, attached: false)
+        pane.history.jump(to: 30)
+        CATransaction.flush()
+        try pane.present()
+        defer { pane.window.orderOut(nil) }
+        let index = pane.table.row(at: CGPoint(x: 20, y: pane.top + pane.height / 2))
+        let cell = try pane.displayedCell(index)
+        #expect(cell.row?.entry.messageId == 30)
+        #expect(cell.layer?.sublayers?.contains { $0.animation(forKey: "flash") != nil } == true)
+    }
+}

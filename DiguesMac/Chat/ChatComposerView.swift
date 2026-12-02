@@ -20,23 +20,27 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         update()
     }
     private var accent = NSColor.controlAccentColor
-    /// Attach and the voice/send button float beside a glass field, 12 from the edges and 10 apart.
     private static let edge: CGFloat = 12
     private static let gap: CGFloat = 10
     private static let button: CGFloat = 40
+    private static let textInset: CGFloat = 5
+    private static let textLeft: CGFloat = 14
     private let attachGlass = NSGlassEffectView.chatChrome()
     private let fieldGlass = NSGlassEffectView.chatChrome()
     private let primaryGlass = NSGlassEffectView.chatChrome()
     private let primaryBox = NSView()
     // An opaque disc over the glass: a tinted glass view made the whole pane vanish in window snapshots.
     private let primaryFill = NSView()
-    private let field = FlippedView()
+    private let field = ChatComposerField()
     private let store: ChatStore
     private(set) var buffer: ChatComposition?
     private let voice = ChatVoiceRecorder()
     let editor = ChatEditor(usingTextLayoutManager: false)
     private let scroll = OverlayScrollView()
     private let accessory = NSTextField(labelWithString: "")
+    private let cardClip = FlippedView()
+    private let card = ChatComposerAccessoryView()
+    private lazy var capsule = ChatComposerSendCapsule(target: self, action: #selector(sendText))
     private let reason = NSTextField(labelWithString: "")
     private lazy var attach = chatButton("paperclip", String(localized: "Attach"), target: self, action: #selector(chooseFiles))
     private lazy var emoji = chatButton("face.smiling", String(localized: "Emoji"), target: self, action: #selector(chooseEmoji))
@@ -50,14 +54,21 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private var pendingSources: [ChatAttachmentSource] = []
     private var alert: NSAlert?
     private var enabled = false
-    private var accessoryHeight: CGFloat = 0
+    private var statusHeight: CGFloat = 0
     private var errorHeight: CGFloat = 0
+    private var lastPaneSize: CGSize?
+    private var textHeight: CGFloat = 26
     var onResize: (() -> Void)?
+    var onJump: ((Int) -> Void)?
     var onEscape: (() -> Bool)?
     var onSend: (() -> Void)?
     var stopPlayback: (() -> Void)?
     private var localError: String?
     override var isFlipped: Bool { true }
+    private var canAnimate: Bool {
+        window?.isVisible == true && !inLiveResize && !isHiddenOrHasHiddenAncestor
+            && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
 
     init(store: ChatStore) {
         self.store = store
@@ -69,7 +80,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.drawsBackground = false
-        editor.textContainerInset = CGSize(width: 0, height: 12)
+        editor.textContainerInset = CGSize(width: 0, height: Self.textInset)
         editor.textContainer?.lineFragmentPadding = 0
         editor.textContainer?.widthTracksTextView = true
         editor.isVerticallyResizable = true
@@ -79,7 +90,6 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         editor.delegate = self
         editor.setAccessibilityLabel(String(localized: "Write a message…"))
         editor.send = { [weak self] in self?.sendText() }
-        editor.editLast = { [weak self] in self?.editLast() ?? false }
         editor.escape = { [weak self] in self?.escape() ?? false }
         editor.importFiles = { [weak self] in self?.stage($0) }
         scroll.drawsBackground = false
@@ -95,15 +105,27 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         retry.bezelStyle = .accessoryBarAction
         attachGlass.contentView = attach
         fieldGlass.contentView = field
+        field.onResize = { [weak self] in
+            self?.needsLayout = true
+            self?.onResize?()
+        }
+        cardClip.clipsToBounds = true
+        cardClip.addSubview(card)
+        card.onDismiss = { [weak self] in self?.dismissCard() }
+        card.onOpen = { [weak self] in
+            guard let self, let target = buffer?.edit ?? buffer?.reply else { return }
+            onJump?(target.id)
+        }
         for glass in [attachGlass, fieldGlass, primaryGlass] { glass.cornerRadius = Self.button / 2 }
+        primaryBox.wantsLayer = true
         primaryFill.wantsLayer = true
         primaryFill.layer?.cornerRadius = Self.button / 2
         for child in [primaryGlass, primaryFill, primary] { primaryBox.addSubview(child) }
-        for child in [attachGlass, fieldGlass, primaryBox] { addSubview(child) }
+        for child in [attachGlass, primaryBox, fieldGlass] { addSubview(child) }
         for button in [attach, emoji, primary] {
             button.symbolConfiguration = .init(pointSize: 17, weight: .regular)
         }
-        for child in [scroll, emoji, accessory, cancel, retry, reason] { field.addSubview(child) }
+        for child in [scroll, emoji, cardClip, capsule, accessory, cancel, retry, reason] { field.addSubview(child) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -134,17 +156,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             retryVisible = true
         } else if let failure = buffer.failedText {
             label = failure.text; retryVisible = true
-        } else if let message = buffer.edit {
-            label = String(localized: "Edit message") + "   " + MessageMarkup.preview(message.text)
-        } else if let message = buffer.reply {
-            label = (message.overrideSenderName ?? message.sender.displayName) + "   " + MessageMarkup.preview(message.text)
         }
         let error = localError ?? voice.error ?? buffer.error ?? (store.historyReadError == nil ? store.error : nil)
         reason.stringValue = error ?? ""
         reason.toolTip = error
         reason.isHidden = error == nil
         errorHeight = error == nil ? 0 : 22
-        accessoryHeight = label == nil ? 0 : 30
+        statusHeight = label == nil ? 0 : 30
         accessory.stringValue = label ?? ""
         accessory.isHidden = label == nil
         cancel.isHidden = label == nil || buffer.needsDraftReview
@@ -153,28 +171,30 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             ? String(localized: "Review") : String(localized: "Retry")
         retry.isHidden = !retryVisible
         retry.isEnabled = !buffer.sending
+        if let message = buffer.edit ?? buffer.reply {
+            card.show(message, editing: buffer.edit != nil, accent: accent)
+        }
         editor.isEditable = enabled && !buffer.needsDraftReview && voice.phase == .idle
         attach.isEnabled = editor.isEditable && !buffer.sending && buffer.edit == nil
         emoji.isEnabled = editor.isEditable
-        primary.isEnabled = enabled && !buffer.needsDraftReview && !buffer.sending && voice.phase != .requesting
-        let image: String, title: String
-        if voice.phase == .recording {
-            image = "stop.fill"; title = String(localized: "Stop and preview")
-        } else if buffer.edit != nil {
-            image = "checkmark"; title = String(localized: "Save edit")
-        } else if buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            image = "mic"; title = String(localized: "Record voice message")
-        } else {
-            image = "paperplane.fill"; title = String(localized: "Send")
-        }
-        // Empty: plain glass with the microphone; anything to send or save: the accent fill.
-        let filled = image != "mic"
-        primaryFill.isHidden = !filled
+        let ready = enabled && !buffer.needsDraftReview && !buffer.sending && voice.phase != .requesting
+        let editing = buffer.edit != nil
+        let hasText = !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let sends = voice.phase == .idle && (editing || hasText)
+        capsule.isEnabled = ready && sends && hasText
+        primary.isEnabled = ready && !sends
+        capsule.show(
+            symbol: editing ? "checkmark" : "paperplane.fill",
+            label: editing ? String(localized: "Save edit") : String(localized: "Send"), accent: accent)
+        capsule.setShown(sends, animated: canAnimate && lastPaneSize != nil)
+        let recording = voice.phase == .recording
+        let title = recording ? String(localized: "Stop and preview") : String(localized: "Record voice message")
+        primaryFill.isHidden = !recording
         primaryFill.layer?.backgroundColor = accent.cgColor
-        primary.contentTintColor = filled ? .white : .secondaryLabelColor
+        primary.contentTintColor = recording ? .white : .secondaryLabelColor
         attach.contentTintColor = .secondaryLabelColor
         emoji.contentTintColor = .secondaryLabelColor
-        primary.image = NSImage(systemSymbolName: image, accessibilityDescription: title)
+        primary.image = NSImage(systemSymbolName: recording ? "stop.fill" : "mic", accessibilityDescription: title)
         primary.toolTip = title
         primary.setAccessibilityLabel(title)
         needsLayout = true
@@ -185,41 +205,71 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         max(60, width - 2 * (Self.edge + Self.button + Self.gap))
     }
 
-    /// The field grows with the text up to half the pane; the composer is the field plus 12 below it.
+    /// The capsule's slot (4 + 40 + 6) equals the 10 + 40 the field gains, so the text never rewraps when it appears.
+    private func textWidth(_ width: CGFloat) -> CGFloat { fieldWidth(width) - Self.textLeft - Self.button }
+
     func height(for width: CGFloat, paneHeight: CGFloat) -> CGFloat {
-        guard enabled else { return 0 }
-        let textWidth = fieldWidth(width) - 14 - 40
-        if editor.frame.width != textWidth { editor.setFrameSize(CGSize(width: textWidth, height: max(40, editor.frame.height))) }
+        guard enabled else { lastPaneSize = nil; return 0 }
+        let textWidth = textWidth(width)
+        if editor.frame.width != textWidth { editor.setFrameSize(CGSize(width: textWidth, height: editor.frame.height)) }
         var used: CGFloat = 0
         if let container = editor.textContainer, let layout = editor.layoutManager {
             layout.ensureLayout(for: container)
             used = layout.usedRect(for: container).height
             if !layout.extraLineFragmentRect.isEmpty { used = max(used, layout.extraLineFragmentRect.maxY) }
         }
-        return max(Self.button, min(ceil(used) + 24, paneHeight / 2)) + accessoryHeight + errorHeight + Self.edge
+        textHeight = ceil(used) + 2 * Self.textInset + (editor.string.isEmpty ? 2 : 0)
+        let textSlot = min(max(textHeight, Self.button), floor(paneHeight / 2) + 50)
+        let paneSize = CGSize(width: width, height: paneHeight)
+        field.resize(
+            text: textSlot,
+            card: buffer?.edit != nil || buffer?.reply != nil ? ChatComposerAccessoryView.height + 10 : 0,
+            notice: statusHeight + errorHeight,
+            send: capsule.isShown ? Self.gap + Self.button : 0,
+            animated: canAnimate && lastPaneSize == paneSize)
+        lastPaneSize = paneSize
+        return field.textSlot + field.cardSpace + field.noticeSpace + Self.edge
     }
 
     override func layout() {
         super.layout()
-        let side = Self.button, bottom = bounds.height - Self.edge
+        let side = Self.button, bottom = max(0, bounds.height - Self.edge)
         attachGlass.frame = CGRect(x: Self.edge, y: bottom - side, width: side, height: side)
         primaryBox.frame = CGRect(x: bounds.width - Self.edge - side, y: bottom - side, width: side, height: side)
+        primaryBox.alphaValue = 1 - field.sendSpace / (Self.gap + side)
+        primaryBox.isHidden = field.sendSpace >= Self.gap + side
         for child in [primaryGlass, primaryFill, primary] { child.frame = primaryBox.bounds }
-        let width = fieldWidth(bounds.width)
+        let width = fieldWidth(bounds.width) + field.sendSpace
         fieldGlass.frame = CGRect(x: attachGlass.frame.maxX + Self.gap, y: 0, width: width, height: bottom)
-        let textTop = errorHeight + accessoryHeight
-        reason.frame = CGRect(x: 14, y: 6, width: width - 28, height: 16)
-        accessory.frame = CGRect(x: 14, y: errorHeight + 8, width: max(1, width - (retry.isHidden ? 50 : 116)), height: 18)
-        cancel.frame = CGRect(x: width - 38, y: errorHeight + 3, width: 28, height: 26)
-        retry.frame = CGRect(x: width - 104, y: errorHeight + 2, width: 60, height: 28)
-        scroll.frame = CGRect(x: 14, y: textTop, width: width - 14 - 40, height: max(side, bottom - textTop))
-        emoji.frame = CGRect(x: width - 38, y: bottom - side + 2, width: 32, height: 36)
+        let statusTop = field.noticeSpace - statusHeight
+        reason.frame = CGRect(x: 14, y: statusTop - errorHeight + 6, width: width - 28, height: 16)
+        accessory.frame = CGRect(x: 14, y: statusTop + 8, width: max(1, width - (retry.isHidden ? 50 : 116)), height: 18)
+        cancel.frame = CGRect(x: width - 38, y: statusTop + 3, width: 28, height: 26)
+        retry.frame = CGRect(x: width - 104, y: statusTop + 2, width: 60, height: 28)
+        let clipHeight = min(field.textSlot, textHeight)
+        let slotTop = bottom - field.textSlot
+        scroll.frame = CGRect(
+            x: Self.textLeft, y: slotTop + floor((field.textSlot - clipHeight) / 2), width: textWidth(bounds.width),
+            height: clipHeight)
+        let overflows = textHeight > field.textSlot
+        if scroll.hasVerticalScroller != overflows { scroll.hasVerticalScroller = overflows }
+        let cardHeight = ChatComposerAccessoryView.height
+        cardClip.frame = CGRect(x: 5, y: field.noticeSpace, width: width - 8, height: field.cardSpace)
+        cardClip.isHidden = field.cardSpace == 0
+        card.frame = CGRect(x: 0, y: field.cardSpace - 5 - cardHeight, width: cardClip.bounds.width, height: cardHeight)
+        emoji.frame = CGRect(x: fieldWidth(bounds.width) - side, y: bottom - side, width: side, height: side)
+        let capsuleSize = ChatComposerSendCapsule.size, inset = ChatComposerSendCapsule.inset
+        // The glass grows to meet the send button; its flight never crosses the emoji button.
+        let expandedWidth = fieldWidth(bounds.width) + Self.gap + side
+        capsule.frame = CGRect(
+            x: expandedWidth - inset - capsuleSize.width, y: bottom - inset - capsuleSize.height, width: capsuleSize.width,
+            height: capsuleSize.height)
     }
 
     func textDidChange(_ notification: Notification) {
         buffer?.setInput(editor.string)
         editor.needsDisplay = true
-        onResize?()
+        update()
     }
 
     func focus() { if enabled { window?.makeFirstResponder(editor) } }
@@ -227,14 +277,6 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     func typeFromHistory(_ event: NSEvent) -> Bool {
         guard enabled, editor.isEditable, let window, window.makeFirstResponder(editor) else { return false }
         editor.keyDown(with: event)
-        return true
-    }
-
-    private func editLast() -> Bool {
-        guard let message = store.messages.last(where: { $0.isOutgoing && $0.id > 0 && $0.viewType == "Text" }) else {
-            return false
-        }
-        edit(message)
         return true
     }
 
@@ -248,14 +290,41 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         buffer?.setReply(message); update(); focus()
     }
 
-    private func escape() -> Bool {
-        if buffer?.edit != nil || buffer?.reply != nil || buffer?.failedText != nil || buffer?.attachments.isEmpty == false
-            || voice.phase != .idle
-        {
-            cancelMode()
-            return true
+    func stepReply(older: Bool) -> Bool {
+        guard editor.isEditable, editor.string.isEmpty, let buffer, buffer.edit == nil else { return false }
+        let candidates = store.messages.lazy.filter { $0.id > 0 && !$0.isInfo }
+        let target: ChatMessage?
+        if let current = buffer.reply {
+            // A saved reply can point outside the loaded page. Use the same timestamp and id ordering as the history.
+            let key = (current.sortTimestamp, current.id)
+            target =
+                older
+                ? candidates.last { ($0.sortTimestamp, $0.id) < key }
+                : candidates.first { ($0.sortTimestamp, $0.id) > key }
+        } else {
+            target = older ? candidates.last : nil
         }
-        return onEscape?() ?? false
+        guard let target else { return buffer.reply != nil }
+        reply(target)
+        onJump?(target.id)
+        return true
+    }
+
+    func escape() -> Bool {
+        guard !editor.hasMarkedText() else { return false }
+        guard let buffer else { return onEscape?() ?? false }
+        if buffer.edit != nil {
+            cancelEdit()
+        } else if onEscape?() == true {
+            return true
+        } else if voice.phase != .idle || !buffer.attachments.isEmpty || buffer.failedText != nil {
+            cancelMode()
+        } else if buffer.reply != nil, editor.string.isEmpty {
+            dismissCard()
+        } else {
+            return false
+        }
+        return true
     }
 
     @objc private func cancelMode() {
@@ -263,19 +332,48 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             voice.discard()
         } else if buffer?.attachments.isEmpty == false {
             buffer?.discardAttachments()
-        } else if buffer?.failedText != nil {
-            buffer?.dismissFailedText()
-        } else if buffer?.edit != nil {
-            buffer?.edit(nil)
         } else {
-            buffer?.setReply(nil)
+            buffer?.dismissFailedText()
         }
         localError = nil
         update()
         focus()
     }
 
-    private func sendText() {
+    private func dismissCard() {
+        if buffer?.edit != nil { cancelEdit(); return }
+        guard let buffer, buffer.reply != nil else { return }
+        buffer.setReply(nil)
+        update()
+        focus()
+    }
+
+    private func cancelEdit() {
+        guard let buffer, let message = buffer.edit, alert == nil else { return }
+        guard buffer.input != message.text else {
+            buffer.edit(nil)
+            update()
+            focus()
+            return
+        }
+        guard let window else { return }
+        let sheet = NSAlert()
+        sheet.messageText = String(localized: "Discard all changes?")
+        sheet.addButton(withTitle: String(localized: "Cancel")).keyEquivalent = "\u{1b}"
+        sheet.addButton(withTitle: String(localized: "Discard")).hasDestructiveAction = true
+        alert = sheet
+        sheet.beginSheetModal(for: window) { [weak self] response in
+            guard let self, self.alert === sheet else { return }
+            self.alert = nil
+            if response == .alertSecondButtonReturn, self.buffer === buffer, buffer.edit?.id == message.id {
+                buffer.edit(nil)
+                self.update()
+            }
+            self.focus()
+        }
+    }
+
+    @objc private func sendText() {
         guard enabled, !editor.hasMarkedText(), let buffer, !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
         if buffer.edit == nil { onSend?() }
@@ -426,6 +524,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func leave() {
+        lastPaneSize = nil
         loop?.cancel()
         loop = nil
         pendingSources.removeAll()

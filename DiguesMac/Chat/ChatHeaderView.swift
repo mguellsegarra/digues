@@ -5,8 +5,9 @@ import Chatmail
 /// The view itself is transparent and lets clicks outside the capsules through to the messages.
 @MainActor
 final class ChatHeaderView: NSView {
-    static let height: CGFloat = inset + capsule + inset
+    static let height: CGFloat = inset + capsule + bottomInset
     private static let inset: CGFloat = 12
+    private static let bottomInset: CGFloat = 10
     private static let capsule: CGFloat = 40
     private let titleGlass = NSGlassEffectView.chatChrome()
     private let actionsGlass = NSGlassEffectView.chatChrome()
@@ -18,6 +19,8 @@ final class ChatHeaderView: NSView {
         "magnifyingglass", String(localized: "Search in chat"), target: self, action: #selector(find))
     private lazy var more = chatButton(
         "ellipsis", String(localized: "More chat actions"), target: self, action: #selector(showMore))
+    private var peerStatus = ""
+    private var connectionLoop: ObservationLoop?
     var makeMenu: (() -> NSMenu?)?
     var onFind: (() -> Void)?
     var onShowInfo: (() -> Void)? {
@@ -51,7 +54,10 @@ final class ChatHeaderView: NSView {
             button.contentTintColor = .labelColor
             actionsGlass.contentView?.addSubview(button)
         }
+        connectionLoop = ObservationLoop { [weak self] in self?.applyStatus() }
     }
+
+    isolated deinit { connectionLoop?.cancel() }
 
     required init?(coder: NSCoder) { nil }
 
@@ -88,9 +94,16 @@ final class ChatHeaderView: NSView {
 
     func show(chat: ChatInfo?, peer: PeerContact?, item: ChatListItem?) {
         title.stringValue = chat?.name ?? item?.name ?? ""
-        subtitle.stringValue = chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } ?? ""
-        subtitle.isHidden = subtitle.stringValue.isEmpty
+        peerStatus = chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } ?? ""
+        applyStatus()
         if let chat { avatar.show(chat) } else if let item { avatar.show(item) }
+        needsLayout = true
+    }
+
+    /// The connection state ("Connecting…") replaces the members or last seen line while core is not online.
+    private func applyStatus() {
+        subtitle.stringValue = ConnectionStatus.shared.connection?.text ?? peerStatus
+        subtitle.isHidden = subtitle.stringValue.isEmpty
         needsLayout = true
     }
 

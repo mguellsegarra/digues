@@ -23,13 +23,15 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private enum SearchRow {
-        case header(title: String, onClear: (() -> Void)?)
+        case header(title: String, actionTitle: String? = nil, action: (() -> Void)? = nil)
         case recent(ChatListItem, subtitle: String?)
         case chat(ChatListItem)
         case contact(PeerContact)
         case message(ChatListSearch.Hit)
         case loadMore
         case retry(String, () -> Void)
+        /// A greyed row standing in for results still loading.
+        case placeholder
 
         enum Target: Equatable { case chat(Int), contact(Int), message(Int) }
 
@@ -38,7 +40,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             case .recent(let item, _), .chat(let item): .chat(item.id)
             case .contact(let person): .contact(person.id)
             case .message(let hit): .message(hit.id)
-            case .header, .loadMore, .retry: nil
+            case .header, .loadMore, .retry, .placeholder: nil
             }
         }
 
@@ -58,7 +60,32 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private var searchTask: Task<Void, Never>?
     private var contactOpenTask: Task<Void, Never>?
 
-    private var mode: Mode = .main
+    private var mode: Mode = .main {
+        didSet {
+            guard oldValue != mode else { return }
+            reveal.close(animated: false)
+            keyboardHighlight = nil
+            archiveRevealed = false
+        }
+    }
+    private var keyboardHighlight: String? {
+        didSet {
+            guard oldValue != keyboardHighlight else { return }
+            for id in [oldValue, keyboardHighlight].compactMap({ $0 }) {
+                guard let index = rows.firstIndex(where: { $0.id == id }),
+                    let view = tableView.rowView(atRow: index, makeIfNecessary: false) as? ChatListRowView
+                else { continue }
+                view.isKeyboardHighlighted = id == keyboardHighlight
+            }
+        }
+    }
+    private var archiveRevealed = false
+    private var updatingArchive = false
+    private var expandedPeers = false
+    private let defaults: UserDefaults
+    private var archiveMode: ArchiveMode {
+        didSet { defaults.set(archiveMode.rawValue, forKey: ArchiveMode.key(accountId)) }
+    }
     /// Rows currently rendered in main or archived mode; differs from active store only inside `applyRows`.
     private var rows: [ChatListStore.Row] = []
     /// Rows currently rendered in search mode.
@@ -82,6 +109,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     var onColors: ((SidebarColors) -> Void)?
     /// Called whenever unread count of unmuted chats changes (drives the Dock badge).
     var onUnreadChanged: ((Int) -> Void)?
+    /// The same count for the Chats tab, which the Dock hook doesn't share.
+    var onChatsBadge: ((Int) -> Void)? { didSet { onChatsBadge?(store.unread) } }
 
     // Header: "Chats" with compose, or "Archived Chats" with back and mark-all-read; search under it in the main list.
     private let composeButton = NSButton()
@@ -94,6 +123,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     // Main table & empty/error states
     private let tableView = SidebarTableView()
     private let scrollView = OverlayScrollView()
+    private lazy var reveal = RowRevealController(table: tableView)
     private let emptyContainer = NSStackView()
     private let emptyIcon = NSImageView()
     private let emptyLabel = NSTextField(wrappingLabelWithString: "")
@@ -102,21 +132,26 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     // Context menu state
     private let rowMenu = NSMenu()
     private var contextMenuItem: ChatListItem?
-    private var contextMenuArchiveUnread: Int?
 
-    init(session: CoreSession, accountId: Int) {
+    init(session: CoreSession, accountId: Int, defaults: UserDefaults = .standard) {
         self.session = session
         self.accountId = accountId
+        self.defaults = defaults
+        archiveMode = defaults.string(forKey: ArchiveMode.key(accountId)).flatMap(ArchiveMode.init) ?? .normal
         store = ChatListStore(client: session.client, accountId: accountId)
         contactsStore = ContactsStore(client: session.client, accountId: accountId)
-        search = ChatListSearch(client: session.client, accountId: accountId)
+        search = ChatListSearch(client: session.client, accountId: accountId, defaults: defaults)
         super.init(nibName: nil, bundle: nil)
         // Registered before the first load, so no change falls between the load and the subscription.
         eventToken = session.events.register { [weak self] event in
             guard let self else { return }
             self.store.handle(event)
             self.archivedStore?.handle(event)
-            if self.mode == .search { self.search.handle(event) }
+            if self.mode == .search {
+                let revision = self.search.revision
+                self.search.handle(event)
+                if self.search.revision != revision { self.scheduleSearchLoad() }
+            }
         }
         loops = [
             ObservationLoop { [weak self] in self?.applyMainRows() },
@@ -198,6 +233,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func buildHeader() {
+        header.onFocus = { [weak self] in self?.enterSearchMode() }
         searchField.sendsSearchStringImmediately = true
         searchField.delegate = self
         searchField.target = self
@@ -245,6 +281,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.action = #selector(tableClicked)
         tableView.onReturnKey = { [weak self] in self?.activateSelectedRow() }
         tableView.onEscapeKey = { [weak self] in self?.handleEscapeKey() }
+        tableView.onTypeToSearch = { [weak self] text in self?.typeToSearch(text) ?? false }
+        tableView.onArrow = { [weak self] delta in self?.moveListHighlight(delta) ?? false }
+        tableView.reveal = reveal
+        reveal.actions = { [weak self] row in self?.revealSet(at: row) }
 
         rowMenu.delegate = self
         tableView.menu = rowMenu
@@ -252,6 +292,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         scrollView.documentView = tableView
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
+        scrollView.verticalScrollElasticity = .allowed
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(archiveScrolled), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.contentInsets.bottom = SidebarTabBar.reservedHeight
     }
@@ -300,10 +344,12 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         guard mode == .search || !searchField.stringValue.isEmpty else { return }
         searchTask?.cancel()
         searchTask = nil
+        contactOpenTask?.cancel()
         searchField.stringValue = ""
         search.query = ""
+        header.isSearching = false
         mode = .main
-        rows = store.rows
+        rows = mainRows
         tableView.reloadData()
         restoreSelection(notify: false)
         updateHeaderMode()
@@ -321,6 +367,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     func selectChat(id: Int, notify: Bool) {
+        keyboardHighlight = nil
         selectedChatId = id
         onSelectionChanged?(id)
         if mode == .search { exitSearch() }
@@ -402,12 +449,26 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func applyUnread() {
         let unread = store.unread
         onUnreadChanged?(unread)
+        onChatsBadge?(unread)
+    }
+
+    private var mainRows: [ChatListStore.Row] {
+        let all = store.rows
+        if archiveMode == .hidden, !archiveRevealed, case .archive? = all.first { return Array(all.dropFirst()) }
+        return all
     }
 
     private func applyMainRows() {
-        let new = store.rows
+        let new = mainRows
+        let top = store.archivedTop
         guard mode == .main else { return }
         applyStoreRows(new)
+        // The newest date or individual unread states can change while the count and names stay the same.
+        if isViewLoaded, case .archive(let unread, _)? = new.first,
+            let cell = tableView.view(atColumn: 0, row: 0, makeIfNecessary: false) as? ArchiveRowCellView
+        {
+            cell.configure(unread: unread, top: top)
+        }
     }
 
     private func applyArchivedRows() {
@@ -425,6 +486,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             updateEmptyState()
             return
         }
+        reveal.close(animated: false)
+        if let keyboardHighlight, !new.contains(where: { $0.id == keyboardHighlight }) { self.keyboardHighlight = nil }
         rows = new
         // The first fill happens before the list is on screen; later ones move rows instead of reloading them.
         guard tableView.window != nil, !old.isEmpty else {
@@ -466,9 +529,11 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func configureRowChrome(_ rowView: ChatListRowView, at index: Int) {
         guard rows.indices.contains(index) else { return }
         let row = rows[index]
+        rowView.isKeyboardHighlighted = row.id == keyboardHighlight
         switch row {
         case .archive:
-            rowView.separatorX = nil
+            rowView.isArchive = true
+            rowView.separatorX = archiveMode == .collapsed ? nil : MacMetrics.chatListInset * 2 + MacMetrics.chatListAvatar
         case .chat(let item):
             let nextIsPinned = index + 1 < rows.count && rows[index + 1].chat?.isPinned == true
             let lastPinned = item.isPinned && !nextIsPinned && index + 1 < rows.count
@@ -479,8 +544,44 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func configure(_ cell: NSView?, _ row: ChatListStore.Row) {
         switch row {
         case .chat(let item): (cell as? ChatListCellView)?.configure(item)
-        case .archive(let unread, _): (cell as? ArchiveLinkCellView)?.configure(unread: unread)
+        case .archive(let unread, _):
+            (cell as? ArchiveLinkCellView)?.configure(unread: unread)
+            (cell as? ArchiveRowCellView)?.configure(unread: unread, top: store.archivedTop)
         }
+    }
+
+    @objc private func archiveScrolled() {
+        guard mode == .main, archiveMode == .hidden, !updatingArchive, case .archive? = store.rows.first else { return }
+        let clip = scrollView.contentView
+        let y = clip.bounds.minY
+        let height = MacMetrics.chatListRowHeight
+        guard archiveRevealed ? y >= height : y < -60 else { return }
+        updatingArchive = true
+        defer { updatingArchive = false }
+        archiveRevealed.toggle()
+        rows = mainRows
+        reveal.close(animated: false)
+        tableView.reloadData()
+        restoreSelection(notify: false)
+        updateEmptyState()
+        // Once the archive scrolls offscreen, keep the same chat at the top after taking its row out.
+        var bounds = clip.bounds
+        bounds.origin.y = archiveRevealed ? 0 : y - height
+        clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+        scrollView.reflectScrolledClipView(clip)
+    }
+
+    private func setArchiveMode(_ new: ArchiveMode) {
+        guard mode == .main, case .archive? = store.rows.first else { return }
+        archiveMode = new
+        archiveRevealed = false
+        reveal.close(animated: false)
+        keyboardHighlight = nil
+        rows = mainRows
+        tableView.reloadData()
+        restoreSelection(notify: false)
+        updateEmptyState()
+        if !rows.isEmpty { tableView.scrollRowToVisible(0) }
     }
 
     private func restoreSelection(notify: Bool) {
@@ -526,7 +627,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             archivedLoop = ObservationLoop { [weak self] in self?.applyArchivedRows() }
         }
         mode = .archived
-        rows = archivedStore?.rows ?? []
+        rows =
+            if let archivedStore, archivedStore.isLoaded { archivedStore.rows } else {
+                store.archivedTop.map(ChatListStore.Row.chat)
+            }
         updateHeaderMode()
         tableView.reloadData()
         restoreSelection(notify: false)
@@ -537,7 +641,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     @objc private func exitArchivedMode() {
         guard mode == .archived else { return }
         mode = .main
-        rows = store.rows
+        rows = mainRows
         updateHeaderMode()
         tableView.reloadData()
         restoreSelection(notify: false)
@@ -553,11 +657,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         renderedQuery = nil
         mode = .search
         updateHeaderMode()
-        if search.term.isEmpty {
-            Task { [weak self] in await self?.search.loadRecentItems() }
-        } else if search.finished {
-            search.restart()
-        }
+        if search.finished { search.restart() }
+        scheduleSearchLoad()
         rebuildSearchRows()
     }
 
@@ -567,6 +668,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             search.revision, search.chats?.count, search.contacts.count, search.hits.count,
             search.finished, search.failure, search.pageFailure, search.remaining.count, search.recentIDs
         )
+        header.isSearching = mode == .search && !search.term.isEmpty && !search.finished
         guard mode == .search else { return }
         rebuildSearchRows()
     }
@@ -574,15 +676,19 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func rebuildSearchRows() {
         var next: [SearchRow] = []
         let term = search.term
+        if renderedQuery != term { expandedPeers = false }
         if term.isEmpty {
             let recents = search.recents(in: store)
             if !recents.isEmpty {
-                next.append(.header(title: String(localized: "Recent"), onClear: { [weak self] in self?.search.clearRecent() }))
+                next.append(
+                    .header(title: String(localized: "Recent"), actionTitle: String(localized: "Clear")) {
+                        [weak self] in self?.search.clearRecent()
+                    })
                 for item in recents {
                     next.append(.recent(item, subtitle: search.recentSubtitle(item)))
                 }
             } else if !store.searchSuggestions.isEmpty {
-                next.append(.header(title: String(localized: "Chats"), onClear: nil))
+                next.append(.header(title: String(localized: "Chats")))
                 for item in store.searchSuggestions {
                     next.append(.chat(item))
                 }
@@ -590,14 +696,27 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         } else {
             let matchedChats =
                 search.chats ?? store.rows.compactMap(\.chat).filter { $0.name.localizedStandardContains(term) }
-            if !matchedChats.isEmpty || !search.contacts.isEmpty {
-                next.append(.header(title: String(localized: "Chats and Contacts"), onClear: nil))
-                for item in matchedChats { next.append(.chat(item)) }
-                for contact in search.contacts { next.append(.contact(contact)) }
+            let peers = matchedChats.map(SearchRow.chat) + search.contacts.map(SearchRow.contact)
+            if !peers.isEmpty {
+                let title = String(localized: "Chats and Contacts")
+                if peers.count > 5 {
+                    next.append(
+                        .header(
+                            title: title,
+                            actionTitle: expandedPeers ? String(localized: "Show less") : String(localized: "Show more")
+                        ) { [weak self] in
+                            guard let self else { return }
+                            expandedPeers.toggle()
+                            rebuildSearchRows()
+                        })
+                } else {
+                    next.append(.header(title: title))
+                }
+                next.append(contentsOf: peers.prefix(expandedPeers ? peers.count : 5))
             }
             let showsMessages = search.chats != nil || search.finished
             if showsMessages, !search.hits.isEmpty || !search.remaining.isEmpty {
-                next.append(.header(title: String(localized: "Messages"), onClear: nil))
+                next.append(.header(title: String(localized: "Messages")))
                 for hit in search.hits { next.append(.message(hit)) }
                 if let pageFailure = search.pageFailure {
                     next.append(
@@ -617,6 +736,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     })
             }
         }
+        if !term.isEmpty, next.isEmpty, !search.finished { next = Array(repeating: .placeholder, count: 4) }
         let selected = tableView.selectedRow
         let target = renderedQuery == term && searchRows.indices.contains(selected) ? searchRows[selected].target : nil
         renderedQuery = term
@@ -629,7 +749,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func scheduleSearchLoad() {
         searchTask?.cancel()
         guard !search.term.isEmpty else {
-            Task { [weak self] in await self?.search.loadRecentItems() }
+            searchTask = Task { [weak self] in await self?.search.loadRecentItems() }
             return
         }
         let targetTerm = search.term
@@ -650,7 +770,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     symbol: "exclamationmark.triangle",
                     message: error,
                     actionTitle: String(localized: "Retry"))
-            } else if store.isLoaded, rows.isEmpty {
+            } else if store.isLoaded, store.rows.isEmpty {
                 showEmpty(
                     symbol: "bubble.left.and.bubble.right",
                     message: String(localized: "No chats yet"),
@@ -766,6 +886,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             return
         }
         if mode != .search { enterSearchMode() }
+        guard search.query != value else { return }
+        contactOpenTask?.cancel()
         search.query = value
         scheduleSearchLoad()
     }
@@ -788,7 +910,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             activateHighlightedSearchRow()
             return true
         case #selector(NSResponder.cancelOperation(_:)):
-            exitSearch()
+            handleEscapeKey()
             return true
         default:
             return false
@@ -826,13 +948,13 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard mode == .search else {
-            if rows.indices.contains(row), case .archive = rows[row] { return ArchiveLinkCellView.height }
+            if rows.indices.contains(row), case .archive = rows[row] { return archiveMode.rowHeight }
             return MacMetrics.chatListRowHeight
         }
         guard searchRows.indices.contains(row) else { return MacMetrics.chatListRowHeight }
         switch searchRows[row] {
-        case .header: return 28
-        case .recent, .chat, .contact: return 54
+        case .header: return 20
+        case .recent, .chat, .contact, .placeholder: return 50
         case .message: return MacMetrics.chatListRowHeight
         case .loadMore, .retry: return 38
         }
@@ -851,9 +973,16 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         }
         guard rows.indices.contains(row) else { return nil }
         if case .archive = rows[row] {
-            let cell =
-                tableView.makeView(withIdentifier: ArchiveLinkCellView.identifier, owner: nil) as? ArchiveLinkCellView
-                ?? ArchiveLinkCellView()
+            let cell: NSView
+            if archiveMode == .collapsed {
+                cell =
+                    tableView.makeView(withIdentifier: ArchiveLinkCellView.identifier, owner: nil) as? ArchiveLinkCellView
+                    ?? ArchiveLinkCellView()
+            } else {
+                cell =
+                    tableView.makeView(withIdentifier: ArchiveRowCellView.identifier, owner: nil) as? ArchiveRowCellView
+                    ?? ArchiveRowCellView()
+            }
             configure(cell, rows[row])
             return cell
         }
@@ -873,11 +1002,11 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func makeSearchCell(at index: Int) -> NSView? {
         guard searchRows.indices.contains(index) else { return nil }
         switch searchRows[index] {
-        case .header(let title, let onClear):
+        case .header(let title, let actionTitle, let action):
             let cell =
                 tableView.makeView(withIdentifier: SearchSectionHeaderView.identifier, owner: nil)
                 as? SearchSectionHeaderView ?? SearchSectionHeaderView()
-            cell.configure(title: title, onClear: onClear)
+            cell.configure(title: title, actionTitle: actionTitle, action: action)
             return cell
         case .recent(let item, let subtitle):
             let cell =
@@ -903,6 +1032,9 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                 ?? SearchMessageCellView()
             cell.configure(hit: hit, query: search.term)
             return cell
+        case .placeholder:
+            return tableView.makeView(withIdentifier: SearchShimmerCellView.identifier, owner: nil) as? SearchShimmerCellView
+                ?? SearchShimmerCellView()
         case .loadMore:
             let cell =
                 tableView.makeView(withIdentifier: SearchActionCellView.identifier, owner: nil) as? SearchActionCellView
@@ -924,7 +1056,12 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         let rowView = ChatListRowView()
         rowView.isSearchResult = mode == .search
         rowView.colors = self.tableView.colors
-        if mode != .search { configureRowChrome(rowView, at: row) }
+        if mode != .search {
+            configureRowChrome(rowView, at: row)
+            if rows.indices.contains(row), rows[row].chat != nil {
+                rowView.registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+            }
+        }
         return rowView
     }
 
@@ -932,6 +1069,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         guard !suppressSelectionNotification else { return }
         let row = tableView.selectedRow
         if mode == .search { return }
+        keyboardHighlight = nil
         guard rows.indices.contains(row) else { return }
         switch rows[row] {
         case .chat(let item):
@@ -963,7 +1101,11 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func activateSelectedRow() {
-        let row = tableView.selectedRow
+        let row = keyboardHighlight.flatMap { id in rows.firstIndex { $0.id == id } } ?? tableView.selectedRow
+        if keyboardHighlight != nil {
+            keyboardHighlight = nil
+            selectRowSilently(row)
+        }
         guard row >= 0 else { return }
         if mode == .search {
             openSearchRow(at: row)
@@ -978,12 +1120,85 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         }
     }
 
-    private func handleEscapeKey() {
+    private func moveListHighlight(_ delta: Int) -> Bool {
         if mode == .search {
+            moveSearchHighlight(delta: delta)
+            return true
+        }
+        guard selectedChatId == nil, !rows.isEmpty else { return false }
+        let current = keyboardHighlight.flatMap { id in rows.firstIndex { $0.id == id } } ?? -1
+        let index = min(rows.count - 1, current + delta)
+        guard index >= 0 else { return true }
+        keyboardHighlight = rows[index].id
+        tableView.scrollRowToVisible(index)
+        return true
+    }
+
+    private func handleEscapeKey() {
+        if reveal.close() { return }
+        if keyboardHighlight != nil {
+            keyboardHighlight = nil
+        } else if mode == .search, tableView.selectedRow >= 0 {
+            selectRowSilently(nil)
+        } else if mode == .search {
             exitSearch()
         } else if mode == .archived {
             exitArchivedMode()
+        } else {
+            focusSearch()
         }
+    }
+
+    private func typeToSearch(_ text: String) -> Bool {
+        guard mode == .main, selectedChatId == nil else { return false }
+        focusSearch()
+        searchField.currentEditor()?.insertText(text)
+        return true
+    }
+
+    private func revealSet(at row: Int) -> RevealSet? {
+        guard mode != .search, rows.indices.contains(row) else { return nil }
+        guard let item = rows[row].chat else {
+            return RevealSet(
+                leading: [
+                    RevealAction(title: archiveMode.visibilityTitle, symbol: archiveMode.visibilitySymbol, tone: .inactive) {
+                        [weak self] in self?.contextToggleArchiveHidden()
+                    }
+                ],
+                trailing: [
+                    RevealAction(title: archiveMode.collapseTitle, symbol: archiveMode.collapseSymbol, tone: .inactive) {
+                        [weak self] in self?.contextToggleArchiveCollapsed()
+                    }
+                ])
+        }
+        let list = activeStore
+        let unread = item.freshMessageCounter > 0
+        var set = RevealSet(
+            leading: [
+                RevealAction(
+                    title: unread ? String(localized: "Read") : String(localized: "Unread"),
+                    symbol: unread ? "checkmark.message" : "envelope.badge", tone: unread ? .inactive : .accent
+                ) { list.toggleRead(item) }
+            ],
+            trailing: [
+                RevealAction(
+                    title: list.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                    symbol: "archivebox", tone: .inactive
+                ) { list.setArchived(item.id, !list.archived) },
+                RevealAction(title: String(localized: "Delete"), symbol: "trash", tone: .destructive) { [weak self] in
+                    self?.confirmDelete(item)
+                },
+            ])
+        if !list.archived {
+            set.trailing.append(
+                RevealAction(
+                    title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                    symbol: item.isPinned ? "pin.slash" : "pin", tone: .constructive
+                ) {
+                    list.setPinned(item, !item.isPinned)
+                })
+        }
+        return set
     }
 
     private func openSearchRow(at row: Int) {
@@ -1021,7 +1236,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             Task { [weak self] in await self?.search.loadNextPage() }
         case .retry(_, let action):
             action()
-        case .header:
+        case .header, .placeholder:
             break
         }
     }
@@ -1033,15 +1248,14 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         populateRowMenu(menu, at: row)
     }
 
-    private func populateRowMenu(_ menu: NSMenu, at row: Int) {
+    func populateRowMenu(_ menu: NSMenu, at row: Int) {
         menu.removeAllItems()
+        menu.autoenablesItems = false
         contextMenuItem = nil
-        contextMenuArchiveUnread = nil
         guard mode != .search else { return }
         guard rows.indices.contains(row) else { return }
         switch rows[row] {
         case .archive(let unread, _):
-            contextMenuArchiveUnread = unread
             addMenuItem(
                 to: menu, title: String(localized: "Open Archived Chats"), symbol: "archivebox",
                 action: #selector(contextOpenArchive))
@@ -1049,6 +1263,15 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                 to: menu, title: String(localized: "Mark All as Read"), symbol: "checkmark.message",
                 action: #selector(contextMarkArchiveRead))
             markRead.isEnabled = unread > 0
+            menu.addItem(.separator())
+            addMenuItem(
+                to: menu,
+                title: archiveMode.collapseTitle, symbol: archiveMode.collapseSymbol,
+                action: #selector(contextToggleArchiveCollapsed))
+            addMenuItem(
+                to: menu,
+                title: archiveMode == .hidden ? String(localized: "Pin in Chat List") : String(localized: "Hide from Chat List"),
+                symbol: archiveMode.visibilitySymbol, action: #selector(contextToggleArchiveHidden))
         case .chat(let item):
             contextMenuItem = item
             if item.isContactRequest {
@@ -1067,6 +1290,18 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     symbol: item.isPinned ? "pin.slash" : "pin",
                     action: #selector(contextTogglePin))
             }
+            let unread = item.freshMessageCounter > 0
+            addMenuItem(
+                to: menu,
+                title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
+                symbol: unread ? "checkmark.message" : "message.badge",
+                action: #selector(contextToggleRead))
+            menu.addItem(.separator())
+            addMenuItem(
+                to: menu,
+                title: activeStore.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                symbol: "archivebox",
+                action: #selector(contextToggleArchive))
             if item.isMuted {
                 addMenuItem(
                     to: menu, title: String(localized: "Unmute"), symbol: "speaker.wave.2",
@@ -1077,25 +1312,19 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                 let submenu = NSMenu(title: String(localized: "Mute"))
                 addMuteOption(to: submenu, title: String(localized: "Mute for 1 Hour"), tag: 3600)
                 addMuteOption(to: submenu, title: String(localized: "Mute for 8 Hours"), tag: 8 * 3600)
-                addMuteOption(to: submenu, title: String(localized: "Mute for 2 Days"), tag: 2 * 86400)
-                addMuteOption(to: submenu, title: String(localized: "Mute for 1 Week"), tag: 7 * 86400)
+                addMuteOption(to: submenu, title: String(localized: "Mute for 3 Days"), tag: 3 * 86400)
                 submenu.addItem(.separator())
+                let until = NSMenuItem(
+                    title: String(localized: "Mute Until…"), action: #selector(contextMuteUntil), keyEquivalent: "")
+                until.target = self
+                submenu.addItem(until)
                 addMuteOption(to: submenu, title: String(localized: "Mute Forever"), tag: -1)
                 muteParent.submenu = submenu
                 menu.addItem(muteParent)
             }
-            let unread = item.freshMessageCounter > 0
-            addMenuItem(
-                to: menu,
-                title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
-                symbol: unread ? "checkmark.message" : "message.badge",
-                action: #selector(contextToggleRead))
-            addMenuItem(
-                to: menu,
-                title: activeStore.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
-                symbol: "archivebox",
-                action: #selector(contextToggleArchive))
             menu.addItem(.separator())
+            addMenuItem(
+                to: menu, title: String(localized: "Clear History…"), symbol: "eraser", action: #selector(contextClearHistory))
             addMenuItem(to: menu, title: String(localized: "Delete Chat…"), symbol: "trash", action: #selector(contextDelete))
         }
     }
@@ -1117,6 +1346,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @objc private func contextOpenArchive() { enterArchivedMode() }
+    @objc private func contextToggleArchiveCollapsed() { setArchiveMode(archiveMode == .collapsed ? .normal : .collapsed) }
+    @objc private func contextToggleArchiveHidden() {
+        setArchiveMode(archiveMode == .hidden ? .normal : .hidden)
+    }
     @objc private func contextMarkArchiveRead() { store.markArchiveRead() }
 
     @objc private func contextAcceptRequest() {
@@ -1156,6 +1389,46 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         activeStore.setMuted(item, seconds: seconds)
     }
 
+    @objc private func contextMuteUntil() {
+        guard let item = contextMenuItem, let window = view.window else { return }
+        let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 230, height: 28))
+        picker.datePickerStyle = .textFieldAndStepper
+        picker.datePickerElements = [.yearMonthDay, .hourMinute]
+        picker.minDate = .now
+        picker.dateValue = .now.addingTimeInterval(86400)
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Mute notifications until")
+        alert.accessoryView = picker
+        alert.addButton(withTitle: String(localized: "Mute"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [list = activeStore] response in
+            let seconds = Int64(picker.dateValue.timeIntervalSinceNow.rounded(.up))
+            guard response == .alertFirstButtonReturn, seconds > 0 else { return }
+            list.setMuted(item, seconds: seconds)
+        }
+    }
+
+    @objc private func contextClearHistory() {
+        guard let item = contextMenuItem, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Delete all messages in this chat?")
+        alert.informativeText = item.name
+        let clear = alert.addButton(withTitle: String(localized: "Clear Messages"))
+        clear.hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [list = activeStore, weak window] response in
+            guard response == .alertFirstButtonReturn else { return }
+            Task {
+                do { try await list.clearHistory(item.id) } catch {
+                    if let window, window.isVisible {
+                        NSAlert(error: error).beginSheetModal(for: window, completionHandler: nil)
+                    }
+                }
+            }
+        }
+    }
+
     @objc private func contextToggleRead() {
         guard let item = contextMenuItem else { return }
         activeStore.toggleRead(item)
@@ -1192,13 +1465,14 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
 /// Table view that delivers Return and Escape cleanly to the sidebar controller.
 @MainActor
-private final class SidebarTableView: NSTableView {
+final class SidebarTableView: NSTableView {
     private(set) var colors = SidebarColors.initial
     private var themeLoop: ObservationLoop?
     var onColors: ((SidebarColors) -> Void)? { didSet { onColors?(colors) } }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if window == nil { reveal?.close(animated: false) }
         themeLoop?.cancel()
         themeLoop = window == nil ? nil : ObservationLoop { [weak self] in self?.updateColors() }
         NotificationCenter.default.removeObserver(self, name: NSColor.systemColorsDidChangeNotification, object: nil)
@@ -1227,16 +1501,41 @@ private final class SidebarTableView: NSTableView {
 
     var onReturnKey: (() -> Void)?
     var onEscapeKey: (() -> Void)?
+    var onTypeToSearch: ((String) -> Bool)?
+    var onArrow: ((Int) -> Bool)?
+    var reveal: RowRevealController?
 
     override func keyDown(with event: NSEvent) {
+        if event.keyCode != 53 { reveal?.close() }
         switch event.keyCode {
         case 36, 76:  // Return / Enter
             onReturnKey?()
         case 53:  // Escape
             onEscapeKey?()
+        case 125, 126:
+            if !event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
+                || onArrow?(event.keyCode == 125 ? 1 : -1) != true
+            {
+                super.keyDown(with: event)
+            }
         default:
-            super.keyDown(with: event)
+            if event.modifierFlags.intersection([.command, .control, .option, .function]).isEmpty, let text = event.characters,
+                let first = text.unicodeScalars.first, CharacterSet.alphanumerics.contains(first)
+            {
+                if onTypeToSearch?(text) != true { super.keyDown(with: event) }
+            } else {
+                super.keyDown(with: event)
+            }
         }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if reveal?.scrollWheel(event) != true { super.scrollWheel(with: event) }
+    }
+
+    override func viewDidHide() {
+        super.viewDidHide()
+        reveal?.close(animated: false)
     }
 }
 

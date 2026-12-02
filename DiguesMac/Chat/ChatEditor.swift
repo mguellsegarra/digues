@@ -4,7 +4,6 @@ import AppKit
 final class ChatEditor: NSTextView {
     var send: (() -> Void)?
     var escape: (() -> Bool)?
-    var editLast: (() -> Bool)?
     var importFiles: (([ChatAttachmentSource]) -> Void)?
     private var interpretingMarkedText = false
     private let hint = String(localized: "Write a message…")
@@ -26,7 +25,6 @@ final class ChatEditor: NSTextView {
                 send?()
             }
         case #selector(cancelOperation(_:)) where escape?() == true: break
-        case #selector(moveUp(_:)) where string.isEmpty && editLast?() == true: break
         default: super.doCommand(by: selector)
         }
     }
