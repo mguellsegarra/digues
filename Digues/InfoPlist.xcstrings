@@ -103,6 +103,108 @@
         }
       }
     },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Shown when iOS asks for permission",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir la xarxa local per transferir un perfil entre els teus dispositius."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet dein lokales Netzwerk, um ein Profil zwischen deinen Geräten zu übertragen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses your local network to transfer a profile between your devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa tu red local para transferir un perfil entre tus dispositivos."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek zure sare lokala erabiltzen du profil bat zure gailuen artean transferitzeko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise ton réseau local pour transférer un profil entre tes appareils."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a túa rede local para transferir un perfil entre os teus dispositivos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la tua rete locale per trasferire un profilo tra i tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues はローカルネットワークを使って、デバイス間でプロフィールを転送します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 로컬 네트워크를 사용하여 기기 간에 프로필을 전송합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utiliza vòstra ret locala per transferir un perfil entre vòstres aparelhs."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa a tua rede local para transferir um perfil entre os teus dispositivos."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește rețeaua locală pentru a transfera un profil între dispozitivele tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует локальную сеть для переноса профиля между вашими устройствами."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує локальну мережу для перенесення профілю між вашими пристроями."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 使用你的本地网络在设备之间传输个人资料。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",

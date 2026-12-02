@@ -54,6 +54,11 @@ import Testing
         #expect(model.chatToOpen == nil)  // a route into the profile that left
     }
 
+    @Test func deviceLinkingDeclaresLocalNetworkAccess() throws {
+        let purpose = try #require(Bundle.main.infoDictionary?["NSLocalNetworkUsageDescription"] as? String)
+        #expect(!purpose.isEmpty)
+    }
+
     @Test func aFailedAddLeavesNoUnfinishedAccountAndKeepsTheProfileOnScreen() async throws {
         let (model, ids, _) = try await makeModel(["anna", "work"])
         model.addProfile = AddProfileRequest()
