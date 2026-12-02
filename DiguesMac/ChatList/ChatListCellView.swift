@@ -9,6 +9,8 @@ struct SidebarColors: Equatable {
     let title: NSColor
     let secondary: NSColor
     let icon: NSColor
+    let rowText: NSColor
+    let pin: NSColor
     let separator: NSColor
     let badge: NSColor
     let badgeText: NSColor
@@ -28,6 +30,8 @@ struct SidebarColors: Equatable {
         title = palette?.text ?? .labelColor
         secondary = palette?.secondary ?? .secondaryLabelColor
         icon = palette?.icon ?? .tertiaryLabelColor
+        rowText = palette?.rowText ?? secondary
+        pin = palette?.pin ?? .secondaryLabelColor
         separator = palette?.separator ?? .separatorColor
         badge = palette?.badge ?? accent
         badgeText = palette?.list ?? selectedText
@@ -57,6 +61,7 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
     private let muteIcon = NSImageView()
     private let deliveryStatus = DeliveryStatusView()
     private let date = NSTextField(labelWithString: "")
+    private let sender = NSTextField(labelWithString: "")
     private let preview = NSTextField(wrappingLabelWithString: "")
     private let badge = UnreadBadge()
     private let pin = NSImageView()
@@ -81,6 +86,8 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         title.lineBreakMode = .byTruncatingTail
         date.font = MacTypography.chatListDate
         date.alignment = .right
+        sender.font = MacTypography.chatListPreview
+        sender.lineBreakMode = .byTruncatingTail
         preview.font = MacTypography.chatListPreview
         preview.maximumNumberOfLines = 2
         preview.lineBreakMode = .byTruncatingTail
@@ -93,19 +100,41 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
 
         muteIcon.image = NSImage(
             systemSymbolName: "speaker.slash.fill", accessibilityDescription: String(localized: "Muted"))
-        muteIcon.symbolConfiguration = .init(pointSize: 11, weight: .regular)
+        muteIcon.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         muteIcon.isHidden = true
 
-        pin.image = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: String(localized: "Pinned"))
-        pin.symbolConfiguration = .init(pointSize: 12, weight: .regular)
-        pin.frameCenterRotation = -45
+        pin.image = Self.pinImage
+        pin.imageScaling = .scaleNone
 
-        for view in [avatar, title, deviceBadge, muteIcon, deliveryStatus, date, preview, badge, pin] as [NSView] {
+        for view in [avatar, title, deviceBadge, muteIcon, deliveryStatus, date, sender, preview, badge, pin] as [NSView] {
             addSubview(view)
         }
     }
 
     required init?(coder: NSCoder) { nil }
+
+    /// The filled pin leaning 45° with its head up and to the right, as a template so it takes the tint.
+    private static let pinImage: NSImage? = {
+        guard
+            let symbol = NSImage(systemSymbolName: "pin.fill", accessibilityDescription: String(localized: "Pinned"))?
+                .withSymbolConfiguration(.init(pointSize: 11, weight: .regular))
+        else { return nil }
+        let side: CGFloat = 16
+        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
+            let transform = NSAffineTransform()
+            transform.translateX(by: rect.midX, yBy: rect.midY)
+            transform.rotate(byDegrees: -45)
+            transform.concat()
+            symbol.draw(
+                in: CGRect(
+                    x: -symbol.size.width / 2, y: -symbol.size.height / 2, width: symbol.size.width,
+                    height: symbol.size.height))
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = String(localized: "Pinned")
+        return image
+    }()
 
     func configure(_ item: ChatListItem) {
         self.item = item
@@ -113,7 +142,8 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         title.stringValue = item.name
         deviceBadge.isHidden = !item.isDeviceTalk
         muteIcon.isHidden = !item.isMuted
-        deliveryStatus.status = MessageDeliveryStatus(coreState: item.summaryStatus)
+        // Saved messages never leave this account, so they carry no receipt.
+        deliveryStatus.status = item.isSelfTalk ? nil : MessageDeliveryStatus(coreState: item.summaryStatus)
         date.stringValue = item.lastUpdatedDate.map { ChatListDate.format($0) } ?? ""
         badge.count = item.freshMessageCounter
         badge.isMuted = item.isMuted
@@ -151,25 +181,37 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
 
     private func applyColors() {
         title.textColor = isSelected ? colors.selectedText : colors.title
-        date.textColor = isSelected ? colors.selectedText.withAlphaComponent(0.82) : colors.secondary
+        date.textColor = isSelected ? colors.selectedText : colors.rowText
         deviceBadge.contentTintColor = isSelected ? colors.selectedText : colors.accent
         muteIcon.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.75) : colors.icon
-        pin.contentTintColor = isSelected ? colors.selectedText.withAlphaComponent(0.8) : colors.icon
+        pin.contentTintColor = isSelected ? colors.selectedText : colors.pin
         deliveryStatus.isSelected = isSelected
         badge.isSelected = isSelected
+        sender.stringValue = senderOnOwnLine ? item?.summaryText1 ?? "" : ""
+        sender.textColor = isSelected ? colors.selectedText : colors.title
+        sender.isHidden = !senderOnOwnLine
+        preview.maximumNumberOfLines = senderOnOwnLine ? 1 : 2
         preview.attributedStringValue = previewText
     }
 
+    /// Core puts its translated "Draft" (or the sender) in summaryText1; the state tells a draft apart.
+    private var isDraft: Bool { item?.summaryStatus == 19 }  // DC_STATE_OUT_DRAFT
+
+    /// Groups name the sender on a line of its own, above a one-line message.
+    private var senderOnOwnLine: Bool {
+        guard let item, !isDraft, !item.summaryText1.isEmpty else { return false }
+        return item.chatType != "Single"
+    }
+
     private var previewText: NSAttributedString {
-        let body = isSelected ? colors.selectedText.withAlphaComponent(0.82) : colors.secondary
+        let body = isSelected ? colors.selectedText : colors.rowText
         guard let item else { return NSAttributedString() }
-        // Core puts its translated "Draft" (or the group sender) in summaryText1; the state tells a draft apart.
-        let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
         let text = NSMutableAttributedString()
-        if !item.summaryText1.isEmpty {
-            let prefix = isSelected ? colors.selectedText : isDraft ? NSColor.systemRed : colors.title
+        // Only a draft keeps an inline prefix: a group's sender has its own line, a one-to-one chat shows the text bare.
+        if isDraft, !item.summaryText1.isEmpty {
+            let prefix = isSelected ? colors.selectedText : NSColor.systemRed
             text.append(NSAttributedString(string: item.summaryText1 + ": ", attributes: [.foregroundColor: prefix]))
-        } else if item.isContactRequest {
+        } else if item.summaryText1.isEmpty, item.isContactRequest {
             let prefix = isSelected ? colors.selectedText : colors.accent
             text.append(
                 NSAttributedString(
@@ -212,19 +254,28 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         title.frame = CGRect(x: textX, y: 8, width: usedTitleWidth, height: 19)
 
         var iconX = textX + usedTitleWidth + 2
+        // Icons centre on the name's capitals, not on its line box, which carries the descender below.
+        let capsMid =
+            title.frame.minY + 1 + ceil(MacTypography.chatListTitle.ascender) - MacTypography.chatListTitle.capHeight / 2
         if !deviceBadge.isHidden {
-            deviceBadge.frame = CGRect(x: iconX, y: 12, width: 14, height: 14)
+            deviceBadge.frame = CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14)
             iconX += 17
         }
         if !muteIcon.isHidden {
-            muteIcon.frame = CGRect(x: iconX, y: 12, width: 14, height: 14)
+            muteIcon.frame = CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14)
         }
 
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
         badge.frame = CGRect(x: right - badgeSize.width, y: 38, width: badgeSize.width, height: badgeSize.height)
-        pin.frame = CGRect(x: bounds.width - 10 - 16, y: bounds.height - 10 - 16, width: 16, height: 16)
+        pin.frame = CGRect(x: right - 16, y: 38, width: 16, height: 16)
         let trailing = badge.isHidden ? (pin.isHidden ? 0 : 22) : badgeSize.width + 6
-        preview.frame = CGRect(x: textX, y: 29, width: max(0, right - trailing - textX), height: 34)
+        let previewWidth = max(0, right - trailing - textX)
+        if senderOnOwnLine {
+            sender.frame = CGRect(x: textX, y: 29, width: previewWidth, height: 17)
+            preview.frame = CGRect(x: textX, y: 46, width: previewWidth, height: 17)
+        } else {
+            preview.frame = CGRect(x: textX, y: 29, width: previewWidth, height: 34)
+        }
     }
 }
 

@@ -24,9 +24,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private static let edge: CGFloat = 12
     private static let gap: CGFloat = 10
     private static let button: CGFloat = 40
-    private let attachGlass = NSGlassEffectView()
-    private let fieldGlass = NSGlassEffectView()
-    private let primaryGlass = NSGlassEffectView()
+    private let attachGlass = NSGlassEffectView.chatChrome()
+    private let fieldGlass = NSGlassEffectView.chatChrome()
+    private let primaryGlass = NSGlassEffectView.chatChrome()
     private let primaryBox = NSView()
     // An opaque disc over the glass: a tinted glass view made the whole pane vanish in window snapshots.
     private let primaryFill = NSView()

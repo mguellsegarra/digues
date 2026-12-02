@@ -8,7 +8,7 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
     private let search = ChatSearch()
     private var work: Task<Void, Never>?
     private let field = NSSearchField()
-    private let glass = NSGlassEffectView()
+    private let glass = NSGlassEffectView.chatChrome()
     private let count = NSTextField(labelWithString: "")
     private lazy var older = chatButton(
         "chevron.up", String(localized: "Previous result"), target: self, action: #selector(previous))

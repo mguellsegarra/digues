@@ -6,7 +6,7 @@ final class ChatConfirmationView: NSView {
     private let question = NSTextField(wrappingLabelWithString: "")
     private let cancel = NSButton(title: String(localized: "Cancel"), target: nil, action: nil)
     private let confirm = NSButton()
-    private let glass = NSGlassEffectView()
+    private let glass = NSGlassEffectView.chatChrome()
     private var accepted: (() -> Void)?
     var onDismiss: (() -> Void)?
     override var isFlipped: Bool { true }

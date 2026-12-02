@@ -17,6 +17,10 @@ struct MacPalette: Equatable {
     let text: NSColor
     let secondary: NSColor
     let icon: NSColor
+    /// A chat row's message and time: white in dark, grey in light.
+    let rowText: NSColor
+    /// The pinned chat's pin, lighter than the other row icons.
+    let pin: NSColor
     let badge: NSColor
     let mutedBadge: NSColor
     let incoming: NSColor
@@ -49,10 +53,11 @@ struct MacPalette: Equatable {
     private static func night(accent: NSColor) -> MacPalette {
         let selection = accent.darker(0.2)
         return MacPalette(
-            accent: accent, selection: selection, selectionText: .white, list: hex(0x282828), chat: hex(0x1E1E1E),
+            accent: accent, selection: selection, selectionText: .white, list: hex(0x282828), chat: hex(0x252525),
             datePill: hex(0x292A2F),
-            separator: hex(0x3D3D3D), text: hex(0xFFFFFF, 0.85), secondary: hex(0xFFFFFF, 0.55),
-            icon: hex(0xFFFFFF, 0.55), badge: hex(0x2EA6FF), mutedBadge: hex(0xB1C3D5), incoming: hex(0x323232),
+            separator: hex(0x3D3D3D), text: hex(0xFFFFFF), secondary: hex(0xFFFFFF, 0.55),
+            icon: hex(0xFFFFFF, 0.55), rowText: hex(0xFFFFFF), pin: hex(0xB7B7B7), badge: accent, mutedBadge: hex(0xB1C3D5),
+            incoming: hex(0x323232),
             outgoing: selection, bubbleBorder: nil, incomingText: hex(0xFFFFFF), outgoingText: hex(0xFFFFFF),
             incomingMeta: hex(0xB1C3D5), outgoingMeta: hex(0xEFFAFF, 0.8), outgoingCheck: hex(0xEFFAFF, 0.8),
             incomingAccent: accent, outgoingAccent: hex(0xFFFFFF), failed: hex(0xFF453A))
@@ -61,7 +66,8 @@ struct MacPalette: Equatable {
     private static let day = MacPalette(
         accent: hex(0x2481CC), selection: hex(0x4C91C7), selectionText: .white, list: hex(0xFFFFFF), chat: hex(0xFFFFFF),
         datePill: hex(0xFFFFFF),
-        separator: hex(0xEAEAEA), text: hex(0x000000), secondary: hex(0x999999), icon: hex(0x9E9E9E),
+        separator: hex(0xEAEAEA), text: hex(0x000000), secondary: hex(0x999999), icon: hex(0x9E9E9E), rowText: hex(0x999999),
+        pin: hex(0x9E9E9E),
         badge: hex(0x4BA3E2), mutedBadge: hex(0xB7B6BD), incoming: hex(0xFFFFFF), outgoing: hex(0xEEFFDE),
         bubbleBorder: hex(0x86A9C9, 0.5), incomingText: hex(0x000000), outgoingText: hex(0x000000),
         incomingMeta: hex(0x999999), outgoingMeta: hex(0x008C09, 0.8), outgoingCheck: hex(0x008C09, 0.8),
