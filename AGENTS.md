@@ -1,8 +1,20 @@
 # Digues: rules for agents
 
-Digues is a native iPhone client for chatmail / Delta Chat. Swift 6, iOS 26, SwiftUI with a UIKit chat history
-(`UICollectionView`). The core runs in-process through the `chatmail-swift` package (`import Chatmail`) and is reached
-over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
+Digues is a native chatmail / Delta Chat client for iPhone and Mac. Swift 6. The iPhone app (iOS 26) is SwiftUI with a
+UIKit chat history (`UICollectionView`); the Mac app (macOS 26, Apple silicon) is AppKit. The core runs in-process
+through the `chatmail-swift` package (`import Chatmail`) and is reached over the same JSON-RPC API as
+`deltachat-rpc-server`. Product behaviour follows Parla, the GTK Delta Chat client.
+
+## Layout
+
+- `Shared/`: stores, models and helpers compiled into **both** apps (module `Digues` on both). A shared file must
+  build for iOS and macOS: no UIKit or AppKit in it, `PlatformColor` for colours, a few lines of device API under
+  `#if os(iOS)` at most, never a whole type.
+- `Digues/`: the iPhone app. `DiguesMac/`: the Mac app, AppKit only (no SwiftUI views; shared files may still use
+  SwiftUI value types such as `Color` or `ScenePhase`).
+- A type both apps call but implement differently (`SystemActions`, `DiguesHaptics`, `CallManager`) is declared once
+  in each app folder with the same name.
+- Move a file into `Shared/` with `git mv` only when the Mac needs it.
 
 ## Project rules
 
@@ -11,9 +23,11 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
+- The Mac UI takes structure and behaviour from a desktop reference client, never its code (GPL-2.0, Digues is
+  GPL-3.0), and never names it.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 - **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
-  footers, alerts, accessibility labels, settings) must land in `Digues/Localizable.xcstrings` with a translation in
+  footers, alerts, accessibility labels, settings) must land in `Shared/Localizable.xcstrings` with a translation in
   all 16 app languages (en, ca, es, eu, gl, oc, fr, it, ro, pt, de, zh-Hans, ja, uk, ru, ko) before you commit, push
   or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
   `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
@@ -26,8 +40,12 @@ over the same JSON-RPC API as `deltachat-rpc-server`. Product behaviour follows 
 xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'generic/platform=iOS Simulator' \
   -derivedDataPath build/dd build-for-testing -quiet
 
+# Build the Mac app
+xcodebuild -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64' \
+  -derivedDataPath build/dd-mac build -quiet
+
 # Lint: must report nothing
-xcrun swift-format lint --recursive Digues DiguesTests
+xcrun swift-format lint --recursive Digues DiguesTests Shared DiguesMac DiguesMacTests
 
 # Format touched files before committing
 xcrun swift-format format --in-place <files>
@@ -35,11 +53,22 @@ xcrun swift-format format --in-place <files>
 # Tests (Swift Testing, hosted in the app) on a simulator
 xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
 
+# Mac tests use an offscreen host with a temporary account store.
+xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64'
+
 # Strings: after the build, sync the catalog and fail on any untranslated string
 python3 scripts/check-strings.py
 ```
 
-- A change is done when the build has no new warnings, lint is empty, the tests pass and `check-strings.py` passes.
+- A change is done when both apps build with no new warnings, lint is empty, the tests pass and `check-strings.py`
+  passes. A change to `Shared/` always builds both.
+- Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
+  version (27.2)". Don't silence it.
+- Look at the Mac app off screen by running its Debug binary with `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.
+  Set `png` to an absolute, sandbox-writable path such as `$HOME/Library/Containers/dev.ondori.Digues/Data/tmp/chat.png`.
+  Once the content is ready, the app prints its window number and writes the full window at backing scale. It quits after
+  four seconds. Add `-DiguesSnapshotSize 2506x1409` for a content size larger than the screen. Add `-DiguesSnapshotInteractive` to keep it running and `kill -USR1 "$pid"` to refresh the PNG after
+  each action. Add `-DiguesOfflineDemo` for a profile without a relay. `scripts/mac-qa/qa` uses its own container.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.

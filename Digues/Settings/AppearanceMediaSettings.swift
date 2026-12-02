@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// Keys of local media preferences stored in UserDefaults. All start on.
-enum MediaPreferences {
-    static let largeEmoji = "largeEmoji"
-    static let tapToShowNextMedia = "tapToShowNextMedia"
-
-    /// For code outside a view; views use `@AppStorage`.
-    static var showsLargeEmoji: Bool { UserDefaults.standard.object(forKey: largeEmoji) as? Bool ?? true }
-}
-
 /// Settings → Stickers and GIFs, also opened as a sheet from the composer panel's settings button: large emoji, pack
 /// order, sticker packs on this iPhone (which Edit selects, reorders, deletes and shares), and GIF search keys.
 struct StickerSettingsView: View {

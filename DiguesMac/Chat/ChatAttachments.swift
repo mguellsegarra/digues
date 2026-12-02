@@ -1,0 +1,89 @@
+import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+
+enum ChatAttachmentSource: Sendable {
+    case file(URL)
+    case image(Data, extension: String)
+
+    @MainActor static func read(_ pasteboard: NSPasteboard) -> [Self] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
+            return urls.map(Self.file)
+        }
+        if let data = pasteboard.data(forType: .png) { return [.image(data, extension: "png")] }
+        if let data = pasteboard.data(forType: .tiff) { return [.image(data, extension: "tiff")] }
+        return []
+    }
+
+    @concurrent static func stage(_ sources: [Self]) async throws -> [OutgoingAttachment] {
+        var items: [OutgoingAttachment] = []
+        do {
+            for source in sources {
+                try Task.checkCancellation()
+                let directory = FileManager.default.temporaryDirectory.appending(path: "DiguesUpload-\(UUID().uuidString)")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+                do {
+                    let url: URL
+                    switch source {
+                    case .file(let picked):
+                        let scoped = picked.startAccessingSecurityScopedResource()
+                        defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
+                        let original = picked.resolvingSymlinksInPath()
+                        guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+                            throw CocoaError(.fileReadUnsupportedScheme)
+                        }
+                        url = directory.appending(path: picked.lastPathComponent)
+                        try FileManager.default.copyItem(at: original, to: url)
+                    case .image(let data, let ext):
+                        url = directory.appending(path: "Image.png")
+                        if ext == "png" {
+                            try data.write(to: url, options: .atomic)
+                        } else {
+                            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                                let destination = CGImageDestinationCreateWithURL(
+                                    url as CFURL, UTType.png.identifier as CFString, 1, nil)
+                            else { throw CocoaError(.fileReadCorruptFile) }
+                            CGImageDestinationAddImageFromSource(destination, source, 0, nil)
+                            guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+                        }
+                    }
+                    let type = UTType(filenameExtension: url.pathExtension)
+                    let kind: String
+                    if type?.conforms(to: .gif) == true {
+                        kind = "Gif"
+                    } else if type?.conforms(to: .image) == true {
+                        kind = "Image"
+                    } else if type?.conforms(to: .movie) == true {
+                        kind = "Video"
+                    } else if type?.conforms(to: .audio) == true {
+                        kind = "Audio"
+                    } else {
+                        kind = "File"
+                    }
+                    items.append(OutgoingAttachment(url: url, viewtype: kind, filename: url.lastPathComponent))
+                } catch {
+                    try? FileManager.default.removeItem(at: directory)
+                    throw error
+                }
+            }
+            try Task.checkCancellation()
+            return items
+        } catch {
+            await discard(items)
+            throw error
+        }
+    }
+
+    @concurrent static func discard(_ items: [OutgoingAttachment]) async {
+        for item in items {
+            let folder = item.url.deletingLastPathComponent()
+            if folder.lastPathComponent.hasPrefix("DiguesUpload-"),
+                folder.deletingLastPathComponent().standardizedFileURL.path
+                    == FileManager.default.temporaryDirectory.standardizedFileURL.path
+            {
+                try? FileManager.default.removeItem(at: folder)
+            }
+        }
+    }
+}

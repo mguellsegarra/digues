@@ -72,18 +72,7 @@ public struct DatePillView: View {
         now: Date = .now,
         calendar: Calendar = .current
     ) -> String {
-        if calendar.isDate(date, inSameDayAs: now) {
-            return String(localized: "Today")
-        }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-            calendar.isDate(date, inSameDayAs: yesterday)
-        {
-            return String(localized: "Yesterday")
-        }
-        if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
-            return date.formatted(.dateTime.month(.wide).day())
-        }
-        return date.formatted(.dateTime.month(.wide).day().year())
+        HistoryItem.dateLabel(date, now: now, calendar: calendar)
     }
 }
 

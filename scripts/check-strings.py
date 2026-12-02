@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sync Localizable.xcstrings with the strings in the last build and fail on any gap.
 
-Run after the build-for-testing command in AGENTS.md (it reads build/dd). Adds new keys, drops unused ones,
+Run after both build commands in AGENTS.md (it reads build/dd and build/dd-mac). Adds new keys, drops unused ones,
 keeps the catalog's key order, then lists every key without a translated value in each app language.
 """
 
@@ -11,14 +11,17 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-CATALOG = ROOT / "Digues/Localizable.xcstrings"
+CATALOG = ROOT / "Shared/Localizable.xcstrings"
 LANGUAGES = "ca es eu gl oc fr it ro pt de zh-Hans ja uk ru ko".split()
 
 stringsdata = [
-    str(p) for p in (ROOT / "build/dd").rglob("*.stringsdata") if "/Digues.build/" in str(p) and "Tests" not in str(p)
+    str(p)
+    for build in ("build/dd", "build/dd-mac")
+    for p in (ROOT / build).rglob("*.stringsdata")
+    if ("/Digues.build/" in str(p) or "/Digues Mac.build/" in str(p)) and "/Debug" in str(p) and "Tests" not in str(p)
 ]
-if not stringsdata:
-    sys.exit("No .stringsdata in build/dd: run the build-for-testing command first.")
+if not any("/Digues.build/" in p for p in stringsdata) or not any("/Digues Mac.build/" in p for p in stringsdata):
+    sys.exit("Missing .stringsdata: build both apps (build/dd and build/dd-mac) first.")
 
 before = list(json.loads(CATALOG.read_text())["strings"])
 subprocess.run(["xcrun", "xcstringstool", "sync", str(CATALOG), "--stringsdata", *stringsdata], check=True)

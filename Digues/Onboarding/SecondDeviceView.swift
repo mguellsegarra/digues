@@ -1,4 +1,3 @@
-import CoreImage
 import PhotosUI
 import SwiftUI
 
@@ -81,21 +80,12 @@ struct SecondDeviceView: View {
     private func readQR(from item: PhotosPickerItem) async {
         error = nil
         guard let data = try? await item.loadTransferable(type: Data.self),
-            let text = Self.decodeQR(data)
+            let text = QRImage.decode(data)
         else {
             error = String(localized: "No QR code found in that image.")
             return
         }
         code = text
-    }
-
-    static func decodeQR(_ data: Data) -> String? {
-        guard let image = CIImage(data: data),
-            let detector = CIDetector(
-                ofType: CIDetectorTypeQRCode, context: nil,
-                options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
-        else { return nil }
-        return detector.features(in: image).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
     }
 
     private func transfer() {

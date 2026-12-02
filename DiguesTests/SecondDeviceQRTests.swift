@@ -12,6 +12,6 @@ struct SecondDeviceQRTests {
         let qr = try #require(filter.outputImage).transformed(by: CGAffineTransform(scaleX: 10, y: 10))
         let cg = try #require(CIContext().createCGImage(qr, from: qr.extent))
         let png = try #require(UIImage(cgImage: cg).pngData())
-        #expect(SecondDeviceView.decodeQR(png) == text)
+        #expect(QRImage.decode(png) == text)
     }
 }

@@ -1,0 +1,324 @@
+import AppKit
+import Chatmail
+import Quartz
+
+@MainActor
+final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    let store: ChatStore
+    let item: ChatListItem?
+    let session: CoreSession
+    private let initialMessage: Int?
+    var recipientTask: Task<Void, Never>?
+    private var eventToken: UUID?
+    private var loop: ObservationLoop?
+    private var shown = false
+    private var previewFiles: [ChatPreviewItem] = []
+    private var previewIndex = 0
+    private var embeddedPreview: ChatQuickLookView?
+    private let header = ChatHeaderView()
+    private let readError = NSTextField(labelWithString: "")
+    private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryRead))
+    private let history: ChatHistoryView
+    let confirmation = ChatConfirmationView()
+    var onDeleted: ((Int) -> Void)?
+    let composer: ChatComposerView
+    private let search: ChatSearchBar
+    var onShowInfo: (() -> Void)? { didSet { header.onShowInfo = onShowInfo } }
+
+    init(session: CoreSession, accountId: Int, chatId: Int, item: ChatListItem?, messageId: Int?) {
+        self.session = session
+        self.item = item
+        initialMessage = messageId
+        store = ChatStore(client: session.client, accountId: accountId, chatId: chatId, including: messageId)
+        search = ChatSearchBar(client: session.client, store: store)
+        history = ChatHistoryView(store: store)
+        composer = ChatComposerView(store: store)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    private func observeEvents() {
+        guard eventToken == nil else { return }
+        eventToken = session.events.register { [weak self] event in
+            if let self, event.kind == .incomingMsg, event.contextId == self.store.accountId, event.chatId == self.store.chatId,
+                let id = event.msgId
+            {
+                self.history.incoming(id)
+            }
+            self?.store.handle(event)
+            self?.search.handle(event)
+        }
+    }
+
+    func stopObserving() {
+        if let eventToken { session.events.unregister(eventToken) }
+        eventToken = nil
+    }
+
+    func abandonPreload() {
+        stopObserving()
+        composer.leave()
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func preload(in size: CGSize) async {
+        observeEvents()
+        async let wallpapers: Void = AppearanceStore.shared.prepareWallpapers()
+        await ChatPreload.load(store)
+        await wallpapers
+        guard !Task.isCancelled else { return }
+        view.frame = CGRect(origin: .zero, size: size)
+        composer.bind()
+        history.onAccent = { [weak self] in
+            self?.composer.setAccent($0)
+        }
+        history.onType = { [weak composer] in composer?.typeFromHistory($0) ?? false }
+        history.onAction = { [weak self] in self?.activate($0, $1) }
+        history.contextMenu = { [weak self] in self?.menu(for: $0, link: $1) }
+        history.bind()
+        await history.prepareWallpaper()
+        guard !Task.isCancelled else { return }
+        loop = ObservationLoop { [weak self] in self?.apply() }
+        view.layoutSubtreeIfNeeded()
+        if let initialMessage { history.jump(to: initialMessage) }
+    }
+
+    override func loadView() {
+        let pane = ChatPaneView(frame: CGRect(x: 0, y: 0, width: 660, height: 700))
+        pane.wantsLayer = true
+        pane.find = { [weak self] in self?.findInChat() }
+        header.makeMenu = { [weak self] in self?.chatOptionsMenu() }
+        confirmation.onDismiss = { [weak self] in
+            guard let self else { return }
+            view.layoutSubtreeIfNeeded()
+            if shown { composer.focus() }
+        }
+        header.onFind = { [weak self] in self?.findInChat() }
+        search.onQuery = { [weak history] in history?.highlight($0, selection: $1) }
+        search.onJump = { [weak history] in history?.jump(to: $0) }
+        search.onClose = { [weak composer] in composer?.focus() }
+        composer.onEscape = { [weak self] in
+            guard let self, !self.search.isHidden else { return false }
+            self.search.hide()
+            return true
+        }
+        readError.font = MacTypography.chatListDate
+        readError.textColor = .secondaryLabelColor
+        readError.lineBreakMode = .byTruncatingTail
+        readError.isHidden = true
+        retry.isHidden = true
+        retry.bezelStyle = .accessoryBarAction
+        // The header, composer and bars float over the history, which scrolls underneath them.
+        for child in [history, header, search, composer, readError, retry, confirmation] { pane.addSubview(child) }
+        pane.arrange = { [weak self] bounds in self?.arrange(bounds) }
+        pane.acceptsFiles = { [weak self] in
+            self?.confirmation.isHidden == true && self?.store.chat?.canSend == true && self?.composer.buffer?.edit == nil
+        }
+        pane.drop = { [weak self] in self?.composer.stage($0) }
+        composer.onResize = { [weak pane] in pane?.needsLayout = true }
+        composer.onSend = { [weak self] in
+            self?.search.closeSearch(restoresFocus: false)
+            self?.history.jumpToLatest()
+        }
+        composer.stopPlayback = { [weak history] in history?.player.stop() }
+        view = pane
+    }
+
+    private func arrange(_ bounds: CGRect) {
+        let headerHeight = ChatHeaderView.height
+        header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
+        let searchHeight: CGFloat = search.isHidden ? 0 : 48
+        search.frame = CGRect(x: 0, y: headerHeight, width: bounds.width, height: searchHeight)
+        let errorTop = headerHeight + searchHeight
+        let historyTop = errorTop + (readError.isHidden ? 0 : 32)
+        retry.frame = CGRect(x: bounds.width - 68, y: errorTop + 4, width: 58, height: 24)
+        readError.frame = CGRect(x: 12, y: errorTop + 8, width: max(1, retry.frame.minX - 20), height: 17)
+        let composerHeight = composer.height(for: bounds.width, paneHeight: bounds.height)
+        let height = max(composerHeight, confirmation.height(at: bounds.width))
+        composer.isHidden = composerHeight == 0 || !confirmation.isHidden
+        composer.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+        confirmation.frame = composer.frame
+        history.frame = bounds
+        history.setInsets(top: historyTop, bottom: height)
+    }
+
+    func findInChat() {
+        if embeddedPreview != nil { dismissPreview() }
+        search.show()
+    }
+    func jump(to id: Int) { history.jump(to: id) }
+
+    @objc private func retryRead() { store.retryRead() }
+
+    private func apply() {
+        let error = store.historyReadError ?? store.draftReadError
+        readError.stringValue = error ?? ""
+        readError.toolTip = error
+        readError.isHidden = error == nil
+        retry.isHidden = error == nil
+        view.needsLayout = true
+        history.markEditing(composer.buffer?.edit?.id)
+        header.show(chat: store.chat, peer: store.peer, item: item)
+    }
+
+    private func activate(_ message: ChatMessage, _ action: ChatRowAction) {
+        switch action {
+        case .reveal: history.reveal(message.id)
+        case .react(let emoji): Task { await store.react(message, emoji) }
+        case .quote(let id): history.jump(to: id)
+        case .download: Task { await store.download(message) }
+        case .voice:
+            if let path = message.file { history.player.toggle(path) }
+        case .media: preview(message)
+        case .url(let url):
+            switch MessageTextAction(url) {
+            case .copy(let text): SystemActions.copy(text)
+            case .confirm(let target):
+                guard MessageLinks.isAllowedExternal(target), let window = view.window else { return }
+                let alert = NSAlert()
+                alert.messageText = String(localized: "Open Link?")
+                alert.informativeText = target.absoluteString
+                alert.addButton(withTitle: String(localized: "Open"))
+                alert.addButton(withTitle: String(localized: "Cancel"))
+                alert.beginSheetModal(for: window) { answer in
+                    if answer == .alertFirstButtonReturn { SystemActions.open(target) }
+                }
+            case nil:
+                if MessageLinks.isAllowedExternal(url) { SystemActions.open(url) }
+            }
+        }
+    }
+
+    private func preview(_ message: ChatMessage) {
+        guard let item = ChatPreviewItem(message), let window = view.window else { return }
+        previewFiles = message.isViewerMedia ? store.messages.filter(\.isViewerMedia).compactMap(ChatPreviewItem.init) : [item]
+        previewIndex = previewFiles.firstIndex(where: { $0.messageId == message.id }) ?? 0
+        window.makeFirstResponder(view)
+        if window.isMainWindow, !Snapshot.isEnabled, let panel = QLPreviewPanel.shared() {
+            panel.updateController()
+            if panel.currentController as AnyObject? === self {
+                panel.makeKeyAndOrderFront(nil)
+                showPreviewItem(in: panel)
+                return
+            }
+        }
+        let preview = ChatQuickLookView(files: previewFiles, index: previewIndex)
+        preview.frame = view.bounds
+        preview.autoresizingMask = [.width, .height]
+        preview.onClose = { [weak self] in
+            self?.dismissPreview(); self?.composer.focus()
+        }
+        embeddedPreview = preview
+        view.addSubview(preview)
+        window.makeFirstResponder(preview)
+    }
+
+    private func showPreviewItem(in panel: QLPreviewPanel) {
+        panel.reloadData()
+        panel.currentPreviewItemIndex = previewIndex
+    }
+
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool {
+        MainActor.assumeIsolated { !previewFiles.isEmpty }
+    }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = self
+            panel.delegate = self
+            showPreviewItem(in: panel)
+        }
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        MainActor.assumeIsolated {
+            panel.dataSource = nil; panel.delegate = nil
+        }
+    }
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int { previewFiles.count }
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        guard previewFiles.indices.contains(index) else { return nil }
+        return previewFiles[index]
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, sourceFrameOnScreenFor item: (any QLPreviewItem)!) -> NSRect {
+        guard let item = item as? ChatPreviewItem else { return .zero }
+        return history.mediaFrame(for: item.messageId)
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, handle event: NSEvent!) -> Bool {
+        guard !previewFiles.isEmpty else { return false }
+        let offset: Int
+        if event.type == .keyDown, [123, 124].contains(event.keyCode) {
+            offset = event.keyCode == 123 ? -1 : 1
+        } else if event.type == .leftMouseUp, let area = panel.contentView,
+            let edge = ChatQuickLookView.edgeOffset(at: area.convert(event.locationInWindow, from: nil), in: area.bounds)
+        {
+            offset = edge
+        } else {
+            return false
+        }
+        panel.currentPreviewItemIndex = min(previewFiles.count - 1, max(0, panel.currentPreviewItemIndex + offset))
+        return true
+    }
+
+    private func dismissPreview() {
+        embeddedPreview?.closePreview()
+        embeddedPreview = nil
+        defer { previewFiles.removeAll() }
+        guard QLPreviewPanel.sharedPreviewPanelExists(), let panel = QLPreviewPanel.shared(),
+            panel.currentController as AnyObject? === self
+        else { return }
+        panel.orderOut(nil)
+    }
+
+    override func viewDidAppear() {
+        super.viewDidAppear()
+        shown = true
+        composer.bind()
+        observeEvents()
+        if view.window?.isKeyWindow == true { composer.focus() }
+        if let window = view.window {
+            for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
+                NotificationCenter.default.addObserver(self, selector: #selector(windowChanged(_:)), name: name, object: window)
+            }
+        }
+        updateVisibility()
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        shown = false
+        confirmation.dismiss()
+        history.player.stop()
+        recipientTask?.cancel()
+        search.closeSearch(restoresFocus: false)
+        stopObserving()
+        composer.leave()
+        dismissPreview()
+        NotificationCenter.default.removeObserver(self)
+        updateVisibility()
+    }
+
+    @objc private func windowChanged(_ note: Notification) {
+        if note.name == NSWindow.willCloseNotification || note.name == NSWindow.didResignKeyNotification {
+            store.isVisible = false
+            saveDraft()
+        } else {
+            updateVisibility()
+        }
+    }
+
+    private func updateVisibility() {
+        let visible = shown && view.window?.isKeyWindow == true
+        guard store.isVisible != visible else { return }
+        store.isVisible = visible
+        if visible { store.reload() }
+    }
+
+    func saveDraft() { composer.buffer?.save() }
+
+    isolated deinit {
+        if let eventToken { session.events.unregister(eventToken) }
+        loop?.cancel()
+        NotificationCenter.default.removeObserver(self)
+    }
+}

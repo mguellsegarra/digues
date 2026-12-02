@@ -2,35 +2,6 @@ import Chatmail
 import PhotosUI
 import SwiftUI
 
-struct SettingsProfile {
-    var name: String
-    /// The primary address; the rest of the relays are counted on the Relays row.
-    var address: String
-    /// nil when the relays couldn't be listed.
-    var relayCount: Int?
-    /// nil when core couldn't be read, so saving never mistakes that for an empty bio.
-    var bio: String?
-    var avatar: UIImage?
-    var color: String?
-
-    static func load(_ client: RPCClient, accountId: Int) async -> Self {
-        async let name = client.getConfig(accountId: accountId, key: "displayname")
-        async let bio = client.getConfig(accountId: accountId, key: "selfstatus")
-        async let transports = client.listTransports(accountId: accountId)
-        async let ownContact = client.getContact(accountId: accountId, contactId: 1)
-        let contact = try? await ownContact
-        // A failed read stays nil so it is never saved back as empty.
-        let readBio: String? = try? await bio ?? ""
-        return Self(
-            name: (try? await name) ?? "",
-            address: contact?.address ?? "",
-            relayCount: (try? await transports)?.count,
-            bio: readBio,
-            avatar: contact?.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-            color: contact?.color)
-    }
-}
-
 /// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar
 /// header, inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
 struct SettingsView: View {
@@ -179,22 +150,11 @@ struct SettingsView: View {
         } header: {
             Text("General")
         } footer: {
-            Text(verbatim: Self.versionLine)
+            Text(verbatim: SettingsProfile.versionLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
         }
     }
-
-    /// "Digues 0.2.0 (11, 4dce2bd)"; the commit comes from the Stamp Commit build phase.
-    private static let versionLine: String = {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String ?? ""
-        let build = [info["CFBundleVersion"], info["DiguesCommit"]]
-            .compactMap { $0 as? String }
-            .filter { !$0.isEmpty }
-            .joined(separator: ", ")
-        return build.isEmpty ? "Digues \(version)" : "Digues \(version) (\(build))"
-    }()
 
     @ViewBuilder
     private var editSections: some View {

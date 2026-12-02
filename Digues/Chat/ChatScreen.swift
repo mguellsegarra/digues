@@ -63,9 +63,7 @@ private struct ChatScreenContent: View {
     var body: some View {
         GeometryReader { geometry in
             ChatHistoryView(
-                items: HistoryItem.build(
-                    store.messages, isGroup: store.chat?.chatType == "Group",
-                    rowKeys: store.rowKeys),
+                items: store.historyItems,
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
                 actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer,
                 searchQuery: search.map { $0.filter.isEmpty ? "" : $0.resolved?.query ?? "" },
@@ -298,9 +296,9 @@ private struct ChatScreenContent: View {
         let (mode, forwarding, quickLook, jump, addingSticker) = (
             $composerMode, $forwarding, $quickLookURL, $jumpTarget, $addingSticker
         )
-        actions.reply = { mode.wrappedValue = .reply($0) }
+        actions.reply = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .reply($0) } }
         actions.react = { [weak store] message, emoji in Task { await store?.react(message, emoji) } }
-        actions.edit = { mode.wrappedValue = .edit($0) }
+        actions.edit = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .edit($0) } }
         actions.forward = {
             UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
         }
@@ -588,7 +586,7 @@ private struct ChatScreenContent: View {
                 .frame(minHeight: 40)
                 .diguesGlassPill()
                 .padding(.bottom, 8)
-        } else if store.chat?.canSend == true {
+        } else if store.chat?.canSend == true, store.hasReadDraft {
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                 onSendText: { text, mode, hidesLinkPreview, linkPreview in
@@ -631,6 +629,16 @@ private struct ChatScreenContent: View {
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                     Task { await store.saveDraft(text, replyingTo: reply) }
                 })
+        } else if store.chat?.canSend == true, let error = store.draftReadError, search == nil {
+            HStack {
+                Text(error)
+                    .font(DiguesTypography.servicePill)
+                Button("Retry", action: store.retryRead)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .diguesGlassPill()
+            .padding(.bottom, 8)
         }
     }
 }
@@ -742,69 +750,4 @@ private struct ChatVoiceBar: View {
         .diguesGlassPill(.panel)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
-}
-
-/// One row of the chat history, with the bubble merge rules already applied.
-enum HistoryItem: Identifiable {
-    case day(Date, firstMessageId: Int)
-    case service(id: Int, text: String)
-    /// `key` is the id the row was first shown with: a sent message keeps its pending row's id, so its cell stays.
-    case message(ChatMessage, position: BubbleMergePosition, showsName: Bool, showsAvatar: Bool, groupColumn: Bool, key: Int)
-
-    var id: String {
-        switch self {
-        // Core keeps send order, so the same day can appear twice; key by the message that opens the run.
-        case .day(_, let firstMessageId): "day-\(firstMessageId)"
-        case .service(let id, _): "msg-\(id)"
-        case .message(_, _, _, _, _, let key): "msg-\(key)"
-        }
-    }
-
-    var messageId: Int? {
-        switch self {
-        case .day: nil
-        case .service(let id, _): id
-        case .message(let message, _, _, _, _, _): message.id
-        }
-    }
-
-    static func build(
-        _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
-        calendar: Calendar = .current
-    ) -> [HistoryItem] {
-        var items: [HistoryItem] = []
-        for (index, message) in messages.enumerated() {
-            let day = message.sortDate
-            if index == 0 || !calendar.isDate(messages[index - 1].sortDate, inSameDayAs: day) {
-                items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[message.id] ?? message.id))
-            }
-            if message.isInfo {
-                items.append(.service(id: message.id, text: message.text))
-                continue
-            }
-            let above = index > 0 && merges(messages[index - 1], message, calendar)
-            let below = index + 1 < messages.count && merges(message, messages[index + 1], calendar)
-            let incomingGroup = isGroup && !message.isOutgoing
-            items.append(
-                .message(
-                    message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
-                    showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
-                    groupColumn: incomingGroup, key: rowKeys[message.id] ?? message.id))
-        }
-        return items
-    }
-
-    /// Same sender, same day, both regular messages, and within a 10-minute window.
-    private static func merges(_ a: ChatMessage, _ b: ChatMessage, _ calendar: Calendar) -> Bool {
-        !a.isInfo && !b.isInfo && a.fromId == b.fromId && calendar.isDate(a.sortDate, inSameDayAs: b.sortDate)
-            && abs(b.date.timeIntervalSince(a.date)) < DiguesMetrics.Bubble.mergeTimeWindow
-    }
-}
-
-extension ChatMessage {
-    /// Messages the full-screen viewer pages through.
-    var isViewerMedia: Bool { ["Image", "Gif", "Video"].contains(viewType) && file != nil }
-    var date: Date { Date(timeIntervalSince1970: Double(timestamp)) }
-    /// Groups messages by day in the order core sorts them.
-    var sortDate: Date { Date(timeIntervalSince1970: Double(sortTimestamp)) }
 }

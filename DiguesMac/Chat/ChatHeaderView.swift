@@ -1,0 +1,104 @@
+import AppKit
+import Chatmail
+
+/// Two glass capsules over the top of the history: the chat (avatar, name, status) and its actions.
+/// The view itself is transparent and lets clicks outside the capsules through to the messages.
+@MainActor
+final class ChatHeaderView: NSView {
+    static let height: CGFloat = inset + capsule + inset
+    private static let inset: CGFloat = 12
+    private static let capsule: CGFloat = 40
+    private let titleGlass = NSGlassEffectView()
+    private let actionsGlass = NSGlassEffectView()
+    private let avatar = AvatarView()
+    private let title = NSTextField(labelWithString: "")
+    private let subtitle = NSTextField(labelWithString: "")
+    private let info = NSButton()
+    private lazy var search = chatButton(
+        "magnifyingglass", String(localized: "Search in chat"), target: self, action: #selector(find))
+    private lazy var more = chatButton(
+        "ellipsis", String(localized: "More chat actions"), target: self, action: #selector(showMore))
+    var makeMenu: (() -> NSMenu?)?
+    var onFind: (() -> Void)?
+    var onShowInfo: (() -> Void)? {
+        didSet { info.isHidden = onShowInfo == nil }
+    }
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        title.font = MacTypography.chatHeaderTitle
+        subtitle.font = MacTypography.chatHeaderStatus
+        subtitle.textColor = .secondaryLabelColor
+        for label in [title, subtitle] {
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+        }
+        info.isBordered = false
+        info.title = ""
+        info.target = self
+        info.action = #selector(showInfo)
+        info.isHidden = true
+        info.setAccessibilityLabel(String(localized: "Chat Info"))
+        for glass in [titleGlass, actionsGlass] {
+            glass.cornerRadius = Self.capsule / 2
+            glass.contentView = FlippedView()
+            addSubview(glass)
+        }
+        for child in [avatar, title, subtitle, info] { titleGlass.contentView?.addSubview(child) }
+        for button in [search, more] {
+            button.symbolConfiguration = .init(pointSize: 15, weight: .medium)
+            button.contentTintColor = .labelColor
+            actionsGlass.contentView?.addSubview(button)
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+
+    override func layout() {
+        super.layout()
+        let inset = Self.inset, side = Self.capsule
+        let actionsWidth = 2 * side + 8
+        actionsGlass.frame = CGRect(x: bounds.width - inset - actionsWidth, y: inset, width: actionsWidth, height: side)
+        search.frame = CGRect(x: 4, y: 0, width: side, height: side)
+        more.frame = CGRect(x: 4 + side, y: 0, width: side, height: side)
+        // Avatar 32 with 4 around it, 8 to the text, 14 after it; the text gets at least 160.
+        let text = max(160, ceil(max(title.intrinsicContentSize.width, subtitle.intrinsicContentSize.width)))
+        let available = actionsGlass.frame.minX - 10 - inset
+        let width = max(side, min(available, 4 + 32 + 8 + text + 14))
+        titleGlass.frame = CGRect(x: inset, y: inset, width: width, height: side)
+        avatar.frame = CGRect(x: 4, y: 4, width: 32, height: 32)
+        let textWidth = max(0, width - 44 - 14)
+        let titleHeight = ceil(title.intrinsicContentSize.height)
+        let subtitleHeight = subtitle.isHidden ? 0 : ceil(subtitle.intrinsicContentSize.height)
+        let top = floor((side - titleHeight - subtitleHeight) / 2)
+        title.frame = CGRect(x: 44, y: top, width: textWidth, height: titleHeight)
+        subtitle.frame = CGRect(x: 44, y: top + titleHeight, width: textWidth, height: subtitleHeight)
+        info.frame = titleGlass.bounds
+    }
+
+    @objc private func showMore() {
+        makeMenu?()?.popUp(positioning: nil, at: NSPoint(x: more.bounds.minX, y: more.bounds.maxY), in: more)
+    }
+
+    func show(chat: ChatInfo?, peer: PeerContact?, item: ChatListItem?) {
+        title.stringValue = chat?.name ?? item?.name ?? ""
+        subtitle.stringValue = chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } ?? ""
+        subtitle.isHidden = subtitle.stringValue.isEmpty
+        if let chat { avatar.show(chat) } else if let item { avatar.show(item) }
+        needsLayout = true
+    }
+
+    @objc private func find() { onFind?() }
+    @objc private func showInfo() { onShowInfo?() }
+}
+
+/// Top-left origin, for frame layout inside glass and other containers.
+final class FlippedView: NSView {
+    override var isFlipped: Bool { true }
+}
