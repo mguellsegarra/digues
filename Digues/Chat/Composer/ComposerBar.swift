@@ -5,11 +5,15 @@ struct ComposerBar: View {
     @Binding var mode: ComposerMode?
     let isSearching: Bool
     /// The text, the reply or edit, and whether the user removed the link preview.
-    let onSendText: (String, ComposerMode?, Bool) async -> Bool
+    /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
+    let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
     let onAttach: () -> Void
     let onSendVoice: (URL) async -> Bool
-    let onSendSticker: (Sticker) async -> Bool
+    /// The sticker's file and the name it is sent under.
+    let onSendSticker: (URL, String) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
+    /// Sticker files seen in this profile's chats, for the panel.
+    let loadChatStickers: () async -> [String]
     let onLeave: (String, ComposerMode?) -> Void
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
     /// bubble takes off from the field in the same frame; without it the field clears on success.
@@ -28,19 +32,22 @@ struct ComposerBar: View {
     @State private var clearOnArrival: String?
     @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
-    @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
+    @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     /// The link the panel shows, and its preview once loaded (nil while loading).
     @State private var linkPreviewURL: URL?
     @State private var linkPreview: LinkPreview?
     @State private var dismissedLinkURL: URL?
+    @State private var showsStickerSettings = false
+    @State private var chatStickers: [String] = []
 
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false,
-        onSendText: @escaping (String, ComposerMode?, Bool) async -> Bool,
+        onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
-        onSendSticker: @escaping (Sticker) async -> Bool = { _ in false },
+        onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
+        loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
@@ -53,6 +60,7 @@ struct ComposerBar: View {
         self.onSendVoice = onSendVoice
         self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
+        self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
     }
 
@@ -61,7 +69,8 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
-    private var typedURL: URL? { linkPreviewsEnabled ? MessageLinks.firstWebURL(in: text) : nil }
+    /// Only a link whose preview will be sent shows a panel.
+    private var typedURL: URL? { sendsLinkPreviews && !isEditing ? MessageLinks.firstWebURL(in: text) : nil }
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
     /// The searches offered while `@` and the start of a name are typed.
@@ -173,7 +182,6 @@ struct ComposerBar: View {
             } else if case .edit(let message) = new {
                 beforeEdit = text
                 text = message.text
-                if keyboard == .stickers { keyboard = .emoji }
             } else if case .edit = old {
                 text = beforeEdit
             }
@@ -186,6 +194,11 @@ struct ComposerBar: View {
         .task(id: typedURL) { await loadLinkPreview() }
         .onChange(of: newestMessageId) { _, _ in clearSentText() }
         .onAppear { StickerLibrary.shared.reload() }
+        // Loaded with the chat, so the panel has them in its first frame.
+        .task { chatStickers = await loadChatStickers() }
+        .sheet(isPresented: $showsStickerSettings) {
+            NavigationStack { StickerSettingsView(isSheet: true) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { interruptRecording() }
         }
@@ -212,7 +225,10 @@ struct ComposerBar: View {
             text: $text, focused: $focused, keyboard: $keyboard,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
             inlineSearch: !isEditing && !recordingVisible,
-            stickerPanel: StickerPanel(theme: theme, onSend: sendSticker, onEmoji: { keyboard = .emoji })
+            stickerPanel: StickerPanel(
+                theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
+                onSearchGifs: searchGifs,
+                onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text })
         )
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
@@ -244,25 +260,29 @@ struct ComposerBar: View {
         }
     }
 
-    /// The smiley inside the field swaps the keyboard for the sticker panel (emoji when there are no stickers, or while
-    /// editing) and back.
+    /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         Button {
-            let emojiOnly = isEditing || StickerLibrary.shared.packs.isEmpty
-            keyboard = keyboard != .text ? .text : emojiOnly ? .emoji : .stickers
+            keyboard = keyboard == .text ? .panel : .text
             focused = true
         } label: {
-            Image(systemName: keyboard != .text ? "keyboard" : "face.smiling")
-                .font(.system(size: 22))
-                .foregroundStyle(theme.composer.placeholderText)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 32, height: 40)
-                .contentShape(Rectangle())
+            ZStack {
+                Image(systemName: "keyboard")
+                    .font(.system(size: 20))
+                    .opacity(keyboard == .panel ? 1 : 0)
+                StickerGlyph()
+                    .frame(width: 24, height: 24)
+                    .opacity(keyboard == .text ? 1 : 0)
+            }
+            .foregroundStyle(theme.composer.placeholderText)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: keyboard)
+            .frame(width: 32, height: 40)
+            .contentShape(Rectangle())
         }
         // 32pt wide, 4pt from the edge: the icon keeps its centre 20pt in.
         .padding(.trailing, 4)
         .buttonStyle(.pressDim)
-        .accessibilityLabel(keyboard != .text ? "Show keyboard" : "Show emoji and stickers")
+        .accessibilityLabel(keyboard == .panel ? "Show keyboard" : "Show stickers and emoji")
     }
 
     private var sendButton: some View {
@@ -346,7 +366,7 @@ struct ComposerBar: View {
             return
         }
         guard url != linkPreviewURL, url != dismissedLinkURL else { return }
-        if let hit = LinkPreviewStore.cached(url) {
+        if let hit = LinkPreviewStore.cached(url), hit.imageFile != nil {
             linkPreviewURL = url
             linkPreview = hit
             return
@@ -356,8 +376,8 @@ struct ComposerBar: View {
         linkPreview = nil
         let loaded = await LinkPreviewStore.load(url)
         guard !Task.isCancelled, linkPreviewURL == url else { return }
-        // No preview for this link: the sent bubble won't have one either.
-        if let loaded { linkPreview = loaded } else { linkPreviewURL = nil }
+        // Only a picture is sent: without one the message goes as plain text, so the panel leaves.
+        if let loaded, loaded.imageFile != nil { linkPreview = loaded } else { linkPreviewURL = nil }
     }
 
     private func interruptRecording() {
@@ -374,11 +394,13 @@ struct ComposerBar: View {
         let (draft, message, context) = (text, trimmed, mode)
         let hidesLinkPreview = typedURL != nil && typedURL == dismissedLinkURL
         let isEdit = if case .edit = context { true } else { false }
+        // Only a loaded preview with a picture goes along; one still loading isn't waited for.
+        let preview = sendsLinkPreviews && !isEdit && !hidesLinkPreview && linkPreviewURL == typedURL ? linkPreview : nil
         sendingText = true
         // The store shows a pending row before core answers; the field clears in the frame that row lands.
         if !isEdit { clearOnArrival = draft }
         Task {
-            let success = await onSendText(message, context, hidesLinkPreview)
+            let success = await onSendText(message, context, hidesLinkPreview, preview?.imageFile == nil ? nil : preview)
             sendingText = false
             if success {
                 if mode == context { mode = nil }
@@ -408,9 +430,22 @@ struct ComposerBar: View {
         if case .reply = mode { mode = nil }
     }
 
-    private func sendSticker(_ sticker: Sticker) {
+    private func sendSticker(_ file: URL, name: String) {
         let context = mode
-        Task { if await onSendSticker(sticker), case .reply = context, mode == context { mode = nil } }
+        Task { if await onSendSticker(file, name), case .reply = context, mode == context { mode = nil } }
+    }
+
+    /// A GIF from the panel goes as it is; the typed text stays in the field.
+    private func sendGif(_ result: InlineResult) {
+        let context = mode
+        Task { if await onSendInline(result, .gif), case .reply = context, mode == context { mode = nil } }
+    }
+
+    /// The panel's GIF search is the composer's `@gif` search; a typed message is never replaced by it.
+    private func searchGifs() {
+        keyboard = .text
+        guard trimmed.isEmpty else { return }
+        pickSuggestion(.gif)
     }
 
     /// The query leaves the field at once and the strip stays until the message lands, then fades; a failed send gives

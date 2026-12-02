@@ -132,6 +132,10 @@ public enum DiguesTypography {
     public static let forwardPrefix = DiguesFont(size: 14)
     public static let forwardSender = DiguesFont(size: 14, weight: .medium)
     public static let reactionCount: Font = .system(size: 11, weight: .medium)
+    /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
+    public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
+    public static let panelTab: Font = .system(size: 15, weight: .medium)
+    public static let panelEmoji: Font = .system(size: 32)
 
     // MARK: Navigation & Tabs
 

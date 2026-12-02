@@ -34,7 +34,7 @@ struct StickerLibraryTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let received = root.appending(path: "ce9401.webp")
         try Data([1, 2, 3]).write(to: received)
-        let library = StickerLibrary(directory: root.appending(path: "Stickers"))
+        let library = StickerLibrary(directory: root.appending(path: "Stickers"), defaults: try Self.defaults())
 
         #expect(try await library.add(file: received.path, to: "Cats"))
         #expect(try await library.add(file: received.path, to: "Cats") == false)
@@ -56,7 +56,7 @@ struct StickerLibraryTests {
         for name in ["Cats__😺__a.gif", "loose.png", "notes.txt"] {
             try Data([1]).write(to: download.appending(path: name))
         }
-        let library = StickerLibrary(directory: root.appending(path: "Library"))
+        let library = StickerLibrary(directory: root.appending(path: "Library"), defaults: try Self.defaults())
 
         #expect(await library.importFiles([download], into: "Imported") == 2)
         #expect(await library.importFiles([download], into: "Imported") == 0)
@@ -70,5 +70,62 @@ struct StickerLibraryTests {
 
         await library.setEmoji("🐱", for: sticker)
         #expect(library.packs.first?.stickers.contains { $0.fileName == "Imported__🐱__a.gif" } == true)
+    }
+
+    /// A fresh store per test, so hosted tests never read or write the app's own pack order and recents.
+    private static func defaults() throws -> UserDefaults {
+        let name = "StickerLibraryTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    @Test func packOrderFollowsDragsAndSentStickersOnceThePanelReopens() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "Stickers")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for name in ["Ants____a.png", "Bees____b.png", "Cats__😺__c.png"] {
+            try Data([1]).write(to: directory.appending(path: name))
+        }
+        let defaults = try Self.defaults()
+        let library = StickerLibrary(directory: directory, defaults: defaults)
+        await library.reload().value
+        #expect(library.packs.map(\.name) == ["Ants", "Bees", "Cats"])
+
+        library.movePacks(fromOffsets: [0], toOffset: 3)
+        #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
+
+        let cat = try #require(library.packs[1].stickers.first)
+        library.noteSent(cat)
+        #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
+        #expect(library.recentStickers.isEmpty)
+        library.applyStoredOrder()
+        #expect(library.packs.map(\.name) == ["Cats", "Bees", "Ants"])
+        #expect(library.recentStickers == [cat])
+
+        defaults.set(false, forKey: StickerLibrary.dynamicOrderKey)
+        library.noteSent(try #require(library.packs[2].stickers.first))
+        library.applyStoredOrder()
+        #expect(library.packs.map(\.name) == ["Cats", "Bees", "Ants"])
+        #expect(library.recentStickers.map(\.pack) == ["Ants", "Cats"])
+
+        // A new pack goes last; a fresh library reads the same order back.
+        try Data([1]).write(to: directory.appending(path: "Aardvarks____d.png"))
+        let reopened = StickerLibrary(directory: directory, defaults: defaults)
+        await reopened.reload().value
+        #expect(reopened.packs.map(\.name) == ["Cats", "Bees", "Ants", "Aardvarks"])
+    }
+
+    @Test(arguments: [("😂", "happy", true), ("❤️", "love", true), ("👍", "approve", true), ("🍕", "love", false)])
+    func moodsMatchEmojiByUnicodeName(_ emoji: String, _ mood: String, _ matches: Bool) throws {
+        let mood = try #require(EmojiCatalog.moods.first { $0.id == mood })
+        #expect(EmojiCatalog.matches(emoji, mood) == matches)
+    }
+
+    @Test func emojiCatalogHasNoDuplicates() {
+        let all = EmojiCatalog.categories.flatMap(\.emoji)
+        #expect(all.count > 1800)
+        #expect(Set(all).count == all.count)
     }
 }

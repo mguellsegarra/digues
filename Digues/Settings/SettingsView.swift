@@ -110,6 +110,8 @@ struct SettingsView: View {
                     title: "Relays", icon: "server.rack", color: .orange,
                     detail: profile.relayCount.flatMap { $0 > 1 ? "\($0)" : nil })
             }
+        } header: {
+            Text("Account")
         }
         Section {
             TabNavigationLink {
@@ -118,15 +120,35 @@ struct SettingsView: View {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
             TabNavigationLink {
-                LanguageSettingsView()
+                StickerSettingsView()
             } label: {
-                SettingsRow(title: "Language", icon: "globe", color: .purple)
+                SettingsRow(title: "Stickers and GIFs", icon: "face.smiling.inverse", color: .indigo)
             }
+            // Scanned before the screen opens, so its first frame has the packs.
+            .onAppear { StickerLibrary.shared.reload() }
+        } header: {
+            Text("Personalization")
+        }
+        Section {
             TabNavigationLink {
                 PrivacySettingsView()
             } label: {
                 SettingsRow(title: "Privacy and Security", icon: "hand.raised.fill", color: .blue)
             }
+            TabNavigationLink {
+                PowerSavingView()
+            } label: {
+                SettingsRow(
+                    title: "Power Saving", icon: "bolt.fill", color: .green,
+                    detail: PowerSaving.shared.isActive ? String(localized: "On") : nil)
+            }
+            TabNavigationLink {
+                LanguageSettingsView()
+            } label: {
+                SettingsRow(title: "Language", icon: "globe", color: .purple)
+            }
+        } header: {
+            Text("General")
         } footer: {
             Text(verbatim: SettingsProfile.versionLine)
                 .frame(maxWidth: .infinity)

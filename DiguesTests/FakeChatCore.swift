@@ -20,6 +20,7 @@ final class FakeChatCore: CoreClient {
         var draft: String?
         var calls: [String: Int] = [:]
         var failingSends: Set<Int> = []
+        var sent: [MessageData] = []
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
@@ -39,6 +40,7 @@ final class FakeChatCore: CoreClient {
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
+    var sent: [MessageData] { state.withLock { $0.sent } }
     func release(_ key: String) { state.withLock { $0.held.removeValue(forKey: key) }?.resume() }
 
     /// Returns once `key` is held; the test's time limit cancels the wait and fails it if the call never runs.
@@ -110,6 +112,7 @@ final class FakeChatCore: CoreClient {
             if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
             json = String(
                 state.withLock { state in
+                    if let data = params[2] as? MessageData { state.sent.append(data) }
                     state.ids.append((state.ids.last ?? 0) + 1)
                     return state.ids.last!
                 })

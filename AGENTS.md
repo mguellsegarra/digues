@@ -26,6 +26,12 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 - The Mac UI takes structure and behaviour from a desktop reference client, never its code (GPL-2.0, Digues is
   GPL-3.0), and never names it.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
+- **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
+  footers, alerts, accessibility labels, settings) must land in `Shared/Localizable.xcstrings` with a translation in
+  all 16 app languages (en, ca, es, eu, gl, oc, fr, it, ro, pt, de, zh-Hans, ja, uk, ru, ko) before you commit, push
+  or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
+  `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
+  Never pass text to a view as a plain `String` variable or `Text(verbatim:)` unless it is user content or a name.
 
 ## Build, lint, test
 
@@ -49,10 +55,13 @@ xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=
 
 # Mac tests use an offscreen host with a temporary account store.
 xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'platform=macOS,arch=arm64'
+
+# Strings: after the build, sync the catalog and fail on any untranslated string
+python3 scripts/check-strings.py
 ```
 
-- A change is done when both apps build with no new warnings, lint is empty and the tests pass. A change to
-  `Shared/` always builds both.
+- A change is done when both apps build with no new warnings, lint is empty, the tests pass and `check-strings.py`
+  passes. A change to `Shared/` always builds both.
 - Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
   version (27.2)". Don't silence it.
 - Look at the Mac app off screen by running its Debug binary with `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.

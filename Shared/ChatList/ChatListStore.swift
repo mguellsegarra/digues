@@ -84,7 +84,7 @@ final class ChatListStore {
         }
     }
 
-    enum Connection: Equatable {
+    enum Connection: Equatable, CaseIterable {
         case waitingForNetwork, connecting, updating
 
         /// Core's DC_CONNECTIVITY_* bands: 1000 not connected, 2000 connecting, 3000 working, 4000 connected.

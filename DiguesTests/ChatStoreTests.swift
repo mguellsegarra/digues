@@ -46,6 +46,29 @@ struct ChatStoreTests {
         #expect(!LinkPreviewStore.isHidden(accountId: 1, messageId: -1, in: defaults))  // the pending row's entry is gone
     }
 
+    @Test func aSentLinkPreviewGoesAsThePictureWithTheTextAsCaption() async throws {
+        let core = FakeChatCore()
+        core.hold("send_msg#1")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        let preview = LinkPreview(
+            url: URL(string: "https://example.org")!, site: "example.org", title: "Example", imageFile: "abc.jpg",
+            imageWidth: 600, imageHeight: 300)
+        let send = Task { await store.send("look https://example.org", linkPreview: preview) }
+        try await core.waitUntilHeld("send_msg#1")
+
+        let pending = try #require(store.messages.last)
+        #expect(pending.viewType == "Image")
+        #expect(pending.file == LinkPreviewStore.directory.appendingPathComponent("abc.jpg").path)
+        #expect(pending.dimensionsWidth == 600 && pending.dimensionsHeight == 300)
+
+        core.release("send_msg#1")
+        #expect(await send.value)
+        let data = try #require(core.sent.first)
+        #expect(data.viewtype == "Image")
+        #expect(data.file == pending.file)
+        #expect(data.text == "look https://example.org")
+    }
+
     @Test func aFailedContactRefreshKeepsTheLoadedProfile() async throws {
         let core = FakeChatCore(singleContactId: 7, failingContactReads: [2])
         let store = ChatStore(client: core, accountId: 1, chatId: 10)

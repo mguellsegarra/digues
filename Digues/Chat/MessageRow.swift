@@ -286,7 +286,7 @@ struct MessageRow: View {
     // MARK: Link preview
 
     private var previewURL: URL? {
-        linkPreviewsEnabled && !message.text.isEmpty && !actions.hidesLinkPreview(message)
+        linkPreviewsEnabled && message.viewType == "Text" && !message.text.isEmpty && !actions.hidesLinkPreview(message)
             ? MessageLinks.firstWebURL(in: message.text) : nil
     }
 

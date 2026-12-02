@@ -74,6 +74,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         profileRoutes.setObject(arrival, forKey: controller)
         offersProfileTransitions = !UIAccessibility.isReduceMotionEnabled
         pushViewController(controller, animated: true)
+        if offersProfileTransitions { profileSwipe.arrive() }
     }
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
@@ -137,8 +138,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         coordinator.animate { [weak self] _ in
             self?.navigationBar.transform = .identity
         } completion: { [weak self] context in
-            self?.navigationBar.transform = .identity
-            if context.isCancelled { self?.setNavigationBarHidden(true, animated: false) }
+            guard let self else { return }
+            navigationBar.transform = .identity
+            // A cancelled back swipe also calls willShow for the screen it stays on; that one keeps its bar.
+            if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
         }
     }
 
@@ -163,7 +166,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController,
         interactionControllerFor animator: any UIViewControllerAnimatedTransitioning
     ) -> (any UIViewControllerInteractiveTransitioning)? {
-        animator is ProfileArrivalAnimator ? profileSwipe.interaction : nil
+        (animator as? ProfileArrivalAnimator).flatMap(profileSwipe.interaction(for:))
     }
 
     func navigationController(

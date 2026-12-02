@@ -79,20 +79,30 @@ struct ChatListView: View {
         }
     }
 
+    private func titleLayer(visible: Bool, @ViewBuilder content: () -> some View) -> some View {
+        content().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+    }
+
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
     /// safe area without animation and the rows jump. The items draw their own glass so they leave without an empty
     /// capsule fading behind.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            HStack(spacing: 6) {
-                if store.connection != nil {
-                    ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
+            // Every state stays laid out and only crossfades, so the title keeps one width and the bar never re-centres it.
+            ZStack {
+                titleLayer(visible: store.connection == nil) { Text("Chats") }
+                ForEach(ChatListStore.Connection.allCases, id: \.self) { connection in
+                    titleLayer(visible: store.connection == connection) {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
+                            Text(connection.title)
+                        }
+                    }
                 }
-                Text(store.connection?.title ?? "Chats")
-                    .font(DiguesTypography.navTitle)
-                    .contentTransition(.opacity)
             }
-            .animation(.easeInOut(duration: 0.15), value: store.connection)
+            .font(DiguesTypography.navTitle)
+            .lineLimit(1)
+            .animation(.easeInOut(duration: 0.25), value: store.connection)
             .opacity(searchActive ? 0 : 1)
             .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
             .accessibilityHidden(searchActive)
@@ -398,7 +408,8 @@ struct ChatListContent: View {
             scrolled: { offset, dragging in
                 scrollOffset = offset
                 updateArchiveReveal(offset: offset, dragging: dragging)
-            })
+            },
+            archiveScrolledAway: { if archiveRevealed { archiveRevealed = false } })
     }
 
     private func leadingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {
@@ -501,14 +512,12 @@ struct ChatListContent: View {
         showToast(hidden ? .hidden : .pinned)
     }
 
-    /// Pulling a hidden archive into view inserts its row; scrolling it well out of sight hides it again.
+    /// Pulling a hidden archive into view inserts its row; scrolling it out of sight hides it again.
     private func updateArchiveReveal(offset: CGFloat, dragging: Bool) {
         guard store.archiveHidden, searchActive?.wrappedValue == false, case .archive? = store.rows.first else { return }
         if !archiveRevealed, dragging, offset < -Self.archiveRevealPull, editMode?.wrappedValue.isEditing != true {
             DiguesHaptics.impact(.medium)
             withAnimation(DiguesMotion.standardSpring) { archiveRevealed = true }
-        } else if archiveRevealed, offset > SearchPill.bandHeight + 2 * DiguesMetrics.ChatList.rowHeight {
-            archiveRevealed = false
         }
     }
 

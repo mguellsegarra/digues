@@ -30,7 +30,39 @@ import UIKit
         #expect(!sources.inFlight)
         #expect(arrival.borrowed.isEmpty)
         #expect(context.profile.view.mask === originalMask)
+        #expect(context.profile.view.alpha == 1)
         #expect(context.containerView.subviews.count == 2)
+    }
+
+    @Test func aHeldProfileShrinksAroundTheFingerAndClosesWhenReleased() throws {
+        let context = ProfilePopContext(cancelled: false)
+        let arrival = ProfileArrival(source: context.chat, sources: ProfileSources(), kind: .title)
+        let transition = ProfileArrivalAnimator(arrival: arrival, opening: false)
+        transition.startInteractiveTransition(context)
+        let anchor = CGPoint(x: 10, y: 400)
+        transition.drag(ProfileCardPose(offset: CGSize(width: 201, height: 30), anchor: anchor, travel: 201))
+
+        let page = context.profile.view.transform
+        #expect(abs(page.a - 0.65) < 0.001)
+        // The touch point stays under the finger.
+        let centre = context.profile.view.center
+        let touch = CGPoint(x: anchor.x - centre.x, y: anchor.y - centre.y).applying(page)
+        #expect(abs(touch.x + centre.x - 211) < 0.001)
+        #expect(abs(touch.y + centre.y - 430) < 0.001)
+
+        transition.release(commit: true)
+        let animation = try #require(transition.interruptibleAnimator(using: context) as? UIViewPropertyAnimator)
+        animation.pauseAnimation()
+        animation.stopAnimation(false)
+        animation.finishAnimation(at: .end)
+        #expect(context.completed == true)
+        #expect(context.profile.view.transform == .identity)
+        #expect(context.containerView.subviews.count == 2)
+    }
+
+    @Test(arguments: [(130.0, 0.0, true), (100.0, 0.0, false), (40.0, 900.0, true), (40.0, 200.0, false)])
+    func aReleaseClosesPastAThirdOrWhenFlung(travel: Double, velocity: Double, closes: Bool) {
+        #expect(ProfileCardPose.commits(travel: travel, velocity: velocity, width: 402) == closes)
     }
 }
 

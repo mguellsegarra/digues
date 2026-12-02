@@ -102,16 +102,18 @@ struct InlineResultsStrip: View {
     }
 
     /// Providers repeat items across pages; `ForEach` needs unique ids.
-    private static func unique(_ results: [InlineResult]) -> [InlineResult] {
+    static func unique(_ results: [InlineResult]) -> [InlineResult] {
         var seen = Set<String>()
         return results.filter { seen.insert($0.id).inserted }
     }
 }
 
-/// One result: aspect-fitted to the strip's height, at most 4:3 wide, on a placeholder until its preview loads.
-private struct InlineResultCell: View {
+/// One result: aspect-fitted to the strip's height, at most 4:3 wide, on a placeholder until its preview loads. With
+/// `fills`, it fills whatever frame it gets, as in the panel's GIF grid.
+struct InlineResultCell: View {
     let result: InlineResult
     let animated: Bool
+    var fills = false
     @Environment(\.diguesTheme) private var theme
     @State private var image: UIImage?
     @State private var placeholder: UIImage?
@@ -133,13 +135,13 @@ private struct InlineResultCell: View {
         ZStack {
             theme.composer.placeholderText.opacity(0.15)
             if image == nil, let placeholder {
-                Image(uiImage: placeholder).resizable().scaledToFill().blur(radius: 6, opaque: true)
+                Color.clear.overlay { Image(uiImage: placeholder).resizable().scaledToFill().blur(radius: 6, opaque: true) }
             }
             if let image {
                 AnimatedImageView(image: PowerSaving.shared.allows(.autoplayGifs) ? image : image.images?.first ?? image)
             }
         }
-        .frame(width: width, height: Self.side)
+        .frame(width: fills ? nil : width, height: fills ? nil : Self.side)
         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
         .task(id: result.preview) { await loadPreview() }
     }

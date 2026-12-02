@@ -19,8 +19,15 @@ extension AppModel {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
+    /// Last notification that played a sound; a fetch can bring dozens of messages at once.
+    private static var lastSoundAt: ContinuousClock.Instant?
+
     /// The open app already shows new messages, so only post while it is not active.
     func notifyIfInactive(_ event: CoreEvent) {
+        if event.kind == .msgsNoticed, let chatId = event.chatId {
+            clearDeliveredNotifications(accountId: event.contextId, chatId: chatId)
+            return
+        }
         guard Self.supportsUserNotifications, NotificationPreferences.isEnabled(),
             event.kind == .incomingMsg, scenePhase != .active, let client,
             let chatId = event.chatId, let msgId = event.msgId
@@ -32,6 +39,9 @@ extension AppModel {
                 let info = try await client.request(
                     "get_message_notification_info", [accountId, msgId],
                     as: MessageNotificationInfo.self)
+                // Read on another device while this one fetched: the chat has nothing fresh left.
+                let fresh = try await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
+                guard fresh > 0 else { return }
                 let content = UNMutableNotificationContent()
                 content.title = info.chatName
                 if NotificationPreferences.showsPreview() {
@@ -40,8 +50,10 @@ extension AppModel {
                 } else {
                     content.body = String(localized: "New message")
                 }
-                if NotificationPreferences.playsSound() {
+                let now = ContinuousClock.now
+                if NotificationPreferences.playsSound(), Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true {
                     content.sound = .default
+                    Self.lastSoundAt = now
                 }
                 content.threadIdentifier = "\(accountId)-\(chatId)"
                 content.userInfo = ["accountId": accountId, "chatId": chatId]
@@ -89,12 +101,18 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         return active ? [] : [.banner, .sound]
     }
 
+    // Not the async variant: it returns off the main thread and UIKit aborts when its completion handler runs there.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping @Sendable () -> Void
+    ) {
         let info = response.notification.request.content.userInfo
-        guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int else { return }
-        await MainActor.run { model?.handleNotificationTap(accountId: accountId, chatId: chatId) }
+        let accountId = info["accountId"] as? Int
+        let chatId = info["chatId"] as? Int
+        Task { @MainActor in
+            if let accountId, let chatId { model?.handleNotificationTap(accountId: accountId, chatId: chatId) }
+            completionHandler()
+        }
     }
 }

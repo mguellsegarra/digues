@@ -11,8 +11,9 @@ extension ChatStore {
             var running = 0
             for message in messages {
                 guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
-                    if LinkPreviewStore.isEnabled, !message.text.isEmpty, let url = MessageLinks.firstWebURL(in: message.text),
-                        !LinkPreviewStore.isWarm(url)
+                    // Only plain text rows get a card; a picture still downloading doesn't.
+                    if LinkPreviewStore.isEnabled, message.viewType == "Text", !message.text.isEmpty,
+                        let url = MessageLinks.firstWebURL(in: message.text), !LinkPreviewStore.isWarm(url)
                     {
                         links.append(url)
                     }
@@ -44,7 +45,8 @@ extension ChatStore {
         guard !links.isEmpty, PowerSaving.shared.allows(.preloadMedia) else { return }
         // One at a time, newest first; the caller doesn't wait for the network.
         Task { [links] in
-            for url in links.reversed() { _ = await LinkPreviewStore.load(url) }
+            // Turning received previews off stops the queue even while sending ones keep fetching allowed.
+            for url in links.reversed() where LinkPreviewStore.isEnabled { _ = await LinkPreviewStore.load(url) }
         }
     }
 }

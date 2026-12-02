@@ -23,8 +23,8 @@ extension PowerSaving {
     }
 }
 
-/// Appearance → Animations: the battery threshold and what it turns off.
-struct AnimationSettingsView: View {
+/// Settings → Power Saving: the battery threshold and what it turns off.
+struct PowerSavingView: View {
     @Bindable private var power = PowerSaving.shared
     @Environment(\.diguesTheme) private var theme
 

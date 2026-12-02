@@ -1,96 +1,404 @@
 import SwiftUI
 
-/// The sticker pane that takes the keyboard's place: pack icons on top, five stickers a row under a header per pack,
-/// and Emoji / Stickers tabs at the bottom. A tap sends; a long press previews the sticker with Send and Remove.
+/// The composer panel's pages, in tab order.
+enum ComposerPanelTab: String, CaseIterable, Identifiable {
+    case gifs, stickers, emoji
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .gifs: "GIFs"
+        case .stickers: "Stickers"
+        case .emoji: "Emoji"
+        }
+    }
+
+    static let storageKey = "composerPanelTab"
+}
+
+/// The panel that takes the keyboard's place: GIFs, stickers and emoji side by side, swiped or picked in the glass tab
+/// bar at the bottom. Stickers has the settings button beside the bar; Emoji has the keyboard and delete keys.
 struct StickerPanel: View {
     let theme: DiguesTheme
-    let onSend: (Sticker) -> Void
-    let onEmoji: () -> Void
-    private let library = StickerLibrary.shared
-    @State private var visiblePack: String?
+    /// While editing only emoji can go in, so there is one page and no tabs.
+    let emojiOnly: Bool
+    let chatStickers: [String]
+    let onSend: (URL, String) -> Void
+    let onSendGif: (InlineResult) -> Void
+    let onSearchGifs: () -> Void
+    let onSettings: () -> Void
+    let onKeyboard: () -> Void
+    /// Set by the text view: an emoji goes in at the caret, and delete removes what is before it.
+    var onInsert: (String) -> Void = { _ in }
+    var onDelete: () -> Void = {}
+    @State private var tab: ComposerPanelTab?
+    @Namespace private var selection
+
+    init(
+        theme: DiguesTheme, emojiOnly: Bool, chatStickers: [String], onSend: @escaping (URL, String) -> Void,
+        onSendGif: @escaping (InlineResult) -> Void, onSearchGifs: @escaping () -> Void,
+        onSettings: @escaping () -> Void, onKeyboard: @escaping () -> Void
+    ) {
+        self.theme = theme
+        self.emojiOnly = emojiOnly
+        self.chatStickers = chatStickers
+        self.onSend = onSend
+        self.onSendGif = onSendGif
+        self.onSearchGifs = onSearchGifs
+        self.onSettings = onSettings
+        self.onKeyboard = onKeyboard
+        let saved = UserDefaults.standard.string(forKey: ComposerPanelTab.storageKey)
+        _tab = State(initialValue: saved.flatMap(ComposerPanelTab.init) ?? .stickers)
+    }
+
+    private var current: ComposerPanelTab { emojiOnly ? .emoji : tab ?? .stickers }
 
     var body: some View {
-        VStack(spacing: 0) {
-            packStrip
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    ForEach(library.packs) { pack in
-                        section(pack).id(pack.name)
+        ZStack(alignment: .bottom) {
+            if emojiOnly {
+                EmojiPage(onInsert: onInsert)
+            } else {
+                TabView(selection: $tab) {
+                    ForEach(ComposerPanelTab.allCases) { page in
+                        content(page).tag(Optional(page))
                     }
                 }
-                .scrollTargetLayout()
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .onChange(of: tab) { UserDefaults.standard.set(tab?.rawValue, forKey: ComposerPanelTab.storageKey) }
             }
-            .scrollPosition(id: $visiblePack, anchor: .top)
-            .scrollIndicators(.hidden)
-            tabs
+            bottomBar
         }
+        // The input view's host reports no safe area on a device, so the bar keeps the home indicator's room itself
+        // and the pages scroll under it, like the keyboard they replace.
+        .ignoresSafeArea(.container, edges: .bottom)
         .environment(\.diguesTheme, theme)
         .tint(theme.accent)
     }
 
-    private var selectedPack: String? { visiblePack ?? library.packs.first?.name }
+    @ViewBuilder private func content(_ page: ComposerPanelTab) -> some View {
+        switch page {
+        case .gifs: GifPage(onSend: onSendGif, onSearch: onSearchGifs)
+        case .stickers: StickerPage(chatStickers: chatStickers, onSend: onSend)
+        case .emoji: EmojiPage(onInsert: onInsert)
+        }
+    }
 
-    private var packStrip: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                ForEach(library.packs) { pack in
+    private var bottomBar: some View {
+        tabs
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .leading) {
+                if current == .emoji { roundButton("globe", label: "Show keyboard", action: onKeyboard) }
+            }
+            .overlay(alignment: .trailing) {
+                switch current {
+                case .stickers: roundButton("gearshape", label: "Sticker settings", action: onSettings)
+                case .emoji: roundButton("delete.left", label: "Delete", action: onDelete)
+                case .gifs: EmptyView()
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: current)
+            .padding(.horizontal, PanelMetrics.barInset)
+            .padding(.bottom, PanelMetrics.homeIndicator)
+    }
+
+    @ViewBuilder private var tabs: some View {
+        if !emojiOnly {
+            HStack(spacing: 0) {
+                ForEach(ComposerPanelTab.allCases) { page in
                     Button {
-                        withAnimation(.easeInOut(duration: 0.25)) { visiblePack = pack.name }
+                        withAnimation(.snappy(duration: 0.3)) { tab = page }
                     } label: {
-                        StickerThumbnail(path: pack.stickers.first.map(library.path))
-                            .frame(width: 28, height: 28)
+                        Text(page.title)
+                            .font(DiguesTypography.panelTab)
+                            .foregroundStyle(Color.primary)
+                            .padding(.horizontal, 10)
+                            .frame(height: 34)
+                            .background {
+                                if page == current {
+                                    Capsule().fill(Color.black.opacity(0.3))
+                                        .matchedGeometryEffect(id: "selection", in: selection)
+                                }
+                            }
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.pressDim)
+                    .accessibilityAddTraits(page == current ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .diguesGlassPill()
+        }
+    }
+
+    private func roundButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 21))
+                .foregroundStyle(Color.primary)
+                .frame(width: 40, height: 40)
+                .diguesGlassCircle(interactive: true)
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityLabel(label)
+        .transition(.opacity)
+    }
+}
+
+@MainActor private enum PanelMetrics {
+    /// The bar sits on the home indicator's safe area, and its side buttons this far from the edges.
+    static var homeIndicator: CGFloat { UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0 }
+    static let barInset: CGFloat = 34
+}
+
+/// Room under the last row for the tab bar floating over it.
+@MainActor private var bottomBarClearance: CGFloat { 56 + PanelMetrics.homeIndicator }
+
+/// The search row on top of each page: Search, then mood filters that narrow the page. Only GIFs search by text, in the
+/// composer's `@gif` search; on the other pages Search clears the filter.
+struct PanelSearchRow: View {
+    @Binding var mood: EmojiCatalog.Mood?
+    var onSearch: (() -> Void)?
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 4) {
+                Button {
+                    if let onSearch { onSearch() } else { withAnimation(.easeInOut(duration: 0.2)) { mood = nil } }
+                } label: {
+                    Label("Search", systemImage: "magnifyingglass")
+                        .labelStyle(PanelSearchLabelStyle())
+                        .padding(.trailing, 8)
+                        .frame(height: 36)
+                        .contentShape(Rectangle())
+                }
+                ForEach(EmojiCatalog.moods) { item in
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) { mood = mood == item ? nil : item }
+                    } label: {
+                        Image(systemName: item.symbol)
+                            .foregroundStyle(mood == item ? theme.accent : .secondary)
+                            .frame(width: 32, height: 36)
+                            .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(Text(item.name))
+                    .accessibilityAddTraits(mood == item ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 10)
+        }
+        .scrollIndicators(.hidden)
+        .buttonStyle(.pressDim)
+        .font(.system(size: 17))
+        .foregroundStyle(.secondary)
+        .background(Color.primary.opacity(0.08))
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+    }
+}
+
+private struct PanelSearchLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// A centred title over a page's section, with a clear button for Recently Used.
+struct PanelSectionHeader: View {
+    let title: Text
+    var onClear: (() -> Void)?
+
+    var body: some View {
+        title
+            .textCase(.uppercase)
+            .font(DiguesTypography.panelSectionHeader)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .padding(.horizontal, 40)
+            .frame(maxWidth: .infinity)
+            .frame(height: 30)
+            .overlay(alignment: .trailing) {
+                if let onClear {
+                    Button(action: onClear) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 40, height: 30)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressDim)
+                    .accessibilityLabel("Clear Recently Used")
+                }
+            }
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The icons over a page: one per section, the visible one highlighted; a tap scrolls to it.
+struct PanelSectionStrip<Icon: View>: View {
+    let ids: [String]
+    let selected: String?
+    let onSelect: (String) -> Void
+    @ViewBuilder let icon: (String) -> Icon
+
+    var body: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 6) {
+                ForEach(ids, id: \.self) { id in
+                    Button {
+                        onSelect(id)
+                    } label: {
+                        icon(id)
+                            .frame(width: 30, height: 30)
                             .padding(3)
                             .background(
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(Color.primary.opacity(pack.name == selectedPack ? 0.1 : 0)))
+                                    .fill(Color.primary.opacity(id == selected ? 0.1 : 0)))
                     }
                     .buttonStyle(.pressDim)
-                    .accessibilityLabel(pack.name)
                 }
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
         }
         .scrollIndicators(.hidden)
-        .frame(height: 40)
+        .frame(height: 46)
+    }
+}
+
+/// Recently used stickers, each pack, then the stickers seen in chats, five a row. A tap sends; a long press previews
+/// with Send, and Remove for kept ones.
+private struct StickerPage: View {
+    let chatStickers: [String]
+    let onSend: (URL, String) -> Void
+    private let library = StickerLibrary.shared
+    @State private var section: String?
+    @State private var mood: EmojiCatalog.Mood?
+
+    private static let recentID = "recent"
+    private static let chatsID = "chats"
+    private static func packID(_ name: String) -> String { "pack:" + name }
+
+    private var ids: [String] {
+        (library.recentStickers.isEmpty ? [] : [Self.recentID]) + library.packs.map { Self.packID($0.name) }
+            + (chatStickers.isEmpty ? [] : [Self.chatsID])
     }
 
-    private func section(_ pack: StickerPack) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(pack.name.uppercased())
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(height: 24)
-                .padding(.horizontal, 6)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 5), spacing: 2) {
-                ForEach(pack.stickers) { sticker in
-                    cell(sticker)
+    var body: some View {
+        VStack(spacing: 0) {
+            if !ids.isEmpty {
+                PanelSectionStrip(ids: ids, selected: section ?? ids.first, onSelect: select) { id in
+                    if id == Self.recentID || id == Self.chatsID {
+                        Image(systemName: id == Self.recentID ? "clock" : "bubble.left.and.bubble.right")
+                            .font(.system(size: 18))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        let pack = library.packs.first { Self.packID($0.name) == id }
+                        StickerThumbnail(path: pack?.stickers.first.map(library.path)).accessibilityLabel(pack?.name ?? "")
+                    }
                 }
             }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    PanelSearchRow(mood: $mood)
+                    if let mood {
+                        let matches = library.packs.flatMap(\.stickers).filter { EmojiCatalog.matches($0.emoji, mood) }
+                        grid(matches)
+                    } else {
+                        if !library.recentStickers.isEmpty {
+                            VStack(spacing: 0) {
+                                PanelSectionHeader(title: Text("Recently Used")) { library.clearRecent() }
+                                grid(library.recentStickers)
+                            }
+                            .id(Self.recentID)
+                        }
+                        ForEach(library.packs) { pack in
+                            VStack(spacing: 0) {
+                                PanelSectionHeader(title: Text(verbatim: pack.name))
+                                grid(pack.stickers)
+                            }
+                            .id(Self.packID(pack.name))
+                        }
+                        if !chatStickers.isEmpty {
+                            VStack(spacing: 0) {
+                                PanelSectionHeader(title: Text("From Chats"))
+                                chatGrid
+                            }
+                            .id(Self.chatsID)
+                        }
+                    }
+                    if library.packs.isEmpty, chatStickers.isEmpty {
+                        Text("To keep a sticker, touch and hold it in a chat and choose Add to Stickers.")
+                            .font(DiguesTypography.listSectionFooter)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(32)
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.bottom, bottomBarClearance)
+            }
+            .scrollPosition(id: $section, anchor: .top)
+            .scrollIndicators(.hidden)
         }
+        .onAppear { library.applyStoredOrder() }
+    }
+
+    private func select(_ id: String) {
+        mood = nil
+        withAnimation(.easeInOut(duration: 0.25)) { section = id }
+    }
+
+    private func grid(_ stickers: [Sticker]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
+            ForEach(stickers) { sticker in
+                cell(sticker)
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private var chatGrid: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
+            ForEach(chatStickers, id: \.self) { path in
+                Button {
+                    StickerFlight.launch(id: path, path: path)
+                    onSend(URL(fileURLWithPath: path), URL(fileURLWithPath: path).lastPathComponent)
+                } label: {
+                    thumbnail(id: path, path: path)
+                }
+                .buttonStyle(.pressDim)
+                .accessibilityLabel("Sticker")
+            }
+        }
+        .padding(.horizontal, 6)
+    }
+
+    private func thumbnail(id: String, path: String) -> some View {
+        StickerThumbnail(path: path)
+            .aspectRatio(1, contentMode: .fit)
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .global)
+            } action: {
+                StickerFlight.frames[id] = $0
+            }
+            .padding(6)
+            .contentShape(Rectangle())
     }
 
     private func cell(_ sticker: Sticker) -> some View {
         Button {
-            StickerFlight.launch(sticker)
-            onSend(sticker)
+            send(sticker)
         } label: {
-            StickerThumbnail(path: library.path(sticker))
-                .aspectRatio(1, contentMode: .fit)
-                .onGeometryChange(for: CGRect.self) {
-                    $0.frame(in: .global)
-                } action: {
-                    StickerFlight.frames[sticker.id] = $0
-                }
-                .padding(2)
-                .contentShape(Rectangle())
+            thumbnail(id: sticker.id, path: library.path(sticker))
         }
         .buttonStyle(.pressDim)
         .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
         .contextMenu {
-            Button("Send", systemImage: "paperplane") { onSend(sticker) }
+            Button("Send", systemImage: "paperplane") { send(sticker) }
             Button("Remove from Stickers", systemImage: "trash", role: .destructive) {
                 Task { await library.remove(sticker) }
             }
@@ -103,40 +411,178 @@ struct StickerPanel: View {
         }
     }
 
-    private var tabs: some View {
-        HStack(spacing: 0) {
-            tab("Emoji", selected: false, action: onEmoji)
-            tab("Stickers", selected: true) {}
+    private func send(_ sticker: Sticker) {
+        StickerFlight.launch(id: sticker.id, path: library.path(sticker))
+        library.noteSent(sticker)
+        onSend(URL(fileURLWithPath: library.path(sticker)), sticker.displayName)
+    }
+}
+
+/// Recently used emoji, then Unicode's categories, eight a row; a tap types the emoji at the caret.
+private struct EmojiPage: View {
+    let onInsert: (String) -> Void
+    @State private var recent = EmojiCatalog.recent()
+    @State private var section: String?
+    @State private var mood: EmojiCatalog.Mood?
+
+    private static let recentID = "recent"
+    private var ids: [String] { (recent.isEmpty ? [] : [Self.recentID]) + EmojiCatalog.categories.map(\.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PanelSectionStrip(ids: ids, selected: section ?? ids.first, onSelect: select) { id in
+                let category = EmojiCatalog.categories.first { $0.id == id }
+                Image(systemName: category?.symbol ?? "clock")
+                    .font(.system(size: 20))
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel(category.map { Text($0.title) } ?? Text("Recently Used"))
+            }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    PanelSearchRow(mood: $mood)
+                    if let mood {
+                        grid(EmojiCatalog.categories.flatMap(\.emoji).filter { EmojiCatalog.matches($0, mood) })
+                    } else {
+                        if !recent.isEmpty {
+                            VStack(spacing: 0) {
+                                PanelSectionHeader(title: Text("Recently Used")) {
+                                    EmojiCatalog.clearRecent()
+                                    recent = []
+                                }
+                                grid(recent)
+                            }
+                            .id(Self.recentID)
+                        }
+                        ForEach(EmojiCatalog.categories) { category in
+                            VStack(spacing: 0) {
+                                PanelSectionHeader(title: Text(category.title))
+                                grid(category.emoji)
+                            }
+                            .id(category.id)
+                        }
+                    }
+                }
+                .scrollTargetLayout()
+                .padding(.bottom, bottomBarClearance)
+            }
+            .scrollPosition(id: $section, anchor: .top)
+            .scrollIndicators(.hidden)
         }
-        .padding(3)
-        .diguesGlassPill()
-        .padding(.vertical, 4)
+        // Read when the panel opens, so a tap never reshuffles the grid under the finger.
+        .onAppear { recent = EmojiCatalog.recent() }
     }
 
-    private func tab(_ title: LocalizedStringKey, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.system(size: 15, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? theme.accent : .secondary)
-                .padding(.horizontal, 16)
-                .frame(height: 34)
-                .background(Capsule().fill(Color.primary.opacity(selected ? 0.08 : 0)))
+    private func select(_ id: String) {
+        mood = nil
+        withAnimation(.easeInOut(duration: 0.25)) { section = id }
+    }
+
+    private func grid(_ emoji: [String]) -> some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 8), spacing: 0) {
+            ForEach(emoji, id: \.self) { item in
+                Button {
+                    EmojiCatalog.noteUsed(item)
+                    onInsert(item)
+                } label: {
+                    Text(item)
+                        .font(DiguesTypography.panelEmoji)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 46)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressDim)
+            }
         }
-        .buttonStyle(.pressDim)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.horizontal, 4)
+    }
+}
+
+/// Trending GIFs, or GIFs for the picked mood, three a row; a tap sends. Search opens the composer's `@gif` search.
+private struct GifPage: View {
+    let onSend: (InlineResult) -> Void
+    let onSearch: () -> Void
+    @State private var mood: EmojiCatalog.Mood?
+    @State private var results: [InlineResult] = []
+    @State private var loaded: InlineQuery?
+    @State private var next: Int?
+    @State private var failed = false
+    @State private var loadingMore: Task<Void, Never>?
+
+    private var query: InlineQuery { InlineQuery(kind: .gif, query: mood?.gifQuery ?? "") }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                PanelSearchRow(mood: $mood, onSearch: onSearch)
+                if InlineSearch.provider(for: .gif) == nil || (failed && results.isEmpty) {
+                    Text(failed ? String(localized: "GIFs couldn't load.") : InlineSearch.placeholder(for: .gif))
+                        .font(DiguesTypography.listSectionFooter)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(32)
+                }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 3), spacing: 2) {
+                    ForEach(results) { result in
+                        Button {
+                            onSend(result)
+                        } label: {
+                            // The square takes the column's width; the cell fills it whatever its preview's size.
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .overlay { InlineResultCell(result: result, animated: true, fills: true) }
+                        }
+                        .buttonStyle(.pressDim)
+                        .accessibilityLabel("GIF")
+                        .onAppear { if result.id == results.last?.id { loadMore() } }
+                    }
+                }
+            }
+            .padding(.bottom, bottomBarClearance)
+        }
+        .scrollIndicators(.hidden)
+        .task(id: mood) { await load() }
+    }
+
+    /// The first page for the current mood; kept while the panel closes and opens again.
+    private func load() async {
+        let query = query
+        guard loaded != query else { return }
+        loadingMore?.cancel()
+        do {
+            let page = try await InlineSearch.search(query, page: InlineSearch.firstPage(for: .gif))
+            guard !Task.isCancelled, query == self.query else { return }
+            results = InlineResultsStrip.unique(page.results)
+            next = page.next
+            loaded = query
+            failed = false
+        } catch {
+            if !Task.isCancelled { failed = true }
+        }
+    }
+
+    private func loadMore() {
+        guard loadingMore == nil, let next, let loaded else { return }
+        loadingMore = Task {
+            defer { loadingMore = nil }
+            guard let page = try? await InlineSearch.search(loaded, page: next), !Task.isCancelled, loaded == self.loaded
+            else { return }
+            results = InlineResultsStrip.unique(results + page.results)
+            self.next = page.next
+        }
     }
 }
 
 /// A sticker sent from the panel flies from its cell to its row. The keyboard window sits above the app, so the copy
 /// flies in a window of its own above the keyboard, and the row shows when it lands.
 @MainActor enum StickerFlight {
-    /// Screen frames of the panel's cells, by sticker; not observed, so scrolling updates no view.
+    /// Screen frames of the panel's cells, by cell id; not observed, so scrolling updates no view.
     static var frames: [String: CGRect] = [:]
     private static var origin: (frame: CGRect, path: String, at: ContinuousClock.Instant)?
     private static var window: UIWindow?
 
-    static func launch(_ sticker: Sticker) {
-        origin = frames[sticker.id].map { ($0, StickerLibrary.shared.path(sticker), .now) }
+    /// `id` names the cell whose frame the flight starts from.
+    static func launch(id: String, path: String) {
+        origin = frames[id].map { ($0, path, .now) }
     }
 
     /// Flies the sticker sent within the last two seconds onto `target` (screen coordinates); false when there is none,
@@ -197,5 +643,34 @@ struct StickerThumbnail: View {
             let loaded = await BubbleImageCache.load(path, isVideo: false)
             if !Task.isCancelled { entry = loaded }
         }
+    }
+}
+
+/// The composer's sticker icon: a smiling sticker with its corner peeled, drawn on a 24pt grid.
+struct StickerGlyph: Shape {
+    nonisolated func path(in rect: CGRect) -> Path {
+        var outline = Path()
+        outline.move(to: CGPoint(x: 8, y: 3))
+        outline.addLine(to: CGPoint(x: 16, y: 3))
+        outline.addQuadCurve(to: CGPoint(x: 21, y: 8), control: CGPoint(x: 21, y: 3))
+        outline.addLine(to: CGPoint(x: 21, y: 13))
+        outline.addQuadCurve(to: CGPoint(x: 13, y: 21), control: CGPoint(x: 19, y: 19))
+        outline.addLine(to: CGPoint(x: 8, y: 21))
+        outline.addQuadCurve(to: CGPoint(x: 3, y: 16), control: CGPoint(x: 3, y: 21))
+        outline.addLine(to: CGPoint(x: 3, y: 8))
+        outline.addQuadCurve(to: CGPoint(x: 8, y: 3), control: CGPoint(x: 3, y: 3))
+        outline.closeSubpath()
+        // The fold, and the smile.
+        outline.move(to: CGPoint(x: 21, y: 13))
+        outline.addLine(to: CGPoint(x: 17, y: 13))
+        outline.addQuadCurve(to: CGPoint(x: 13, y: 17), control: CGPoint(x: 13, y: 13))
+        outline.addLine(to: CGPoint(x: 13, y: 21))
+        outline.move(to: CGPoint(x: 8, y: 13.5))
+        outline.addQuadCurve(to: CGPoint(x: 11.5, y: 15.6), control: CGPoint(x: 9.5, y: 15.6))
+        var glyph = outline.strokedPath(StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        glyph.addEllipse(in: CGRect(x: 8.1, y: 8.1, width: 2.4, height: 2.4))
+        glyph.addEllipse(in: CGRect(x: 13.5, y: 8.1, width: 2.4, height: 2.4))
+        let scale = min(rect.width, rect.height) / 24
+        return glyph.applying(CGAffineTransform(scaleX: scale, y: scale).translatedBy(x: rect.minX / scale, y: rect.minY / scale))
     }
 }

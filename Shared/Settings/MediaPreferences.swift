@@ -1,6 +1,6 @@
 import Foundation
 
-/// Keys of the local media switches under Appearance, stored in UserDefaults. All start on.
+/// Keys of local media preferences stored in UserDefaults. All start on.
 enum MediaPreferences {
     static let largeEmoji = "largeEmoji"
     static let tapToShowNextMedia = "tapToShowNextMedia"

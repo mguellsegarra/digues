@@ -181,23 +181,104 @@ extension CGRect {
     }
 }
 
+/// 0…1 inside a window of the clock; closing has its own windows, it is not the opening played backwards.
+private func profilePhase(_ time: CGFloat, opening: Bool, _ open: (CGFloat, CGFloat), _ close: (CGFloat, CGFloat)) -> CGFloat {
+    func smooth(_ x: CGFloat) -> CGFloat {
+        let r = min(1, max(0, x))
+        return r * r * (3 - 2 * r)
+    }
+    return opening ? smooth((time - open.0) / (open.1 - open.0)) : 1 - smooth((1 - time - close.0) / (close.1 - close.0))
+}
+
+/// The profile as a card under a back swipe: it shrinks around the touch point, which stays under the finger.
+struct ProfileCardPose: Equatable {
+    var offset = CGSize.zero
+    var anchor = CGPoint.zero
+    /// How far the finger went toward the trailing swipe.
+    var travel: CGFloat = 0
+
+    func scale(width: CGFloat, weight: CGFloat) -> CGFloat {
+        1 - (1 - max(1 - 0.7 * travel / max(1, width), 0.45)) * weight
+    }
+
+    /// How far the page has gone into the card, 0…1.
+    func fade(width: CGFloat) -> CGFloat { min(travel / (max(1, width) * 0.35), 1) }
+
+    /// The pose for a view centred at `center`, both in the container's coordinates.
+    func transform(center: CGPoint, width: CGFloat, weight: CGFloat) -> CGAffineTransform {
+        let s = scale(width: width, weight: weight)
+        return CGAffineTransform(
+            a: s, b: 0, c: 0, d: s,
+            tx: (anchor.x - center.x) * (1 - s) + offset.width * weight,
+            ty: (anchor.y - center.y) * (1 - s) + offset.height * weight)
+    }
+
+    /// A release closes past 0.3 of the width, or when flung: projected past half of it at over 300 pt/s.
+    static func commits(travel: CGFloat, velocity: CGFloat, width: CGFloat) -> Bool {
+        let projected = travel + velocity * 0.998 / (1 - 0.998) / 1000
+        return travel > width * 0.3 || (projected > width * 0.5 && velocity > 300)
+    }
+}
+
 /// Reveal the live profile from the chat title while the portrait travels from the trailing button.
-@MainActor final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransitioning {
+@MainActor
+final class ProfileArrivalAnimator: NSObject, UIViewControllerAnimatedTransitioning,
+    UIViewControllerInteractiveTransitioning
+{
     private let arrival: ProfileArrival
     private let opening: Bool
     private var running: UIViewPropertyAnimator?
+    private var pose = ProfileCardPose()
+    /// A back swipe holds the card: the close runs once the finger lets go.
+    private var held: (any UIViewControllerContextTransitioning)?
+    private var redraw: (() -> Void)?
+    private var launch: (() -> Void)?
+    private var finish: (() -> Void)?
+    private var pendingRelease: Bool?
 
     init(arrival: ProfileArrival, opening: Bool) {
         self.arrival = arrival
         self.opening = opening
     }
 
-    // Closing is a quick settle with no overshoot: the chat should be back before the eye follows the card.
-    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.3 }
+    private var response: Double { opening ? (arrival.kind == .avatar ? 0.48 : 0.44) : 0.4 }
     func transitionDuration(using context: (any UIViewControllerContextTransitioning)?) -> TimeInterval { response * 1.35 }
 
     func animateTransition(using context: any UIViewControllerContextTransitioning) {
         interruptibleAnimator(using: context).startAnimation()
+    }
+
+    func startInteractiveTransition(_ context: any UIViewControllerContextTransitioning) {
+        held = context
+        _ = interruptibleAnimator(using: context)
+        if let pendingRelease { release(commit: pendingRelease) }
+    }
+
+    func drag(_ pose: ProfileCardPose) {
+        self.pose = pose
+        redraw?()
+    }
+
+    func release(commit: Bool) {
+        guard let context = held else {
+            pendingRelease = commit
+            return
+        }
+        held = nil
+        pendingRelease = nil
+        if commit {
+            context.finishInteractiveTransition()
+            launch?()
+            running?.startAnimation()
+        } else {
+            context.cancelInteractiveTransition()
+            let back = UIViewPropertyAnimator(duration: 0.4, dampingRatio: 0.85) { [self] in
+                pose = ProfileCardPose()
+                redraw?()
+            }
+            back.addCompletion { [self] _ in finish?() }
+            back.startAnimation()
+        }
     }
 
     func interruptibleAnimator(using context: any UIViewControllerContextTransitioning) -> any UIViewImplicitlyAnimating {
@@ -227,12 +308,26 @@ extension CGRect {
         clip.layer.cornerCurve = .continuous
         let originalMask = profile.mask
         profile.mask = clip
+        // The card's own paint: the page fades out first, then the card thins into the title pill.
+        let card = UIView()
+        card.isUserInteractionEnabled = false
+        card.backgroundColor = profile.backgroundColor ?? .systemBackground
+        card.layer.cornerCurve = .continuous
+        container.insertSubview(card, belowSubview: profile)
+        // Under the paint the card is glass, like the title pill it lands on.
+        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        glass.isUserInteractionEnabled = false
+        glass.clipsToBounds = true
+        glass.layer.cornerCurve = .continuous
+        container.insertSubview(glass, belowSubview: card)
         let overlay = UIView(frame: profile.convert(frame, to: container))
         overlay.isUserInteractionEnabled = false
         container.addSubview(overlay)
         // The navigation bar is outside the transition container. Keep its back button while the card owns its title.
         let bar = destination.navigationController?.navigationBar
         let trailingMask = UIView()
+        // Closing hands the bar back as the flights settle, so the real glass header fades in under them.
+        let handoverMask = UIView()
         let previousBarMask = bar?.layer.mask
         let previousMaskView = bar?.mask
         if let bar {
@@ -246,8 +341,12 @@ extension CGRect {
             leadingMask.backgroundColor = .black
             trailingMask.backgroundColor = .black
             trailingMask.alpha = opening ? 0 : 1
+            handoverMask.frame = bar.bounds
+            handoverMask.backgroundColor = .black
+            handoverMask.alpha = 0
             mask.addSubview(leadingMask)
             mask.addSubview(trailingMask)
+            mask.addSubview(handoverMask)
             bar.mask = mask
         }
         arrival.sources.inFlight = true
@@ -294,11 +393,37 @@ extension CGRect {
         }
         arrival.lend(Set(flights.map(\.0)))
 
+        let pageOrigin = overlay.frame.origin
+        var trailingDim: CGFloat = 1
+        var handover: CGFloat = 0
         func draw(_ progress: CGFloat) {
             let t = min(1, max(0, progress))
             let lead = t + 0.8 * t * (1 - t)
             clip.frame = origin.travel(to: frame, horizontal: lead, top: lead, bottom: t)
-            clip.layer.cornerRadius = origin.height * (1 - t) / 2
+            // A released card lets its pose go as it closes, so it ends in the title, not back at full size.
+            let weight = t * (2 - t)
+            let lifted = pose.fade(width: frame.width) * weight
+            // shortcut: 55 pt stands for the screen's corners, read them when UIKit exposes the radius.
+            let rounding = max(lifted, 1 - min(1, max(0, (t - 0.85) / 0.15)))
+            clip.layer.cornerRadius = min(min(clip.bounds.width, clip.bounds.height) / 2, 55 * rounding)
+            card.bounds.size = clip.bounds.size
+            card.center = CGPoint(x: clip.center.x + pageOrigin.x, y: clip.center.y + pageOrigin.y)
+            card.layer.cornerRadius = clip.layer.cornerRadius
+            glass.bounds.size = card.bounds.size
+            glass.center = card.center
+            glass.layer.cornerRadius = clip.layer.cornerRadius
+            glass.alpha = (1 - profilePhase(t, opening: true, (0.75, 0.97), (0, 1))) * (1 - handover)
+            overlay.alpha = 1 - handover
+            for view in [profile, card, glass, overlay] {
+                view.transform = pose.transform(center: view.center, width: frame.width, weight: weight)
+            }
+            if held != nil {
+                trailingDim = 1 - lifted
+                trailingMask.alpha = trailingDim
+            }
+            card.alpha = profilePhase(t, opening: opening, (0.06, 0.45), (0.3, 0.85)) * (1 - handover)
+            // The landing portrait is drawn inside the page, so the page stays whole on that path.
+            if landing == nil { profile.alpha = profilePhase(t, opening: opening, (0.45, 0.9), (0, 0.25)) }
             for (element, view, start, end) in flights {
                 let rect = start.travel(to: end, horizontal: lead, top: lead, bottom: lead)
                 view.center = CGPoint(x: rect.midX, y: rect.midY)
@@ -321,76 +446,131 @@ extension CGRect {
         draw(opening ? 0 : 1)
         if fullPhoto, landing == nil { arrival.lend(Set(flights.map(\.0)).subtracting([.avatar])) }
 
-        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0)
-        animation.addAnimations { [opening] in
-            UIView.animateKeyframes(withDuration: duration, delay: 0) {
-                for sample in 1...24 {
-                    let end = Double(sample) / 24
-                    let value = context.isInteractive || sample == 24 ? end : spring.value(target: 1.0, time: end * duration)
-                    UIView.addKeyframe(withRelativeStartTime: end - 1.0 / 24, relativeDuration: 1.0 / 24) {
-                        draw(opening ? value : 1 - value)
-                        let time = opening ? end : 1 - end
-                        trailingMask.alpha = min(1, max(0, (time - 0.42) / 0.4))
+        let spring = Spring(duration: response, bounce: opening ? (arrival.kind == .avatar ? 0.2 : 0.28) : 0.22)
+        redraw = { draw(1) }
+        launch = { [opening, arrival] in
+            if !opening {
+                // The real header shows behind the bar mask once the trailing button is faded out (time 0.42).
+                Task {
+                    do { try await Task.sleep(for: .seconds(duration * 0.6)) } catch { return }
+                    arrival.sources.inFlight = false
+                }
+            }
+            animation.addAnimations {
+                UIView.animateKeyframes(withDuration: duration, delay: 0) {
+                    for sample in 1...24 {
+                        let end = Double(sample) / 24
+                        let value = sample == 24 ? end : spring.value(target: 1.0, time: end * duration)
+                        UIView.addKeyframe(withRelativeStartTime: end - 1.0 / 24, relativeDuration: 1.0 / 24) {
+                            handover = opening ? 0 : min(1, max(0, (end - 0.7) / 0.25))
+                            handoverMask.alpha = handover
+                            draw(opening ? value : 1 - value)
+                            let time = opening ? end : 1 - end
+                            trailingMask.alpha = min(trailingDim, max(0, (time - 0.42) / 0.4))
+                        }
                     }
                 }
             }
         }
-        animation.addCompletion { [self] _ in
+        finish = { [self] in
             arrival.lend([])
             arrival.sources.inFlight = false
             bar?.mask = previousMaskView
             if previousMaskView == nil { bar?.layer.mask = previousBarMask }
             profile.mask = originalMask
+            profile.alpha = 1
+            profile.transform = .identity
+            card.removeFromSuperview()
+            glass.removeFromSuperview()
             landing?.removeFromSuperview()
             overlay.removeFromSuperview()
             running = nil
+            redraw = nil
+            launch = nil
+            finish = nil
             context.completeTransition(!context.transitionWasCancelled)
         }
+        animation.addCompletion { [self] _ in finish?() }
+        if held == nil { launch?() } else { draw(1) }
         return animation
     }
 }
 
-/// UIKit's standard back gesture drives its slide. A profile pop scrubs the same card and portrait as the tap.
+/// UIKit's standard back gesture drives its slide. A profile pop holds the page as a card under the finger.
 @MainActor final class ProfileBackSwipe: NSObject, UIGestureRecognizerDelegate {
     private weak var navigation: UINavigationController?
-    private let edge = UIPanGestureRecognizer()
-    private(set) var interaction: UIPercentDrivenInteractiveTransition?
+    private let swipe = UIPanGestureRecognizer()
+    private var tracking = false
+    private var arriving = false
+    /// A swipe that began while the profile was still landing; it pops once the profile is shown.
+    private var waiting = false
+    private var waitingRelease: Bool?
+    private var anchor = CGPoint.zero
+    private weak var animator: ProfileArrivalAnimator?
     private var previousEdge = true
     private var previousContent = true
 
     init(navigation: UINavigationController) {
         self.navigation = navigation
         super.init()
-        edge.maximumNumberOfTouches = 1
-        edge.isEnabled = false
-        edge.delegate = self
-        edge.addTarget(self, action: #selector(pan(_:)))
-        navigation.view.addGestureRecognizer(edge)
+        swipe.maximumNumberOfTouches = 1
+        swipe.isEnabled = false
+        swipe.delegate = self
+        swipe.addTarget(self, action: #selector(pan(_:)))
+        navigation.view.addGestureRecognizer(swipe)
+    }
+
+    /// The pop this swipe started is interactive; a tap on the back button is not.
+    func interaction(for animator: ProfileArrivalAnimator) -> ProfileArrivalAnimator? {
+        guard tracking else { return nil }
+        self.animator = animator
+        return animator
+    }
+
+    /// The swipe listens from the start of the push, so one made while the profile lands is not lost.
+    func arrive() {
+        update(enabled: true)
+        arriving = true
     }
 
     func update(enabled: Bool) {
-        interaction = nil
-        guard let navigation, edge.isEnabled != enabled else { return }
+        tracking = false
+        animator = nil
+        arriving = false
+        defer { if enabled { resumeWaitingSwipe() } else { waiting = false } }
+        guard let navigation, swipe.isEnabled != enabled else { return }
         if enabled {
             previousEdge = navigation.interactivePopGestureRecognizer?.isEnabled ?? true
             previousContent = navigation.interactiveContentPopGestureRecognizer?.isEnabled ?? true
         }
         navigation.interactivePopGestureRecognizer?.isEnabled = enabled ? false : previousEdge
         navigation.interactiveContentPopGestureRecognizer?.isEnabled = enabled ? false : previousContent
-        edge.isEnabled = enabled
+        swipe.isEnabled = enabled
     }
 
     private var direction: CGFloat { navigation?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? -1 : 1 }
 
+    /// Anywhere on the page, like the system back swipe, except over a row that can still scroll back itself.
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let view = navigation?.view else { return false }
-        let x = touch.location(in: view).x
-        return direction > 0 ? x <= 24 : x >= view.bounds.width - 24
+        var view = touch.view
+        while let current = view, current !== navigation?.view {
+            if let scroll = current as? UIScrollView, scroll.contentSize.width > scroll.bounds.width + 1 {
+                let inset = scroll.adjustedContentInset
+                let canScrollBack =
+                    direction > 0
+                    ? scroll.contentOffset.x > -inset.left + 0.5
+                    : scroll.contentOffset.x < scroll.contentSize.width - scroll.bounds.width + inset.right - 0.5
+                if canScrollBack { return false }
+            }
+            view = current.superview
+        }
+        return true
     }
 
     func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        guard let navigation, navigation.transitionCoordinator == nil, navigation.viewControllers.count > 1 else { return false }
-        let velocity = edge.velocity(in: navigation.view)
+        guard let navigation, arriving || navigation.transitionCoordinator == nil, navigation.viewControllers.count > 1
+        else { return false }
+        let velocity = swipe.velocity(in: navigation.view)
         return direction * velocity.x > abs(velocity.y)
     }
 
@@ -398,24 +578,52 @@ extension CGRect {
         _ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
     ) -> Bool { other is UIPanGestureRecognizer && other.view is UIScrollView }
 
+    private func resumeWaitingSwipe() {
+        guard waiting, let navigation else { return }
+        waiting = false
+        let release = waitingRelease
+        waitingRelease = nil
+        switch release {
+        case true?: navigation.popViewController(animated: true)
+        case false?: break
+        case nil:
+            tracking = true
+            navigation.popViewController(animated: true)
+            drag()
+        }
+    }
+
+    private func drag() {
+        guard let view = navigation?.view else { return }
+        let moved = swipe.translation(in: view)
+        animator?.drag(
+            ProfileCardPose(offset: CGSize(width: moved.x, height: moved.y), anchor: anchor, travel: max(0, direction * moved.x)))
+    }
+
     @objc private func pan(_ gesture: UIPanGestureRecognizer) {
         guard let navigation else { return }
-        let sign = direction
-        let progress = min(1, max(0, sign * gesture.translation(in: navigation.view).x / max(1, navigation.view.bounds.width)))
         switch gesture.state {
         case .began:
-            let transition = UIPercentDrivenInteractiveTransition()
-            transition.completionCurve = .easeOut
-            interaction = transition
+            anchor = gesture.location(in: navigation.view)
+            if arriving {
+                waiting = true
+                waitingRelease = nil
+                return
+            }
+            tracking = true
             navigation.popViewController(animated: true)
         case .changed:
-            interaction?.update(progress)
+            drag()
         case .ended:
-            let projected =
-                progress + sign * gesture.velocity(in: navigation.view).x / max(1, navigation.view.bounds.width) * 0.15
-            if projected > 0.45 { interaction?.finish() } else { interaction?.cancel() }
+            let view: UIView = navigation.view
+            let commit = ProfileCardPose.commits(
+                travel: max(0, direction * gesture.translation(in: view).x),
+                velocity: direction * gesture.velocity(in: view).x, width: view.bounds.width)
+            if waiting { waitingRelease = commit } else { animator?.release(commit: commit) }
+            tracking = false
         case .cancelled, .failed:
-            interaction?.cancel()
+            if waiting { waitingRelease = false } else { animator?.release(commit: false) }
+            tracking = false
         default: break
         }
     }

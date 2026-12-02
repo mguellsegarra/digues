@@ -44,7 +44,8 @@ struct AppearanceSettingsView: View {
                 } label: {
                     Text("Message Corners")
                 }
-                AppearanceMediaRows()
+            } header: {
+                AppearanceHeading(title: "Messages")
             }
             .listRowInsets(.horizontal, 16)
             AppearanceExtrasSections()

@@ -17,6 +17,8 @@ struct ChatListRowActions {
     var menu: (ChatListStore.Row) -> RowContextMenu? = { _ in nil }
     /// Distance scrolled from the top of the content (0 at rest, negative while pulled down) and whether a finger holds it.
     var scrolled: (_ offset: CGFloat, _ dragging: Bool) -> Void = { _, _ in }
+    /// A revealed hidden archive scrolled wholly out of sight.
+    var archiveScrolledAway: () -> Void = {}
 }
 
 /// The chat rows in a UIKit list: UIKit animates rows coming and going even while the finger holds the list,
@@ -174,6 +176,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     // Runs inside the list's update animation too, so the band moves with the rows.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        padShortList()
         let frames = rows.lazy.filter(looksPinned).compactMap { [self] row in
             dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
         }
@@ -184,6 +187,20 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         pinnedBand.backgroundColor = UIColor(theme.chatList.pinnedBackground)
         pinnedBand.frame = CGRect(
             x: 0, y: top - collectionView.contentOffset.y, width: collectionView.bounds.width, height: bottom - top)
+    }
+
+    /// Like a long list, a short one can scroll the search band and a revealed hidden archive out of sight.
+    private func padShortList() {
+        var padding: CGFloat = 0
+        if let first = rows.first(where: { $0.chat != nil || !archiveHidden }),
+            let indexPath = dataSource.indexPath(for: .row(first.id)),
+            let top = collectionView.layoutAttributesForItem(at: indexPath)?.frame.minY
+        {
+            let bottomSafe = collectionView.adjustedContentInset.bottom - collectionView.contentInset.bottom
+            let visible = collectionView.bounds.height - collectionView.adjustedContentInset.top - bottomSafe
+            padding = max(0, top + visible - collectionView.contentSize.height)
+        }
+        if collectionView.contentInset.bottom != padding { collectionView.contentInset.bottom = padding }
     }
 
     private static func hasPinned(_ rows: [ChatListStore.Row]) -> Bool { rows.contains { $0.chat?.isPinned == true } }
@@ -300,6 +317,12 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         actions.scrolled(scrollView.contentOffset.y + scrollView.adjustedContentInset.top, scrollView.isTracking)
+        if archiveHidden, let first = rows.first, first.chat == nil, let indexPath = dataSource.indexPath(for: .row(first.id)),
+            let frame = collectionView.layoutAttributesForItem(at: indexPath)?.frame,
+            frame.maxY <= scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        {
+            actions.archiveScrolledAway()
+        }
     }
 
     /// A drag that would stop with the search band half shown settles fully open or fully closed.

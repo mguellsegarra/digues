@@ -43,11 +43,77 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         directory: URL.applicationSupportDirectory.appending(path: "Stickers", directoryHint: .isDirectory))
 
     let directory: URL
-    /// Packs in alphabetical order, each sorted by original file name.
+    /// Packs in the user's order (new ones last, alphabetically), each sorted by original file name.
     private(set) var packs: [StickerPack] = []
+    /// Sent from the panel, newest first; at most `recentLimit`. Published when the panel opens, not on each send.
+    private(set) var recent: [String]
     @ObservationIgnored private let reloads = Coalescer()
+    @ObservationIgnored private let defaults: UserDefaults
 
-    init(directory: URL) { self.directory = directory }
+    static let orderKey = "stickerPackOrder"
+    static let recentKey = "recentStickers"
+    /// Settings → Stickers and Emoji → Dynamic Pack Order: sending a sticker moves its pack to the top. On by default.
+    static let dynamicOrderKey = "stickerDynamicPackOrder"
+    static let recentLimit = 20
+
+    init(directory: URL, defaults: UserDefaults = .standard) {
+        self.directory = directory
+        self.defaults = defaults
+        recent = defaults.stringArray(forKey: Self.recentKey) ?? []
+    }
+
+    /// Recently sent stickers that are still in the library.
+    var recentStickers: [Sticker] {
+        let all = Dictionary(packs.flatMap(\.stickers).map { ($0.fileName, $0) }, uniquingKeysWith: { a, _ in a })
+        return recent.compactMap { all[$0] }
+    }
+
+    private var storedOrder: [String] { defaults.stringArray(forKey: Self.orderKey) ?? [] }
+
+    /// Remembers a sent sticker and, with Dynamic Pack Order on, moves its pack to the top. Both show the next time the
+    /// panel opens (`applyStoredOrder`), so the grid never moves under the finger.
+    func noteSent(_ sticker: Sticker) {
+        let stored = defaults.stringArray(forKey: Self.recentKey) ?? []
+        let recent = [sticker.fileName] + stored.filter { $0 != sticker.fileName }
+        defaults.set(Array(recent.prefix(Self.recentLimit)), forKey: Self.recentKey)
+        if defaults.object(forKey: Self.dynamicOrderKey) as? Bool ?? true {
+            let names = storedOrder.isEmpty ? packs.map(\.name) : storedOrder
+            defaults.set([sticker.pack] + names.filter { $0 != sticker.pack }, forKey: Self.orderKey)
+        }
+    }
+
+    /// Publishes what `noteSent` stored; synchronous, so the panel's first frame already has it.
+    func applyStoredOrder() {
+        let stored = defaults.stringArray(forKey: Self.recentKey) ?? []
+        if recent != stored { recent = stored }
+        let ordered = Self.ordered(packs, by: storedOrder)
+        if ordered != packs { packs = ordered }
+    }
+
+    func clearRecent() {
+        recent = []
+        defaults.removeObject(forKey: Self.recentKey)
+    }
+
+    /// Settings' drag to reorder.
+    func movePacks(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var names = packs.map(\.name)
+        names.move(fromOffsets: source, toOffset: destination)
+        setOrder(names)
+    }
+
+    private func setOrder(_ names: [String]) {
+        defaults.set(names, forKey: Self.orderKey)
+        packs = Self.ordered(packs, by: names)
+    }
+
+    /// Packs in `order`; the ones it doesn't name keep their place after them.
+    nonisolated static func ordered(_ packs: [StickerPack], by order: [String]) -> [StickerPack] {
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        // Unnamed packs rank after every named one, in their current order, so no two keys tie.
+        func key(_ item: (offset: Int, element: StickerPack)) -> Int { rank[item.element.name] ?? order.count + item.offset }
+        return packs.enumerated().sorted { key($0) < key($1) }.map(\.element)
+    }
 
     func path(_ sticker: Sticker) -> String { directory.appending(path: sticker.fileName).path }
 
@@ -55,7 +121,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func reload() -> Task<Void, Never> {
         reloads.run { [weak self] in
             guard let self else { return }
-            packs = await Self.scan(directory)
+            let scanned = await Self.scan(directory)
+            recent = defaults.stringArray(forKey: Self.recentKey) ?? []
+            packs = Self.ordered(scanned, by: storedOrder)
         }
     }
 
@@ -81,6 +149,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     /// source copy is dropped and the packs merge, as in Parla.
     func rename(_ pack: StickerPack, to name: String) async {
         guard name != pack.name else { return }
+        defaults.set(storedOrder.map { $0 == pack.name ? name : $0 }, forKey: Self.orderKey)
+        // shortcut: recents are file names, so renamed stickers leave Recently Used; map them if that gets noticed.
         for sticker in pack.stickers {
             await Self.move(sticker, to: [name, sticker.emoji, sticker.displayName], in: directory)
         }
