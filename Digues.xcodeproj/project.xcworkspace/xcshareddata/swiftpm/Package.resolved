@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/mguellsegarra/chatmail-swift",
       "state" : {
-        "revision" : "f0283e48b0ef42960853025287c6d42ccc93f28a",
-        "version" : "0.1.2"
+        "revision" : "4d2ba565b71fab9d6cfa4b8d08b3fc5e2f684309",
+        "version" : "0.1.3"
       }
     },
     {
