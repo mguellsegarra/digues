@@ -53,6 +53,12 @@ final class ChatEditor: NSTextView {
         return true
     }
 
+    // Typing redraws only the changed glyphs; the hint needs the whole line once the field empties.
+    override func didChangeText() {
+        super.didChangeText()
+        if string.isEmpty { needsDisplay = true }
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
         guard string.isEmpty, !hasMarkedText() else { return }

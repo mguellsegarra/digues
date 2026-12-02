@@ -8,8 +8,8 @@ final class ChatHeaderView: NSView {
     static let height: CGFloat = inset + capsule + inset
     private static let inset: CGFloat = 12
     private static let capsule: CGFloat = 40
-    private let titleGlass = NSGlassEffectView()
-    private let actionsGlass = NSGlassEffectView()
+    private let titleGlass = NSGlassEffectView.chatChrome()
+    private let actionsGlass = NSGlassEffectView.chatChrome()
     private let avatar = AvatarView()
     private let title = NSTextField(labelWithString: "")
     private let subtitle = NSTextField(labelWithString: "")

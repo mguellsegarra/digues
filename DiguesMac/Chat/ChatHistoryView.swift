@@ -35,7 +35,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private let scroll = OverlayScrollView()
     private let day = NSTextField(labelWithString: "")
     private let dayPill = NSView()
-    private let latestGlass = NSGlassEffectView()
+    private let latestGlass = NSGlassEffectView.chatChrome()
     // A hidden glass view still draws its glass; hiding its container hides both.
     private let latestBox = NSView()
     private let latest = NSButton()
