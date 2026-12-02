@@ -56,7 +56,8 @@ final class SidebarViewController: NSViewController {
         super.viewDidLayout()
         let inset: CGFloat = 8
         card.frame = CGRect(x: inset, y: inset, width: view.bounds.width - inset, height: view.bounds.height - 2 * inset)
-        let bounds = content.bounds
+        // The glass sizes its content view in its own later layout pass, so content.bounds is still the old size here.
+        let bounds = CGRect(origin: .zero, size: card.frame.size)
         chats.view.frame = bounds
         contacts?.view.frame = bounds
         let width = min(500, max(0, bounds.width - 40))
@@ -76,7 +77,7 @@ final class SidebarViewController: NSViewController {
             list.onShowMyQR = { [weak self] in self?.onShowMyQR?() }
             addChild(list)
             content.addSubview(list.view, positioned: .below, relativeTo: tabBar)
-            list.view.frame = content.bounds
+            list.view.frame = CGRect(origin: .zero, size: card.frame.size)
             contacts = list
         default: break
         }
