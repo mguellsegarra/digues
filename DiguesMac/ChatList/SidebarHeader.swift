@@ -30,6 +30,12 @@ final class SidebarHeader: NSView {
         search.sendsSearchStringImmediately = true
         search.sendsWholeSearchString = false
         search.controlSize = .large
+        // An outlined capsule over the card, without the system field's grey fill.
+        search.isBezeled = false
+        search.drawsBackground = false
+        search.focusRingType = .none
+        search.wantsLayer = true
+        search.layer?.borderWidth = 1
         searchIcon = (search.cell as? NSSearchFieldCell)?.searchButtonCell
         idleIcon.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)
         idleIcon.symbolConfiguration = .init(pointSize: 12, weight: .medium)
@@ -62,6 +68,11 @@ final class SidebarHeader: NSView {
         }
     }
 
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === idleIcon || hit === idleText ? search : hit
@@ -89,6 +100,10 @@ final class SidebarHeader: NSView {
         title.frame = CGRect(
             x: side, y: floor((Self.titleRow - height) / 2) - 2, width: max(0, bounds.width - 2 * side), height: height)
         search.frame = CGRect(x: 10, y: Self.titleRow, width: bounds.width - 20, height: 30)
+        search.layer?.cornerRadius = search.frame.height / 2
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            search.layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor
+        }
         divider.frame = CGRect(x: 0, y: preferredHeight - 1, width: bounds.width, height: 1)
         let text = idleText.intrinsicContentSize
         let iconWidth: CGFloat = 16

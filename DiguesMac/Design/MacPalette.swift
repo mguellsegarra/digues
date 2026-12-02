@@ -52,11 +52,12 @@ struct MacPalette: Equatable {
 
     private static func night(accent: NSColor) -> MacPalette {
         let selection = accent.darker(0.2)
+        // The chat colour is darker than the #252525 it should show: the window lifts it by about a third on screen.
         return MacPalette(
-            accent: accent, selection: selection, selectionText: .white, list: hex(0x282828), chat: hex(0x252525),
+            accent: accent, selection: selection, selectionText: .white, list: hex(0x282828), chat: hex(0x1C1C1C),
             datePill: hex(0x292A2F),
             separator: hex(0x3D3D3D), text: hex(0xFFFFFF), secondary: hex(0xFFFFFF, 0.55),
-            icon: hex(0xFFFFFF, 0.55), rowText: hex(0xFFFFFF), pin: hex(0xB7B7B7), badge: accent, mutedBadge: hex(0xB1C3D5),
+            icon: hex(0xFFFFFF, 0.55), rowText: hex(0xF5F5F5), pin: hex(0xB7B7B7), badge: accent, mutedBadge: hex(0xB1C3D5),
             incoming: hex(0x323232),
             outgoing: selection, bubbleBorder: nil, incomingText: hex(0xFFFFFF), outgoingText: hex(0xFFFFFF),
             incomingMeta: hex(0xB1C3D5), outgoingMeta: hex(0xEFFAFF, 0.8), outgoingCheck: hex(0xEFFAFF, 0.8),

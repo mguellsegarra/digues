@@ -5,7 +5,7 @@ extension NSGlassEffectView {
     static func chatChrome() -> NSGlassEffectView {
         let glass = NSGlassEffectView()
         glass.tintColor = NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .black.withAlphaComponent(0.4) : .clear
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .black.withAlphaComponent(0.3) : .clear
         }
         return glass
     }
