@@ -13,6 +13,7 @@ struct ComposerBar: View {
     /// The sticker's file and the name it is sent under.
     let onSendSticker: (URL, String) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
+    let onPasteMedia: ([NSItemProvider]) -> Void
     /// Sticker files seen in this profile's chats, for the panel.
     let loadChatStickers: () async -> [String]
     let onLeave: (String, ComposerMode?) -> Void
@@ -49,6 +50,7 @@ struct ComposerBar: View {
         onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
+        onPasteMedia: @escaping ([NSItemProvider]) -> Void = { _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
@@ -63,6 +65,7 @@ struct ComposerBar: View {
         self.onSendVoice = onSendVoice
         self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
+        self.onPasteMedia = onPasteMedia
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
     }
@@ -260,7 +263,8 @@ struct ComposerBar: View {
             stickerPanel: StickerPanel(
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
-                onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text })
+                onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
+            onPasteMedia: isEditing ? nil : onPasteMedia
         )
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.

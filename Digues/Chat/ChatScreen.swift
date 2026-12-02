@@ -24,6 +24,7 @@ private struct ChatScreenContent: View {
     private let store: ChatStore
     @State private var composerMode: ComposerMode?
     @State private var showsAttachments = false
+    @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
     @State private var searchJump: ChatHistoryView.SearchJump?
@@ -149,6 +150,18 @@ private struct ChatScreenContent: View {
                 if unsent.count < items.count { composerMode = nil }
                 return unsent
             }
+        }
+        .sheet(item: $pasted) { media in
+            PastedMediaSheet(providers: media.providers) { items, caption in
+                let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                if unsent.count < items.count { composerMode = nil }
+                return unsent
+            }
+        }
+        .onDrop(of: [.image], isTargeted: nil) { providers in
+            guard store.chat?.canSend == true, !showsAttachments else { return false }
+            pasted = PastedMedia(providers: providers)
+            return true
         }
         .sheet(item: $forwarding) { message in
             ChatPicker(client: session.client, accountId: store.accountId) { chatId in
@@ -624,6 +637,7 @@ private struct ChatScreenContent: View {
                         caption: nil, quoting: quoting
                     ).isEmpty
                 },
+                onPasteMedia: { pasted = PastedMedia(providers: $0) },
                 loadChatStickers: { await store.stickersInChats() },
                 newestMessageId: store.messages.last?.id,
                 onLeave: { [store] text, mode in
@@ -751,4 +765,10 @@ private struct ChatVoiceBar: View {
         .diguesGlassPill(.panel)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
+}
+
+/// Images pasted into the composer or dropped on the chat, waiting for the preview sheet.
+private struct PastedMedia: Identifiable {
+    let id = UUID()
+    let providers: [NSItemProvider]
 }

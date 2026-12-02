@@ -16,6 +16,8 @@ struct ComposerTextView: UIViewRepresentable {
     var inlineSearch = false
     var inputPaused = false
     var stickerPanel: StickerPanel
+    /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
+    var onPasteMedia: (([NSItemProvider]) -> Void)?
 
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
@@ -62,6 +64,7 @@ struct ComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
+        view.onPasteMedia = onPasteMedia
         let font = Self.font(context.environment.dynamicTypeSize)
         view.tintColor = tint
         if view.text != text || view.markupColor != textColor || view.baseFont != font
@@ -220,7 +223,16 @@ struct ComposerTextView: UIViewRepresentable {
             typingAttributes = attributes
         }
 
+        var onPasteMedia: (([NSItemProvider]) -> Void)?
+
+        // `hasImages` checks the types only; reading the contents here would raise the paste prompt on every menu.
+        override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+            if action == #selector(paste(_:)), onPasteMedia != nil, UIPasteboard.general.hasImages { return true }
+            return super.canPerformAction(action, withSender: sender)
+        }
+
         override func paste(_ sender: Any?) {
+            if let onPasteMedia, UIPasteboard.general.hasImages { return onPasteMedia(UIPasteboard.general.itemProviders) }
             guard let markup = MessageMarkup.pastedMarkup(), let range = selectedTextRange else { return super.paste(sender) }
             replace(range, withText: markup)
             delegate?.textViewDidChange?(self)
