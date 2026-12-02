@@ -28,8 +28,15 @@ extension AppModel {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
+    /// Last notification that played a sound; a fetch can bring dozens of messages at once.
+    private static var lastSoundAt: ContinuousClock.Instant?
+
     /// The open app already shows new messages, so only post while it is not active.
     func notifyIfInactive(_ event: CoreEvent) {
+        if event.kind == .msgsNoticed, let chatId = event.chatId {
+            removeNotifications(accountId: event.contextId, chatId: chatId)
+            return
+        }
         guard event.kind == .incomingMsg, scenePhase != .active, let client,
             let chatId = event.chatId, let msgId = event.msgId
         else { return }
@@ -40,11 +47,18 @@ extension AppModel {
                 let info = try await client.request(
                     "get_message_notification_info", [accountId, msgId],
                     as: MessageNotificationInfo.self)
+                // Read on another device while this one fetched: the chat has nothing fresh left.
+                let fresh = try await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
+                guard fresh > 0 else { return }
                 let content = UNMutableNotificationContent()
                 content.title = info.chatName
                 content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)].compactMap { $0 }.joined(
                     separator: ": ")
-                content.sound = .default
+                let now = ContinuousClock.now
+                if Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true {
+                    content.sound = .default
+                    Self.lastSoundAt = now
+                }
                 content.threadIdentifier = "\(accountId)-\(chatId)"
                 content.userInfo = ["accountId": accountId, "chatId": chatId]
                 try await UNUserNotificationCenter.current().add(
@@ -52,6 +66,16 @@ extension AppModel {
             } catch {
                 // Skip this one; the others still post.
             }
+        }
+    }
+
+    private func removeNotifications(accountId: Int, chatId: Int) {
+        let thread = "\(accountId)-\(chatId)"
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let ids = await center.deliveredNotifications()
+                .filter { $0.request.content.threadIdentifier == thread }.map(\.request.identifier)
+            center.removeDeliveredNotifications(withIdentifiers: ids)
         }
     }
 }
