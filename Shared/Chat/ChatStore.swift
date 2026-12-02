@@ -631,7 +631,12 @@ final class ChatStore {
             }
             historyReadError = nil
             error = nil
-            if isVisible { try await client.marknoticedChat(accountId: accountId, chatId: chatId) }
+            if isVisible {
+                // Noticed only clears the badge; seen sends the read receipt and syncs the read state to other devices.
+                let unseen = messages.filter { !$0.isOutgoing && $0.state < 16 }.map(\.id)  // 16: DC_STATE_IN_SEEN
+                if !unseen.isEmpty { try await client.markseenMsgs(accountId: accountId, messageIds: unseen) }
+                try await client.marknoticedChat(accountId: accountId, chatId: chatId)
+            }
         } catch {
             guard requestVersion == pageRevision else { return }
             failedEdge = requestedEdge

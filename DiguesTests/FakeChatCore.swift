@@ -21,6 +21,8 @@ final class FakeChatCore: CoreClient {
         var calls: [String: Int] = [:]
         var failingSends: Set<Int> = []
         var sent: [MessageData] = []
+        var incoming: Set<Int> = []
+        var seen: [Int] = []
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
@@ -37,6 +39,9 @@ final class FakeChatCore: CoreClient {
 
     func setIds(_ ids: [Int]) { state.withLock { $0.ids = ids } }
     func setDraft(_ text: String) { state.withLock { $0.draft = text } }
+    /// Messages with these ids arrive from a contact, still fresh.
+    func setIncoming(_ ids: Set<Int>) { state.withLock { $0.incoming = ids } }
+    var seen: [Int] { state.withLock { $0.seen } }
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
@@ -94,9 +99,14 @@ final class FakeChatCore: CoreClient {
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            json = "{" + ids.map { "\"\($0)\":\(Self.message($0, kind: true))" }.joined(separator: ",") + "}"
+            let incoming = state.withLock { $0.incoming }
+            json =
+                "{"
+                + ids.map { "\"\($0)\":\(Self.message($0, kind: true, incoming: incoming.contains($0)))" }
+                .joined(separator: ",") + "}"
         case "get_message":
-            json = Self.message(params[1] as? Int ?? 0, kind: false)
+            let id = params[1] as? Int ?? 0
+            json = Self.message(id, kind: false, incoming: state.withLock { $0.incoming.contains(id) })
         case "get_pinned_messages":
             json = "[]"
         case "get_draft":
@@ -106,7 +116,10 @@ final class FakeChatCore: CoreClient {
                 ? "null"
                 : Self.message(900, kind: false)
                     .replacingOccurrences(of: "m900", with: state.withLock { $0.draft ?? "" })
-        case "remove_draft", "misc_set_draft":
+        case "remove_draft", "misc_set_draft", "marknoticed_chat":
+            json = "null"
+        case "markseen_msgs":
+            state.withLock { $0.seen += params[1] as? [Int] ?? [] }
             json = "null"
         case "send_msg":
             if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
@@ -122,9 +135,9 @@ final class FakeChatCore: CoreClient {
         return try JSONDecoder().decode(R.self, from: Data(json.utf8))
     }
 
-    private static func message(_ id: Int, kind: Bool) -> String {
+    private static func message(_ id: Int, kind: Bool, incoming: Bool = false) -> String {
         """
-        {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":1,"text":"m\(id)","state":20,"timestamp":\(id),
+        {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":\(incoming ? 5 : 1),"text":"m\(id)","state":\(incoming ? 10 : 20),"timestamp":\(id),
          "sortTimestamp":\(id),"receivedTimestamp":\(id),
          "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
          "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}

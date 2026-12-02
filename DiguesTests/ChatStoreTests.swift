@@ -16,6 +16,19 @@ struct ChatStoreTests {
         #expect(ChatStore.pageStart([1, 2], pageSize: 100, including: nil) == 0)
     }
 
+    @Test func aVisibleChatMarksItsIncomingMessagesSeen() async {
+        let core = FakeChatCore()
+        core.setIds([1, 2, 3])
+        core.setIncoming([1, 2])
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(core.seen.isEmpty)  // a chat in the background sends no read receipts
+
+        store.isVisible = true
+        await store.loadNow()
+        #expect(core.seen == [1, 2])
+    }
+
     @Test func partialAttachmentSendReturnsOnlyTheUnsentOnes() async throws {
         let core = FakeChatCore()
         core.failSend(call: 2)
