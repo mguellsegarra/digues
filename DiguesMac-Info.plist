@@ -28,5 +28,10 @@
 	<!-- Core locks its profiles; a second copy of the app could only fail to open them. -->
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>
+	<!-- Lets a notification carry the sender's picture. -->
+	<key>NSUserActivityTypes</key>
+	<array>
+		<string>INSendMessageIntent</string>
+	</array>
 </dict>
 </plist>

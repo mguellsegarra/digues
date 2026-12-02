@@ -1,5 +1,6 @@
 import Chatmail
 import Foundation
+import Intents
 import UserNotifications
 
 /// Local notifications for messages that arrive while the app is not active.
@@ -65,6 +66,45 @@ extension AppModel {
                 // Skip this one; the others still post.
             }
         }
+    }
+
+    /// Shows the chat's picture instead of the app icon, on the iPhone, its paired watch and the Mac.
+    private func withAvatar(
+        _ content: UNMutableNotificationContent, chat: ChatInfo, sender: String?, thread: String
+    ) async -> UNNotificationContent {
+        let photo = await Self.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
+        let image = photo.map { INImage(imageData: $0) }
+        let isGroup = chat.chatType != "Single"
+        let person = INPerson(
+            personHandle: INPersonHandle(value: thread, type: .unknown), nameComponents: nil,
+            displayName: isGroup ? sender : chat.name, image: isGroup ? nil : image, contactIdentifier: nil,
+            customIdentifier: thread)
+        let me = INPerson(
+            personHandle: INPersonHandle(value: "me", type: .unknown), nameComponents: nil, displayName: nil, image: nil,
+            contactIdentifier: nil, customIdentifier: nil, isMe: true)
+        let intent = INSendMessageIntent(
+            recipients: isGroup ? [me, person] : nil, outgoingMessageType: .outgoingMessageText, content: content.body,
+            speakableGroupName: isGroup ? INSpeakableString(spokenPhrase: chat.name) : nil,
+            conversationIdentifier: thread, serviceName: nil, sender: person, attachments: nil)
+        #if os(iOS)
+            // macOS has no group picture on the intent; its group notifications keep the app icon.
+            if isGroup { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
+        #endif
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = .incoming
+        do {
+            try await interaction.donate()
+            return try content.updating(from: intent)
+        } catch {
+            // Without the communication entitlement the plain notification with the app icon still posts.
+            return content
+        }
+    }
+
+    @concurrent
+    private static func imageData(atPath path: String?) async -> Data? {
+        guard let path else { return nil }
+        return try? Data(contentsOf: URL(filePath: path))
     }
 
     func clearDeliveredNotifications(accountId: Int, chatId: Int) {
