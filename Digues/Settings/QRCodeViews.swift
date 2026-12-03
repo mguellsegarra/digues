@@ -1,5 +1,6 @@
 import Chatmail
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Black-on-white QR for a Delta Chat code (invite or second-device backup).
 struct QRCodeImage: View {
@@ -36,6 +37,8 @@ private struct QRCodeScreen: View {
     let state: QRCodeState
     /// Adds a "Scan QR Code" row when set.
     var onScan: (() -> Void)?
+    /// A code that unlocks the whole profile: no Share, and a copy that stays on this device for two minutes.
+    var isSecret = false
 
     var body: some View {
         List {
@@ -60,8 +63,19 @@ private struct QRCodeScreen: View {
             }
             // Always laid out (disabled while loading) so the rows don't pop in when the code arrives.
             Section {
-                Button("Copy Code", systemImage: "doc.on.doc") { UIPasteboard.general.string = state.code }
-                ShareLink(item: state.code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
+                Button("Copy Code", systemImage: "doc.on.doc") {
+                    guard let code = state.code else { return }
+                    if isSecret {
+                        UIPasteboard.general.setItems(
+                            [[UTType.utf8PlainText.identifier: code]],
+                            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
+                    } else {
+                        UIPasteboard.general.string = code
+                    }
+                }
+                if !isSecret {
+                    ShareLink(item: state.code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
+                }
             }
             .disabled(state.code == nil)
             if let onScan {
@@ -107,10 +121,18 @@ struct AddSecondDeviceView: View {
             title: "Link a Device",
             footer: state == .finished
                 ? "Transfer finished. The new device is ready."
-                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends.",
-            state: state
+                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends. Anyone with this code gets your profile, chats and keys.",
+            state: state, isSecret: true
         )
         .task {
+            do {
+                try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
+                // Left the screen during the prompt: no transfer may start after its cleanup ran.
+                try Task.checkCancellation()
+            } catch {
+                state = .failed(error.localizedDescription)
+                return
+            }
             // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
             async let qr: Void = { @MainActor in
                 // A code or error that arrives after the transfer ended is ignored.

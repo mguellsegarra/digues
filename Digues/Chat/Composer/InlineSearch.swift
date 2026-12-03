@@ -55,9 +55,6 @@ struct InlinePage: Sendable {
 /// GIFs come from KLIPY or GIPHY: a key typed in Stickers and Emoji settings wins over the built-in ones (Digues.xcconfig), KLIPY
 /// before GIPHY. Pictures come from Openverse, which needs no key. Requests go straight from the device, as the providers require.
 enum InlineSearch {
-    nonisolated static let klipyKeyKey = "klipyAPIKey"
-    nonisolated static let giphyKeyKey = "giphyAPIKey"
-
     enum Provider: Equatable {
         case klipy(String), giphy(String), openverse
     }
@@ -69,9 +66,8 @@ enum InlineSearch {
             func key(_ value: Any?) -> String? {
                 (value as? String)?.trimmingCharacters(in: .whitespaces).nilIfEmpty
             }
-            let defaults = UserDefaults.standard
-            if let klipy = key(defaults.string(forKey: klipyKeyKey)) { return .klipy(klipy) }
-            if let giphy = key(defaults.string(forKey: giphyKeyKey)) { return .giphy(giphy) }
+            if let klipy = key(PrivacyPreferences.klipyKey()) { return .klipy(klipy) }
+            if let giphy = key(PrivacyPreferences.giphyKey()) { return .giphy(giphy) }
             if let klipy = key(Bundle.main.object(forInfoDictionaryKey: "KlipyAPIKey")) { return .klipy(klipy) }
             if let giphy = key(Bundle.main.object(forInfoDictionaryKey: "GiphyAPIKey")) { return .giphy(giphy) }
             return nil
@@ -285,7 +281,6 @@ enum InlineSearch {
     private struct OpenverseResponse: Decodable {
         struct Item: Decodable {
             let id: String
-            let url: URL?
             let thumbnail: URL?
             let width: Double?
             let height: Double?
@@ -309,7 +304,10 @@ enum InlineSearch {
             return InlinePage(results: [], next: nil)
         }
         let results: [InlineResult] = response.results.compactMap { item in
-            guard let file = item.url, let preview = item.thumbnail ?? item.url else { return nil }
+            // Through Openverse's own proxy, full size when sent: the site hosting the original never sees this device.
+            guard let preview = item.thumbnail, preview.host() == "api.openverse.org",
+                let file = URL(string: preview.absoluteString + "?full_size=true")
+            else { return nil }
             return InlineResult(
                 id: item.id, preview: preview, file: file, size: CGSize(width: item.width ?? 0, height: item.height ?? 0))
         }

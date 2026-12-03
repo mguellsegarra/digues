@@ -116,6 +116,8 @@ final class QRCodeSheetController: NSViewController {
         saveButton.bezelStyle = .push
         saveButton.target = self
         saveButton.action = #selector(saveQRImage)
+        // A saved picture of the link code would unlock the profile for as long as it is kept.
+        if case .linkDevice = mode { saveButton.isHidden = true }
 
         scanButton.title = String(localized: "Scan QR Code…")
         scanButton.image = NSImage(systemSymbolName: "qrcode.viewfinder", accessibilityDescription: nil)
@@ -223,6 +225,16 @@ final class QRCodeSheetController: NSViewController {
                 }
                 applyState()
             case .linkDevice:
+                do {
+                    try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
+                    // Closed during the prompt: no transfer may start after its cleanup ran.
+                    try Task.checkCancellation()
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    state = .failed(error.localizedDescription)
+                    applyState()
+                    return
+                }
                 // provide_backup blocks until transfer finishes; get_backup_qr returns once the QR is ready.
                 async let qrFetch: Void = { @MainActor [weak self] in
                     guard let self else { return }
@@ -297,14 +309,29 @@ final class QRCodeSheetController: NSViewController {
                 ? String(localized: "Transfer finished. The new device is ready.")
                 : String(
                     localized:
-                        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this window open until the transfer ends."
+                        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this window open until the transfer ends. Anyone with this code gets your profile, chats and keys."
                 )
         }
     }
 
     @objc private func copyCode() {
         guard let code = state.code else { return }
-        SystemActions.copy(code)
+        if case .linkDevice = mode {
+            // The code unlocks the whole profile: kept off other devices and out of clipboard history.
+            let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+            NSPasteboard.general.prepareForNewContents(with: .currentHostOnly)
+            NSPasteboard.general.declareTypes([.string, concealed], owner: nil)
+            NSPasteboard.general.setString(code, forType: .string)
+            NSPasteboard.general.setString("", forType: concealed)
+            let copy = NSPasteboard.general.changeCount
+            Task {
+                // Gone after two minutes, unless something else was copied since.
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+                if NSPasteboard.general.changeCount == copy { NSPasteboard.general.clearContents() }
+            }
+        } else {
+            SystemActions.copy(code)
+        }
         copyButton.title = String(localized: "Copied")
         copyFeedbackTask?.cancel()
         copyFeedbackTask = Task { [weak self] in

@@ -56,6 +56,10 @@ struct StickerLibraryTests {
         for name in ["Cats__😺__a.gif", "loose.png", "notes.txt"] {
             try Data([1]).write(to: download.appending(path: name))
         }
+        // A pack must not smuggle in a link to one of the app's own files.
+        let secret = root.appending(path: "secret.plist")
+        try Data([1]).write(to: secret)
+        try FileManager.default.createSymbolicLink(at: download.appending(path: "Cats__😺__trap.png"), withDestinationURL: secret)
         let library = StickerLibrary(directory: root.appending(path: "Library"), defaults: try Self.defaults())
 
         #expect(await library.importFiles([download], into: "Imported") == 2)

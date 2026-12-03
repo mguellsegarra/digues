@@ -45,27 +45,35 @@ struct SettingsAndSidebarTests {
     @Test func privacyAndNotificationPreferencesRoundTrip() throws {
         let suite = "SettingsAndSidebarTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            PrivacyPreferences.setKlipyKey("", in: defaults, service: suite)
+            PrivacyPreferences.setGiphyKey("", in: defaults, service: suite)
+        }
 
         #expect(!PrivacyPreferences.linkPreviewsEnabled(in: defaults))
-        #expect(PrivacyPreferences.klipyKey(in: defaults).isEmpty)
-        #expect(PrivacyPreferences.giphyKey(in: defaults).isEmpty)
+        #expect(PrivacyPreferences.klipyKey(in: defaults, service: suite).isEmpty)
+        // A key an older version kept in the defaults moves to the Keychain.
+        defaults.set("old-giphy", forKey: PrivacyPreferences.giphyKeyKey)
+        #expect(PrivacyPreferences.giphyKey(in: defaults, service: suite) == "old-giphy")
+        #expect(defaults.string(forKey: PrivacyPreferences.giphyKeyKey) == nil)
         #expect(NotificationPreferences.isEnabled(in: defaults))
         #expect(NotificationPreferences.showsPreview(in: defaults))
         #expect(NotificationPreferences.playsSound(in: defaults))
         #expect(NotificationPreferences.showsBadge(in: defaults))
 
         PrivacyPreferences.setLinkPreviewsEnabled(true, in: defaults)
-        PrivacyPreferences.setKlipyKey("k-123", in: defaults)
-        PrivacyPreferences.setGiphyKey("g-456", in: defaults)
+        PrivacyPreferences.setKlipyKey("k-123", in: defaults, service: suite)
+        PrivacyPreferences.setGiphyKey("g-456", in: defaults, service: suite)
         NotificationPreferences.setEnabled(false, in: defaults)
         NotificationPreferences.setShowsPreview(false, in: defaults)
         NotificationPreferences.setPlaysSound(false, in: defaults)
         NotificationPreferences.setShowsBadge(false, in: defaults)
 
         #expect(PrivacyPreferences.linkPreviewsEnabled(in: defaults))
-        #expect(PrivacyPreferences.klipyKey(in: defaults) == "k-123")
-        #expect(PrivacyPreferences.giphyKey(in: defaults) == "g-456")
+        #expect(PrivacyPreferences.klipyKey(in: defaults, service: suite) == "k-123")
+        #expect(PrivacyPreferences.giphyKey(in: defaults, service: suite) == "g-456")
+        #expect(defaults.string(forKey: PrivacyPreferences.klipyKeyKey) == nil)
         #expect(!NotificationPreferences.isEnabled(in: defaults))
         #expect(!NotificationPreferences.showsPreview(in: defaults))
         #expect(!NotificationPreferences.playsSound(in: defaults))

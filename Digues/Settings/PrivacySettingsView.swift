@@ -6,6 +6,8 @@ struct PrivacySettingsView: View {
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     @AppStorage(PastedLinkCleaner.preferenceKey) private var cleanPastedLinks = false
+    @AppStorage(CallConnection.relayOnlyKey) private var relayCalls = false
+    @AppStorage(PrivacyCover.key) private var hidesInAppSwitcher = false
     @Environment(\.diguesTheme) private var theme
 
     @Environment(AppModel.self) private var model
@@ -49,6 +51,16 @@ struct PrivacySettingsView: View {
             // Turning either off stops what is loading; the composer and the chats start again on their own.
             .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
+            Section {
+                Toggle(isOn: $relayCalls) {
+                    row("Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse.")
+                }
+                .tint(theme.list.switchOn)
+                Toggle(isOn: $hidesInAppSwitcher) {
+                    row("Hide in App Switcher", detail: "Blurs your chats when you leave Digues.")
+                }
+                .tint(theme.list.switchOn)
+            }
         }
         .alert("Custom filter list", isPresented: $editingFilter) {
             TextField("URL", text: $filterURL)

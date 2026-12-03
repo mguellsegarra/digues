@@ -7,8 +7,8 @@ struct StickerSettingsView: View {
     var isSheet = false
     @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
     @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
-    @AppStorage(InlineSearch.klipyKeyKey) private var klipyKey = ""
-    @AppStorage(InlineSearch.giphyKeyKey) private var giphyKey = ""
+    @State private var klipyKey = PrivacyPreferences.klipyKey()
+    @State private var giphyKey = PrivacyPreferences.giphyKey()
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
@@ -65,14 +65,16 @@ struct StickerSettingsView: View {
             }
             if !editMode.isEditing {
                 Section {
-                    TextField("KLIPY API Key", text: $klipyKey)
+                    SecureField("KLIPY API Key", text: $klipyKey)
                         .font(DiguesTypography.listRowTitle)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    TextField("GIPHY API Key", text: $giphyKey)
+                        .onChange(of: klipyKey) { _, key in PrivacyPreferences.setKlipyKey(key) }
+                    SecureField("GIPHY API Key", text: $giphyKey)
                         .font(DiguesTypography.listRowTitle)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .onChange(of: giphyKey) { _, key in PrivacyPreferences.setGiphyKey(key) }
                 } header: {
                     Text("GIF Search")
                 } footer: {

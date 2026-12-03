@@ -103,6 +103,108 @@
         }
       }
     },
+    "NSFaceIDUsageDescription" : {
+      "comment" : "Shown when iOS asks for permission",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses Face ID to confirm it is you before it links another device to your profile."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir el Face ID per comprovar que ets tu abans d'enllaçar un altre dispositiu amb el teu perfil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa Face ID para confirmar tu identidad antes de vincular otro dispositivo a tu perfil."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek Face ID erabiltzen du zure identitatea egiaztatzeko beste gailu bat zure profilari estekatu aurretik."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa Face ID para confirmar a túa identidade antes de vincular outro dispositivo ao teu perfil."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues use Face ID entà confirmar era tua identitat abans de vincular un aute dispositiu ath tòn perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise Face ID pour vérifier ton identité avant d’associer un autre appareil à ton profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa Face ID per verificare la tua identità prima di collegare un altro dispositivo al tuo profilo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește Face ID pentru a-ți verifica identitatea înainte de a asocia un alt dispozitiv cu profilul tău."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa o Face ID para confirmar a tua identidade antes de associar outro dispositivo ao teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet Face ID, um deine Identität zu bestätigen, bevor ein weiteres Gerät mit deinem Profil verknüpft wird."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 会在将其他设备关联到你的个人资料前，使用 Face ID 验证你的身份。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは、別のデバイスをプロフィールにリンクする前に、Face IDで本人確認を行います。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує Face ID, щоб перевірити твою особу, перш ніж прив’язати інший пристрій до твого профілю."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует Face ID, чтобы подтвердить твою личность перед привязкой другого устройства к твоему профилю."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 내 프로필에 다른 기기를 연결하기 전에 Face ID로 본인인지 확인합니다."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",

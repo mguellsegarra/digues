@@ -36,6 +36,13 @@ final class ChatStore {
     private let draftDefaults: UserDefaults
     private var recoveryKey: String { "pending-draft.\(accountId).\(chatId)" }
 
+    /// Drops the draft texts a removed profile left waiting for core.
+    static func forgetDrafts(accountId: Int, in defaults: UserDefaults) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("pending-draft.\(accountId).") {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     private struct DraftSource: Codable, Equatable {
         let id: Int
         let digest: Data
@@ -264,7 +271,12 @@ final class ChatStore {
                     text: text, viewtype: image == nil ? nil : "Image", file: image?.file.path,
                     filename: image?.file.lastPathComponent, quotedMessageId: mode?.quotedId))
             if hidesLinkPreview { LinkPreviewStore.setHidden(true, accountId: accountId, messageId: id, in: linkPreviewDefaults) }
-            rowKeys[id] = pendingId
+            if messages.contains(where: { $0.id == id }) {
+                // A load already shows the sent message: the pending row goes now, so no two rows share a key.
+                messages.removeAll { $0.id == pendingId }
+            } else {
+                rowKeys[id] = pendingId
+            }
             sentIds[pendingId] = id
             await showSent(id, replacing: pendingId)
             await removeDraft()

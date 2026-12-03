@@ -13,6 +13,7 @@ struct DiguesApp: App {
                 .environment(appearance)
                 .task {
                     model.screens.appearance = appearance
+                    await AttachmentExport.sweep()
                     await appearance.prepareWallpapers()
                     await model.start()
                     guard case .ready = model.phase else { return }
@@ -22,7 +23,10 @@ struct DiguesApp: App {
                     }.value
                 }
                 // initial: a launch straight into the foreground has no later change to report.
-                .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhaseChanged(phase) }
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    model.scenePhaseChanged(phase)
+                    PrivacyCover.update(active: phase == .active)
+                }
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { await model.backgroundRefresh() }
     }

@@ -22,7 +22,7 @@ extension AppModel {
         // iOS gives a refresh task about 30 s; core stops by itself after the timeout.
         _ = try? await client.request("background_fetch", [20.0], as: CoreNull.self)
         // iOS suspends the app when this returns; the notifications of what was fetched must be posted by then.
-        while let post = notificationPosts.values.first { await post.value }
+        await notificationQueue?.value
     }
 
     /// Same initials and colours as the chat list, for chats without a photo.

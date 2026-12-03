@@ -286,17 +286,31 @@ struct SettingsView: View {
 
     private func setPhoto(_ item: PhotosPickerItem) async {
         photo = nil
-        guard let data = try? await item.loadTransferable(type: Data.self),
-            let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9)
-        else { return }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")
-        guard (try? jpeg.write(to: url)) != nil else { return }
-        // Core copies the file into its blob dir and scales it.
-        try? await client.setConfig(accountId: accountId, key: "selfavatar", value: url.path)
-        try? FileManager.default.removeItem(at: url)
-        let saved = try? await client.getContact(accountId: accountId, contactId: 1)
-        profile.avatar = saved?.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
+        guard let data = try? await item.loadTransferable(type: Data.self), let url = await Self.writeAvatar(data) else {
+            return
+        }
+        do {
+            // Core copies the file into its blob dir and scales it.
+            try await client.setConfig(accountId: accountId, key: "selfavatar", value: url.path)
+            await Self.remove(url)
+        } catch {
+            await Self.remove(url)
+            saveError = String(localized: "Couldn't save your profile: \(error.localizedDescription)")
+            return
+        }
+        // A failed read keeps the picture shown; the next load brings the new one.
+        guard let saved = try? await client.getContact(accountId: accountId, contactId: 1) else { return }
+        profile.avatar = saved.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
     }
+
+    @concurrent private static func writeAvatar(_ data: Data) async -> URL? {
+        guard let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")
+        do { try jpeg.write(to: url, options: .completeFileProtection) } catch { return nil }
+        return url
+    }
+
+    @concurrent private static func remove(_ url: URL) async { try? FileManager.default.removeItem(at: url) }
 }
 
 /// One settings row: 30pt squircle icon, 17pt title, optional detail value.

@@ -396,6 +396,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages and for calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Digues turns voice messages into text on your iPhone. The audio never leaves the device.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Digues shows your photos and videos so you can send them.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Digues uses Face ID to confirm it is you before it links another device to your profile.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -437,6 +438,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages and for calls.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "Digues turns voice messages into text on your iPhone. The audio never leaves the device.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Digues shows your photos and videos so you can send them.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Digues uses Face ID to confirm it is you before it links another device to your profile.";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

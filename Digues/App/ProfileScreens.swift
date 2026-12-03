@@ -32,6 +32,9 @@ final class ProfileScreens {
         if let files { VoiceTranscripts.shared.forget(under: files) }
         appearance?.settings.forget(accountId: accountId)
         defaults.removeObject(forKey: StickerLibrary.recentKey(accountId))
+        LocationSharing.shared.forget(accountId: accountId)
+        if webxdcDock.minimized.contains(where: { $0.accountId == accountId }) { webxdcDock.reset() }
+        WebxdcStore.shared.forget(accountId: accountId)
     }
 }
 

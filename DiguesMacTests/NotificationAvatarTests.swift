@@ -33,6 +33,8 @@ struct NotificationAvatarTests {
         let intent = await AppModel().messageNotificationIntent(for: content, accountId: 7, chat: chat, sender: "Anna")
         #expect(intent.speakableGroupName?.spokenPhrase == (profileName.isEmpty ? "Design Team" : "Design Team · Office"))
         #expect(intent.sender?.displayName == "Anna")
+        // The system keeps donations after the message is gone.
+        #expect(intent.content == nil)
         #expect(intent.conversationIdentifier == content.threadIdentifier)
         #expect(intent.recipients?.contains { $0.personHandle?.value == "me-7" } == true)
 

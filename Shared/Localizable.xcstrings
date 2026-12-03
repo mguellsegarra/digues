@@ -72173,100 +72173,6 @@
         }
       }
     },
-    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this window open until the transfer ends." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al dispositiu nou, tria \"Ja tinc un perfil\" i escaneja o enganxa aquest codi. Deixa aquesta finestra oberta fins que acabi la transferència."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass dieses Fenster geöffnet, bis die Übertragung abgeschlossen ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta ventana abierta hasta que termine la transferencia."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu leiho hau irekita transferentzia amaitu arte."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cette fenêtre ouverte jusqu’à la fin du transfert."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta xanela aberta ata que remate a transferencia."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa finestra fino alla fine del trasferimento."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこのウインドウを開いたままにしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 윈도우를 열어 두세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta hièstra dubèrta enquia qu’acabe era transferéncia."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém esta janela aberta até a transferência terminar."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă fereastra deschisă până la finalizarea transferului."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь это окно открытым до завершения переноса."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай це вікно до завершення перенесення."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此窗口打开。"
-          }
-        }
-      }
-    },
     "Open Archived Chats" : {
       "localizations" : {
         "ca" : {
@@ -87663,6 +87569,12 @@
             "value" : "Fletxa"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pfeil"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -87675,22 +87587,16 @@
             "value" : "Gezia"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Frecha"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sageta"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Flèche"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Frecha"
           }
         },
         "it" : {
@@ -87699,10 +87605,22 @@
             "value" : "Freccia"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Săgeată"
+            "value" : "矢印"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "화살표"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sageta"
           }
         },
         "pt" : {
@@ -87711,28 +87629,10 @@
             "value" : "Seta"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pfeil"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "箭头"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "矢印"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Стрілка"
+            "value" : "Săgeată"
           }
         },
         "ru" : {
@@ -87741,10 +87641,16 @@
             "value" : "Стрелка"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "화살표"
+            "value" : "Стрілка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "箭头"
           }
         }
       }
@@ -87755,6 +87661,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Goma"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Radierer"
           }
         },
         "es" : {
@@ -87769,22 +87681,16 @@
             "value" : "Borragoma"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goma"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Goma"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gomme"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goma"
           }
         },
         "it" : {
@@ -87793,10 +87699,22 @@
             "value" : "Gomma"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Radieră"
+            "value" : "消しゴム"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지우개"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Goma"
           }
         },
         "pt" : {
@@ -87805,28 +87723,10 @@
             "value" : "Borracha"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Radierer"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "橡皮擦"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "消しゴム"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Гумка"
+            "value" : "Radieră"
           }
         },
         "ru" : {
@@ -87835,10 +87735,16 @@
             "value" : "Ластик"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지우개"
+            "value" : "Гумка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "橡皮擦"
           }
         }
       }
@@ -87849,6 +87755,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tipus de lletra"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schriftart"
           }
         },
         "es" : {
@@ -87863,22 +87775,16 @@
             "value" : "Letra-tipoa"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tipo de letra"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Poliça"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Police"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tipo de letra"
           }
         },
         "it" : {
@@ -87887,10 +87793,22 @@
             "value" : "Carattere"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Font"
+            "value" : "フォント"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "글꼴"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Poliça"
           }
         },
         "pt" : {
@@ -87899,28 +87817,10 @@
             "value" : "Tipo de letra"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schriftart"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "字体"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フォント"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шрифт"
+            "value" : "Font"
           }
         },
         "ru" : {
@@ -87929,10 +87829,16 @@
             "value" : "Шрифт"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "글꼴"
+            "value" : "Шрифт"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "字体"
           }
         }
       }
@@ -87943,6 +87849,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Retolador"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marker"
           }
         },
         "es" : {
@@ -87957,22 +87869,16 @@
             "value" : "Errotuladorea"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rotulador"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Marcaire"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marqueur"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rotulador"
           }
         },
         "it" : {
@@ -87981,10 +87887,22 @@
             "value" : "Pennarello"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Marker"
+            "value" : "マーカー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마커"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcaire"
           }
         },
         "pt" : {
@@ -87993,28 +87911,10 @@
             "value" : "Marcador"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Marker"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "记号笔"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "マーカー"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Маркер"
           }
         },
         "ru" : {
@@ -88023,10 +87923,16 @@
             "value" : "Маркер"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마커"
+            "value" : "Маркер"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "记号笔"
           }
         }
       }
@@ -88037,6 +87943,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neó"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neon"
           }
         },
         "es" : {
@@ -88051,22 +87963,16 @@
             "value" : "Neoia"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neon"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Neon"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Néon"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neon"
           }
         },
         "it" : {
@@ -88075,7 +87981,19 @@
             "value" : "Neon"
           }
         },
-        "ro" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ネオン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "네온"
+          }
+        },
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neon"
@@ -88087,28 +88005,10 @@
             "value" : "Néon"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neon"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "霓虹"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ネオン"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неон"
           }
         },
         "ru" : {
@@ -88117,10 +88017,16 @@
             "value" : "Неон"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "네온"
+            "value" : "Неон"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "霓虹"
           }
         }
       }
@@ -88131,6 +88037,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Bolígraf"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stift"
           }
         },
         "es" : {
@@ -88145,22 +88057,16 @@
             "value" : "Boligrafoa"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bolígrafo"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estilò"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stylo"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bolígrafo"
           }
         },
         "it" : {
@@ -88169,10 +88075,22 @@
             "value" : "Penna"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pix"
+            "value" : "ペン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "펜"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estilò"
           }
         },
         "pt" : {
@@ -88181,28 +88099,10 @@
             "value" : "Caneta"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Stift"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "画笔"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ペン"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ручка"
+            "value" : "Pix"
           }
         },
         "ru" : {
@@ -88211,10 +88111,16 @@
             "value" : "Ручка"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "펜"
+            "value" : "Ручка"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "画笔"
           }
         }
       }
@@ -88225,6 +88131,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gruix"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Strichstärke"
           }
         },
         "es" : {
@@ -88239,22 +88151,16 @@
             "value" : "Lodiera"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Grosor"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Espessor"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Épaisseur"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Grosor"
           }
         },
         "it" : {
@@ -88263,10 +88169,22 @@
             "value" : "Spessore"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Grosime"
+            "value" : "太さ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두께"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Espessor"
           }
         },
         "pt" : {
@@ -88275,28 +88193,10 @@
             "value" : "Espessura"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Strichstärke"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粗细"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "太さ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Товщина"
+            "value" : "Grosime"
           }
         },
         "ru" : {
@@ -88305,10 +88205,716 @@
             "value" : "Толщина"
           }
         },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Товщина"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "粗细"
+          }
+        }
+      }
+    },
+    "Always Relay Calls" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trucades sempre amb retransmissor"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anrufe immer über ein Relay leiten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Always Relay Calls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar siempre un repetidor para las llamadas"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bideratu deiak beti errele baten bidez"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours faire passer les appels par un relais"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar sempre un servidor de retransmisión nas chamadas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa sempre un relay per le chiamate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通話に常にリレーを使用"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "두께"
+            "value" : "통화 시 항상 릴레이 사용"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar tostemp un servidor de retransmission entàs trucades"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar sempre um retransmissor nas chamadas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folosește întotdeauna un releu pentru apeluri"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Всегда использовать ретранслятор для звонков"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Завжди використовувати ретранслятор для викликів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "始终通过中继服务器通话"
+          }
+        }
+      }
+    },
+    "Blurs your chats when you leave Digues." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desenfoca els xats quan surts de Digues."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt deine Chats unscharf an, wenn du Digues verlässt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blurs your chats when you leave Digues."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difumina tus chats cuando sales de Digues."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesetik irteten zarenean, zure txatak lausotzen ditu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Floute tes discussions quand tu quittes Digues."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desenfoca as túas conversas cando saes de Digues."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sfoca le tue chat quando esci da Digues."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesを離れるとチャットにぼかしをかけます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues에서 나가면 채팅 내용이 흐리게 표시됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Difumine es tues convèrses quan gesses de Digues."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desfoca as tuas conversas quando sais do Digues."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estompează conversațiile când ieși din Digues."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Размывает содержимое чатов, когда ты выходишь из Digues."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Розмиває твої чати, коли ти виходиш із Digues."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "离开 Digues 时模糊显示你的聊天内容。"
+          }
+        }
+      }
+    },
+    "Hide in App Switcher" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amaga els xats al selector d'apps"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Im App-Umschalter ausblenden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide in App Switcher"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar en el selector de apps"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezkutatu aplikazio-aldatzailean"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer dans le sélecteur d’apps"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agochar no selector de aplicacións"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nascondi nello switcher applicazioni"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アプリスイッチャーで非表示にする"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "앱 전환기에서 숨기기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amagar en selector d’aplicacions"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ocultar no seletor de aplicações"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ascunde în comutatorul de aplicații"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скрывать в переключателе приложений"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Приховувати в перемикачі програм"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 App 切换器中隐藏"
+          }
+        }
+      }
+    },
+    "Link a new device to this profile" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per enllaçar un dispositiu nou amb aquest perfil"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein neues Gerät mit diesem Profil verknüpfen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Link a new device to this profile"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular un nuevo dispositivo a este perfil"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estekatu gailu berri bat profil honi"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Associer un nouvel appareil à ce profil"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular un novo dispositivo a este perfil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Collega un nuovo dispositivo a questo profilo"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロフィールに新しいデバイスをリンク"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로필에 새 기기 연결"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vincular un nau dispositiu ad aguest perfil"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Associar um novo dispositivo a este perfil"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asociază un dispozitiv nou cu acest profil"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Привязать новое устройство к этому профилю"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Прив’язати новий пристрій до цього профілю"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将新设备关联到此个人资料"
+          }
+        }
+      }
+    },
+    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends. Anyone with this code gets your profile, chats and keys." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dispositiu nou, tria \"Ja tinc un perfil\" i escaneja o enganxa aquest codi. Deixa aquesta pantalla oberta fins que acabi la transferència. Amb aquest codi, qualsevol persona té accés complet al teu perfil, als teus xats i a les teves claus."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass diesen Bildschirm geöffnet, bis die Übertragung abgeschlossen ist. Wer diesen Code hat, erhält Zugriff auf dein Profil, deine Chats und deine Schlüssel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends. Anyone with this code gets your profile, chats and keys."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta pantalla abierta hasta que termine la transferencia. Cualquiera que tenga este código tendrá acceso a tu perfil, tus chats y tus claves."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu pantaila hau irekita transferentzia amaitu arte. Kode hau duen edonork zure profila, txatak eta gakoak eskuratu ahal izango ditu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cet écran ouvert jusqu’à la fin du transfert. Toute personne qui possède ce code aura accès à ton profil, à tes discussions et à tes clés."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta pantalla aberta ata que remate a transferencia. Calquera persoa que teña este código terá acceso ao teu perfil, ás túas conversas e ás túas chaves."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa schermata fino alla fine del trasferimento. Chiunque abbia questo codice avrà accesso al tuo profilo, alle tue chat e alle tue chiavi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこの画面を開いたままにしてください。このコードを持っている人は誰でも、あなたのプロフィール、チャット、鍵にアクセスできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 화면을 열어 두세요. 이 코드가 있는 사람은 누구나 내 프로필, 채팅 및 키에 접근할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta pantalha dubèrta enquia qu’acabe era transferéncia. Qui age aguest còdi aurà accès ath tòn perfil, as tues convèrses e as tues claus."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém este ecrã aberto até a transferência terminar. Quem tiver este código terá acesso ao teu perfil, às tuas conversas e às tuas chaves."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă ecranul deschis până la finalizarea transferului. Oricine are acest cod va avea acces la profilul, conversațiile și cheile tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь этот экран открытым до завершения переноса. Любой, у кого есть этот код, получит доступ к твоему профилю, чатам и ключам."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай цей екран до завершення перенесення. Кожен, хто має цей код, отримає доступ до твого профілю, чатів і ключів."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此屏幕打开。任何持有此代码的人都能访问你的个人资料、聊天记录和密钥。"
+          }
+        }
+      }
+    },
+    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this window open until the transfer ends. Anyone with this code gets your profile, chats and keys." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dispositiu nou, tria \"Ja tinc un perfil\" i escaneja o enganxa aquest codi. Deixa aquesta finestra oberta fins que acabi la transferència. Amb aquest codi, qualsevol persona té accés complet al teu perfil, als teus xats i a les teves claus."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass dieses Fenster geöffnet, bis die Übertragung abgeschlossen ist. Wer diesen Code hat, erhält Zugriff auf dein Profil, deine Chats und deine Schlüssel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this window open until the transfer ends. Anyone with this code gets your profile, chats and keys."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta ventana abierta hasta que termine la transferencia. Cualquiera que tenga este código tendrá acceso a tu perfil, tus chats y tus claves."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu leiho hau irekita transferentzia amaitu arte. Kode hau duen edonork zure profila, txatak eta gakoak eskuratu ahal izango ditu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cette fenêtre ouverte jusqu’à la fin du transfert. Toute personne qui possède ce code aura accès à ton profil, à tes discussions et à tes clés."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta xanela aberta ata que remate a transferencia. Calquera persoa que teña este código terá acceso ao teu perfil, ás túas conversas e ás túas chaves."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa finestra fino alla fine del trasferimento. Chiunque abbia questo codice avrà accesso al tuo profilo, alle tue chat e alle tue chiavi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこのウインドウを開いたままにしてください。このコードを持っている人は誰でも、あなたのプロフィール、チャット、鍵にアクセスできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 윈도우를 열어 두세요. 이 코드가 있는 사람은 누구나 내 프로필, 채팅 및 키에 접근할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta hièstra dubèrta enquia qu’acabe era transferéncia. Qui age aguest còdi aurà accès ath tòn perfil, as tues convèrses e as tues claus."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém esta janela aberta até a transferência terminar. Quem tiver este código terá acesso ao teu perfil, às tuas conversas e às tuas chaves."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă fereastra deschisă până la finalizarea transferului. Oricine are acest cod va avea acces la profilul, conversațiile și cheile tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь это окно открытым до завершения переноса. Любой, у кого есть этот код, получит доступ к твоему профилю, чатам и ключам."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай це вікно до завершення перенесення. Кожен, хто має цей код, отримає доступ до твого профілю, чатів і ключів."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此窗口打开。任何持有此代码的人都能访问你的个人资料、聊天记录和密钥。"
+          }
+        }
+      }
+    },
+    "Your reply was saved as a draft." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'ha desat la teva resposta com a esborrany."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Antwort wurde als Entwurf gesichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your reply was saved as a draft."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu respuesta se ha guardado como borrador."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure erantzuna zirriborro gisa gorde da."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ta réponse a été enregistrée comme brouillon."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardouse a túa resposta como borrador."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La tua risposta è stata salvata come bozza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返信を下書きとして保存しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "답장을 초안으로 저장했습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’a sauvat era tua responsa coma borrolhon."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A tua resposta foi guardada como rascunho."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Răspunsul tău a fost salvat ca ciornă."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твой ответ сохранён как черновик."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твою відповідь збережено як чернетку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的回复已存为草稿。"
           }
         }
       }
@@ -88779,6 +89385,106 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不会收到新消息，你发送的消息会等到恢复在线后再发出。"
+          }
+        }
+      }
+    },
+    "The other person won't see your IP address. Calls may sound worse." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’altra persona no veurà la teva adreça IP. Les trucades es poden sentir pitjor."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Gegenüber kann deine IP-Adresse nicht sehen. Die Tonqualität kann sich verschlechtern."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The other person won't see your IP address. Calls may sound worse."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La otra persona no verá tu dirección IP. Puede que las llamadas se oigan peor."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beste pertsonak ez du zure IP helbidea ikusiko. Baliteke deien soinu-kalitatea okerragoa izatea."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’autre personne ne verra pas ton adresse IP. La qualité du son peut diminuer."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A outra persoa non verá o teu enderezo IP. Pode que as chamadas se escoiten peor."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’altra persona non vedrà il tuo indirizzo IP. La qualità audio potrebbe peggiorare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通話相手にはあなたのIPアドレスが表示されません。通話の音質が低下することがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "통화 상대방에게 내 IP 주소가 표시되지 않습니다. 통화 음질이 떨어질 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era auta persona non veirà era tua adreça IP. Eth son des trucades pòt èster pejor."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A outra pessoa não verá o teu endereço IP. A qualidade do som pode diminuir."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cealaltă persoană nu îți va vedea adresa IP. Calitatea sunetului poate scădea."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Собеседник не увидит твой IP-адрес. Качество звука может снизиться."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Співрозмовник не побачить твоєї IP-адреси. Якість звуку може погіршитися."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "对方看不到你的 IP 地址。通话音质可能会下降。"
           }
         }
       }

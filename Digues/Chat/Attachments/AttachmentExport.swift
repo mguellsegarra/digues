@@ -23,16 +23,40 @@ enum AttachmentExport {
         return (base.isEmpty ? "file" : base) + "." + ext
     }
 
-    /// A fresh path in its own folder, so equal names never collide.
+    private static var outgoing: URL {
+        FileManager.default.temporaryDirectory.appending(path: "outgoing", directoryHint: .isDirectory)
+    }
+
+    /// A fresh path in its own folder, so equal names never collide. Only the last component of `filename` is used.
     static func privateURL(filename: String) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appending(path: "outgoing/\(UUID().uuidString)", directoryHint: .isDirectory)
+        let name = (filename as NSString).lastPathComponent
+        let dir = outgoing.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir.appending(path: filename)
+        return dir.appending(path: [".", "..", "", "/"].contains(name) ? "file" : name)
+    }
+
+    /// Core keeps its own copy of a sent file, so the private one goes (it may be an original with its location).
+    @concurrent static func discard(_ items: [OutgoingAttachment]) async {
+        for item in items {
+            let folder = item.url.deletingLastPathComponent()
+            guard folder.deletingLastPathComponent().standardizedFileURL == outgoing.standardizedFileURL else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// Copies left by a send that never finished, from an earlier launch.
+    @concurrent static func sweep() async {
+        try? FileManager.default.removeItem(at: outgoing)
+    }
+
+    /// A camera photo, encoded off the main actor.
+    @concurrent static func write(_ image: UIImage) async throws -> OutgoingAttachment {
+        guard let data = image.jpegData(compressionQuality: 0.9) else { throw ExportError.noData }
+        return try await write(data, type: .jpeg, asFile: false)
     }
 
     /// A document-picker file, always sent as a file (the File tab).
-    static func copyDocument(_ url: URL) throws -> OutgoingAttachment {
+    @concurrent static func copyDocument(_ url: URL) async throws -> OutgoingAttachment {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let target = try privateURL(filename: url.lastPathComponent)

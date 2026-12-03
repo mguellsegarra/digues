@@ -1,6 +1,7 @@
 import Chatmail
 import Foundation
 import UIKit
+import WebKit
 
 /// What core says about a webxdc instance (`get_webxdc_info`), camelCase like the rest of the API.
 struct WebxdcInfo: Decodable, Sendable, Equatable {
@@ -18,6 +19,9 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
 
     /// A document app shows the document's name, like a title in the app switcher.
     var title: String { document.flatMap { $0.isEmpty ? nil : $0 } ?? name }
+
+    /// Each instance gets its own origin, so apps never share storage.
+    nonisolated static func host(accountId: Int, messageId: Int) -> String { "acc\(accountId)-msg\(messageId).localhost" }
 }
 
 /// Info and icons of the webxdc messages seen so far, so a bubble's first frame never waits for core.
@@ -43,6 +47,41 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         self.client = client
         self.events = events
         token = events.register { [weak self] in self?.handle($0) }
+        // Apps once kept their storage in the shared default store, where a removed profile's data stayed.
+        if !UserDefaults.standard.bool(forKey: "webxdcSharedStoreCleared") {
+            Task {
+                await WKWebsiteDataStore.default().removeData(
+                    ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+                UserDefaults.standard.set(true, forKey: "webxdcSharedStoreCleared")
+            }
+        }
+    }
+
+    /// Each app keeps its storage in its own store, removed with its message or its profile.
+    nonisolated static func dataStore(accountId: Int, messageId: Int) -> UUID {
+        UUID(uuidString: storePrefix(accountId: accountId) + String(format: "4000-8000-%012llX", Int64(messageId))) ?? UUID()
+    }
+
+    private nonisolated static func storePrefix(accountId: Int) -> String {
+        String(format: "D16E5000-%04X-", min(max(accountId, 0), 0xFFFF))
+    }
+
+    func forget(accountId: Int) {
+        infos = infos.filter { $0.key.accountId != accountId }
+        icons = icons.filter { $0.key.accountId != accountId }
+        Task {
+            let prefix = Self.storePrefix(accountId: accountId)
+            for id in await WKWebsiteDataStore.allDataStoreIdentifiers where id.uuidString.hasPrefix(prefix) {
+                await Self.removeStore(id)
+            }
+        }
+    }
+
+    /// Empties the store instead of deleting it: deleting waits for as long as a page of it stays open.
+    // shortcut: each emptied store keeps an empty folder, sweep unused ones at launch if they ever pile up.
+    static func removeStore(_ id: UUID) async {
+        await WKWebsiteDataStore(forIdentifier: id).removeData(
+            ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
     }
 
     func info(accountId: Int, messageId: Int) -> WebxdcInfo? { infos[Key(accountId: accountId, messageId: messageId)] }
@@ -65,10 +104,17 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         }
     }
 
-    /// A summary or name change reaches core as a message change on the instance.
+    /// A summary or name change reaches core as a message change on the instance; a deleted one takes its storage.
     private func handle(_ event: CoreEvent) {
-        guard event.kind == .msgsChanged, let messageId = event.msgId else { return }
+        guard let messageId = event.msgId else { return }
         let key = Key(accountId: event.contextId, messageId: messageId)
+        if event.kind == .unknown("MsgDeleted") {
+            infos[key] = nil
+            icons[key] = nil
+            Task { await Self.removeStore(Self.dataStore(accountId: key.accountId, messageId: messageId)) }
+            return
+        }
+        guard event.kind == .msgsChanged else { return }
         guard infos[key] != nil else { return }
         Task { await load(accountId: key.accountId, messageId: key.messageId) }
     }

@@ -12,7 +12,7 @@ import WebKit
     private let events: EventDispatcher
     let accountId: Int
     let messageId: Int
-    fileprivate var archiveHost: String { "acc\(accountId)-msg\(messageId).localhost" }
+    fileprivate var archiveHost: String { WebxdcInfo.host(accountId: accountId, messageId: messageId) }
     private let href: String?
     private let theme: DiguesTheme
     let model: WebxdcRunnerModel
@@ -20,6 +20,8 @@ import WebKit
     /// Built on first use: a configuration is copied when the view is created, so the scheme handler goes in now.
     private lazy var webView: WKWebView = {
         let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore(
+            forIdentifier: WebxdcStore.dataStore(accountId: accountId, messageId: messageId))
         config.setURLSchemeHandler(WebxdcSchemeHandler(self), forURLScheme: Self.scheme)
         config.mediaTypesRequiringUserActionForPlayback = []
         config.allowsInlineMediaPlayback = true
@@ -36,7 +38,12 @@ import WebKit
     private var schemeTasks: [ObjectIdentifier: Task<Void, Never>] = [:]
     /// Files already read from the archive, for the page's lifetime: scripts and images are asked for again and again.
     private var files: [String: Data] = [:]
-    private var lastUpdateSent = Date.distantPast
+    /// A minimized app stays in memory, so its file cache has a budget.
+    private var filesSize = 0
+    private static let filesBudget = 32 * 1024 * 1024
+    /// Status updates go to core one at a time, in the order the app sent them.
+    private var pendingUpdates: [String] = []
+    private var updateTask: Task<Void, Never>?
 
     init(
         client: any CoreClient, events: EventDispatcher, accountId: Int, messageId: Int, href: String?, chatName: String,
@@ -73,6 +80,7 @@ import WebKit
     isolated deinit {
         if let eventToken { events.unregister(eventToken) }
         startTask?.cancel()
+        updateTask?.cancel()
         for task in schemeTasks.values { task.cancel() }
     }
 
@@ -85,7 +93,7 @@ import WebKit
                 model: model, minimize: { [weak self] in self?.minimize() },
                 close: { [weak self] in self?.dismiss(animated: true) },
                 reload: { [weak self] in self?.reload() },
-                openSource: { UIApplication.shared.open($0) }
+                openSource: { [weak self] in self?.confirmOpen($0) }
             )
             .environment(\.diguesTheme, theme))
         header.view.backgroundColor = .clear
@@ -202,6 +210,7 @@ import WebKit
     private func reload() {
         loadGeneration += 1
         files.removeAll()
+        filesSize = 0
         webView.alpha = 0
         model.isLoaded = false
         splash.view.isHidden = false
@@ -246,7 +255,7 @@ import WebKit
                 headers["Content-Security-Policy"] = """
                     default-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; \
                     script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' data: blob:; \
-                    img-src 'self' data: blob:; media-src 'self' data: blob:
+                    img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'
                     """
             }
             guard
@@ -274,7 +283,10 @@ import WebKit
         guard let data = try? await client.webxdcBlob(accountId: accountId, messageId: messageId, path: path) else {
             return (nil, type)
         }
-        files[path] = data
+        if filesSize + data.count <= Self.filesBudget {
+            files[path] = data
+            filesSize += data.count
+        }
         return (data, type)
     }
 
@@ -293,10 +305,19 @@ import WebKit
     fileprivate func receive(_ handler: WebxdcBridge.Handler, body: String) {
         switch handler {
         case .sendStatusUpdate:
-            // core drops an update that is too large or too frequent for the app's declared limits, so just forward.
-            Task { [self] in
-                _ = try? await client.request(
-                    "send_webxdc_status_update", [accountId, messageId, body, nil as String?], as: Int?.self)
+            // shortcut: an app that floods updates loses those past 500 or 16 MB queued; core limits the rate anyway.
+            let queued = pendingUpdates.reduce(body.utf8.count) { $0 + $1.utf8.count }
+            guard pendingUpdates.count < 500, queued <= 16 * 1024 * 1024 else { return }
+            pendingUpdates.append(body)
+            guard updateTask == nil else { return }
+            updateTask = Task { [self] in
+                while !pendingUpdates.isEmpty, !Task.isCancelled {
+                    let update = pendingUpdates.removeFirst()
+                    // core drops an update that is too large or too frequent for the app's declared limits; the next goes on.
+                    _ = try? await client.request(
+                        "send_webxdc_status_update", [accountId, messageId, update, nil as String?], as: Int?.self)
+                }
+                updateTask = nil
             }
         case .sendToChat:
             share(body)
@@ -308,10 +329,14 @@ import WebKit
         let name: String?
         let base64: String?
 
+        /// About 64 MB once decoded.
+        static let base64Limit = 88 * 1024 * 1024
+
         @concurrent func prepareFile() async throws -> URL? {
             guard let name else { return nil }
             let filename = (name as NSString).lastPathComponent
-            guard !["", "/", ".", ".."].contains(filename), let base64, let data = Data(base64Encoded: base64)
+            guard let base64, base64.utf8.count <= Self.base64Limit else { throw CocoaError(.fileReadTooLarge) }
+            guard !["", "/", ".", ".."].contains(filename), let data = Data(base64Encoded: base64)
             else { throw CocoaError(.fileReadCorruptFile) }
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
@@ -329,7 +354,7 @@ import WebKit
             let payload = try? JSONDecoder().decode(SharePayload.self, from: Data(json.utf8)),
             payload.name != nil || payload.text?.isEmpty == false
         else { return }
-        guard payload.name != nil else { return pickChat(payload) }
+        // The app wrote the text, so the user reads it before it goes out in their name.
         let sheet = UIAlertController(title: payload.name, message: payload.text, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Forward to…"), style: .default) { _ in self.pickChat(payload) })
         sheet.addAction(
@@ -359,10 +384,10 @@ import WebKit
                         data: MessageData(
                             text: payload.text, viewtype: file == nil ? nil : "File", file: file?.path,
                             filename: file?.lastPathComponent))
-                } else if let file {
-                    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                } else if let item: Any = file ?? payload.text {
+                    let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
                     sheet.completionWithItemsHandler = { _, _, _, _ in
-                        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+                        if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
                     }
                     sheet.popoverPresentationController?.sourceView = view
                     present(sheet, animated: true)
@@ -448,7 +473,9 @@ extension WebxdcViewController: WKNavigationDelegate, WKUIDelegate {
         case Self.scheme:
             decisionHandler(url.host == archiveHost ? .allow : .cancel)
         case "about", "blob", "data":
-            decisionHandler(.allow)
+            // A data: page in the main frame would run without the app's Content-Security-Policy.
+            let mainFrame = navigationAction.targetFrame?.isMainFrame == true
+            decisionHandler(mainFrame && url.scheme?.lowercased() == "data" ? .cancel : .allow)
         case "http", "https":
             decisionHandler(.cancel)
             confirmOpen(url)

@@ -32,12 +32,15 @@ final class CallConnection: NSObject {
         return RTCPeerConnectionFactory()
     }()
 
+    static let relayOnlyKey = "callsRelayOnly"
+
     init(iceServers: [IceServer], video: Bool) {
         isCameraOn = video
         remoteVideoEnabled = video
         super.init()
         let config = RTCConfiguration()
-        config.iceTransportPolicy = .all
+        // Relay only: the peer sees the relay's address, never this device's; without a TURN server the call fails.
+        config.iceTransportPolicy = UserDefaults.standard.bool(forKey: Self.relayOnlyKey) ? .relay : .all
         config.bundlePolicy = .maxBundle
         config.iceCandidatePoolSize = 1
         config.iceServers = iceServers.map {

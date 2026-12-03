@@ -90,8 +90,9 @@ enum LinkPreviewStore {
         defaults.set(hidden, forKey: hiddenKey)
     }
 
-    /// Drops the entries of a removed profile.
+    /// Drops the entries of a removed profile, and the shared cache that may hold its links.
     static func forget(accountId: Int, in defaults: UserDefaults) {
+        clearCache()
         guard let hidden = defaults.stringArray(forKey: hiddenKey) else { return }
         defaults.set(hidden.filter { !$0.hasPrefix("\(accountId):") }, forKey: hiddenKey)
     }
@@ -130,9 +131,22 @@ enum LinkPreviewStore {
         isEnabled || UserDefaults.standard.object(forKey: sendEnabledKey) as? Bool ?? true
     }
 
-    /// Stops every running fetch (Privacy settings calls it when previews are turned off).
+    /// Stops every running fetch (Privacy settings calls it when previews are turned off); with both kinds off, the
+    /// stored ones go too.
     static func cancelAll() {
         for task in inFlight.values { task.cancel() }
+        if !canFetch { clearCache() }
+    }
+
+    /// The cache is shared by every profile and names the pages their chats linked to.
+    static func clearCache() {
+        memory.removeAll()
+        failed.removeAll()
+        Task { await removeDirectory() }
+    }
+
+    @concurrent private nonisolated static func removeDirectory() async {
+        try? FileManager.default.removeItem(at: directory)
     }
 
     nonisolated static func key(for url: URL) -> String {
@@ -166,7 +180,7 @@ enum LinkPreviewStore {
     static func load(_ url: URL) async -> LinkPreview? {
         let key = key(for: url)
         if let hit = memory[key] { return hit }
-        guard canFetch, isWeb(url), !failed.contains(key) else { return nil }
+        guard canFetch, isFetchable(url), !failed.contains(key) else { return nil }
         if let running = inFlight[key] { return await running.value }
         let task = Task<LinkPreview?, Never> { await build(url, key: key) }
         inFlight[key] = task
@@ -214,23 +228,87 @@ enum LinkPreviewStore {
         return preview
     }
 
-    private nonisolated static func isWeb(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) }
+    /// https only, and never this device or the local network: a link someone sent must not reach the user's LAN.
+    nonisolated static func isFetchable(_ url: URL) -> Bool {
+        guard url.scheme?.lowercased() == "https",
+            var host = url.host(percentEncoded: false)?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")),
+            !host.isEmpty
+        else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        var v4 = in_addr()
+        if inet_pton(AF_INET, host, &v4) == 1 { return isPublic(v4: UInt32(bigEndian: v4.s_addr)) }
+        var v6 = in6_addr()
+        if inet_pton(AF_INET6, host, &v6) == 1 { return isPublic(v6: withUnsafeBytes(of: v6) { Array($0) }) }
+        // A single label is an intranet name; numeric forms like "127.1" or "0x7f.1" are addresses in disguise.
+        let numeric = host.split(separator: ".").allSatisfy { $0.allSatisfy(\.isNumber) || $0.hasPrefix("0x") }
+        guard host.contains("."), !numeric else { return false }
+        let local = [".local", ".localhost", ".localdomain", ".internal", ".lan", ".home", ".home.arpa", ".intranet", ".corp"]
+        return !local.contains { host.hasSuffix($0) }
+    }
+
+    /// A public name can still point at the LAN (DNS rebinding): every address it resolves to must be public too.
+    // shortcut: URLSession resolves again when it connects, so a name that changes in between still gets through;
+    // pinning the checked address would need our own TLS connection.
+    nonisolated static func resolvesPublicly(_ url: URL) -> Bool {
+        guard let host = url.host(percentEncoded: false)?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")) else {
+            return false
+        }
+        var hints = addrinfo()
+        hints.ai_socktype = SOCK_STREAM
+        var list: UnsafeMutablePointer<addrinfo>?
+        guard getaddrinfo(host, nil, &hints, &list) == 0, let first = list else { return false }
+        defer { freeaddrinfo(list) }
+        var found = false
+        for info in sequence(first: first, next: { $0.pointee.ai_next }) {
+            guard let address = info.pointee.ai_addr else { continue }
+            switch Int32(address.pointee.sa_family) {
+            case AF_INET:
+                let v4 = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { $0.pointee.sin_addr.s_addr }
+                guard isPublic(v4: UInt32(bigEndian: v4)) else { return false }
+            case AF_INET6:
+                let v6 = address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { $0.pointee.sin6_addr }
+                guard isPublic(v6: withUnsafeBytes(of: v6) { Array($0) }) else { return false }
+            default:
+                continue
+            }
+            found = true
+        }
+        return found
+    }
+
+    private nonisolated static func isPublic(v4 address: UInt32) -> Bool {
+        let blocked: [(UInt32, UInt32)] = [
+            (0x0000_0000, 8), (0x0A00_0000, 8), (0x6440_0000, 10), (0x7F00_0000, 8), (0xA9FE_0000, 16),
+            (0xAC10_0000, 12), (0xC000_0000, 24), (0xC0A8_0000, 16), (0xC612_0000, 15), (0xE000_0000, 3),
+        ]
+        return !blocked.contains { network, bits in address >> (32 - bits) == network >> (32 - bits) }
+    }
+
+    private nonisolated static func isPublic(v6 bytes: [UInt8]) -> Bool {
+        // IPv4-mapped (::ffff:a.b.c.d) and NAT64 (64:ff9b::a.b.c.d) addresses carry an IPv4 one at the end.
+        let mapped = bytes[0..<10].allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF
+        let nat64 = bytes[0..<12].elementsEqual([0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0])
+        if mapped || nat64 { return isPublic(v4: bytes[12...].reduce(0) { $0 << 8 | UInt32($1) }) }
+        if bytes[0..<15].allSatisfy({ $0 == 0 }) { return false }  // :: and ::1
+        // Unique local fc00::/7, link-local fe80::/10, multicast ff00::/8.
+        return bytes[0] & 0xFE != 0xFC && !(bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80) && bytes[0] != 0xFF
+    }
 
     /// GETs at most `limit` bytes. A page stops at `</head>`; with `whole`, a body over the limit is dropped.
     private nonisolated static func fetch(
         _ url: URL, limit: Int, accepting: (String) -> Bool,
         whole: Bool = false
     ) async -> (Data, URL)? {
-        guard canFetch, isWeb(url) else { return nil }
+        guard canFetch, isFetchable(url), resolvesPublicly(url) else { return nil }
         let task = session.dataTask(with: url)
-        let body = PreviewBody()
+        let body = PreviewBody(limit: limit)
         task.delegate = body
         // Every early exit stops the download.
         defer { task.cancel() }
         /// The response's final URL, if the response is one to read.
         func accepted() -> URL? {
             guard let http = task.response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                let finalURL = http.url, isWeb(finalURL), accepting(http.mimeType?.lowercased() ?? ""),
+                let finalURL = http.url, isFetchable(finalURL), accepting(http.mimeType?.lowercased() ?? ""),
                 !whole || http.expectedContentLength <= limit
             else { return nil }
             return finalURL
@@ -293,14 +371,33 @@ enum LinkPreviewStore {
 private final class PreviewBody: NSObject, URLSessionDataDelegate {
     let chunks: AsyncThrowingStream<Data, any Error>
     private let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+    private let limit: Int
+    /// Touched only from the task's serial delegate queue.
+    private nonisolated(unsafe) var received = 0
 
-    override init() {
+    init(limit: Int) {
+        self.limit = limit
         (chunks, continuation) = AsyncThrowingStream.makeStream()
         super.init()
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
         continuation.yield(data)
+        received += data.count
+        // The reader stops at the limit; past it, nothing more may pile up while it catches up.
+        if received > limit {
+            continuation.finish()
+            dataTask.cancel()
+        }
+    }
+
+    /// A redirect is a new request: it gets the same checks as the first one.
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        let allowed = request.url.map { LinkPreviewStore.isFetchable($0) && LinkPreviewStore.resolvesPublicly($0) } == true
+        completionHandler(allowed ? request : nil)
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

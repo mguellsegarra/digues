@@ -306,7 +306,8 @@ final class CallManager: NSObject {
         pendingRings.insert(ring)
         Task {
             let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
-            guard pendingRings.remove(ring) != nil, let chat, self.call == nil else { return }
+            // A muted chat doesn't ring; core ends the call as missed.
+            guard pendingRings.remove(ring) != nil, let chat, !chat.isMuted, self.call == nil else { return }
             let profile = profileName?(accountId)
             let call = Call(
                 accountId: accountId, chat: chat, direction: .incoming, hasVideo: video, messageId: messageId, offer: offer,
@@ -318,8 +319,12 @@ final class CallManager: NSObject {
                 return
             }
             let update = CXCallUpdate()
-            update.remoteHandle = CXHandle(type: .generic, value: chat.name)
-            update.localizedCallerName = profile.map { "\(chat.name) (\($0))" } ?? chat.name
+            // Without notification previews the lock screen names no one, like a message banner.
+            let caller =
+                NotificationPreferences.showsPreview()
+                ? profile.map { "\(chat.name) (\($0))" } ?? chat.name : String(localized: "Incoming Call")
+            update.remoteHandle = CXHandle(type: .generic, value: caller)
+            update.localizedCallerName = caller
             update.hasVideo = video
             update.supportsHolding = false
             update.supportsGrouping = false

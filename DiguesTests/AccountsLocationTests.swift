@@ -124,5 +124,8 @@ final class AccountsLocationTests {
         let fresh = try await AccountsLocation.open(support: support, group: nil)
         #expect(fresh.accountId == nil)
         #expect(try await fresh.session.client.getAllAccountIds().isEmpty)
+        // The private keys never go into an iCloud or computer backup.
+        let accounts = support.appending(path: "accounts")
+        #expect(try accounts.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
     }
 }

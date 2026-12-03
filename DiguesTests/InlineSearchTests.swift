@@ -72,6 +72,7 @@ struct InlineSearchTests {
             """
         let page = InlineSearch.parseOpenverse(Data(json.utf8), page: 1)
         #expect(page.results.first?.preview.absoluteString == "https://api.openverse.org/v1/images/x/thumb/")
+        #expect(page.results.first?.file.absoluteString == "https://api.openverse.org/v1/images/x/thumb/?full_size=true")
         #expect(page.next == nil)
     }
 }

@@ -197,8 +197,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             let found =
                 (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-                ? (files.enumerator(at: url, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []) : [url]
-            for file in found where imageExtensions.contains(file.pathExtension.lowercased()) {
+                ? (files.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey])?
+                    .compactMap { $0 as? URL } ?? []) : [url]
+            for file in found where imageExtensions.contains(file.pathExtension.lowercased()) && isPlainFile(file) {
                 let name = file.lastPathComponent
                 let target = Sticker(fileName: name)?.fileName ?? [pack, "", name].joined(separator: Sticker.separator)
                 let destination = directory.appending(path: target)
@@ -213,6 +214,12 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             }
         }
         return added
+    }
+
+    /// A link in a downloaded pack could point at any file of the app, which a sent sticker would then carry.
+    nonisolated private static func isPlainFile(_ file: URL) -> Bool {
+        guard let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+        return values.isRegularFile == true && values.isSymbolicLink != true
     }
 
     @concurrent private static func move(_ sticker: Sticker, to parts: [String], in directory: URL) async {
@@ -237,7 +244,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         } catch {
             return []  // no sticker kept yet
         }
-        let stickers = names.compactMap(Sticker.init(fileName:)).sorted { $0.displayName < $1.displayName }
+        // A link imported before the check existed is never shown, so it can't be sent.
+        let stickers = names.filter { isPlainFile(directory.appending(path: $0)) }.compactMap(Sticker.init(fileName:))
+            .sorted { $0.displayName < $1.displayName }
         return Dictionary(grouping: stickers, by: \.pack)
             .map { StickerPack(name: $0.key, stickers: $0.value) }
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }

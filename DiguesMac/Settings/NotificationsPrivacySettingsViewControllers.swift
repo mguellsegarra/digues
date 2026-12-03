@@ -182,8 +182,8 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
             localized:
                 "Previews are generated on this device. To build one, Digues contacts the linked website, which can see your IP address."
         ))
-    private let klipyField = NSTextField()
-    private let giphyField = NSTextField()
+    private let klipyField = NSSecureTextField()
+    private let giphyField = NSSecureTextField()
     private let gifNote = NSTextField(
         wrappingLabelWithString: String(
             localized:

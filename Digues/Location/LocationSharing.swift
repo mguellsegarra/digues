@@ -66,6 +66,13 @@ final class LocationSharing {
         if sessions.isEmpty { stopUpdates() }
     }
 
+    /// A removed profile's chats stop here too; core removed their streams with the profile.
+    func forget(accountId: Int) {
+        sessions = sessions.filter { $0.key.accountId != accountId }
+        save()
+        if sessions.isEmpty { stopUpdates() }
+    }
+
     // MARK: - GPS loop
 
     private var sentLocation: CLLocation?

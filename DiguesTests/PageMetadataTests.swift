@@ -51,4 +51,34 @@ struct PageMetadataTests {
         let script = PageMetadata.parse(html: #"<meta property="og:image" content="javascript:alert(1)">"#, base: base)
         #expect(script.image == nil)
     }
+
+    @Test(arguments: [
+        "https://example.org/a", "https://cafe.be/", "https://1e100.net/", "https://8.8.8.8/", "https://[2a00:1450::1]/",
+    ])
+    func previewsFetchPublicHTTPSHosts(_ link: String) {
+        #expect(LinkPreviewStore.isFetchable(URL(string: link)!))
+    }
+
+    @Test(arguments: [
+        "http://example.org/", "https://localhost/", "https://127.0.0.1/", "https://127.1/", "https://0x7f.1/",
+        "https://10.0.0.1/", "https://172.16.4.2/", "https://192.168.1.1/", "https://169.254.169.254/",
+        "https://100.64.0.1/", "https://0.0.0.0/", "https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/",
+        "https://[::ffff:192.168.1.1]/", "https://router/", "https://printer.local/", "https://nas.home.arpa/",
+        "file:///etc/hosts",
+    ])
+    func previewsNeverReachTheLocalNetwork(_ link: String) {
+        #expect(!LinkPreviewStore.isFetchable(URL(string: link)!))
+    }
+
+    /// Names that look public but resolve to this device, as a rebinding attacker's would.
+    @Test(arguments: ["https://localtest.me/", "https://127.0.0.1.nip.io/"])
+    func previewsNeverFollowANameToTheLocalNetwork(_ link: String) {
+        let url = URL(string: link)!
+        #expect(LinkPreviewStore.isFetchable(url))
+        #expect(!LinkPreviewStore.resolvesPublicly(url))
+    }
+
+    @Test func aLiteralLoopbackNeverResolvesAsPublic() {
+        #expect(!LinkPreviewStore.resolvesPublicly(URL(string: "https://127.0.0.1/")!))
+    }
 }

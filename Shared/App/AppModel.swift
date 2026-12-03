@@ -44,8 +44,10 @@ final class AppModel {
     let profiles = ProfileStore()
     /// What each app does on screen around a profile change.
     let screens = ProfileScreens()
-    /// Notifications being built; a background refresh waits for them before iOS suspends the app.
-    @ObservationIgnored var notificationPosts: [UUID: Task<Void, Never>] = [:]
+    /// Messages waiting for their notification, posted one at a time by `notificationQueue`.
+    @ObservationIgnored var pendingNotifications: [NotificationJob] = []
+    /// A background refresh waits for it before iOS suspends the app.
+    @ObservationIgnored var notificationQueue: Task<Void, Never>?
     /// The Add Profile sheet of the iPhone, shown over whatever is open.
     var addProfile: AddProfileRequest?
     /// Link that arrived before the profile was known.
@@ -414,8 +416,9 @@ final class AppModel {
         // What the app kept about the profile outside core goes with it.
         screens.forget(accountId: accountId, files: blobs.map { URL(filePath: $0) }, in: defaults)
         ChatListStore.forget(accountId: accountId, in: defaults)
+        ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
-        clearDeliveredNotifications(accountId: accountId)
+        await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }
         await profiles.reload().value
         if let next { await writeDebugInvite(client, accountId: next) }

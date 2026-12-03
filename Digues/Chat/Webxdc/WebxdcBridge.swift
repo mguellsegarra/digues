@@ -8,26 +8,76 @@ enum WebxdcBridge {
     }
 
     /// Injected before the app's own scripts, in every frame: WebRTC is the one network path the content rules can't
-    /// block. The constructors are locked, and a frame the page creates gets the same lock before the page can reach it.
+    /// block. WebKit injects no user script into a new frame's first empty document, and `window[0]` reaches that
+    /// document without any getter, so every child frame is locked as soon as the page could reach it: after each DOM
+    /// call that can insert one, on every getter that returns one, and (for frames in the parsed HTML) before the next
+    /// script runs. A locked frame gets the same hooks, so frames inside frames are covered too.
     // shortcut: no public WKWebView switch turns WebRTC off; upgrade if WebKit adds one.
     static let hardening = """
         (() => {
-          const lock = (w) => {
+          const locked = new WeakSet();
+          const sweep = () => {
+            const visit = (w) => {
+              for (let i = 0; i < w.length; i++) {
+                try { harden(w[i]); visit(w[i]); } catch (e) {}
+              }
+            };
+            visit(window);
+          };
+          const after = (proto, name) => {
+            const original = proto && Object.getOwnPropertyDescriptor(proto, name);
+            if (!original || typeof original.value !== "function") return;
+            Object.defineProperty(proto, name, {
+              value: function (...args) { try { return original.value.apply(this, args); } finally { sweep(); } },
+              writable: false, configurable: false,
+            });
+          };
+          const accessor = (proto, name) => {
+            const original = proto && Object.getOwnPropertyDescriptor(proto, name);
+            if (!original || !original.get) return;
+            Object.defineProperty(proto, name, {
+              get() { sweep(); return original.get.call(this); },
+              set: original.set && function (value) { try { original.set.call(this, value); } finally { sweep(); } },
+              configurable: false,
+            });
+          };
+          const harden = (w) => {
+            if (!w || locked.has(w)) return;
             for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"]) {
               try { Object.defineProperty(w, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
             }
+            // Counted as locked only once the constructors are gone, so a failed frame is retried on every sweep.
+            if (w.RTCPeerConnection !== undefined || w.webkitRTCPeerConnection !== undefined) return;
+            locked.add(w);
+            const methods = {
+              Node: ["appendChild", "insertBefore", "replaceChild"],
+              Element: ["append", "prepend", "after", "before", "replaceWith", "replaceChildren", "insertAdjacentElement",
+                        "insertAdjacentHTML", "setHTMLUnsafe"],
+              CharacterData: ["after", "before", "replaceWith"],
+              DocumentType: ["after", "before", "replaceWith"],
+              DocumentFragment: ["append", "prepend", "replaceChildren"],
+              ShadowRoot: ["setHTMLUnsafe"],
+              Document: ["append", "prepend", "replaceChildren", "write", "writeln", "execCommand"],
+              Range: ["insertNode", "surroundContents"],
+              HTMLEmbedElement: ["getSVGDocument"],
+              HTMLObjectElement: ["getSVGDocument"],
+              HTMLIFrameElement: ["getSVGDocument"],
+              HTMLFrameElement: ["getSVGDocument"],
+            };
+            const accessors = {
+              Element: ["innerHTML", "outerHTML"],
+              ShadowRoot: ["innerHTML"],
+              Document: ["body"],
+              HTMLIFrameElement: ["contentWindow", "contentDocument"],
+              HTMLFrameElement: ["contentWindow", "contentDocument"],
+              HTMLObjectElement: ["contentWindow", "contentDocument"],
+            };
+            for (const [type, names] of Object.entries(methods)) for (const name of names) after(w[type]?.prototype, name);
+            for (const [type, names] of Object.entries(accessors)) for (const name of names) accessor(w[type]?.prototype, name);
+            // Frames in the parsed HTML: the parser runs pending observers before it runs the next script.
+            try { new w.MutationObserver(sweep).observe(w.document, { childList: true, subtree: true }); } catch (e) {}
           };
-          lock(window);
-          for (const name of ["contentWindow", "contentDocument"]) {
-            const get = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, name).get;
-            Object.defineProperty(HTMLIFrameElement.prototype, name, {
-              get() {
-                const frame = get.call(this);
-                try { lock(name === "contentWindow" ? frame : frame.defaultView); } catch (e) {}
-                return frame;
-              },
-            });
-          }
+          harden(window);
         })();
         """
 

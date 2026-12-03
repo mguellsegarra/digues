@@ -17,3 +17,6 @@ scripts/test-peer/fixtures/voice.m4a
 
 # GIF search key (see Digues.xcconfig)
 Secrets.xcconfig
+
+# Python bytecode from the QA scripts
+__pycache__/

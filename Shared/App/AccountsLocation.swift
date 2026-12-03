@@ -69,6 +69,13 @@ enum AccountsLocation {
 
     private static func openStore(at directory: URL) async throws -> Opened {
         let session = try CoreSession(directory: directory)
+        #if os(iOS)
+            // Profiles hold their private keys: they move to a new iPhone with Link a Device, never in an iCloud backup.
+            var folder = directory
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try? folder.setResourceValues(values)
+        #endif
         let accountId = try await AccountSelection.restore(in: session.client)
         if accountId == nil {
             // Core enumerates its inventory, not the database folders on disk.

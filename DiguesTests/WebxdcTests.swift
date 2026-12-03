@@ -37,23 +37,27 @@ struct WebxdcTests {
 @MainActor private final class WebxdcProbe: NSObject, WKURLSchemeHandler, WKScriptMessageHandler {
     let reports: AsyncStream<String>
     let continuation: AsyncStream<String>.Continuation
+    private let page: String?
 
-    override init() {
+    init(page: String? = nil) {
+        self.page = page
         (reports, continuation) = AsyncStream.makeStream(of: String.self)
         super.init()
     }
 
+    private static let storagePage = """
+        <script>
+        try {
+          const previous = localStorage.getItem('counter') || 'empty';
+          localStorage.setItem('counter', 'saved');
+          webkit.messageHandlers.result.postMessage(previous + ':' + typeof RTCPeerConnection);
+        } catch (e) { webkit.messageHandlers.result.postMessage(String(e)); }
+        </script>
+        """
+
     func webView(_ webView: WKWebView, start task: any WKURLSchemeTask) {
         guard let url = task.request.url else { return }
-        let html = """
-            <script>
-            try {
-              const previous = localStorage.getItem('counter') || 'empty';
-              localStorage.setItem('counter', 'saved');
-              webkit.messageHandlers.result.postMessage(previous + ':' + typeof RTCPeerConnection);
-            } catch (e) { webkit.messageHandlers.result.postMessage(String(e)); }
-            </script>
-            """
+        let html = page ?? Self.storagePage
         let data = Data(html.utf8)
         task.didReceive(
             URLResponse(url: url, mimeType: "text/html", expectedContentLength: data.count, textEncodingName: "utf-8"))
@@ -92,6 +96,71 @@ extension WebxdcTests {
 }
 
 extension WebxdcTests {
+    /// Each way a page can reach a frame's first empty document, where WebKit injects no user script.
+    private static let framesPage = """
+        <body><iframe></iframe><script>
+        const results = [];
+        const check = (w) => { try { return typeof w.RTCPeerConnection; } catch (e) { return "blocked"; } };
+        results.push(check(window[0]));
+        const appended = document.createElement("iframe");
+        document.body.appendChild(appended);
+        results.push(check(window[1]));
+        document.body.insertAdjacentHTML("beforeend", "<iframe></iframe>");
+        results.push(check(window[2]));
+        const inner = window[1].document.createElement("iframe");
+        window[1].document.documentElement.appendChild(inner);
+        results.push(check(window[1][0]));
+        results.push(check(appended.contentWindow));
+        webkit.messageHandlers.result.postMessage(results.join(","));
+        </script></body>
+        """
+
+    @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func childFramesNeverHandOutWebRTC(hardened: Bool) async throws {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let probe = WebxdcProbe(page: Self.framesPage)
+        config.setURLSchemeHandler(probe, forURLScheme: "webxdc")
+        config.userContentController.add(probe, name: "result")
+        if hardened {
+            config.userContentController.addUserScript(
+                WKUserScript(source: WebxdcBridge.hardening, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        let page = WKWebView(frame: .zero, configuration: config)
+        var reports = probe.reports.makeAsyncIterator()
+        page.load(URLRequest(url: try #require(URL(string: "webxdc://acc1-msg1.localhost/index.html"))))
+        let report = try #require(await reports.next()).split(separator: ",")
+        #expect(report.count == 5)
+        // Without the lock the same page reaches the constructor, so the hardened run proves something.
+        #expect(report.allSatisfy { $0 == (hardened ? "undefined" : "function") })
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func deletingAMessageClearsOnlyThatAppsStorage() async throws {
+        // A profile id no real profile uses: the test runs inside the app.
+        let accountId = 0xFFFF
+        func visit(_ messageId: Int) async throws -> String {
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = WKWebsiteDataStore(
+                forIdentifier: WebxdcStore.dataStore(accountId: accountId, messageId: messageId))
+            let probe = WebxdcProbe()
+            config.setURLSchemeHandler(probe, forURLScheme: "webxdc")
+            config.userContentController.add(probe, name: "result")
+            let page = WKWebView(frame: .zero, configuration: config)
+            var reports = probe.reports.makeAsyncIterator()
+            let host = WebxdcInfo.host(accountId: accountId, messageId: messageId)
+            page.load(URLRequest(url: try #require(URL(string: "webxdc://\(host)/index.html"))))
+            let report = try #require(await reports.next())
+            config.userContentController.removeAllScriptMessageHandlers()
+            return report
+        }
+        _ = try await visit(1)
+        _ = try await visit(2)
+        await WebxdcStore.removeStore(WebxdcStore.dataStore(accountId: accountId, messageId: 1))
+        #expect(try await visit(1).hasPrefix("empty:"))
+        #expect(try await visit(2).hasPrefix("saved:"))
+        WebxdcStore.shared.forget(accountId: accountId)
+    }
+
     @MainActor @Test func minimizingAnotherAppKeepsBothInstancesUntilClosed() {
         let client = FakeChatCore()
         let events = EventDispatcher(client: client)

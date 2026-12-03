@@ -45,7 +45,10 @@ struct WebxdcHeader: View {
                 Menu {
                     Button("Close", systemImage: "xmark", action: close)
                     Button("Reload", systemImage: "arrow.clockwise", action: reload)
-                    if let url = model.info?.sourceCodeUrl.flatMap(URL.init(string:)) {
+                    // The manifest is the sender's: only a web page, never another app's or Digues's own scheme.
+                    if let url = model.info?.sourceCodeUrl.flatMap(URL.init(string:)),
+                        url.scheme?.lowercased() == "https" || url.scheme?.lowercased() == "http", url.host() != nil
+                    {
                         Button("Source code", systemImage: "chevron.left.forwardslash.chevron.right") { openSource(url) }
                     }
                 } label: {

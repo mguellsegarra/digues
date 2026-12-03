@@ -134,8 +134,12 @@ extension AppModel {
         guard let client else { return }
         do {
             let scan = try await client.request("check_qr", [accountId, text], as: QRScan.self)
-            linkPrompt = try await prompt(for: scan, qr: text, accountId: accountId, client: client)
+            let prompt = try await prompt(for: scan, qr: text, accountId: accountId, client: client)
+            // The user switched profiles meanwhile: the prompt would act on the one no longer shown.
+            guard phase == .ready(accountId: accountId) else { return }
+            linkPrompt = prompt
         } catch {
+            guard phase == .ready(accountId: accountId) else { return }
             DiguesHaptics.error()
             linkPrompt = LinkPrompt(title: String(localized: "Invalid QR Code"), message: error.localizedDescription)
         }

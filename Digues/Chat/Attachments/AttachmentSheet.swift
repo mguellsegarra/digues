@@ -103,7 +103,11 @@ struct AttachmentSheet: View {
         .onDisappear { library.stop() }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
-            send { try urls.map(AttachmentExport.copyDocument) }
+            send {
+                var copies: [OutgoingAttachment] = []
+                for url in urls { copies.append(try await AttachmentExport.copyDocument(url)) }
+                return copies
+            }
         }
         .onChange(of: selection) { unsent = nil }
         .onChange(of: pickerItems) { unsent = nil }
@@ -513,8 +517,7 @@ struct AttachmentSheet: View {
         send(reviewImages: true, fromCamera: true) {
             switch result {
             case .photo(let image):
-                guard let data = image.jpegData(compressionQuality: 0.9) else { throw AttachmentExport.ExportError.noData }
-                return [try await AttachmentExport.write(data, type: .jpeg, asFile: false)]
+                return [try await AttachmentExport.write(image)]
             case .video(let url):
                 let name = AttachmentExport.renamed(url.lastPathComponent, to: "mp4")
                 let output = try await AttachmentExport.compressVideo(AVURLAsset(url: url), filename: name)
@@ -541,6 +544,7 @@ struct AttachmentSheet: View {
                     return
                 }
                 let rest = await onSend(items, text.isEmpty ? nil : text)
+                await AttachmentExport.discard(items.filter { item in !rest.contains { $0.id == item.id } })
                 if rest.isEmpty {
                     dismiss()
                     return

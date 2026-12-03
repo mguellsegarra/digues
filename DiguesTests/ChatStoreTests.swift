@@ -166,6 +166,29 @@ struct ChatStoreTests {
         core.release("get_pinned_messages#3")
     }
 
+    @Test func aSentMessageAlreadyLoadedNeverSharesItsPendingRowKey() async throws {
+        let core = FakeChatCore()
+        core.hold("send_msg#1")
+        core.hold("get_message#1")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        let send = Task { await store.send("hi") }
+        try await core.waitUntilHeld("send_msg#1")
+        // Core stored the message and a load showed it before the send returned.
+        core.setIds([1, 2])
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == [1, 2, -1])
+        core.setIds([1])
+        core.release("send_msg#1")
+
+        try await core.waitUntilHeld("get_message#1")
+        let keys = HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).map(\.id)
+        #expect(Set(keys).count == keys.count)
+        core.release("get_message#1")
+        #expect(await send.value)
+        #expect(store.messages.map(\.id) == [1, 2])
+    }
+
     @Test func aDistantJumpLoadsOnePageAndReturningLoadsTheNewestOne() async {
         let core = FakeChatCore()
         core.setIds(Array(1...500))
