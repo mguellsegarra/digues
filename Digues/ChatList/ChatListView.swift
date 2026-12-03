@@ -175,8 +175,10 @@ struct ChatListView: View {
                     showsNewMessage = true
                 } label: {
                     Image(systemName: "square.and.pencil")
-                        .font(.system(size: 19, weight: .medium))
+                        .font(.system(size: 15, weight: .regular))
                         .foregroundStyle(.white)
+                        // Centres the square, not the symbol's box: the pencil tip sticks out to the top right.
+                        .offset(y: -2)
                         .frame(width: 44, height: 44)
                         .diguesGlassCircle(.tinted(theme.accent), interactive: true)
                 }
