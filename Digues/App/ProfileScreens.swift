@@ -4,6 +4,7 @@ import Foundation
 /// What the iPhone does on screen around a profile change. `AppModel` calls it; the Mac has its own.
 @MainActor
 final class ProfileScreens {
+    let webxdcDock = WebxdcDock()
     /// The stores of the profile being shown, loaded before its tabs appear so they arrive complete.
     private(set) var prepared: PreparedProfile?
     /// The tabs on screen, to close what the outgoing profile has open before another one takes over.
@@ -19,6 +20,7 @@ final class ProfileScreens {
     func leave() {
         VoicePlayback.shared.stop()
         StickerFlight.cancel()
+        webxdcDock.reset()
         tabs?.closeDetails()
     }
 

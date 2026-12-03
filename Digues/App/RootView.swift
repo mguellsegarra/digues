@@ -104,6 +104,7 @@ private struct MainTabView: View {
     @State private var chats: ChatListStore
     @State private var contacts: ContactsStore
     @State private var profile: SettingsProfile?
+    @State private var keyboard = KeyboardHold()
     @State private var chatRouter: TabRouter
 
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
@@ -120,18 +121,28 @@ private struct MainTabView: View {
     var body: some View {
         Group {
             if let profile = Binding($profile), contacts.isLoaded, chats.isLoaded || chats.error != nil {
-                SystemTabs(
-                    session: session, chats: chats, contacts: contacts, profile: profile,
-                    chatRouter: chatRouter, unread: chats.unread,
-                    otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
-                )
-                .ignoresSafeArea()
-                .task(id: model.chatToOpen) {
-                    guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
-                    let store = await ChatPreload.load(session.client, accountId: chat.accountId, chatId: chat.chatId)
-                    guard !Task.isCancelled, model.chatToOpen == chat else { return }
-                    model.chatToOpen = nil
-                    chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(chat.chatId)))
+                VStack(spacing: 0) {
+                    SystemTabs(
+                        session: session, chats: chats, contacts: contacts, profile: profile,
+                        chatRouter: chatRouter, unread: chats.unread,
+                        otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
+                    )
+                    .ignoresSafeArea()
+                    .task(id: model.chatToOpen) {
+                        guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
+                        let store = await ChatPreload.load(session.client, accountId: chat.accountId, chatId: chat.chatId)
+                        guard !Task.isCancelled, model.chatToOpen == chat else { return }
+                        model.chatToOpen = nil
+                        chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(chat.chatId)))
+                    }
+                    if let runner = model.screens.webxdcDock.minimized.last, !keyboard.isPresented {
+                        WebxdcMinimizedBar(runner: runner, dock: model.screens.webxdcDock)
+                    }
+                }
+                .overlay {
+                    if model.screens.webxdcDock.showsCards {
+                        WebxdcCards(dock: model.screens.webxdcDock)
+                    }
                 }
             } else {
                 StartingView()

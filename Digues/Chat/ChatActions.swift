@@ -20,6 +20,8 @@ import SwiftUI
     var openFile: (ChatMessage) -> Void = { _ in }
     /// The profile the chat belongs to, for what a row looks up by message id.
     var accountId = 0
+    /// Opens a webxdc app message in its runner.
+    var openWebxdc: (ChatMessage) -> Void = { _ in }
     /// Scrolls the history to a message (tap on a reply quote).
     var jumpTo: (Int) -> Void = { _ in }
     /// Downloads a partially fetched message (downloadState "Available").

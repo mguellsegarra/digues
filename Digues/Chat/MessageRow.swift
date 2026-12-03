@@ -124,10 +124,15 @@ struct MessageRow: View {
                         .padding(.bottom, message.quote != nil ? 15 : 10)
                         .fillsBubbleColumn()
                 }
-                FileBubbleRow(message: message) {
-                    if message.text.isEmpty && reactions.isEmpty { meta }
+                if message.viewType == "Webxdc" {
+                    WebxdcBubbleRow(message: message, showsMeta: message.text.isEmpty && reactions.isEmpty) { meta }
+                        .fillsBubbleColumn()
+                } else {
+                    FileBubbleRow(message: message) {
+                        if message.text.isEmpty && reactions.isEmpty { meta }
+                    }
+                    .fillsBubbleColumn()
                 }
-                .fillsBubbleColumn()
                 if !message.text.isEmpty || !reactions.isEmpty {
                     bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
                         .padding(fileFooterInsets)

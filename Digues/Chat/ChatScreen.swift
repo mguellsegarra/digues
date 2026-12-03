@@ -352,6 +352,25 @@ private struct ChatScreenContent: View {
             quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
         }
         actions.accountId = store.accountId
+        if let session = model.session, let client = model.client {
+            WebxdcStore.shared.attach(client: client, events: session.events)
+        }
+        let webxdcDock = model.screens.webxdcDock
+        actions.openWebxdc = { [weak store, weak webxdcDock, model, theme] message in
+            guard let store, let session = model.session, let client = model.client else { return }
+            UIApplication.shared.dismissKeyboard()
+            guard let webxdcDock else { return }
+            if let existing = webxdcDock.minimized.first(where: { $0.accountId == store.accountId && $0.messageId == message.id })
+            {
+                webxdcDock.present(existing)
+                return
+            }
+            let runner = WebxdcViewController(
+                client: client, events: session.events, accountId: store.accountId, messageId: message.id, href: nil,
+                chatName: store.chat?.name ?? "", fallbackTitle: (message.fileName as NSString?)?.deletingPathExtension ?? "",
+                theme: theme)
+            webxdcDock.present(runner)
+        }
         actions.locations = locations
         let map = $mapFocus
         actions.openLocation = { message in
@@ -678,7 +697,7 @@ private struct ChatScreenContent: View {
                 },
                 onPasteMedia: { pasted = PastedMedia(providers: $0) },
                 loadChatStickers: { await store.stickersInChats() },
-                newestMessageId: store.messages.last?.id,
+                newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                 onLeave: { [store] text, mode in
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                     Task { await store.saveDraft(text, replyingTo: reply) }

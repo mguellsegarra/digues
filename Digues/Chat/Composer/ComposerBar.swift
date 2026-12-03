@@ -15,6 +15,7 @@ struct ComposerBar: View {
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onPasteMedia: ([NSItemProvider]) -> Void
     /// Sticker files seen in this profile's chats, for the panel.
+    let aboveMinimizedApp: Bool
     let loadChatStickers: () async -> [String]
     let onLeave: (String, ComposerMode?) -> Void
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
@@ -53,9 +54,10 @@ struct ComposerBar: View {
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider]) -> Void = { _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
-        newestMessageId: Int? = nil,
+        newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false,
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
+        self.aboveMinimizedApp = aboveMinimizedApp
         self.isSearching = isSearching
         self.keyboardPresented = keyboardPresented
         _mode = mode
@@ -94,7 +96,8 @@ struct ComposerBar: View {
 
     private var controls: some View {
         let insets = DiguesMetrics.Composer.insets(
-            keyboardPresented: keyboardPresented, safeBottom: UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
+            keyboardPresented: keyboardPresented,
+            safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible {
                 Button(action: onAttach) {
