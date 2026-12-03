@@ -255,6 +255,9 @@ struct ComposerBar: View {
         }
     }
 
+    /// The sticker toggle (32 + 4) and, when shown, the send or clear button (40 + 2 × 3).
+    private var trailingButtonsWidth: CGFloat { 36 + (showSend ? 46 : 0) }
+
     private var field: some View {
         ComposerTextView(
             text: $text, focused: $focused, keyboard: $keyboard,
@@ -264,8 +267,10 @@ struct ComposerBar: View {
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
-            onPasteMedia: isEditing ? nil : onPasteMedia
+            onPasteMedia: isEditing ? nil : onPasteMedia,
+            trailingOverlap: trailingButtonsWidth
         )
+        .padding(.trailing, -trailingButtonsWidth)
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
             Text("Message")

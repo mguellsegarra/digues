@@ -18,6 +18,8 @@ struct ComposerTextView: UIViewRepresentable {
     var stickerPanel: StickerPanel
     /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
     var onPasteMedia: (([NSItemProvider]) -> Void)?
+    /// Width of the buttons the field runs under on its right, so its scroll bar sits at the bar's edge, above them.
+    var trailingOverlap: CGFloat = 0
 
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
@@ -60,7 +62,6 @@ struct ComposerTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
-        view.isScrollEnabled = false
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
         view.accessibilityLabel = String(localized: "Message")
@@ -72,6 +73,11 @@ struct ComposerTextView: UIViewRepresentable {
         view.onPasteMedia = onPasteMedia
         let font = Self.font(context.environment.dynamicTypeSize)
         view.tintColor = tint
+        var inset = Self.insets
+        inset.right += trailingOverlap
+        if view.textContainerInset != inset { view.textContainerInset = inset }
+        view.verticalScrollIndicatorInsets = UIEdgeInsets(
+            top: 10, left: 0, bottom: DiguesMetrics.Composer.rowHeight, right: 4)
         if view.text != text || view.markupColor != textColor || view.baseFont != font
             || view.inlineSearch != inlineSearch || view.accentColor != tint
         {
@@ -80,7 +86,6 @@ struct ComposerTextView: UIViewRepresentable {
                 view.font = font
                 view.typingAttributes = Self.attributes(font)
                 view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
-                view.setNeedsLayout()
             }
             view.markupColor = textColor
             view.inlineSearch = inlineSearch
@@ -164,7 +169,6 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
-            view.setNeedsLayout()
             // Field growth animates with a 0.1 s ease-in-out layout transition.
             withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
         }
@@ -343,21 +347,11 @@ struct ComposerTextView: UIViewRepresentable {
             delegate?.textViewDidChange?(self)
         }
 
-        private var scrollCheck: (width: CGFloat, text: String, font: UIFont)?
-
-        // Decided here at the real width: SwiftUI also measures other proposed widths, which can't tell.
+        // Scrolling stays on (toggling it left a stale content size that sprang back); below the cap the text fits,
+        // so drop any offset a line break made before the field grew.
         override func layoutSubviews() {
             super.layoutSubviews()
-            if let check = scrollCheck, check.width == bounds.width, check.text == text, check.font == baseFont { return }
-            scrollCheck = (bounds.width, text, baseFont)
-            let fitting = super.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
-            let scrolls = fitting > ComposerTextView.maxHeight(baseFont) + 0.5
-            if isScrollEnabled != scrolls { isScrollEnabled = scrolls }
-        }
-
-        // Keep the field's own scroll at the caret once it's capped; it starts at the top when it first overflows.
-        override var isScrollEnabled: Bool {
-            didSet { if isScrollEnabled, oldValue != isScrollEnabled { scrollRangeToVisible(selectedRange) } }
+            if contentSize.height <= bounds.height + 0.5, contentOffset.y != 0 { contentOffset.y = 0 }
         }
     }
 }
