@@ -148,6 +148,8 @@ struct MediaPickerGrid: View {
     var showsLimitedBanner = false
     /// Content starts below the sheet's floating header and scrolls beneath it.
     var topInset: CGFloat = 0
+    let photos: Namespace.ID
+    let onOpen: (PHAsset) -> Void
     let onToggle: (PHAsset) -> Void
     let onCamera: () -> Void
     var onScroll: (CGFloat) -> Void = { _ in }
@@ -196,7 +198,16 @@ struct MediaPickerGrid: View {
                 number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
                 cached: thumbnails[asset.localIdentifier]
             )
-            .onTapGesture { onToggle(asset) }
+            .matchedTransitionSource(id: asset.localIdentifier, in: photos)
+            .onTapGesture { onOpen(asset) }
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    onToggle(asset)
+                } label: {
+                    SelectionCheck(number: selection.firstIndex(of: asset.localIdentifier).map { $0 + 1 }).padding(3)
+                        .frame(width: 44, height: 44, alignment: .topTrailing).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel("Change Selection")
+            }
         }
     }
 }
@@ -227,9 +238,7 @@ struct MediaPickerCell: View {
             }
             .frame(width: side, height: side)
             .clipped()
-            .overlay(alignment: .topTrailing) {
-                SelectionCheck(number: number).padding(3)
-            }
+
             .contentShape(Rectangle())
             .accessibilityElement()
             .accessibilityLabel(asset.mediaType == .video ? "Video" : "Photo")

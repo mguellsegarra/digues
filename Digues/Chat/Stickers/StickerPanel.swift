@@ -271,7 +271,8 @@ struct PanelSectionStrip<Icon: View>: View {
 
 /// Recently used stickers, each pack, then the stickers seen in chats, five a row. A tap sends; a long press previews
 /// with Send, and Remove for kept ones.
-private struct StickerPage: View {
+struct StickerPage: View {
+    var addingToPhoto = false
     let chatStickers: [String]
     let onSend: (URL, String) -> Void
     private let library = StickerLibrary.shared
@@ -398,7 +399,11 @@ private struct StickerPage: View {
         .buttonStyle(.pressDim)
         .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
         .contextMenu {
-            Button("Send", systemImage: "paperplane") { send(sticker) }
+            if addingToPhoto {
+                Button("Add", systemImage: "plus") { send(sticker) }
+            } else {
+                Button("Send", systemImage: "paperplane") { send(sticker) }
+            }
             Button("Remove from Stickers", systemImage: "trash", role: .destructive) {
                 Task { await library.remove(sticker) }
             }
@@ -412,14 +417,16 @@ private struct StickerPage: View {
     }
 
     private func send(_ sticker: Sticker) {
-        StickerFlight.launch(id: sticker.id, path: library.path(sticker))
-        library.noteSent(sticker)
+        if !addingToPhoto {
+            StickerFlight.launch(id: sticker.id, path: library.path(sticker))
+            library.noteSent(sticker)
+        }
         onSend(URL(fileURLWithPath: library.path(sticker)), sticker.displayName)
     }
 }
 
 /// Recently used emoji, then Unicode's categories, eight a row; a tap types the emoji at the caret.
-private struct EmojiPage: View {
+struct EmojiPage: View {
     let onInsert: (String) -> Void
     @State private var recent = EmojiCatalog.recent()
     @State private var section: String?

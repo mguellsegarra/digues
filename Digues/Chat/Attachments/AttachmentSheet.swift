@@ -34,6 +34,14 @@ struct AttachmentSheet: View {
     @State private var caption = ""
     @State private var isSending = false
     @State private var showsFileImporter = false
+    private struct Review: Identifiable {
+        let id = UUID()
+        let items: [OutgoingAttachment]
+        let sourceID: String?
+        let excludeFirst: Bool
+        let fromCamera: Bool
+    }
+    @State private var review: Review?
     @State private var showsCamera = false
     @State private var showsSystemPicker = false
     @State private var showsError = false
@@ -41,6 +49,7 @@ struct AttachmentSheet: View {
     /// Grid scroll distance from rest; drives the top edge effect.
     @State private var gridOffset: CGFloat = 0
     @FocusState private var captionFocused: Bool
+    @Namespace private var photos
     @Namespace private var tabLens
 
     /// 16 top + 44 buttons + 8 bottom; the grid scrolls beneath it.
@@ -102,6 +111,26 @@ struct AttachmentSheet: View {
             guard !items.isEmpty else { return }
             galleryFileItems = []
             send { try await load(items, asFile: true) }
+        }
+        .fullScreenCover(item: $review) { review in
+            let screen = PastedMediaSheet(
+                prepared: review.items, caption: caption, excludeFirst: review.excludeFirst, fromCamera: review.fromCamera
+            ) { items, caption in
+                let rest = await onSend(items, caption)
+                if rest.isEmpty {
+                    self.review = nil
+                    dismiss()
+                } else if rest.count < items.count {
+                    selection = []
+                    pickerItems = []
+                }
+                return rest
+            }
+            if let sourceID = review.sourceID {
+                screen.navigationTransition(.zoom(sourceID: sourceID, in: photos))
+            } else {
+                screen
+            }
         }
         .fullScreenCover(isPresented: $showsCamera) {
             CameraPicker { result in
@@ -310,6 +339,19 @@ struct AttachmentSheet: View {
                     showsCamera: !showsSelectedOnly && library.album == nil,
                     showsLimitedBanner: library.status == .limited && !showsSelectedOnly,
                     topInset: Self.headerHeight,
+                    photos: photos,
+                    onOpen: { asset in
+                        guard asset.mediaType == .image else { toggle(asset); return }
+                        let assets = [asset] + selectedAssets.filter { $0.localIdentifier != asset.localIdentifier }
+                        send(
+                            reviewImages: true, sourceID: asset.localIdentifier,
+                            excludeFirst: !selection.contains(asset.localIdentifier)
+                        ) {
+                            var attachments: [OutgoingAttachment] = []
+                            for asset in assets { attachments.append(try await AttachmentExport.export(asset, asFile: false)) }
+                            return attachments
+                        }
+                    },
                     onToggle: toggle,
                     onCamera: { if CameraPicker.isAvailable { showsCamera = true } },
                     onScroll: { gridOffset = $0 }
@@ -447,14 +489,14 @@ struct AttachmentSheet: View {
             send(keepingUnsent: true) { unsent }
         } else if usesPhotoKit {
             let assets = selectedAssets
-            send(keepingUnsent: true) {
+            send(keepingUnsent: true, reviewImages: !asFile) {
                 var items: [OutgoingAttachment] = []
                 for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
                 return items
             }
         } else {
             let items = pickerItems
-            send(keepingUnsent: true) { try await load(items, asFile: asFile) }
+            send(keepingUnsent: true, reviewImages: !asFile) { try await load(items, asFile: asFile) }
         }
     }
 
@@ -468,7 +510,7 @@ struct AttachmentSheet: View {
     }
 
     private func sendCaptured(_ result: CameraPicker.Result) {
-        send {
+        send(reviewImages: true, fromCamera: true) {
             switch result {
             case .photo(let image):
                 guard let data = image.jpegData(compressionQuality: 0.9) else { throw AttachmentExport.ExportError.noData }
@@ -482,7 +524,10 @@ struct AttachmentSheet: View {
     }
 
     /// Prepares the private copies, hands them to the chat with the caption, and closes on success.
-    private func send(keepingUnsent: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]) {
+    private func send(
+        keepingUnsent: Bool = false, reviewImages: Bool = false, sourceID: String? = nil, excludeFirst: Bool = false,
+        fromCamera: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]
+    ) {
         guard !isSending else { return }
         isSending = true
         retryItems = []
@@ -490,6 +535,11 @@ struct AttachmentSheet: View {
         Task {
             do {
                 let items = try await prepare()
+                if reviewImages, items.contains(where: { ["Image", "Gif"].contains($0.viewtype) }) {
+                    review = Review(items: items, sourceID: sourceID, excludeFirst: excludeFirst, fromCamera: fromCamera)
+                    isSending = false
+                    return
+                }
                 let rest = await onSend(items, text.isEmpty ? nil : text)
                 if rest.isEmpty {
                     dismiss()

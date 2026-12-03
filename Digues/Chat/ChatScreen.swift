@@ -164,7 +164,7 @@ private struct ChatScreenContent: View {
                 return unsent
             }
         }
-        .sheet(item: $pasted) { media in
+        .fullScreenCover(item: $pasted) { media in
             PastedMediaSheet(providers: media.providers) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 if unsent.count < items.count { composerMode = nil }

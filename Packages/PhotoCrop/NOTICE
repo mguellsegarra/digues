@@ -1,0 +1,7 @@
+The crop component and crop toolbar artwork are adapted from the iOS client at
+https://api.github.com/repositories/157590294, revision
+4334a025cfdfcbf10ed5d98d5f07914797e7c19f. Original source directories:
+submodules/TelegramUI/Components/MediaCropComponent,
+submodules/TelegramUI/Components/MediaEditor/Sources/MediaEditorCropPerspective.swift,
+and submodules/LegacyComponents/LegacyImages.xcassets/Editor.
+Local changes replace framework-specific layout, animation and haptic dependencies.

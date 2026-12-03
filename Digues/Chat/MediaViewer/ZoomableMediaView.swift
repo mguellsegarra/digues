@@ -16,6 +16,7 @@ struct ZoomableMediaView: UIViewRepresentable {
     var onTap: (_ step: Int) -> Void = { _ in }
     /// Taps near the side edges turn the page.
     var turnsPages = false
+    var editorDismissEnabled: Bool?
     var onZoomChange: (Bool) -> Void = { _ in }
     /// Signed vertical distance from rest; `animated` when it springs back.
     var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
@@ -26,6 +27,7 @@ struct ZoomableMediaView: UIViewRepresentable {
     func updateUIView(_ view: ZoomContainerView, context: Context) {
         view.onTap = onTap
         view.turnsPages = turnsPages
+        view.editorDismissEnabled = editorDismissEnabled
         view.onZoomChange = onZoomChange
         view.onDrag = onDrag
         view.onDismiss = onDismiss
@@ -36,6 +38,13 @@ struct ZoomableMediaView: UIViewRepresentable {
 final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     var onTap: (Int) -> Void = { _ in }
     var turnsPages = false
+    var editorDismissEnabled: Bool? {
+        didSet {
+            dismissPan.isEnabled = editorDismissEnabled == nil
+            editorPan.isEnabled = editorDismissEnabled == true
+        }
+    }
+    private lazy var editorPan = EditorVerticalPan(target: self, action: #selector(editorPanned(_:)))
     var onZoomChange: (Bool) -> Void = { _ in }
     var onDrag: (CGFloat, Bool) -> Void = { _, _ in }
     var onDismiss: () -> Void = {}
@@ -78,6 +87,9 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
         scrollView.addGestureRecognizer(tap)
         dismissPan.delegate = self
         addGestureRecognizer(dismissPan)
+        editorPan.delegate = self
+        editorPan.isEnabled = false
+        addGestureRecognizer(editorPan)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -171,6 +183,7 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         // UIKit also asks about ancestors' recognizers here (the gallery's paging pan); only judge our own.
+        if gesture === editorPan { return !isZoomed }
         guard gesture === dismissPan else { return super.gestureRecognizerShouldBegin(gesture) }
         // The first velocity sample can be noise; the distance moved so far is the steadier signal.
         let translation = dismissPan.translation(in: self)
@@ -182,18 +195,28 @@ final class ZoomContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizer
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
-    ) -> Bool { gestureRecognizer === dismissPan }
+    ) -> Bool { gestureRecognizer === dismissPan || gestureRecognizer === editorPan }
 
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
-        let distance = pan.translation(in: self).y
-        switch pan.state {
+        trackDismiss(state: pan.state, distance: pan.translation(in: self).y, velocity: pan.velocity(in: self).y)
+    }
+
+    @objc private func editorPanned(_ pan: EditorVerticalPan) {
+        trackDismiss(state: pan.state, distance: pan.distance, velocity: pan.speed)
+    }
+
+    private func trackDismiss(state: UIGestureRecognizer.State, distance: CGFloat, velocity: CGFloat) {
+        switch state {
         case .changed:
             scrollView.transform = CGAffineTransform(translationX: 0, y: distance)
             onDrag(distance, false)
         case .ended, .cancelled:
-            let velocity = pan.velocity(in: self).y
             // A quarter of the screen or 1000pt/s commits.
-            if pan.state == .ended && (abs(distance) > bounds.height / 4 || abs(velocity) > 1000) {
+            let commits =
+                editorDismissEnabled == nil
+                ? abs(distance) > bounds.height / 4 || abs(velocity) > 1000
+                : abs(distance) >= 128 || abs(velocity) >= 700
+            if state == .ended && commits {
                 let direction: CGFloat = (distance == 0 ? velocity : distance) < 0 ? -1 : 1
                 onDismiss()
                 UIView.animate(withDuration: 0.25, delay: 0, options: .curveLinear) {
@@ -280,5 +303,53 @@ extension UIImage {
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: maxSide,
             ] as CFDictionary)
+    }
+}
+
+private final class EditorVerticalPan: UIGestureRecognizer {
+    private var start: CGPoint?
+    private var samples: [(time: TimeInterval, y: CGFloat)] = []
+    private(set) var distance: CGFloat = 0
+    var speed: CGFloat {
+        guard let last = samples.last, let first = samples.first(where: { last.time - $0.time <= 0.1 }),
+            last.time - first.time > 0.001
+        else { return 0 }
+        return (last.y - first.y) / (last.time - first.time)
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard start == nil, touches.count == 1, let touch = touches.first else {
+            state = state == .possible ? .failed : .cancelled
+            return
+        }
+        let point = touch.location(in: view?.window)
+        start = point
+        samples = [(touch.timestamp, point.y)]
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let start, let touch = touches.first else { return }
+        let point = touch.location(in: view?.window)
+        distance = point.y - start.y
+        samples.append((touch.timestamp, point.y))
+        if samples.count > 8 { samples.removeFirst() }
+        if state == .possible {
+            if abs(point.x - start.x) >= 10 { state = .failed } else if abs(distance) >= 12 { state = .began }
+        } else if state == .began || state == .changed {
+            state = .changed
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = state == .possible ? .failed : .ended
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        state = state == .possible ? .failed : .cancelled
+    }
+    override func reset() {
+        super.reset()
+        start = nil
+        samples.removeAll(keepingCapacity: true)
+        distance = 0
     }
 }
