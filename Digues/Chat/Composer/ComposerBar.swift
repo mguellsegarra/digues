@@ -21,6 +21,8 @@ struct ComposerBar: View {
     /// Newest message in the chat. When given, sent text stays in the field until that message lands, so the
     /// bubble takes off from the field in the same frame; without it the field clears on success.
     var newestMessageId: Int?
+    /// A group's members, offered after `@`.
+    let mentions: MentionRoster
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -44,6 +46,8 @@ struct ComposerBar: View {
     @State private var dismissedLinkURL: URL?
     @State private var showsStickerSettings = false
     @State private var chatStickers: [String] = []
+    @State private var mention: MentionRoster.Query?
+    @State private var mentionInsert: MentionInsert?
 
     /// `draft` only seeds a new composer, so the field has it from the first frame and typed text is never replaced.
     init(
@@ -54,7 +58,7 @@ struct ComposerBar: View {
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider]) -> Void = { _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
-        newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false,
+        newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.aboveMinimizedApp = aboveMinimizedApp
@@ -71,6 +75,7 @@ struct ComposerBar: View {
         self.onPasteMedia = onPasteMedia
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
+        self.mentions = mentions
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -85,6 +90,11 @@ struct ComposerBar: View {
     /// The searches offered while `@` and the start of a name are typed.
     private var inlineSuggestions: [InlineQuery.Kind] {
         isEditing || recordingVisible ? [] : InlineQuery.suggestions(for: text)
+    }
+    /// The searches, then the members whose name or address matches the `@query` at the caret.
+    private var suggestions: [ComposerSuggestion] {
+        let members = recordingVisible ? [] : mention.map { mentions.suggestions(for: $0.text) } ?? []
+        return inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
     }
     /// The strip stays on the query whose result is being sent until the message lands, then fades.
     private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }
@@ -158,7 +168,7 @@ struct ComposerBar: View {
             }
             .diguesGlassCard(cornerRadius: 20)
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
-            .background(alignment: .top) { InlineSuggestionPanel(kinds: inlineSuggestions, onPick: pickSuggestion) }
+            .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
             // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
@@ -192,7 +202,7 @@ struct ComposerBar: View {
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .spring(duration: 0.4), value: inlineSuggestions)
+        .animation(reduceMotion ? nil : .spring(duration: 0.4), value: suggestions)
         .padding(.bottom, insets.bottom)
     }
 
@@ -269,9 +279,10 @@ struct ComposerBar: View {
 
     private var field: some View {
         ComposerTextView(
-            text: $text, focused: $focused, keyboard: $keyboard, hasSelection: $hasSelection,
+            text: $text, focused: $focused, keyboard: $keyboard, hasSelection: $hasSelection, mention: $mention,
+            mentionInsert: mentionInsert,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
-            inlineSearch: !isEditing && !recordingVisible, inputPaused: recordingVisible,
+            inlineSearch: !isEditing && !recordingVisible, mentions: mentions, inputPaused: recordingVisible,
             stickerPanel: StickerPanel(
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
@@ -460,6 +471,15 @@ struct ComposerBar: View {
             } else if text.isEmpty {
                 withTransaction(Transaction(animation: nil)) { text = typed }
             }
+        }
+    }
+
+    private func pick(_ suggestion: ComposerSuggestion) {
+        switch suggestion {
+        case .search(let kind): pickSuggestion(kind)
+        case .member(let member):
+            guard let mention else { return }
+            mentionInsert = MentionInsert(range: mention.range, text: "@\(member.token) ")
         }
     }
 

@@ -47,6 +47,8 @@ private struct ChatScreenContent: View {
     @State private var addingSticker: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
+    /// A group's members, for `@` suggestions and mention links.
+    @State private var mentions = MentionRoster()
     @State private var locations: ChatLocations
     /// The map sheet: a message's place or session, or nil for everyone live in the chat.
     @State private var mapFocus: LocationMapFocus?
@@ -75,7 +77,8 @@ private struct ChatScreenContent: View {
                 matchedIds: search?.matchedIds ?? [], searchJump: searchJump,
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
-                onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() }
+                onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
+                mentions: mentions
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
@@ -208,6 +211,7 @@ private struct ChatScreenContent: View {
         }
         .onAppear { store.isVisible = true }
         .task { locations.reload() }
+        .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
         .sheet(item: $mapFocus) { focus in
             LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
         }
@@ -317,6 +321,16 @@ private struct ChatScreenContent: View {
         jumpTarget = id
     }
 
+    /// A failed read keeps the members already loaded.
+    private func loadMentions() async {
+        guard store.chat?.chatType == "Group" else { return }
+        guard let contacts = try? await session.client.chatMembers(accountId: store.accountId, chatId: store.chatId),
+            !Task.isCancelled
+        else { return }
+        let me = model.profiles.name(of: store.accountId)
+        mentions = MentionRoster(members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? me : nil) })
+    }
+
     private var replyTarget: ChatMessage? {
         if case .reply(let message) = composerMode { message } else { nil }
     }
@@ -376,6 +390,17 @@ private struct ChatScreenContent: View {
         actions.openLocation = { message in
             UIApplication.shared.dismissKeyboard()
             map.wrappedValue = LocationMapFocus(message: message)
+        }
+        actions.openContact = { [session, model, accountId = store.accountId] contactId in
+            guard contactId != 1 else { return }
+            Task {
+                // Errors leave the user on the chat they were reading.
+                guard
+                    let chatId = try? await session.client.request(
+                        "create_chat_by_contact_id", [accountId, contactId], as: Int.self)
+                else { return }
+                await model.openChat(accountId: accountId, chatId: chatId)
+            }
         }
         actions.isLatestLiveStart = { [weak store] message in
             store?.messages.last { $0.isLiveLocationStart && $0.fromId == message.fromId }?.id == message.id
@@ -698,6 +723,7 @@ private struct ChatScreenContent: View {
                 onPasteMedia: { pasted = PastedMedia(providers: $0) },
                 loadChatStickers: { await store.stickersInChats() },
                 newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                mentions: mentions,
                 onLeave: { [store] text, mode in
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                     Task { await store.saveDraft(text, replyingTo: reply) }

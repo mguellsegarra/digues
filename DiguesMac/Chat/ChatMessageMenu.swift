@@ -88,7 +88,7 @@ extension ChatViewController {
             let original: URL? =
                 switch MessageTextAction(link) {
                 case .confirm(let url): url
-                case .copy: nil
+                case .copy, .mention: nil
                 case nil: MessageLinks.isAllowedExternal(link) ? link : nil
                 }
             if let original { add(String(localized: "Copy Link"), "link") { SystemActions.copy(original.absoluteString) } }

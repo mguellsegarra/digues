@@ -188,17 +188,18 @@ struct InlineResultCell: View {
 /// The searches after `@`, rising out of the composer card. Its glass reaches under the card's rounded top so the field
 /// sits inside it; the rows are cut at the card's top edge so they never show through the field while they rise.
 struct InlineSuggestionPanel: View {
-    let kinds: [InlineQuery.Kind]
-    let onPick: (InlineQuery.Kind) -> Void
+    let items: [ComposerSuggestion]
+    let onPick: (ComposerSuggestion) -> Void
 
     private static let tuck: CGFloat = 20
-    private var height: CGFloat { InlineSuggestionList.rowHeight * CGFloat(kinds.count) }
+    /// At most three and a half rows, so a longer list shows it scrolls.
+    private var height: CGFloat { InlineSuggestionList.rowHeight * min(CGFloat(items.count), 3.5) }
     private var rise: AnyTransition { .asymmetric(insertion: .offset(y: height + Self.tuck), removal: .identity) }
 
     var body: some View {
         ZStack(alignment: .top) {
             ZStack(alignment: .top) {
-                if !kinds.isEmpty {
+                if !items.isEmpty {
                     Color.clear.frame(height: height + Self.tuck)
                         .diguesGlassCard(cornerRadius: 20)
                         .offset(y: -height)
@@ -208,8 +209,9 @@ struct InlineSuggestionPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .mask { Rectangle().padding(.top, -400) }
             ZStack(alignment: .top) {
-                if !kinds.isEmpty {
-                    InlineSuggestionList(kinds: kinds, onPick: onPick)
+                if !items.isEmpty {
+                    InlineSuggestionList(items: items, onPick: onPick)
+                        .frame(height: height)
                         .offset(y: -height)
                         .transition(rise)
                 }
@@ -220,40 +222,80 @@ struct InlineSuggestionPanel: View {
     }
 }
 
-/// The searches offered after `@`, in the composer card above the field: 42pt rows, a 30pt badge and the name.
+/// What `@` offers: an inline search, or a group member to mention.
+enum ComposerSuggestion: Hashable, Identifiable {
+    case search(InlineQuery.Kind)
+    case member(MentionRoster.Member)
+
+    var id: String {
+        switch self {
+        case .search(let kind): "search-\(kind.rawValue)"
+        case .member(let member): "member-\(member.id)"
+        }
+    }
+}
+
+/// The suggestions after `@`, in the composer card above the field: 42pt rows, a 30pt badge or avatar and the name.
 struct InlineSuggestionList: View {
     static let rowHeight: CGFloat = 42
 
-    let kinds: [InlineQuery.Kind]
-    let onPick: (InlineQuery.Kind) -> Void
+    let items: [ComposerSuggestion]
+    let onPick: (ComposerSuggestion) -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(kinds, id: \.self) { kind in
-                Button {
-                    onPick(kind)
-                } label: {
-                    HStack(spacing: 13) {
-                        InlineSearchBadge(kind: kind)
-                        Text(
-                            "\(Text(kind.title).foregroundStyle(theme.composer.inputText))\(Text(verbatim: " @\(kind.rawValue)").foregroundStyle(theme.composer.placeholderText))"
-                        )
-                        .font(DiguesTypography.listRowTitle)
-                        .lineLimit(1)
-                        Spacer(minLength: 0)
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(items) { item in
+                    Button {
+                        onPick(item)
+                    } label: {
+                        HStack(spacing: 13) {
+                            switch item {
+                            case .search(let kind):
+                                InlineSearchBadge(kind: kind)
+                                Text(
+                                    "\(Text(kind.title).foregroundStyle(theme.composer.inputText))\(Text(verbatim: " @\(kind.rawValue)").foregroundStyle(theme.composer.placeholderText))"
+                                )
+                                .font(DiguesTypography.listRowTitle)
+                                .lineLimit(1)
+                            case .member(let member):
+                                AvatarView(
+                                    id: member.id, name: member.token, coreColor: member.color,
+                                    image: member.avatarPath.flatMap {
+                                        UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 90)
+                                    },
+                                    size: 30)
+                                Text(
+                                    "\(Text(verbatim: member.token).foregroundStyle(theme.composer.inputText))\(Text(verbatim: member.name.isEmpty ? "" : " \(member.address)").foregroundStyle(theme.composer.placeholderText))"
+                                )
+                                .font(DiguesTypography.listRowTitle)
+                                .lineLimit(1)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 12)
+                        .padding(.trailing, 12)
+                        .frame(height: Self.rowHeight)
+                        .contentShape(Rectangle())
                     }
-                    .padding(.leading, 12)
-                    .frame(height: Self.rowHeight)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.pressDim)
-                .accessibilityLabel(Text(kind.title))
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(theme.list.separator).frame(height: hairline).padding(.leading, 55)
+                    .buttonStyle(.pressDim)
+                    .accessibilityLabel(label(item))
+                    .overlay(alignment: .bottom) {
+                        Rectangle().fill(theme.list.separator).frame(height: hairline).padding(.leading, 55)
+                    }
                 }
             }
+        }
+        .scrollDisabled(items.count <= 3)
+        .scrollIndicators(.hidden)
+    }
+
+    private func label(_ item: ComposerSuggestion) -> Text {
+        switch item {
+        case .search(let kind): Text(kind.title)
+        case .member(let member): Text(verbatim: member.token)
         }
     }
 }

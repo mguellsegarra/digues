@@ -41,6 +41,8 @@ import SwiftUI
     var locations: ChatLocations?
     /// Opens the map on a place or a live location.
     var openLocation: (ChatMessage) -> Void = { _ in }
+    /// Opens the chat with a contact a message mentions.
+    var openContact: (Int) -> Void = { _ in }
     /// This is the sender's newest live location message: older ones read as ended.
     var isLatestLiveStart: (ChatMessage) -> Bool = { _ in false }
 

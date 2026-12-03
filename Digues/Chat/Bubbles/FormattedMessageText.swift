@@ -110,13 +110,14 @@ private struct InlineMarkupText: View {
     @Binding var revealed: Bool
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historySearchQuery) private var searchQuery
+    @Environment(\.historyMentions) private var mentions
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
-            query: searchQuery
+            query: searchQuery, mentions: mentions
         )
         .font(MessageTextStyle.font([], base: base))
         .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
@@ -146,13 +147,19 @@ private struct InlineMarkupText: View {
 
     static func text(
         _ inline: MessageMarkup.Inline, base: CGFloat, textColor: Color, linkColor: Color,
-        hidingSpoilers: Bool, query: String
+        hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster()
     ) -> Text {
         let source = inline.text as NSString
         guard inline.hasSpoiler else {
             // One AttributedString draws faster than a chain of Texts.
-            let styled = inline.runs.reduce(into: AttributedString()) {
+            var styled = inline.runs.reduce(into: AttributedString()) {
                 $0 += piece($1, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: false)
+            }
+            // shortcut: mentions inside a spoiler paragraph stay plain; mark them there too if anyone notices.
+            for mention in mentions.spans(in: inline.text) {
+                guard let range = Range(mention.range, in: styled) else { continue }
+                styled[range].link = MessageTextAction.url(mentioning: mention.contactId)
+                styled[range].foregroundColor = linkColor
             }
             return styled.markingSearch(query)
         }
@@ -190,6 +197,11 @@ private struct InlineMarkupText: View {
 }
 
 struct SpoilerMark: TextAttribute {}
+
+extension EnvironmentValues {
+    /// The chat's members, so the history can turn `@name` into a link.
+    @Entry var historyMentions = MentionRoster()
+}
 
 /// Draws spoiler runs as flickering dust in the text colour; `progress` 0 → 1 fades the dust out and the words in.
 struct SpoilerRenderer: TextRenderer {

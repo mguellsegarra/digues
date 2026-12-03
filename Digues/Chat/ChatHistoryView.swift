@@ -33,6 +33,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     var onShowNewest: () -> Void = {}
     @AppStorage(MediaPreferences.largeEmoji) private var showsLargeEmoji = true
     var messageAppearance = MessageAppearanceStore.shared.appearance
+    var mentions = MentionRoster()
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
@@ -46,6 +47,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.theme = context.environment.diguesTheme
         controller.showsLargeEmoji = showsLargeEmoji
         controller.messageAppearance = messageAppearance
+        controller.mentions = mentions
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
@@ -103,6 +105,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+    }
+    var mentions = MentionRoster() {
+        didSet { if mentions != oldValue { refreshPresentation = true } }
     }
     private var refreshPresentation = false
     private var displayedGeometry: RowGeometry?
@@ -189,6 +194,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                         self?.updateHeight(height, for: id, geometry: geometry)
                     }
                     .environment(\.historySearchQuery, query)
+                    .environment(\.historyMentions, mentions)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .messageAppearance(messageAppearance)
@@ -374,6 +380,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             alert.addAction(
                 UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in self?.openTarget(target) })
             present(alert, animated: true)
+        case .mention(let contactId):
+            actions.openContact(contactId)
         case nil:
             openTarget(url)
         }

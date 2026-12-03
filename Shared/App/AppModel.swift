@@ -550,7 +550,8 @@ final class AppModel {
             {
                 _ = try? await client.request("set_chat_visibility", [accountId, claraChat, "Archived"], as: Int?.self)
             }
-            if let group = try? await client.request("create_group_chat", [accountId, "Design Team", true], as: Int.self) {
+            // Unencrypted: contacts without a key can't join an encrypted group, and the demo needs members.
+            if let group = try? await client.request("create_group_chat_unencrypted", [accountId, "Design Team"], as: Int.self) {
                 if let alice { _ = try? await client.request("add_contact_to_chat", [accountId, group, alice], as: Int?.self) }
                 if let bob { _ = try? await client.request("add_contact_to_chat", [accountId, group, bob], as: Int?.self) }
             }

@@ -179,6 +179,8 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
                 alert.beginSheetModal(for: window) { answer in
                     if answer == .alertFirstButtonReturn { SystemActions.open(target) }
                 }
+            // shortcut: the Mac draws no mention links yet; add a contact route when it does.
+            case .mention: break
             case nil:
                 if MessageLinks.isAllowedExternal(url) { SystemActions.open(url) }
             }

@@ -4,6 +4,12 @@ import UIKit
 /// What takes the keyboard's place: the user's keyboard or the GIF, sticker and emoji panel.
 enum ComposerKeyboard { case text, panel }
 
+struct MentionInsert: Equatable {
+    let id = UUID()
+    let range: NSRange
+    let text: String
+}
+
 /// UIKit text view for the composer: SwiftUI's TextField can't swap the keyboard for the panel, or cap growth
 /// at a fixed line count with a 0.1 s height transition.
 struct ComposerTextView: UIViewRepresentable {
@@ -11,10 +17,16 @@ struct ComposerTextView: UIViewRepresentable {
     @Binding var focused: Bool
     @Binding var keyboard: ComposerKeyboard
     @Binding var hasSelection: Bool
+    /// The `@name` being typed at the caret.
+    @Binding var mention: MentionRoster.Query?
+    /// Replaces a typed `@query` with a picked member; each new value is applied once.
+    var mentionInsert: MentionInsert?
     var textColor: UIColor
     var tint: UIColor
     /// Whether `@gif ` / `@pic ` starts an inline search here (not while editing or recording).
     var inlineSearch = false
+    /// Members whose `@name` is drawn in the accent colour while typed.
+    var mentions = MentionRoster()
     var inputPaused = false
     var stickerPanel: StickerPanel
     /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
@@ -80,7 +92,7 @@ struct ComposerTextView: UIViewRepresentable {
         view.verticalScrollIndicatorInsets = UIEdgeInsets(
             top: 10, left: 0, bottom: DiguesMetrics.Composer.rowHeight, right: 4)
         if view.text != text || view.markupColor != textColor || view.baseFont != font
-            || view.inlineSearch != inlineSearch || view.accentColor != tint
+            || view.inlineSearch != inlineSearch || view.accentColor != tint || view.mentions != mentions
         {
             if view.text != text || view.baseFont != font {
                 view.baseFont = font
@@ -90,6 +102,7 @@ struct ComposerTextView: UIViewRepresentable {
             }
             view.markupColor = textColor
             view.inlineSearch = inlineSearch
+            view.mentions = mentions
             view.accentColor = tint
             view.restyle()
         }
@@ -102,6 +115,11 @@ struct ComposerTextView: UIViewRepresentable {
         if view.inputView !== panel {
             view.inputView = panel
             if view.isFirstResponder { view.reloadInputViews() }
+        }
+        if let insert = mentionInsert, insert.id != context.coordinator.appliedInsert {
+            context.coordinator.appliedInsert = insert.id
+            // Deferred like focus: the edit writes the text binding back.
+            DispatchQueue.main.async { view.replace(insert) }
         }
         // Defer: becoming first responder during a SwiftUI update re-enters the keyboard layout.
         if focused != view.isFirstResponder {
@@ -130,6 +148,7 @@ struct ComposerTextView: UIViewRepresentable {
         /// The system keyboard's last height, so the sticker panel takes exactly its room; until one has shown, a
         /// typical portrait height.
         private var keyboardHeight: CGFloat = 336
+        var appliedInsert: UUID?
         private var observer: NSObjectProtocol?
 
         init(_ parent: ComposerTextView) {
@@ -171,12 +190,21 @@ struct ComposerTextView: UIViewRepresentable {
         func textViewDidChangeSelection(_ view: UITextView) {
             let selected = view.selectedRange.length > 0
             if parent.hasSelection != selected { parent.hasSelection = selected }
+            updateMention(view)
+        }
+
+        private func updateMention(_ view: UITextView) {
+            let query =
+                view.markedTextRange == nil && view.selectedRange.length == 0
+                ? MentionRoster.query(in: view.text, caret: view.selectedRange.location) : nil
+            if parent.mention != query { parent.mention = query }
         }
 
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
             // Field growth animates with a 0.1 s ease-in-out layout transition.
             withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
+            updateMention(view)
         }
 
         /// A Format submenu next to the system edit actions while text is selected.
@@ -214,6 +242,7 @@ struct ComposerTextView: UIViewRepresentable {
         var markupColor: UIColor = .label
         var accentColor: UIColor = .tintColor
         var inlineSearch = false
+        var mentions = MentionRoster()
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
         var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
 
@@ -229,6 +258,9 @@ struct ComposerTextView: UIViewRepresentable {
                 textStorage.addAttribute(
                     .foregroundColor, value: accentColor, range: NSRange(location: 0, length: query.kind.rawValue.utf16.count + 1)
                 )
+            }
+            for mention in mentions.spans(in: text) {
+                textStorage.addAttribute(.foregroundColor, value: accentColor, range: mention.range)
             }
             var attributes = ComposerTextView.attributes(font)
             attributes[.foregroundColor] = markupColor
@@ -347,6 +379,14 @@ struct ComposerTextView: UIViewRepresentable {
             while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: r.location)) { r.location += 1; r.length -= 1 }
             while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: NSMaxRange(r) - 1)) { r.length -= 1 }
             return r
+        }
+
+        /// The `@query` the user typed becomes the member's `@name `, with the caret after it.
+        func replace(_ insert: MentionInsert) {
+            guard NSMaxRange(insert.range) <= text16.length, text16.character(at: insert.range.location) == 0x40 else { return }
+            edit(
+                insert.range, insert.text,
+                select: NSRange(location: insert.range.location + (insert.text as NSString).length, length: 0))
         }
 
         /// One undoable replacement, then the new selection.
