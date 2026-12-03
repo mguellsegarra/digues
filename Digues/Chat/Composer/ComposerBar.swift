@@ -27,6 +27,7 @@ struct ComposerBar: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
     @State private var focused = false
+    @State private var hasSelection = false
     @State private var keyboard = ComposerKeyboard.text
     @State private var text: String
     @State private var beforeEdit = ""
@@ -85,6 +86,11 @@ struct ComposerBar: View {
     }
     /// The strip stays on the query whose result is being sent until the message lands, then fades.
     private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }
+
+    static func dismissesKeyboard(translation: CGSize, predictedEnd: CGSize, hasSelection: Bool) -> Bool {
+        !hasSelection && translation.height > 20 && predictedEnd.height - translation.height > 40
+            && translation.height > abs(translation.width) * 1.5
+    }
 
     private var controls: some View {
         let insets = DiguesMetrics.Composer.insets(
@@ -151,12 +157,12 @@ struct ComposerBar: View {
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
             .background(alignment: .top) { InlineSuggestionPanel(kinds: inlineSuggestions, onPick: pickSuggestion) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
-            // Only a flick: a slow drag down may be selecting text.
+            // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12).onEnded { drag in
-                    let flick = drag.predictedEndTranslation.height - drag.translation.height
-                    guard focused, !recordingVisible, drag.translation.height > 20, flick > 40,
-                        drag.translation.height > abs(drag.translation.width) * 1.5
+                    guard focused, !recordingVisible,
+                        Self.dismissesKeyboard(
+                            translation: drag.translation, predictedEnd: drag.predictedEndTranslation, hasSelection: hasSelection)
                     else { return }
                     focused = false
                 }
@@ -260,7 +266,7 @@ struct ComposerBar: View {
 
     private var field: some View {
         ComposerTextView(
-            text: $text, focused: $focused, keyboard: $keyboard,
+            text: $text, focused: $focused, keyboard: $keyboard, hasSelection: $hasSelection,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
             inlineSearch: !isEditing && !recordingVisible, inputPaused: recordingVisible,
             stickerPanel: StickerPanel(

@@ -10,6 +10,7 @@ struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
     @Binding var keyboard: ComposerKeyboard
+    @Binding var hasSelection: Bool
     var textColor: UIColor
     var tint: UIColor
     /// Whether `@gif ` / `@pic ` starts an inline search here (not while editing or recording).
@@ -165,6 +166,11 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             !parent.inputPaused
+        }
+
+        func textViewDidChangeSelection(_ view: UITextView) {
+            let selected = view.selectedRange.length > 0
+            if parent.hasSelection != selected { parent.hasSelection = selected }
         }
 
         func textViewDidChange(_ view: UITextView) {

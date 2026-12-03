@@ -5,6 +5,13 @@ import UIKit
 @testable import Digues
 
 struct MessageMarkupTests {
+    @MainActor @Test(arguments: [true, false])
+    func downwardComposerFlickPreservesTextSelection(hasSelection: Bool) {
+        let dismisses = ComposerBar.dismissesKeyboard(
+            translation: CGSize(width: 4, height: 75), predictedEnd: CGSize(width: 5, height: 165), hasSelection: hasSelection)
+        #expect(dismisses == !hasSelection)
+    }
+
     private func styles(_ text: String) -> [(String, MessageMarkup.Style)] {
         let inline = MessageMarkup.inline(text)
         let source = inline.text as NSString
