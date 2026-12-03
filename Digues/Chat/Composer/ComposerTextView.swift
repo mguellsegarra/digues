@@ -32,6 +32,11 @@ struct ComposerTextView: UIViewRepresentable {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
     }
 
+    /// The field's height at `maxLines`; longer text scrolls inside it.
+    static func maxHeight(_ font: UIFont) -> CGFloat {
+        (lineHeight(font) + 1) * CGFloat(maxLines) + insets.top + insets.bottom
+    }
+
     static func paragraph(_ font: UIFont) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = lineHeight(font)
@@ -75,6 +80,7 @@ struct ComposerTextView: UIViewRepresentable {
                 view.font = font
                 view.typingAttributes = Self.attributes(font)
                 view.attributedText = NSAttributedString(string: text, attributes: Self.attributes(font))
+                view.setNeedsLayout()
             }
             view.markupColor = textColor
             view.inlineSearch = inlineSearch
@@ -106,12 +112,7 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let pitch = Self.lineHeight(Self.font(context.environment.dynamicTypeSize)) + 1
-        let maxHeight = pitch * CGFloat(Self.maxLines) + Self.insets.top + Self.insets.bottom
-        let scrolls = fitting > maxHeight + 0.5
-        if view.isScrollEnabled != scrolls {
-            DispatchQueue.main.async { view.isScrollEnabled = scrolls }
-        }
+        let maxHeight = Self.maxHeight(Self.font(context.environment.dynamicTypeSize))
         return CGSize(width: width, height: max(DiguesMetrics.Composer.rowHeight, min(ceil(fitting), ceil(maxHeight))))
     }
 
@@ -163,6 +164,7 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
+            view.setNeedsLayout()
             // Field growth animates with a 0.1 s ease-in-out layout transition.
             withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
         }
@@ -339,6 +341,18 @@ struct ComposerTextView: UIViewRepresentable {
             replace(textRange, withText: replacement)
             selectedRange = select
             delegate?.textViewDidChange?(self)
+        }
+
+        private var scrollCheck: (width: CGFloat, text: String, font: UIFont)?
+
+        // Decided here at the real width: SwiftUI also measures other proposed widths, which can't tell.
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if let check = scrollCheck, check.width == bounds.width, check.text == text, check.font == baseFont { return }
+            scrollCheck = (bounds.width, text, baseFont)
+            let fitting = super.sizeThatFits(CGSize(width: bounds.width, height: .greatestFiniteMagnitude)).height
+            let scrolls = fitting > ComposerTextView.maxHeight(baseFont) + 0.5
+            if isScrollEnabled != scrolls { isScrollEnabled = scrolls }
         }
 
         // Keep the field's own scroll at the caret once it's capped; it starts at the top when it first overflows.
