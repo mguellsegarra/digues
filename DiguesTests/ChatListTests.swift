@@ -121,6 +121,35 @@ struct ChatListTests {
         #expect(search.hits.map(\.id) == Array((1...40).reversed()))
     }
 
+    @Test(arguments: [
+        ("new@example.org", "new@example.org", false), ("new@example.org", nil, true), ("peer10@example.org", nil, false),
+        ("blocked@example.org", nil, false), ("shared", nil, false),
+    ])
+    func homeSearchOffersANewChatOnlyForAnUnknownAddressWithoutForcedEncryption(
+        query: String, offered: String?, forcesEncryption: Bool
+    ) async throws {
+        let suite = "HomeSearchTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let search = ChatListSearch(client: HomeSearchCore(forcesEncryption: forcesEncryption), accountId: 7, defaults: defaults)
+        search.query = query
+        await search.load()
+        #expect(search.failure == nil)
+        #expect(search.newAddress == offered)
+        if query == "peer10@example.org" { #expect(search.contacts.map(\.id) == [10]) }
+        search.query += "x"
+        #expect(search.newAddress == nil)
+    }
+
+    @Test func openingAnAddressRechecksBlocksAndUsesTheExistingContactID() async throws {
+        let core = HomeSearchCore()
+        let store = ContactsStore(client: core, accountId: 7)
+        #expect(try await store.chatId(forAddress: "BLOCKED@example.org") == nil)
+        #expect(core.messages.calls("create_chat_by_contact_id") == 0)
+        #expect(try await store.chatId(forAddress: "peer10@example.org") == 42)
+        #expect(core.messages.calls("create_chat_by_contact_id") == 1)
+    }
+
     @Test func refiningHomeSearchKeepsVerifiedRowsAndTheSelectedScope() async throws {
         let suite = "HomeSearchTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
@@ -274,15 +303,20 @@ private actor ListCore: CoreClient {
 private struct HomeSearchCore: CoreClient {
     let messages = FakeChatCore()
     let list = ListCore(ids: [10], failing: -1)
+    let forcesEncryption: Bool
 
-    init() { messages.setIds(Array(1...40)) }
+    init(forcesEncryption: Bool = false) {
+        self.forcesEncryption = forcesEncryption
+        messages.setIds(Array(1...40))
+    }
 
     func request<R: Decodable & Sendable>(
         _ method: String, _ params: [any Encodable & Sendable], as: R.Type
     ) async throws -> R {
         switch method {
         case "get_contacts":
-            let ids = params[2] as? String == "shared" ? [14, 10] : []
+            let query = params[2] as? String
+            let ids = query == "shared" ? [14, 10] : []
             let entries = ids.map { id in
                 """
                 {"id":\(id),"displayName":"Shared name","address":"peer\(id)@example.org","status":"","isBlocked":false,\
@@ -291,6 +325,24 @@ private struct HomeSearchCore: CoreClient {
             }
             let json = "[" + entries.joined(separator: ",") + "]"
             return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+        case "create_chat_by_contact_id":
+            guard params[1] as? Int == 10 else { throw CoreError.rpc(code: -1, message: method) }
+            await messages.checkpoint(method)
+            return try JSONDecoder().decode(R.self, from: Data("42".utf8))
+        case "lookup_contact_id_by_addr":
+            let id: Int? = params[1] as? String == "peer10@example.org" ? 10 : nil
+            return try JSONDecoder().decode(R.self, from: JSONEncoder().encode(id))
+        case "get_blocked_contacts", "get_contact":
+            let blocked = method == "get_blocked_contacts"
+            let peer = """
+                {"id":10,"displayName":"Peer","address":"\(blocked ? "blocked" : "peer10")@example.org","status":"","isBlocked":\(blocked),\
+                "isBot":false,"e2eeAvail":false,"lastSeen":0}
+                """
+            return try JSONDecoder().decode(R.self, from: Data((blocked ? "[" + peer + "]" : peer).utf8))
+        case "check_email_validity":
+            return try JSONDecoder().decode(R.self, from: JSONEncoder().encode((params[0] as? String)?.contains("@") == true))
+        case "get_config":
+            return try JSONDecoder().decode(R.self, from: JSONEncoder().encode(forcesEncryption ? "1" : "0"))
         case "search_messages":
             if params[1] as? String == "old" {
                 await messages.checkpoint("oldSearch")

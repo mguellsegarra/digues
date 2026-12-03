@@ -42,6 +42,38 @@ final class ContactsStore {
     func chatId(for contact: PeerContact) async throws -> Int {
         try await client.request("create_chat_by_contact_id", [accountId, contact.id], as: Int.self)
     }
+
+    /// Opens (creating the contact and chat if needed) the 1:1 chat with an email address.
+    func chatId(forAddress address: String) async throws -> Int? {
+        let resolution = try await client.resolveChatAddress(address, accountId: accountId)
+        try Task.checkCancellation()
+        let contactId: Int
+        switch resolution {
+        case .blocked: return nil
+        case .known(let id): contactId = id
+        case .unknown:
+            contactId = try await client.request("create_contact", [accountId, address, nil as String?], as: Int.self)
+        }
+        try Task.checkCancellation()
+        return try await client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self)
+    }
+}
+
+enum ChatAddress {
+    case blocked, known(Int), unknown
+}
+
+extension CoreClient {
+    func resolveChatAddress(_ address: String, accountId: Int) async throws -> ChatAddress {
+        if let id = try await request("lookup_contact_id_by_addr", [accountId, address], as: Int?.self) {
+            return .known(id)
+        }
+        // The lookup omits blocked contacts, and create_contact would unblock them.
+        let blocked = try await request("get_blocked_contacts", [accountId], as: [PeerContact].self)
+        let normalized = address.lowercased()
+        let mailbox = normalized.hasPrefix("mailto:") ? String(normalized.dropFirst(7)) : normalized
+        return blocked.contains { $0.address.caseInsensitiveCompare(mailbox) == .orderedSame } ? .blocked : .unknown
+    }
 }
 
 enum ContactStatus {

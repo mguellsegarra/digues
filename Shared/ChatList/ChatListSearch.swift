@@ -15,6 +15,7 @@ import Observation
         didSet {
             let previous = oldValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard term != previous else { return }
+            newAddress = nil
             if !previous.isEmpty, term.localizedStandardContains(previous) {
                 chats = chats?.filter { $0.name.localizedStandardContains(term) }
                 contacts = contacts.filter {
@@ -35,6 +36,8 @@ import Observation
     private(set) var revision = 0
     private(set) var chats: [ChatListItem]?
     private(set) var contacts: [PeerContact] = []
+    /// The term when it is an email address no known contact has, offered as a new chat.
+    private(set) var newAddress: String?
     private(set) var hits: [Hit] = []
     private(set) var finished = false
     private(set) var failure: String?
@@ -147,6 +150,9 @@ import Observation
 
     private func loadChats(_ term: String, revision: Int) async {
         async let peers = client.request("get_contacts", [accountId, 0, term], as: [PeerContact].self)
+        async let isAddress = client.request("check_email_validity", [term], as: Bool.self)
+        // A new address has no key yet; with forced encryption core can't send to it.
+        async let forced = client.request("get_config", [accountId, "force_encryption"], as: String?.self)
         var matches: [ChatListItem]?
         var represented = Set<Int>()
         let usesWildcards = term.contains("%") || term.contains("_")
@@ -167,8 +173,22 @@ import Observation
             failure = error.localizedDescription
         }
         do {
-            let found = try await peers
+            var found = try await peers
+            let valid = (try? await isAddress) ?? false
+            var offered: String?
+            if valid, !found.contains(where: { $0.address.caseInsensitiveCompare(term) == .orderedSame }) {
+                switch try await client.resolveChatAddress(term, accountId: accountId) {
+                case .unknown: offered = (try? await forced) == "0" ? term : nil
+                case .known(let id):
+                    if !represented.contains(id), !found.contains(where: { $0.id == id }) {
+                        let peer = try await client.peerContact(accountId: accountId, contactId: id)
+                        if !peer.isBlocked { found.append(peer) }
+                    }
+                case .blocked: break
+                }
+            }
             guard current(revision) else { return }
+            newAddress = offered
             contacts = found.filter {
                 !represented.contains($0.id)
                     && (!usesWildcards || $0.displayName.localizedStandardContains(term)
@@ -176,6 +196,7 @@ import Observation
             }
         } catch {
             guard current(revision) else { return }
+            newAddress = nil
             failure = error.localizedDescription
         }
         if let matches { chats = matches }

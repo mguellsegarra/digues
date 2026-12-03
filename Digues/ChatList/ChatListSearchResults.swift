@@ -93,8 +93,22 @@ struct ChatListSearchResults: View {
 
     @ViewBuilder private var results: some View {
         let chats = matchedChats
-        if search.scope != .messages, !chats.isEmpty || !search.contacts.isEmpty {
+        let newAddress = search.newAddress
+        if search.scope != .messages, !chats.isEmpty || !search.contacts.isEmpty || newAddress != nil {
             header("Chats and Contacts")
+            if let newAddress {
+                Button {
+                    open(.address(newAddress))
+                } label: {
+                    peerRow(
+                        name: newAddress, subtitle: String(localized: "New chat"), unread: 0, isMuted: false,
+                        showsSeparator: !chats.isEmpty || !search.contacts.isEmpty
+                    ) {
+                        AvatarView(id: 0, name: newAddress, size: 40)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(chats, id: \.chatResultID) { item in
                 chatRow(item, showsSeparator: item.id != chats.last?.id || !search.contacts.isEmpty)
             }
@@ -152,7 +166,8 @@ struct ChatListSearchResults: View {
                 ContentUnavailableView("No chats yet", systemImage: "bubble.left.and.bubble.right")
             }
         } else if search.failure == nil, search.pageFailure == nil {
-            let hasPeers = search.scope != .messages && (!matchedChats.isEmpty || !search.contacts.isEmpty)
+            let hasPeers =
+                search.scope != .messages && (!matchedChats.isEmpty || !search.contacts.isEmpty || search.newAddress != nil)
             if !hasPeers, !showsMessages || search.hits.isEmpty {
                 if search.finished, !showsMessages || search.remaining.isEmpty {
                     ContentUnavailableView.search(text: search.term)

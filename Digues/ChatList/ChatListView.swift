@@ -5,6 +5,7 @@ enum ChatListRoute {
     case chat(Int)
     case search(ChatListItem, messageId: Int?)
     case contact(PeerContact)
+    case address(String)
     case archive
 }
 
@@ -203,19 +204,10 @@ struct ChatListView: View {
             }
         case .contact(let contact):
             guard openingSearchResult == nil, search.contacts.contains(where: { $0.id == contact.id }) else { return }
-            openingSearchResult = Task {
-                defer { openingSearchResult = nil }
-                do {
-                    let id = try await contacts.chatId(for: contact)
-                    guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == store.accountId else {
-                        return
-                    }
-                    search.remember(id)
-                    await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id))
-                } catch {
-                    if !Task.isCancelled { openError = error.localizedDescription }
-                }
-            }
+            openPeerChat { try await contacts.chatId(for: contact) }
+        case .address(let address):
+            guard openingSearchResult == nil, search.newAddress == address else { return }
+            openPeerChat { try await contacts.chatId(forAddress: address) }
         case .archive:
             guard !openingArchive else { return }
             openingArchive = true
@@ -224,6 +216,22 @@ struct ChatListView: View {
                 await archive.load()
                 openingArchive = false
                 router?.push(ArchivedChatsView(session: session, store: archive))
+            }
+        }
+    }
+
+    private func openPeerChat(_ chatId: @escaping () async throws -> Int?) {
+        openingSearchResult = Task {
+            defer { openingSearchResult = nil }
+            do {
+                guard let id = try await chatId() else { return }
+                guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == store.accountId else {
+                    return
+                }
+                search.remember(id)
+                await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id))
+            } catch {
+                if !Task.isCancelled { openError = error.localizedDescription }
             }
         }
     }
