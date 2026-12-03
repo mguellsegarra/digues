@@ -651,8 +651,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/mguellsegarra/chatmail-swift";
 			requirement = {
-				kind = upToNextMinorVersion;
-				minimumVersion = 0.1.3;
+				kind = revision;
+				revision = e7deca49be3dd7b6920ce0602acb24702785e3be;
 			};
 		};
 		A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */ = {

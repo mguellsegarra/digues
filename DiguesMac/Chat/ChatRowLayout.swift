@@ -481,7 +481,7 @@ struct ChatRowLayout {
             case .emoji:
                 fill = nil
                 gradient = []
-            case .text: break
+            case .text, .location: break
             }
             let attributed = ChatMessageText.format(
                 caption, font: kind == .emoji ? .systemFont(ofSize: 40) : style.font,

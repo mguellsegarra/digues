@@ -205,6 +205,108 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Shown when iOS asks for permission",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir la teva ubicació perquè puguis enviar-la a un xat o compartir-la en temps real amb qui triïs."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet deinen Standort, damit du ihn in einem Chat senden oder live mit Personen deiner Wahl teilen kannst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses your location to send it to a chat or share it live with the people you choose."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa tu ubicación para enviarla a un chat o compartirla en tiempo real con las personas que elijas."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek zure kokapena erabiltzen du txat batera bidaltzeko edo aukeratzen dituzun pertsonekin denbora errealean partekatzeko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise ta position pour l’envoyer dans une discussion ou la partager en direct avec les personnes de ton choix."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a túa localización para enviala a unha conversa ou compartila en tempo real coas persoas que escollas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la tua posizione per inviarla in una chat o condividerla in tempo reale con le persone che scegli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは位置情報を使用して、現在地をチャットに送信したり、選んだ相手とリアルタイムで共有したりします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 내 위치를 채팅으로 보내거나 내가 선택한 사람들과 실시간으로 공유할 때 위치 정보를 사용합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilize era tua ubicacion entà enviar-la a ua convèrsa o compartir-la en temps reau damb es persones que causisques."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa a tua localização para a enviar numa conversa ou para a partilhar em tempo real com as pessoas que escolheres."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește locația ta pentru a o trimite într-o conversație sau pentru a o partaja în timp real cu persoanele alese de tine."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует твою геопозицию, чтобы отправлять её в чат или делиться ею в реальном времени с выбранными тобой людьми."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує твою геопозицію, щоб ти міг надсилати її в чат або ділитися нею наживо з вибраними людьми."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 使用你的位置信息，以便你在聊天中发送位置，或与你选择的人共享实时位置。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",

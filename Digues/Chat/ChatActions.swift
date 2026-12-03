@@ -18,6 +18,8 @@ import SwiftUI
     var openMedia: (ChatMessage) -> Void = { _ in }
     /// Opens a file with Quick Look.
     var openFile: (ChatMessage) -> Void = { _ in }
+    /// The profile the chat belongs to, for what a row looks up by message id.
+    var accountId = 0
     /// Scrolls the history to a message (tap on a reply quote).
     var jumpTo: (Int) -> Void = { _ in }
     /// Downloads a partially fetched message (downloadState "Available").
@@ -33,6 +35,12 @@ import SwiftUI
     var callInfo: (ChatMessage) -> CallInfo? = { _ in nil }
     /// Calls the chat's peer back, by voice or video like the call message.
     var call: (ChatMessage) -> Void = { _ in }
+    /// Places and live points of the chat, for location bubbles.
+    var locations: ChatLocations?
+    /// Opens the map on a place or a live location.
+    var openLocation: (ChatMessage) -> Void = { _ in }
+    /// This is the sender's newest live location message: older ones read as ended.
+    var isLatestLiveStart: (ChatMessage) -> Bool = { _ in false }
 
     nonisolated init() {}
 }

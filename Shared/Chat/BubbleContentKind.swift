@@ -3,10 +3,15 @@ import Chatmail
 /// What a message draws inside (or instead of) its bubble.
 enum BubbleContentKind: Equatable {
     /// `emoji`: a text of 1 to 3 emoji, drawn large without a bubble.
-    case text, media, sticker, file, voice, emoji, call
+    /// `location`: a place on a map, or the opening message of a live location.
+    case text, media, sticker, file, voice, emoji, call, location
 
     /// The preference is read as rows are built: a chat isn't on screen while Settings changes it.
     init(_ message: ChatMessage, showsLargeEmoji: Bool = MediaPreferences.showsLargeEmoji) {
+        if message.isLocation {
+            self = .location
+            return
+        }
         switch message.viewType {
         case "Image", "Gif", "Video": self = .media
         case "Sticker": self = message.file == nil ? .text : .sticker

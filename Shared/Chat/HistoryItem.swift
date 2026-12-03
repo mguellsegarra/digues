@@ -61,7 +61,7 @@ enum HistoryItem: Identifiable, Equatable {
             if index == 0 || !calendar.isDate(messages[index - 1].sortDate, inSameDayAs: day) {
                 items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[message.id] ?? message.id))
             }
-            if message.isInfo {
+            if message.isInfo && !message.isLiveLocationStart {
                 items.append(.service(id: message.id, text: message.text))
                 continue
             }
@@ -90,4 +90,8 @@ extension ChatMessage {
     var date: Date { Date(timeIntervalSince1970: Double(timestamp)) }
     /// Groups messages by day in the order core sorts them.
     var sortDate: Date { Date(timeIntervalSince1970: Double(sortTimestamp)) }
+    /// Opens a live location session; drawn as its map bubble, not as a service line.
+    var isLiveLocationStart: Bool { systemMessageType == "LocationStreamingEnabled" }
+    /// A place sent as a message, or a live location session.
+    var isLocation: Bool { isLiveLocationStart || (viewType == "Text" && hasLocation == true) }
 }

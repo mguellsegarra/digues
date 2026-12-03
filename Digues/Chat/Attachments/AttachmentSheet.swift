@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import Photos
 import PhotosUI
 import SwiftUI
@@ -11,7 +12,10 @@ struct AttachmentSheet: View {
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
-    enum Tab { case gallery, file }
+    enum Tab { case gallery, file, location }
+    /// The chat a place or live location goes to; nil hides the Location tab.
+    var locationChat: LocationSharing.ChatKey?
+    var onSendLocation: (CLLocationCoordinate2D) async -> Bool = { _ in false }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
@@ -43,13 +47,19 @@ struct AttachmentSheet: View {
     static let headerHeight: CGFloat = 68
 
     /// `library` is one the chat prepared before presenting the sheet (its first thumbnails already decoded).
-    init(library: PhotoLibrary? = nil, onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]) {
+    init(
+        library: PhotoLibrary? = nil, locationChat: LocationSharing.ChatKey? = nil,
+        onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
+        onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
+    ) {
         self.onSend = onSend
+        self.locationChat = locationChat
+        self.onSendLocation = onSendLocation
         _library = State(initialValue: library ?? PhotoLibrary())
     }
 
     private let usesPhotoKit = PhotoLibrary.hasUsageDescription
-    private var sheetBackground: Color { tab == .file ? theme.list.blocksBackground : theme.list.plainBackground }
+    private var sheetBackground: Color { tab != .gallery ? theme.list.blocksBackground : theme.list.plainBackground }
     private var selectedCount: Int { usesPhotoKit ? selection.count : pickerItems.count }
     private var isSelecting: Bool { tab == .gallery && selectedCount > 0 }
 
@@ -174,6 +184,8 @@ struct AttachmentSheet: View {
     @ViewBuilder private var title: some View {
         if tab == .file {
             Text("File").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+        } else if tab == .location {
+            Text("Location").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if usesPhotoKit && selectedCount > 0 {
             // "All | N Selected" segments; the second shows only the picked items.
             HStack(spacing: 0) {
@@ -253,6 +265,13 @@ struct AttachmentSheet: View {
         switch tab {
         case .gallery: gallery
         case .file: fileTab.padding(.top, Self.headerHeight)
+        case .location:
+            if let locationChat {
+                // The map runs under the floating header, like the photo grid.
+                LocationTab(
+                    accountId: locationChat.accountId, chatId: locationChat.chatId, onSendPlace: onSendLocation,
+                    topInset: Self.headerHeight)
+            }
         }
     }
 
@@ -346,14 +365,15 @@ struct AttachmentSheet: View {
 
     // MARK: - Bottom panel
 
-    /// Floating glass tab capsule: 62pt tall, 160pt wide for two tabs, Liquid Lens behind the selection.
+    /// Floating glass tab capsule: 62pt tall, 80pt per tab, Liquid Lens behind the selection.
     private var tabBar: some View {
         HStack(spacing: 0) {
             tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
             tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
+            if locationChat != nil { tabButton(.location, title: String(localized: "Location"), icon: "location.fill") }
         }
         .padding(3)
-        .frame(width: 160, height: 62)
+        .frame(width: locationChat == nil ? 160 : 240, height: 62)
         .diguesGlassPill(.panel)
         .padding(.bottom, 22)  // glass panel inset
         .animation(DiguesMotion.tabLiquidLens, value: tab)

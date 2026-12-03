@@ -37,7 +37,7 @@ extension ChatStore {
                         group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
                         running += 1
                     }
-                case .text, .file, .emoji, .call:
+                case .text, .file, .emoji, .call, .location:
                     break
                 }
             }

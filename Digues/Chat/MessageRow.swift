@@ -141,6 +141,24 @@ struct MessageRow: View {
             )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
+        case .location:
+            let caption = message.isLiveLocationStart || message.text.isEmpty ? nil : message.text
+            LocationBubbleContent(
+                message: message,
+                width: min(270, maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion),
+                clip: mediaClip,
+                showsHeader: hasHeader,
+                showsFooter: message.isLiveLocationStart || caption != nil
+                    || (!reactions.isEmpty && !message.reactionsOutsideBubble),
+                status: status
+            ) {
+                header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
+            } footer: {
+                bodyAndFooter(text: caption)
+            }
+            .padding(DiguesMetrics.Bubble.mediaInset)
+            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+            .background(BubbleBackground(direction: direction, position: mediaPosition))
         case .call:
             textColumn { CallBubbleRow(message: message, info: actions.callInfo(message)) }
                 .background(BubbleBackground(direction: direction, position: position))
@@ -230,7 +248,7 @@ struct MessageRow: View {
     /// Bubble header: a name or forward line starts 7pt down, a reply alone 11pt.
     private var headerTop: CGFloat { showsName || isForwarded ? 7 : 11 }
     /// Media starts 4pt under a name or forward line, 9pt under a reply.
-    private var headerBottomGap: CGFloat { kind == .media ? (message.quote != nil ? 9 : 4) : 0 }
+    private var headerBottomGap: CGFloat { kind == .media || kind == .location ? (message.quote != nil ? 9 : 4) : 0 }
 
     // MARK: Body + footer
 

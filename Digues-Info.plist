@@ -6,10 +6,13 @@
 	     synchronized group doesn't copy it as a resource. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Digues uses your local network to transfer a profile between your devices.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Digues uses your location to send it to a chat or share it live with the people you choose.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>
 		<string>fetch</string>
+		<string>location</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>

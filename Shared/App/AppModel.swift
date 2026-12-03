@@ -111,6 +111,11 @@ final class AppModel {
                 calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
             #endif
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
+            #if os(iOS)
+                // Picks up a live location this device was still sharing when the app last quit.
+                LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
+                await LocationSharing.shared.attach(session.client)
+            #endif
             session.events.start()
             if let accountId {
                 // Before the first screen: Settings lists the profiles in its first frame.
@@ -465,15 +470,22 @@ final class AppModel {
 
     /// Whether core's network should run; nil leaves it alone until a scene is known (a refresh uses background_fetch).
     /// A call needs it in the background too, to hear that the peer hung up.
-    nonisolated static func runsIO(in scenePhase: ScenePhase?, inCall: Bool = false) -> Bool? {
-        inCall ? true : scenePhase.map { $0 != .background }
+    nonisolated static func runsIO(in scenePhase: ScenePhase?, inCall: Bool = false, sharingLocation: Bool = false) -> Bool? {
+        inCall || sharingLocation ? true : scenePhase.map { $0 != .background }
     }
 
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
     private func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
-            guard case .ready = phase, let runsIO = Self.runsIO(in: scenePhase, inCall: calls.call != nil) else { return }
+            #if os(iOS)
+                let sharing = !LocationSharing.shared.sessions.isEmpty
+            #else
+                let sharing = false
+            #endif
+            guard case .ready = phase,
+                let runsIO = Self.runsIO(in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing)
+            else { return }
             if runsIO {
                 try? await client.startIOForAllAccounts()
                 requestNotificationPermission()

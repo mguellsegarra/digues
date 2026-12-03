@@ -282,6 +282,16 @@ final class ChatStore {
 
     /// Sends each attachment as its own message; the caption goes with the last one (no albums).
     /// Returns the attachments not sent (empty on success), so a retry doesn't send the first ones twice.
+    /// Sends a place as a message with no text; core attaches it for the map.
+    func sendLocation(latitude: Double, longitude: Double, quoting: ChatMessage? = nil) async -> Bool {
+        resetPage(to: nil)
+        return await perform {
+            _ = try await client.sendMsg(
+                accountId: accountId, chatId: chatId,
+                data: MessageData(text: "", quotedMessageId: quoting?.id, location: [latitude, longitude]))
+        }
+    }
+
     func send(_ attachments: [OutgoingAttachment], caption: String?, quoting: ChatMessage? = nil) async -> [OutgoingAttachment] {
         var sent = 0
         resetPage(to: nil)  // What is sent belongs after the newest message.

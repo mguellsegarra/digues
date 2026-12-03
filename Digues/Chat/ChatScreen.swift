@@ -47,6 +47,9 @@ private struct ChatScreenContent: View {
     @State private var addingSticker: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
+    @State private var locations: ChatLocations
+    /// The map sheet: a message's place or session, or nil for everyone live in the chat.
+    @State private var mapFocus: LocationMapFocus?
     @State private var keyboardHold = KeyboardHold()
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
@@ -57,6 +60,7 @@ private struct ChatScreenContent: View {
         self.session = session
         self.seed = seed
         self.store = store
+        _locations = State(initialValue: ChatLocations(client: session.client, accountId: store.accountId, chatId: store.chatId))
         _jumpTarget = State(initialValue: initialMessageId)
         _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
     }
@@ -144,7 +148,16 @@ private struct ChatScreenContent: View {
         .environment(\.chatActions, actions)
         .addingSticker($addingSticker)
         .sheet(isPresented: $showsAttachments) {
-            AttachmentSheet(library: attachmentLibrary) { items, caption in
+            AttachmentSheet(
+                library: attachmentLibrary,
+                locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
+                onSendLocation: { coordinate in
+                    let sent = await store.sendLocation(
+                        latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
+                    if sent { composerMode = nil }
+                    return sent
+                }
+            ) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 // The reply went with the first attachment; keep it while nothing was sent.
                 if unsent.count < items.count { composerMode = nil }
@@ -190,9 +203,14 @@ private struct ChatScreenContent: View {
         }
         .coreEvents(session.events) { event in
             store.handle(event)
+            locations.handle(event)
             search?.handle(event, accountId: store.accountId, chatId: store.chatId)
         }
         .onAppear { store.isVisible = true }
+        .task { locations.reload() }
+        .sheet(item: $mapFocus) { focus in
+            LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
+        }
         .task(id: photoRequest) { await preparePhoto(photoRequest)?.value }
         .task {
             // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
@@ -332,6 +350,16 @@ private struct ChatScreenContent: View {
         actions.openFile = { message in
             UIApplication.shared.dismissKeyboard()
             quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
+        }
+        actions.accountId = store.accountId
+        actions.locations = locations
+        let map = $mapFocus
+        actions.openLocation = { message in
+            UIApplication.shared.dismissKeyboard()
+            map.wrappedValue = LocationMapFocus(message: message)
+        }
+        actions.isLatestLiveStart = { [weak store] message in
+            store?.messages.last { $0.isLiveLocationStart && $0.fromId == message.fromId }?.id == message.id
         }
         actions.jumpTo = { jump.wrappedValue = $0 }
         actions.download = { [weak store] message in Task { await store?.download(message) } }
@@ -543,20 +571,31 @@ private struct ChatScreenContent: View {
         .accessibilityLabel("Profile")
     }
 
-    /// Bars docked under the header: voice playback, then the pinned message.
+    /// Someone streams here: this device until its chosen end, others while their points stay fresh.
+    private var showsLiveBar: Bool {
+        LocationSharing.shared.until(accountId: store.accountId, chatId: store.chatId) != nil
+            || !locations.live(sharing: false).isEmpty
+    }
+
+    /// Bars docked under the header: voice playback, live location, then the pinned message.
     @ViewBuilder private var topBars: some View {
         let playing = VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
         VStack(spacing: 8) {
             // Glass ignores the default fade, so the bars slide in from under the navigation bar instead of popping in.
             if playing { ChatVoiceBar(messages: store.messages).transition(.move(edge: .top).combined(with: .opacity)) }
+            if showsLiveBar {
+                LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if let message = store.pinned.last {
                 ChatPinnedBar(message: message, count: store.pinned.count) { jumpTarget = message.id }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, playing || !store.pinned.isEmpty ? 12 : 0)
+        .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty ? 12 : 0)
         .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
+        .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)
         .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
     }
 
