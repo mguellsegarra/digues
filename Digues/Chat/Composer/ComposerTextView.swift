@@ -245,8 +245,15 @@ struct ComposerTextView: UIViewRepresentable {
 
         override func paste(_ sender: Any?) {
             if let onPasteMedia, UIPasteboard.general.hasImages { return onPasteMedia(UIPasteboard.general.itemProviders) }
-            guard let markup = MessageMarkup.pastedMarkup(), let range = selectedTextRange else { return super.paste(sender) }
-            replace(range, withText: markup)
+            let markup = MessageMarkup.pastedMarkup()
+            let enabled = UserDefaults.standard.bool(forKey: PastedLinkCleaner.preferenceKey)
+            guard
+                let source = markup ?? (enabled ? UIPasteboard.general.string ?? UIPasteboard.general.url?.absoluteString : nil),
+                let range = selectedTextRange
+            else { return super.paste(sender) }
+            let pasted = enabled ? PastedLinkCleaner.clean(source, filter: TrackingFilterStore.shared.filter) : source
+            if markup == nil && pasted == source { return super.paste(sender) }
+            replace(range, withText: pasted)
             delegate?.textViewDidChange?(self)
         }
 

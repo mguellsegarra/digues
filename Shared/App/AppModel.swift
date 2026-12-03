@@ -13,7 +13,10 @@ final class AppModel {
     }
 
     private(set) var phase: Phase = .starting {
-        didSet { if case .ready(let accountId) = phase { screens.select(accountId: accountId) } }
+        didSet {
+            if case .ready(let accountId) = phase { screens.select(accountId: accountId) }
+            TrackingFilterStore.shared.accountChanged(model: self)
+        }
     }
     private var activeAccountId: Int? { if case .ready(let id) = phase { id } else { nil } }
     private(set) var session: CoreSession?

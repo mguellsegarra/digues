@@ -43,6 +43,15 @@ final class ChatEditor: NSTextView {
         if !acceptAttachments(from: .general) { pasteAsPlainText(sender) }
     }
 
+    override func pasteAsPlainText(_ sender: Any?) {
+        guard isEditable, UserDefaults.standard.bool(forKey: PastedLinkCleaner.preferenceKey),
+            let text = NSPasteboard.general.string(forType: .string) ?? NSPasteboard.general.string(forType: .URL)
+        else { return super.pasteAsPlainText(sender) }
+        let cleaned = PastedLinkCleaner.clean(text, filter: TrackingFilterStore.shared.filter)
+        if cleaned == text { return super.pasteAsPlainText(sender) }
+        insertText(cleaned, replacementRange: selectedRange())
+    }
+
     func acceptAttachments(from pasteboard: NSPasteboard) -> Bool {
         guard isEditable, let importFiles else { return false }
         let sources = ChatAttachmentSource.read(pasteboard)

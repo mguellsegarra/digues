@@ -5,6 +5,26 @@ import UIKit
 @testable import Digues
 
 struct MessageLinksTests {
+    @Test func cleansTrackingOnlyOnMatchingHostsAndPreservesEscaping() {
+        let text = "👀 https://youtu.be/abc?si=x&t=90#video and https://example.org/a?si=x&utm_source=y&q=a%2Bb."
+        #expect(PastedLinkCleaner.clean(text) == "👀 https://youtu.be/abc?t=90#video and https://example.org/a?si=x&q=a%2Bb.")
+    }
+
+    @Test func customListReplacesBuiltinsAndHonorsExceptions() throws {
+        let filter = try #require(
+            TrackingFilter(
+                """
+                $removeparam=campaign
+                ||example.org^$removeparam=/^ref_/
+                @@||example.org/keep^$removeparam=campaign
+                """))
+        let text = "https://example.org/keep?campaign=7&ref_id=1&utm_source=x#top"
+        #expect(PastedLinkCleaner.clean(text, filter: filter) == "https://example.org/keep?campaign=7&utm_source=x#top")
+        #expect(
+            PastedLinkCleaner.clean("https://else.test/?campaign=7&ref_id=1", filter: filter) == "https://else.test/?ref_id=1")
+        #expect(TrackingFilter("! empty list") == nil)
+    }
+
     @Test func firstWebURLSkipsMailAndPhone() {
         let text =
             "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"

@@ -5,10 +5,31 @@ struct PrivacySettingsView: View {
     /// Received previews (off by default) and sent ones (on, like Parla); the chats and the composer read the same keys.
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
+    @AppStorage(PastedLinkCleaner.preferenceKey) private var cleanPastedLinks = false
     @Environment(\.diguesTheme) private var theme
+
+    @Environment(AppModel.self) private var model
+    @State private var editingFilter = false
+    @State private var filterURL = ""
+    @State private var filterError: String?
+    @State private var download: Task<Void, Never>?
 
     var body: some View {
         List {
+            Section {
+                Toggle("Remove tracking from pasted links", isOn: $cleanPastedLinks)
+                    .tint(theme.list.switchOn)
+                if cleanPastedLinks {
+                    Button("Custom filter list") {
+                        let saved = TrackingFilterStore.shared.address
+                        filterURL = saved.isEmpty ? TrackingFilterStore.suggestedURL : saved
+                        editingFilter = true
+                    }
+                    .disabled(download != nil)
+                    if download != nil { ProgressView("Downloading…") }
+                    if let filterError { Text(filterError).foregroundStyle(.secondary) }
+                }
+            }
             Section {
                 Toggle(isOn: $sendsLinkPreviews) {
                     row("Send Link Previews", detail: "Load the page's picture as you type and send it with the link.")
@@ -29,6 +50,23 @@ struct PrivacySettingsView: View {
             .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
         }
+        .alert("Custom filter list", isPresented: $editingFilter) {
+            TextField("URL", text: $filterURL)
+                .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+            Button("Apply") {
+                filterError = nil
+                download = Task {
+                    defer { download = nil }
+                    do { try await TrackingFilterStore.shared.apply(filterURL, model: model) } catch {
+                        if !Task.isCancelled { filterError = error.localizedDescription }
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Enter a $removeparam list URL, or clear it to use the built-in rules.")
+        }
+        .onDisappear { download?.cancel() }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)

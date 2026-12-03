@@ -167,6 +167,12 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     private var originalKlipyKey = ""
     private var originalGiphyKey = ""
 
+    private var filterDownload: Task<Void, Never>?
+    private lazy var filterButton = NSButton(
+        title: String(localized: "Custom filter list"), target: self, action: #selector(editFilter))
+    private lazy var cleanLinksCheck = NSButton(
+        checkboxWithTitle: String(localized: "Remove tracking from pasted links"), target: self,
+        action: #selector(cleanLinksToggled))
     private let readReceiptsCheck = NSButton(checkboxWithTitle: String(localized: "Send read receipts"), target: nil, action: nil)
     private let readReceiptsNote = NSTextField(
         wrappingLabelWithString: String(localized: "Let contacts know when you have read their messages."))
@@ -249,8 +255,10 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
         footerRow.orientation = .horizontal
         footerRow.alignment = .centerY
 
+        let cleanRow = NSStackView(views: [cleanLinksCheck, filterButton])
+        cleanRow.spacing = 8
         let stack = NSStackView(views: [
-            readReceiptsCheck, readReceiptsNote, linkPreviewsCheck, linkPreviewsNote,
+            readReceiptsCheck, readReceiptsNote, cleanRow, linkPreviewsCheck, linkPreviewsNote,
             divider, gifHeading, grid, gifNote, footerRow,
         ])
         stack.orientation = .vertical
@@ -302,6 +310,8 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     }
 
     private func reloadValues() {
+        cleanLinksCheck.state = UserDefaults.standard.bool(forKey: PastedLinkCleaner.preferenceKey) ? .on : .off
+        filterButton.isEnabled = cleanLinksCheck.state == .on && filterDownload == nil
         linkPreviewsCheck.state = PrivacyPreferences.linkPreviewsEnabled() ? .on : .off
         originalKlipyKey = PrivacyPreferences.klipyKey()
         originalGiphyKey = PrivacyPreferences.giphyKey()
@@ -351,6 +361,40 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
                 self.statusLabel.stringValue = error.localizedDescription
             }
         }
+    }
+
+    @objc private func editFilter() {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Custom filter list")
+        alert.informativeText = String(localized: "Enter a $removeparam list URL, or clear it to use the built-in rules.")
+        let saved = TrackingFilterStore.shared.address
+        let field = NSTextField(string: saved.isEmpty ? TrackingFilterStore.suggestedURL : saved)
+        field.frame.size = NSSize(width: 360, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        alert.addButton(withTitle: String(localized: "Apply"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            filterButton.isEnabled = false
+            statusLabel.stringValue = String(localized: "Downloading…")
+            filterDownload = Task {
+                defer {
+                    filterDownload = nil
+                    filterButton.isEnabled = cleanLinksCheck.state == .on
+                }
+                do {
+                    try await TrackingFilterStore.shared.apply(field.stringValue, model: model)
+                    statusLabel.stringValue = ""
+                } catch { statusLabel.stringValue = error.localizedDescription }
+            }
+        }
+    }
+
+    @objc private func cleanLinksToggled() {
+        filterButton.isEnabled = cleanLinksCheck.state == .on && filterDownload == nil
+        UserDefaults.standard.set(cleanLinksCheck.state == .on, forKey: PastedLinkCleaner.preferenceKey)
     }
 
     @objc private func linkPreviewsToggled() {
