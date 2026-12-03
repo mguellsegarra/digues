@@ -285,13 +285,19 @@ enum LinkPreviewStore {
     }
 
     private nonisolated static func isPublic(v6 bytes: [UInt8]) -> Bool {
-        // IPv4-mapped (::ffff:a.b.c.d) and NAT64 (64:ff9b::a.b.c.d) addresses carry an IPv4 one at the end.
+        func v4(at start: Int) -> UInt32 { bytes[start..<start + 4].reduce(0) { $0 << 8 | UInt32($1) } }
+        // IPv4-compatible (::a.b.c.d, also :: and ::1), IPv4-mapped and NAT64 addresses carry an IPv4 one at the end.
+        let compatible = bytes[0..<12].allSatisfy { $0 == 0 }
         let mapped = bytes[0..<10].allSatisfy { $0 == 0 } && bytes[10] == 0xFF && bytes[11] == 0xFF
         let nat64 = bytes[0..<12].elementsEqual([0, 0x64, 0xFF, 0x9B, 0, 0, 0, 0, 0, 0, 0, 0])
-        if mapped || nat64 { return isPublic(v4: bytes[12...].reduce(0) { $0 << 8 | UInt32($1) }) }
-        if bytes[0..<15].allSatisfy({ $0 == 0 }) { return false }  // :: and ::1
-        // Unique local fc00::/7, link-local fe80::/10, multicast ff00::/8.
-        return bytes[0] & 0xFE != 0xFC && !(bytes[0] == 0xFE && bytes[1] & 0xC0 == 0x80) && bytes[0] != 0xFF
+        if compatible || mapped || nat64 { return isPublic(v4: v4(at: 12)) }
+        if bytes[0] == 0x20, bytes[1] == 0x02 { return isPublic(v4: v4(at: 2)) }  // 6to4
+        // Teredo 2001::/32 and documentation 2001:db8::/32 tunnel to or name no public host.
+        if bytes[0] == 0x20, bytes[1] == 0x01, bytes[2] == 0 && bytes[3] == 0 || bytes[2] == 0x0D && bytes[3] == 0xB8 {
+            return false
+        }
+        // Unique local fc00::/7, link-local fe80::/10, site-local fec0::/10, multicast ff00::/8.
+        return bytes[0] & 0xFE != 0xFC && !(bytes[0] == 0xFE && bytes[1] & 0x80 == 0x80) && bytes[0] != 0xFF
     }
 
     /// GETs at most `limit` bytes. A page stops at `</head>`; with `whole`, a body over the limit is dropped.

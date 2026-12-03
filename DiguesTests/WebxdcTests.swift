@@ -111,7 +111,15 @@ extension WebxdcTests {
         window[1].document.documentElement.appendChild(inner);
         results.push(check(window[1][0]));
         results.push(check(appended.contentWindow));
-        webkit.messageHandlers.result.postMessage(results.join(","));
+        // A frame's load handler runs inside the insertion call, before anything after it.
+        const loaded = document.createElement("iframe");
+        let fromLoad = "never";
+        loaded.onload = () => { fromLoad = check(window[window.length - 1]); };
+        document.body.appendChild(loaded);
+        setTimeout(() => {
+          results.push(fromLoad);
+          webkit.messageHandlers.result.postMessage(results.join(","));
+        }, 100);
         </script></body>
         """
 
@@ -130,7 +138,7 @@ extension WebxdcTests {
         var reports = probe.reports.makeAsyncIterator()
         page.load(URLRequest(url: try #require(URL(string: "webxdc://acc1-msg1.localhost/index.html"))))
         let report = try #require(await reports.next()).split(separator: ",")
-        #expect(report.count == 5)
+        #expect(report.count == 6)
         // Without the lock the same page reaches the constructor, so the hardened run proves something.
         #expect(report.allSatisfy { $0 == (hardened ? "undefined" : "function") })
     }

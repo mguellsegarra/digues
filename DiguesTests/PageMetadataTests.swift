@@ -63,7 +63,8 @@ struct PageMetadataTests {
         "http://example.org/", "https://localhost/", "https://127.0.0.1/", "https://127.1/", "https://0x7f.1/",
         "https://10.0.0.1/", "https://172.16.4.2/", "https://192.168.1.1/", "https://169.254.169.254/",
         "https://100.64.0.1/", "https://0.0.0.0/", "https://[::1]/", "https://[fe80::1]/", "https://[fd00::1]/",
-        "https://[::ffff:192.168.1.1]/", "https://router/", "https://printer.local/", "https://nas.home.arpa/",
+        "https://[::ffff:192.168.1.1]/", "https://[::192.168.1.1]/", "https://[2002:c0a8:101::1]/", "https://[2001::1]/",
+        "https://[2001:db8::1]/", "https://[fec0::1]/", "https://router/", "https://printer.local/", "https://nas.home.arpa/",
         "file:///etc/hosts",
     ])
     func previewsNeverReachTheLocalNetwork(_ link: String) {
