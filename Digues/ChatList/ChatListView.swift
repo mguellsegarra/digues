@@ -382,18 +382,18 @@ struct ChatListContent: View {
                     systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
             }
         }
-        .confirmationDialog(
+        .alert(
             deleteTitle,
             isPresented: Binding(
                 get: { !pendingDelete.isEmpty },
-                set: { if !$0 { pendingDelete = [] } }),
-            titleVisibility: .visible
+                set: { if !$0 { pendingDelete = [] } })
         ) {
             Button(pendingDelete.count > 1 ? "Delete \(pendingDelete.count) Chats" : "Delete Chat", role: .destructive) {
                 store.delete(pendingDelete)
                 selection = []
                 pendingDelete = []
             }
+            Button("Cancel", role: .cancel) {}
         } message: {
             Text(
                 pendingDelete.count > 1
