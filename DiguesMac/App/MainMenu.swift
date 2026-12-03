@@ -8,6 +8,7 @@ import AppKit
     @objc optional func showMainWindow(_ sender: Any?)
     @objc optional func openHelp(_ sender: Any?)
     @objc optional func showShortcuts(_ sender: Any?)
+    @objc optional func toggleSyncPause(_ sender: Any?)
 
     @objc optional func newMessage(_ sender: Any?)
     @objc optional func newGroup(_ sender: Any?)
@@ -67,6 +68,11 @@ enum MainMenu {
         menu.addItem(
             withTitle: String(localized: "Settings…"),
             action: #selector(DiguesMenuActions.openSettings(_:)), keyEquivalent: ",")
+        menu.addItem(.separator())
+        // Titled by validateMenuItem, which flips it to Go Online while offline.
+        menu.addItem(
+            withTitle: String(localized: "Go Offline"),
+            action: #selector(DiguesMenuActions.toggleSyncPause(_:)), keyEquivalent: "")
         menu.addItem(.separator())
         let services = NSMenuItem(title: String(localized: "Services"), action: nil, keyEquivalent: "")
         services.submenu = NSMenu(title: services.title)

@@ -443,7 +443,9 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func applyConnection() {
         // The empty search field shows the connection state, so it takes no room of its own and moves nothing.
-        header.placeholder = store.connection?.text ?? String(localized: "Search (⌘K)")
+        header.placeholder =
+            SyncPause.shared.isOn
+            ? String(localized: "Offline") : store.connection?.text ?? String(localized: "Search (⌘K)")
     }
 
     private func applyUnread() {

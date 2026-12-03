@@ -102,7 +102,8 @@ final class ChatHeaderView: NSView {
 
     /// The connection state ("Connecting…") replaces the members or last seen line while core is not online.
     private func applyStatus() {
-        subtitle.stringValue = ConnectionStatus.shared.connection?.text ?? peerStatus
+        subtitle.stringValue =
+            SyncPause.shared.isOn ? String(localized: "Offline") : ConnectionStatus.shared.connection?.text ?? peerStatus
         subtitle.isHidden = subtitle.stringValue.isEmpty
         needsLayout = true
     }

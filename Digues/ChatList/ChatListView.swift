@@ -49,6 +49,8 @@ struct ChatListView: View {
         .safeAreaBar(edge: .bottom, spacing: 0) {
             if isEditing {
                 editBar.transition(.move(edge: .bottom).combined(with: .opacity))
+            } else if SyncPause.shared.isOn, !searchActive {
+                SyncPausedBar()
             }
         }
         .onChange(of: search.term) { openingSearchResult?.cancel() }
@@ -86,20 +88,23 @@ struct ChatListView: View {
 
     private var title: some View {
         // Every state stays laid out and only crossfades, so the title keeps one width and the bar never re-centres it.
-        ZStack {
-            titleLayer(visible: store.connection == nil) { Text("Chats") }
+        let paused = SyncPause.shared.isOn
+        return ZStack {
+            titleLayer(visible: !paused && store.connection == nil) { Text("Chats") }
             ForEach(ChatListStore.Connection.allCases, id: \.self) { connection in
-                titleLayer(visible: store.connection == connection) {
+                titleLayer(visible: !paused && store.connection == connection) {
                     HStack(spacing: 6) {
                         ProgressView().controlSize(.small).tint(theme.chrome.navBarPrimaryText)
                         Text(connection.title)
                     }
                 }
             }
+            titleLayer(visible: paused) { Text("Offline") }
         }
         .font(DiguesTypography.navTitle)
         .lineLimit(1)
         .animation(.easeInOut(duration: 0.25), value: store.connection)
+        .animation(.easeInOut(duration: 0.25), value: paused)
     }
 
     /// The profiles in core's order: a checkmark on the one shown, and the unread count of another in place of its address.
@@ -120,6 +125,12 @@ struct ChatListView: View {
         }
         Divider()
         Button("Add Profile", systemImage: "plus") { model.addProfile = AddProfileRequest() }
+        Divider()
+        if SyncPause.shared.isOn {
+            Button("Go Online", systemImage: "antenna.radiowaves.left.and.right") { SyncPause.shared.isOn = false }
+        } else {
+            Button("Go Offline", systemImage: "airplane") { SyncPause.shared.isOn = true }
+        }
     }
 
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
@@ -128,23 +139,19 @@ struct ChatListView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             let profiles = model.profiles.profiles
-            Group {
-                // From two profiles on, the title opens the switcher.
-                if profiles.count > 1 {
-                    Menu {
-                        profileMenu(profiles)
-                    } label: {
-                        HStack(spacing: 4) {
-                            title
-                            Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                        }
-                        .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    }
-                    .accessibilityLabel("Switch Profile")
-                } else {
+            // The title opens the profiles and the sync pause; the chevron shows only when there is a profile to switch to.
+            Menu {
+                profileMenu(profiles)
+            } label: {
+                HStack(spacing: 4) {
                     title
+                    if profiles.count > 1 {
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    }
                 }
+                .foregroundStyle(theme.chrome.navBarPrimaryText)
             }
+            .accessibilityLabel(profiles.count > 1 ? Text("Switch Profile") : Text("Chats"))
             .opacity(searchActive ? 0 : 1)
             .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
             .accessibilityHidden(searchActive)
@@ -873,5 +880,29 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
         // Row text swaps instantly; only row moves and the badge animate.
         .contentTransition(.identity)
         .contentShape(Rectangle())
+    }
+}
+
+/// Above the tab bar while offline mode is on, so the pause isn't forgotten and ends with one tap.
+private struct SyncPausedBar: View {
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "airplane")
+            Text("Offline Mode")
+            Spacer(minLength: 8)
+            Button("Go Online") { SyncPause.shared.isOn = false }
+                .font(DiguesTypography.navButton)
+                .foregroundStyle(theme.accent)
+        }
+        .font(DiguesTypography.listRowDetail)
+        .foregroundStyle(theme.list.secondaryText)
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .frame(height: 44)
+        .diguesGlassPill(.panel)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 }

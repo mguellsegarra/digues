@@ -118,7 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         }
     }
 
+    @objc func toggleSyncPause(_ sender: Any?) {
+        SyncPause.shared.isOn.toggle()
+    }
+
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        true
+        if menuItem.action == #selector(toggleSyncPause(_:)) {
+            menuItem.title = SyncPause.shared.isOn ? String(localized: "Go Online") : String(localized: "Go Offline")
+        }
+        return true
     }
 }

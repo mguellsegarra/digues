@@ -116,6 +116,7 @@ final class AppModel {
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             #if os(iOS)
                 // Picks up a live location this device was still sharing when the app last quit.
+            SyncPause.shared.onChange = { [weak self] in self?.reconcileIO() }
                 LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
                 await LocationSharing.shared.attach(session.client)
             #endif
@@ -472,9 +473,12 @@ final class AppModel {
     }
 
     /// Whether core's network should run; nil leaves it alone until a scene is known (a refresh uses background_fetch).
-    /// A call needs it in the background too, to hear that the peer hung up.
-    nonisolated static func runsIO(in scenePhase: ScenePhase?, inCall: Bool = false, sharingLocation: Bool = false) -> Bool? {
-        inCall || sharingLocation ? true : scenePhase.map { $0 != .background }
+    /// A call needs it in the background too, to hear that the peer hung up; a pause waits for the call to end.
+    nonisolated static func runsIO(
+        in scenePhase: ScenePhase?, inCall: Bool = false, sharingLocation: Bool = false, paused: Bool = false
+    ) -> Bool? {
+        if inCall || sharingLocation { return true }
+        return paused ? false : scenePhase.map { $0 != .background }
     }
 
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
@@ -487,7 +491,8 @@ final class AppModel {
                 let sharing = false
             #endif
             guard case .ready = phase,
-                let runsIO = Self.runsIO(in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing)
+                let runsIO = Self.runsIO(
+                    in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing, paused: SyncPause.shared.isOn)
             else { return }
             if runsIO {
                 try? await client.startIOForAllAccounts()

@@ -16,7 +16,7 @@ extension AppModel {
     func backgroundRefresh() async {
         PowerSaving.shared.update()
         scheduleRefresh()
-        guard PowerSaving.shared.allows(.backgroundUpdates) else { return }
+        guard PowerSaving.shared.allows(.backgroundUpdates), !SyncPause.shared.isOn else { return }
         await start()
         guard let client, case .ready = phase else { return }
         // iOS gives a refresh task about 30 s; core stops by itself after the timeout.

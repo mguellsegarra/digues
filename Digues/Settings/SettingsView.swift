@@ -166,6 +166,18 @@ struct SettingsView: View {
             Text("Personalization")
         }
         Section {
+            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
+                Label {
+                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
+        } footer: {
+            Text("New messages don't arrive, and the ones you send wait until you go online.")
+        }
+        Section {
             TabNavigationLink {
                 PrivacySettingsView()
             } label: {

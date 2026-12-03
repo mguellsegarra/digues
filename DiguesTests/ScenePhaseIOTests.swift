@@ -35,4 +35,10 @@ struct ScenePhaseIOTests {
     func aCallKeepsTheNetworkRunning(phase: ScenePhase?) {
         #expect(AppModel.runsIO(in: phase, inCall: true) == true)
     }
+
+    @Test(arguments: [ScenePhase?.none, .active, .background])
+    func aPauseStopsTheNetworkUntilACallEnds(phase: ScenePhase?) {
+        #expect(AppModel.runsIO(in: phase, paused: true) == false)
+        #expect(AppModel.runsIO(in: phase, inCall: true, paused: true) == true)
+    }
 }
