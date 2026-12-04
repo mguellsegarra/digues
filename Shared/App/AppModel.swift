@@ -22,6 +22,8 @@ final class AppModel {
     private(set) var session: CoreSession?
     /// nil until a scene reports it; a background refresh launch may never have one.
     private(set) var scenePhase: ScenePhase?
+    /// Whether core's network was last started; the share extension leaves its sending to it (ShareHandoff).
+    private(set) var isIORunning = false
     /// Shared by the UI launch and a background refresh launch, so core opens once.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
@@ -503,6 +505,7 @@ final class AppModel {
             } else {
                 try? await client.stopIOForAllAccounts()
             }
+            isIORunning = runsIO
         }
     }
 

@@ -12,6 +12,12 @@
 		BD0000000000000000000013 /* PhotoCrop in Frameworks */ = {isa = PBXBuildFile; productRef = BD0000000000000000000014 /* PhotoCrop */; };
 		A20000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000011 /* Chatmail */; };
 		A20000000000000000000111 /* FakeChatCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000121 /* FakeChatCore.swift */; };
+		C10000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000011 /* Chatmail */; };
+		C10000000000000000000111 /* ImageMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000021 /* ImageMetadata.swift */; };
+		C10000000000000000000112 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000022 /* Localizable.xcstrings */; };
+		C10000000000000000000071 /* DiguesShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = C10000000000000000000020 /* DiguesShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C10000000000000000000113 /* ShareSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000023 /* ShareSuggestions.swift */; };
+		C10000000000000000000114 /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000024 /* ShareHandoff.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -21,6 +27,11 @@
 		A10000000000000000000021 /* Digues.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Digues.xcconfig; sourceTree = "<group>"; };
 		A20000000000000000000020 /* Digues.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; name = "Digues Mac.app"; path = Digues.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000121 /* FakeChatCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DiguesTests/FakeChatCore.swift; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000020 /* DiguesShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DiguesShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		C10000000000000000000021 /* ImageMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Chat/ImageMetadata.swift; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000022 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Shared/Localizable.xcstrings; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000023 /* ShareSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/ShareSuggestions.swift; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000024 /* ShareHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/ShareHandoff.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -29,7 +40,22 @@
 		A20000000000000000000130 /* DiguesMacTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesMacTests; sourceTree = "<group>"; };
 		A30000000000000000000030 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
 		A20000000000000000000030 /* DiguesMac */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesMac; sourceTree = "<group>"; };
+		C10000000000000000000030 /* DiguesShare */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DiguesShare; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C10000000000000000000070 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				C10000000000000000000071 /* DiguesShare.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A10000000000000000000040 /* Frameworks */ = {
@@ -64,6 +90,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000000040 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000010 /* Chatmail in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -74,6 +108,7 @@
 				A10000000000000000000030 /* Digues */,
 				A10000000000000000000130 /* DiguesTests */,
 				A30000000000000000000030 /* Shared */,
+				C10000000000000000000030 /* DiguesShare */,
 				A20000000000000000000030 /* DiguesMac */,
 				A20000000000000000000130 /* DiguesMacTests */,
 				A10000000000000000000051 /* Products */,
@@ -86,6 +121,7 @@
 				A10000000000000000000020 /* Digues.app */,
 				A10000000000000000000120 /* DiguesTests.xctest */,
 				A20000000000000000000020 /* Digues.app */,
+				C10000000000000000000020 /* DiguesShare.appex */,
 				A20000000000000000000120 /* DiguesMacTests.xctest */,
 			);
 			name = Products;
@@ -101,11 +137,13 @@
 				A10000000000000000000061 /* Sources */,
 				A10000000000000000000040 /* Frameworks */,
 				A10000000000000000000062 /* Resources */,
+				C10000000000000000000070 /* Embed Foundation Extensions */,
 				A10000000000000000000063 /* Stamp Commit */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				C10000000000000000000171 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				A10000000000000000000030 /* Digues */,
@@ -185,6 +223,29 @@
 			productReference = A20000000000000000000020 /* Digues.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C10000000000000000000060 /* DiguesShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C10000000000000000000090 /* Build configuration list for PBXNativeTarget "DiguesShare" */;
+			buildPhases = (
+				C10000000000000000000061 /* Sources */,
+				C10000000000000000000040 /* Frameworks */,
+				C10000000000000000000062 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				C10000000000000000000030 /* DiguesShare */,
+			);
+			name = DiguesShare;
+			packageProductDependencies = (
+				C10000000000000000000011 /* Chatmail */,
+			);
+			productName = DiguesShare;
+			productReference = C10000000000000000000020 /* DiguesShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXContainerItemProxy section */
@@ -202,6 +263,13 @@
 			remoteGlobalIDString = A20000000000000000000060;
 			remoteInfo = "Digues Mac";
 		};
+		C10000000000000000000172 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000070 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C10000000000000000000060;
+			remoteInfo = DiguesShare;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXTargetDependency section */
@@ -214,6 +282,11 @@
 			isa = PBXTargetDependency;
 			target = A20000000000000000000060 /* Digues Mac */;
 			targetProxy = A20000000000000000000172 /* PBXContainerItemProxy */;
+		};
+		C10000000000000000000171 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C10000000000000000000060 /* DiguesShare */;
+			targetProxy = C10000000000000000000172 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -262,6 +335,7 @@
 				A10000000000000000000060 /* Digues */,
 				A10000000000000000000160 /* DiguesTests */,
 				A20000000000000000000060 /* Digues Mac */,
+				C10000000000000000000060 /* DiguesShare */,
 				A20000000000000000000160 /* DiguesMacTests */,
 			);
 		};
@@ -279,6 +353,14 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000062 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000112 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -330,6 +412,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000000061 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000111 /* ImageMetadata.swift in Sources */,
+				C10000000000000000000113 /* ShareSuggestions.swift in Sources */,
+				C10000000000000000000114 /* ShareHandoff.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -602,6 +694,62 @@
 			};
 			name = Release;
 		};
+		C10000000000000000000091 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10030;
+				DEVELOPMENT_TEAM = 6626TRP9F2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DiguesShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Digues;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.5.2;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		C10000000000000000000092 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 10030;
+				DEVELOPMENT_TEAM = 6626TRP9F2;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "DiguesShare-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Digues;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 0.5.2;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				STRING_CATALOG_GENERATE_SYMBOLS = NO;
+				SWIFT_APPROACHABLE_CONCURRENCY = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 6.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -650,6 +798,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		C10000000000000000000090 /* Build configuration list for PBXNativeTarget "DiguesShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C10000000000000000000091 /* Debug */,
+				C10000000000000000000092 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -692,6 +849,11 @@
 			productName = PhotoCrop;
 		};
 		A20000000000000000000011 /* Chatmail */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000012 /* XCRemoteSwiftPackageReference "chatmail-swift" */;
+			productName = Chatmail;
+		};
+		C10000000000000000000011 /* Chatmail */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000012 /* XCRemoteSwiftPackageReference "chatmail-swift" */;
 			productName = Chatmail;

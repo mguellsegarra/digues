@@ -281,6 +281,7 @@ final class ChatStore {
             await showSent(id, replacing: pendingId)
             await removeDraft()
             reload()
+            suggestForSharing()
             return true
         } catch {
             // Nothing reached core, so there is nothing to retry from the row: drop it and let the composer restore the text.
@@ -322,7 +323,19 @@ final class ChatStore {
             }
         }
         if !done, sent > 0 { reload() }
+        if sent > 0 { suggestForSharing() }
         return Array(attachments.dropFirst(sent))
+    }
+
+    /// The system share sheet offers the chats the user writes to.
+    private func suggestForSharing() {
+        guard let chat, !chat.isDeviceChat else { return }
+        let accountId = accountId
+        Task {
+            await ShareSuggestions.donateSent(
+                accountId: accountId, chatId: chat.id, name: chat.name, isGroup: chat.chatType != "Single",
+                imagePath: chat.profileImage)
+        }
     }
 
     /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.

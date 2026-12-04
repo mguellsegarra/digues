@@ -1,0 +1,319 @@
+import Chatmail
+import Foundation
+import Observation
+import UIKit
+import UniformTypeIdentifiers
+
+/// A shared file copied into the extension's own temporary folder, which core copies again when it sends.
+struct SharedFile: Sendable {
+    let url: URL
+    /// Core viewtype: "Image", "Gif", "Video" or "File".
+    let viewtype: String
+    let filename: String
+}
+
+/// What another app handed over: files go as attachments, links and text as the message.
+struct SharedContent: Sendable {
+    var files: [SharedFile] = []
+    var text: [String] = []
+}
+
+@MainActor @Observable
+final class ShareModel {
+    enum Phase: Equatable {
+        case loading, ready, sending, sent
+        case failed(String)
+    }
+
+    struct Profile: Identifiable, Equatable {
+        let id: Int
+        let name: String
+    }
+
+    private(set) var phase = Phase.loading
+    private(set) var profiles: [Profile] = []
+    private(set) var accountId: Int?
+    private(set) var chats: [ChatListItem] = []
+    /// Chat ids in the order the user picked them.
+    private(set) var selected: [Int] = []
+    var comment = ""
+    /// Why the last send stopped; the chats stay picked so Send can try again.
+    var sendError: String?
+    var query = "" {
+        didSet { if query != oldValue { reloadChats() } }
+    }
+    var finish: () -> Void = {}
+
+    private var client: RPCClient?
+    private var content = SharedContent()
+    /// Messages core already took, as "chat/item", so a retry after a failure never sends them twice.
+    private var sent = Set<String>()
+    private var chatsTask: Task<Void, Never>?
+    private var generation = 0
+
+    var profile: Profile? { profiles.first { $0.id == accountId } }
+
+    func start(providers: [NSItemProvider], conversation: String?) {
+        Task {
+            content = await Self.load(providers)
+            do {
+                let client = try Self.openCore()
+                self.client = client
+                profiles = try await Self.profiles(client)
+                let suggested = ShareSuggestions.chat(in: conversation)
+                let current = try await client.getSelectedAccountId()
+                guard let first = profiles.first else { throw ShareError.noProfile }
+                accountId =
+                    [suggested?.accountId, current].compactMap { $0 }.first { id in profiles.contains { $0.id == id } }
+                    ?? first.id
+                if let suggested, suggested.accountId == accountId { selected = [suggested.chatId] }
+                guard !content.files.isEmpty || !content.text.isEmpty else { throw ShareError.nothingToSend }
+                await loadChats()
+                phase = .ready
+            } catch {
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    func select(profile id: Int) {
+        guard id != accountId else { return }
+        accountId = id
+        selected = []
+        query = ""
+        reloadChats()
+    }
+
+    func toggle(_ chatId: Int) {
+        if let index = selected.firstIndex(of: chatId) {
+            selected.remove(at: index)
+        } else {
+            selected.append(chatId)
+        }
+    }
+
+    func send() {
+        guard phase == .ready, let client, let accountId, !selected.isEmpty else { return }
+        phase = .sending
+        Task {
+            do {
+                for chatId in selected { try await send(to: chatId, accountId: accountId, client: client) }
+            } catch {
+                sendError = error.localizedDescription
+                phase = .ready
+                return
+            }
+            await Self.deliver(client)
+            Self.discard(content.files)
+            phase = .sent
+            do { try await Task.sleep(for: .milliseconds(700)) } catch {}
+            finish()
+        }
+    }
+
+    func cancel() {
+        Self.discard(content.files)
+    }
+
+    private func send(to chatId: Int, accountId: Int, client: RPCClient) async throws {
+        let caption = ([comment] + content.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+        if content.files.isEmpty {
+            try await once("\(chatId)/text") {
+                _ = try await client.sendMsg(accountId: accountId, chatId: chatId, data: MessageData(text: caption))
+            }
+        }
+        for (index, file) in content.files.enumerated() {
+            try await once("\(chatId)/\(index)") {
+                let isLast = index == content.files.count - 1
+                // Core copies the file while sending, so the clean copy can go right after.
+                let clean = try await ImageMetadata.cleanCopy(of: file.url, viewtype: file.viewtype)
+                defer { if let clean { ImageMetadata.discard(clean) } }
+                _ = try await client.sendMsg(
+                    accountId: accountId, chatId: chatId,
+                    data: MessageData(
+                        text: isLast && !caption.isEmpty ? caption : nil, viewtype: file.viewtype,
+                        file: (clean ?? file.url).path, filename: file.filename))
+            }
+        }
+        if let chat = chats.first(where: { $0.id == chatId }) {
+            await ShareSuggestions.donateSent(
+                accountId: accountId, chatId: chatId, name: chat.name, isGroup: chat.isGroup, imagePath: chat.avatarPath)
+        }
+    }
+
+    private func once(_ key: String, _ body: () async throws -> Void) async throws {
+        guard !sent.contains(key) else { return }
+        try await body()
+        sent.insert(key)
+    }
+
+    // MARK: - Chats
+
+    private func reloadChats() {
+        chatsTask?.cancel()
+        chatsTask = Task {
+            if !query.isEmpty {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+            }
+            await loadChats()
+        }
+    }
+
+    private func loadChats() async {
+        guard let client, let accountId else { return }
+        generation += 1
+        let request = generation
+        let query = query.trimmingCharacters(in: .whitespaces)
+        // Core's forwarding list: Saved Messages first, no archive link, only chats that can take a message.
+        let forForwarding = 8 | 2
+        do {
+            let ids = try await client.getChatlistEntries(
+                accountId: accountId, listFlags: forForwarding, queryString: query.isEmpty ? nil : query)
+            let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: Array(ids.prefix(200)))
+            guard request == generation, !Task.isCancelled else { return }
+            chats = ids.prefix(200).compactMap { id in
+                guard case .chat(let chat) = items[id], !chat.isContactRequest, !chat.isDeviceTalk else { return nil }
+                return chat
+            }
+        } catch {
+            // The list keeps what it showed; the search can be typed again.
+        }
+    }
+
+    // MARK: - Core
+
+    /// The app's profiles in the shared container. Never creates a store: an empty one would hide the real profiles.
+    private static func openCore() throws -> RPCClient {
+        guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        else { throw ShareError.noProfile }
+        let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
+        guard FileManager.default.fileExists(atPath: directory.appending(path: "accounts.toml").path) else {
+            throw ShareError.noProfile
+        }
+        return try CoreSession(directory: directory).client
+    }
+
+    private static func profiles(_ client: RPCClient) async throws -> [Profile] {
+        var profiles: [Profile] = []
+        for id in try await client.getAllAccountIds() where try await client.isConfigured(accountId: id) {
+            let info = try? await client.getAccountInfo(accountId: id)
+            let address = try? await client.getConfig(accountId: id, key: "configured_addr")
+            let name = [info?.displayName, address ?? nil].compactMap { $0 }.first { !$0.isEmpty } ?? ""
+            profiles.append(Profile(id: id, name: name))
+        }
+        return profiles
+    }
+
+    /// Sends what was queued now, since the app may not run again for a while. Gives up after a while and leaves the
+    /// rest queued: the app sends it the next time its network runs.
+    private static func deliver(_ client: RPCClient) async {
+        if await ShareHandoff.appIsSending() { return }
+        do { try await client.startIOForAllAccounts() } catch { return }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while ContinuousClock.now < deadline {
+            if (try? await client.request("is_sending_finished", [], as: Bool.self)) == true { break }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { break }
+        }
+        try? await client.stopIOForAllAccounts()
+    }
+
+    // MARK: - Items
+
+    nonisolated private static var folder: URL {
+        FileManager.default.temporaryDirectory.appending(path: "share", directoryHint: .isDirectory)
+    }
+
+    private static func discard(_ files: [SharedFile]) {
+        for file in files { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
+    }
+
+    /// Stays on the main actor with its providers; the copies run off it (in the provider's callback or `copied`).
+    private static func load(_ providers: [NSItemProvider]) async -> SharedContent {
+        var content = SharedContent()
+        for provider in providers {
+            let types = provider.registeredContentTypes
+            do {
+                if types.contains(.url), let url = try await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL,
+                    !url.isFileURL
+                {
+                    content.text.append(url.absoluteString)
+                } else if let type = types.first(where: {
+                    $0.conforms(to: .data) && !$0.conforms(to: .plainText) && !$0.conforms(to: .url)
+                }) {
+                    content.files.append(try await file(provider, type: type))
+                } else if types.contains(where: { $0.conforms(to: .fileURL) }),
+                    let url = try await provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) as? URL
+                {
+                    content.files.append(try await copied(url))
+                } else if types.contains(where: { $0.conforms(to: .plainText) }) {
+                    let item = try await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier)
+                    if let text = item as? String ?? (item as? Data).flatMap({ String(data: $0, encoding: .utf8) }) {
+                        content.text.append(text)
+                    }
+                }
+            } catch {
+                // An item the source app can't hand over is left out; the rest still goes.
+            }
+        }
+        return content
+    }
+
+    /// The provider's file is only valid inside its callback, so it is copied there.
+    private static func file(_ provider: NSItemProvider, type: UTType) async throws -> SharedFile {
+        let name = provider.suggestedName
+        return try await withCheckedThrowingContinuation { continuation in
+            _ = provider.loadFileRepresentation(for: type, openInPlace: false) { url, _, error in
+                guard let url else { return continuation.resume(throwing: error ?? CocoaError(.fileReadUnknown)) }
+                continuation.resume(with: Result { try copy(url, type: type, suggestedName: name) })
+            }
+        }
+    }
+
+    @concurrent private static func copied(_ url: URL) async throws -> SharedFile {
+        try copy(url, type: UTType(filenameExtension: url.pathExtension))
+    }
+
+    nonisolated private static func copy(_ source: URL, type: UTType?, suggestedName: String? = nil) throws -> SharedFile {
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        var name = source.lastPathComponent
+        if let suggestedName, !suggestedName.isEmpty, (name as NSString).pathExtension.isEmpty || name.hasPrefix(".") {
+            name = suggestedName + (type?.preferredFilenameExtension.map { "." + $0 } ?? "")
+        }
+        if [".", "..", "", "/"].contains(name) { name = "file" }
+        let dir = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let viewtype = viewtype(for: type)
+        // HEIC and other photo formats go as JPEG, like a photo picked in the app.
+        if viewtype == "Image", let type, ![UTType.jpeg, .png, .webP].contains(where: type.conforms(to:)),
+            let jpeg = UIImage(contentsOfFile: source.path)?.jpegData(compressionQuality: 0.9)
+        {
+            let target = dir.appending(path: ((name as NSString).deletingPathExtension) + ".jpg")
+            try jpeg.write(to: target)
+            return SharedFile(url: target, viewtype: viewtype, filename: target.lastPathComponent)
+        }
+        let target = dir.appending(path: name)
+        try FileManager.default.copyItem(at: source, to: target)
+        return SharedFile(url: target, viewtype: viewtype, filename: name)
+    }
+
+    nonisolated private static func viewtype(for type: UTType?) -> String {
+        guard let type else { return "File" }
+        if type.conforms(to: .gif) { return "Gif" }
+        if type.conforms(to: .image) { return "Image" }
+        if type.conforms(to: .movie) { return "Video" }
+        return "File"
+    }
+}
+
+enum ShareError: LocalizedError {
+    case noProfile, nothingToSend
+
+    var errorDescription: String? {
+        switch self {
+        case .noProfile: String(localized: "Open Digues and set up a profile first.")
+        case .nothingToSend: String(localized: "Digues can’t send this content.")
+        }
+    }
+}

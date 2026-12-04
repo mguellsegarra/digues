@@ -13,6 +13,12 @@ struct DiguesApp: App {
                 .environment(appearance)
                 .task {
                     model.screens.appearance = appearance
+                    ShareHandoff.answer { [model] in
+                        guard model.isIORunning, let client = model.client else { return false }
+                        // Core's sending loop doesn't see rows another process queued until it is woken.
+                        Task { try? await client.maybeNetwork() }
+                        return true
+                    }
                     await AttachmentExport.sweep()
                     await appearance.prepareWallpapers()
                     await model.start()

@@ -195,7 +195,9 @@ extension AppModel {
         return intent
     }
 
-    nonisolated static func interactionGroup(accountId: Int, chatId: Int) -> String { "account-\(accountId)-chat-\(chatId)" }
+    nonisolated static func interactionGroup(accountId: Int, chatId: Int) -> String {
+        ShareSuggestions.group(accountId: accountId, chatId: chatId)
+    }
 
     @concurrent
     private static func imageData(atPath path: String?) async -> Data? {

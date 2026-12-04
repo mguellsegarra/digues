@@ -157,6 +157,10 @@ private struct MainTabView: View {
             contacts.reload()
             chats.refreshConnectivity()
         }
+        // The share extension writes to the same profiles from its own process, without events reaching this one.
+        .onChange(of: model.scenePhase) { _, phase in
+            if phase == .active { chats.reload() }
+        }
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
         }
