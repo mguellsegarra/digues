@@ -155,7 +155,7 @@ enum AttachmentExport {
         }
     }
 
-    private static func avAsset(for asset: PHAsset) async throws -> AVAsset {
+    static func avAsset(for asset: PHAsset) async throws -> AVAsset {
         let options = PHVideoRequestOptions()
         options.isNetworkAccessAllowed = true
         options.version = .current

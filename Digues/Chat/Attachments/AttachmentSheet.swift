@@ -37,11 +37,17 @@ struct AttachmentSheet: View {
     private struct Review: Identifiable {
         let id = UUID()
         let items: [OutgoingAttachment]
-        let sourceID: String?
-        let excludeFirst: Bool
         let fromCamera: Bool
     }
     @State private var review: Review?
+    /// The grid's items when a photo was opened, and that photo; the gallery pages through them.
+    private struct GalleryStart: Identifiable {
+        let id: String
+        let assets: AnyRandomAccessCollection<PHAsset>
+    }
+    @State private var opened: GalleryStart?
+    /// The photo on screen in the gallery; its cell takes the closing zoom.
+    @State private var galleryPage: String?
     @State private var showsCamera = false
     @State private var showsSystemPicker = false
     @State private var showsError = false
@@ -117,9 +123,7 @@ struct AttachmentSheet: View {
             send { try await load(items, asFile: true) }
         }
         .fullScreenCover(item: $review) { review in
-            let screen = PastedMediaSheet(
-                prepared: review.items, caption: caption, excludeFirst: review.excludeFirst, fromCamera: review.fromCamera
-            ) { items, caption in
+            PastedMediaSheet(prepared: review.items, caption: caption, fromCamera: review.fromCamera) { items, caption in
                 let rest = await onSend(items, caption)
                 if rest.isEmpty {
                     self.review = nil
@@ -130,11 +134,20 @@ struct AttachmentSheet: View {
                 }
                 return rest
             }
-            if let sourceID = review.sourceID {
-                screen.navigationTransition(.zoom(sourceID: sourceID, in: photos))
-            } else {
-                screen
+        }
+        .fullScreenCover(item: $opened) { start in
+            MediaPickerGallery(
+                assets: start.assets, start: start.id, imageManager: library.imageManager, thumbnails: library.thumbnails,
+                selected: selectedAssets, caption: $caption, onToggle: toggle, onPageChange: { galleryPage = $0 }
+            ) { items, caption in
+                let rest = await onSend(items, caption)
+                if rest.isEmpty {
+                    opened = nil
+                    dismiss()
+                }
+                return rest
             }
+            .navigationTransition(.zoom(sourceID: galleryPage ?? start.id, in: photos))
         }
         .fullScreenCover(isPresented: $showsCamera) {
             CameraPicker { result in
@@ -345,18 +358,12 @@ struct AttachmentSheet: View {
                     topInset: Self.headerHeight,
                     photos: photos,
                     onOpen: { asset in
-                        guard asset.mediaType == .image else { toggle(asset); return }
-                        let assets = [asset] + selectedAssets.filter { $0.localIdentifier != asset.localIdentifier }
-                        send(
-                            reviewImages: true, sourceID: asset.localIdentifier,
-                            excludeFirst: !selection.contains(asset.localIdentifier)
-                        ) {
-                            var attachments: [OutgoingAttachment] = []
-                            for asset in assets { attachments.append(try await AttachmentExport.export(asset, asFile: false)) }
-                            return attachments
-                        }
+                        galleryPage = asset.localIdentifier
+                        opened = GalleryStart(
+                            id: asset.localIdentifier,
+                            assets: showsSelectedOnly ? AnyRandomAccessCollection(selectedAssets) : library.assets)
                     },
-                    onToggle: toggle,
+                    onToggle: { toggle($0.localIdentifier) },
                     onCamera: { if CameraPicker.isAvailable { showsCamera = true } },
                     onScroll: { gridOffset = $0 }
                 )
@@ -371,12 +378,12 @@ struct AttachmentSheet: View {
 
     private var selectedAssets: [PHAsset] { library.assets(withIdentifiers: selection) }
 
-    private func toggle(_ asset: PHAsset) {
-        if let index = selection.firstIndex(of: asset.localIdentifier) {
+    private func toggle(_ id: String) {
+        if let index = selection.firstIndex(of: id) {
             selection.remove(at: index)
             if selection.isEmpty { showsSelectedOnly = false }
         } else {
-            selection.append(asset.localIdentifier)
+            selection.append(id)
         }
     }
 
@@ -528,7 +535,7 @@ struct AttachmentSheet: View {
 
     /// Prepares the private copies, hands them to the chat with the caption, and closes on success.
     private func send(
-        keepingUnsent: Bool = false, reviewImages: Bool = false, sourceID: String? = nil, excludeFirst: Bool = false,
+        keepingUnsent: Bool = false, reviewImages: Bool = false,
         fromCamera: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]
     ) {
         guard !isSending else { return }
@@ -539,7 +546,7 @@ struct AttachmentSheet: View {
             do {
                 let items = try await prepare()
                 if reviewImages, items.contains(where: { ["Image", "Gif"].contains($0.viewtype) }) {
-                    review = Review(items: items, sourceID: sourceID, excludeFirst: excludeFirst, fromCamera: fromCamera)
+                    review = Review(items: items, fromCamera: fromCamera)
                     isSending = false
                     return
                 }

@@ -116,9 +116,9 @@ final class AppModel {
                 calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
             #endif
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
+            SyncPause.shared.onChange = { [weak self] in self?.reconcileIO() }
             #if os(iOS)
                 // Picks up a live location this device was still sharing when the app last quit.
-            SyncPause.shared.onChange = { [weak self] in self?.reconcileIO() }
                 LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
                 await LocationSharing.shared.attach(session.client)
             #endif

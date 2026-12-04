@@ -107,29 +107,22 @@ struct ChatListView: View {
         .animation(.easeInOut(duration: 0.25), value: paused)
     }
 
-    /// The profiles in core's order: a checkmark on the one shown, and the unread count of another in place of its address.
+    /// The profiles in core's order: a checkmark on the one shown, and the unread count of another.
     @ViewBuilder private func profileMenu(_ profiles: [Profile]) -> some View {
+        // Toggles reserve the checkmark column on every row, so the names line up.
         ForEach(profiles) { profile in
             let isActive = profile.id == store.accountId
-            Button {
-                model.selectProfile(profile.id)
-            } label: {
+            Toggle(isOn: Binding(get: { isActive }, set: { if $0 { model.selectProfile(profile.id) } })) {
                 Text(profile.name)
-                if !isActive, profile.unread > 0 {
-                    Text("\(profile.unread) unread messages")
-                } else {
-                    Text(profile.address)
-                }
-                if isActive { Image(systemName: "checkmark") }
+                // No address: menus ignore line limits, and a long one wraps.
+                if !isActive, profile.unread > 0 { Text("\(profile.unread) unread messages") }
             }
         }
         Divider()
-        Button("Add Profile", systemImage: "plus") { model.addProfile = AddProfileRequest() }
-        Divider()
         if SyncPause.shared.isOn {
-            Button("Go Online", systemImage: "antenna.radiowaves.left.and.right") { SyncPause.shared.isOn = false }
+            Button("Go Online") { SyncPause.shared.isOn = false }
         } else {
-            Button("Go Offline", systemImage: "airplane") { SyncPause.shared.isOn = true }
+            Button("Go Offline") { SyncPause.shared.isOn = true }
         }
     }
 

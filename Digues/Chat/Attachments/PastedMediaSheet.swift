@@ -36,14 +36,13 @@ struct PastedMediaSheet: View {
     }
 
     init(
-        providers: [NSItemProvider] = [], prepared: [OutgoingAttachment] = [], caption: String = "", excludeFirst: Bool = false,
+        providers: [NSItemProvider] = [], prepared: [OutgoingAttachment] = [], caption: String = "",
         fromCamera: Bool = false,
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.providers = providers
         self.prepared = prepared
         self.fromCamera = fromCamera
-        if excludeFirst, let first = prepared.first { _excluded = State(initialValue: [first.id]) }
         self.onSend = onSend
         _caption = State(initialValue: caption)
     }
@@ -98,7 +97,9 @@ struct PastedMediaSheet: View {
                     Spacer(minLength: 4)
                     Button(action: send) {
                         Image(systemName: "paperplane.fill").frame(width: 44, height: 44)
-                    }.glassEffect(.regular.tint(.blue).interactive(), in: Circle()).accessibilityLabel("Send")
+                    }.foregroundStyle(theme.composer.sendButtonIcon)
+                        .glassEffect(.regular.tint(theme.composer.sendButtonBackground).interactive(), in: Circle())
+                        .accessibilityLabel("Send")
                 }
             }.padding(.horizontal, 16).padding(.bottom, 4)
                 .opacity(swipe == 0 ? 1 : 0).disabled(isSending || items == nil)
@@ -229,7 +230,7 @@ struct PastedMediaSheet: View {
         }
     }
 
-    @concurrent private static func adjust(_ url: URL, _ brightness: Double, _ contrast: Double, _ saturation: Double)
+    @concurrent static func adjust(_ url: URL, _ brightness: Double, _ contrast: Double, _ saturation: Double)
         async throws -> UIImage
     {
         guard let input = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
@@ -258,11 +259,11 @@ struct PastedMediaSheet: View {
         }
     }
 
-    @concurrent private static func original(_ url: URL) async -> UIImage? {
+    @concurrent static func original(_ url: URL) async -> UIImage? {
         UIImage(contentsOfFile: url.path)
     }
 
-    @concurrent private static func save(_ image: UIImage, to url: URL) async throws {
+    @concurrent static func save(_ image: UIImage, to url: URL) async throws {
         guard let data = image.jpegData(compressionQuality: 0.9) else { throw AttachmentExport.ExportError.noData }
         try data.write(to: url, options: .atomic)
     }

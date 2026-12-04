@@ -123,6 +123,18 @@ struct SettingsView: View {
         }
         ProfilesSection(accountId: accountId) { removal = $0 }
         Section {
+            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
+                Label {
+                    Text("Go Offline").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
+        } footer: {
+            Text("New messages don't arrive, and the ones you send wait until you go online.")
+        }
+        Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
             if model.profiles.profiles.count < 2 {
                 Button {
@@ -164,18 +176,6 @@ struct SettingsView: View {
             .onAppear { StickerLibrary.shared.reload() }
         } header: {
             Text("Personalization")
-        }
-        Section {
-            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
-                Label {
-                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                } icon: {
-                    SettingsIconBadge(systemName: "airplane", color: .orange)
-                }
-            }
-            .tint(theme.list.switchOn)
-        } footer: {
-            Text("New messages don't arrive, and the ones you send wait until you go online.")
         }
         Section {
             TabNavigationLink {
