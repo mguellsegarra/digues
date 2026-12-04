@@ -28,6 +28,10 @@ final class HistoryMessageMenu: UIViewController {
     private var actionRows: [UIButton] = []
     private var hovered: UIButton?
     private var closing = false
+    /// The bar opened in place into the full reaction panel; the actions step aside.
+    private var expanded = false
+    private var panel: UIHostingController<ReactionPanel>?
+    private static let expandedHeight: CGFloat = 360
 
     init(
         message: ChatMessage, actions: ChatActions, snapshot: UIImage,
@@ -71,7 +75,7 @@ final class HistoryMessageMenu: UIViewController {
         smallDropContainer.isUserInteractionEnabled = false
         strip.contentView.addSubview(emojiStack)
         emojiStack.distribution = .fillEqually
-        var quick = ["👍", "👎", "❤️", "🔥", "🥰", "👏", "😁"]
+        var quick = Array(ReactionUsage.top().prefix(7))
         if let own = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji,
             !quick.contains(where: { Self.sameEmoji($0, own) })
         {
@@ -214,12 +218,20 @@ final class HistoryMessageMenu: UIViewController {
         let stripFrame = CGRect(x: stripX, y: y - 7 - stripHeight, width: stripWidth, height: stripHeight + 8)
         place(stripContainer, stripFrame)
         strip.frame = CGRect(x: 0, y: 0, width: stripWidth, height: stripHeight)
-        emojiStack.frame = strip.bounds.insetBy(dx: 5, dy: 4)
+        emojiStack.frame = CGRect(x: 0, y: 0, width: stripWidth, height: stripHeight).insetBy(dx: 5, dy: 4)
         let anchor = incoming ? min(stripWidth - 23, bubble.maxX - 4 - stripX) : max(23, bubble.minX - stripX)
         largeDrop.frame = CGRect(x: anchor - 8, y: stripHeight - 8, width: 16, height: 16)
         let dropX = incoming ? largeDrop.frame.maxX - 3 : largeDrop.frame.minX + 3 - 8
         place(smallDropContainer, CGRect(x: stripX + dropX, y: stripFrame.maxY + 2, width: 8, height: 8))
         smallDrop.frame = smallDropContainer.bounds
+        if expanded {
+            // The panel keeps the bar's top edge and grows down over the message, moving up only when out of room.
+            let height = min(Self.expandedHeight, safe.height)
+            let top = max(safe.minY, min(stripFrame.minY, safe.maxY - height))
+            place(stripContainer, CGRect(x: stripX, y: top, width: stripWidth, height: height))
+            strip.frame = stripContainer.bounds
+            panel?.view.frame = strip.bounds
+        }
 
         let cardWidth = min(220, safe.width)
         place(card, CGRect(x: alignedX(cardWidth), y: bubble.maxY + 8, width: cardWidth, height: cardHeight))
@@ -345,18 +357,43 @@ final class HistoryMessageMenu: UIViewController {
 
     private func choose(_ emoji: String) {
         let reaction = isOwn(emoji) ? nil : emoji
+        if let reaction { ReactionUsage.noteUsed(reaction) }
         close(reaction: true) { [actions, message] in actions.react(message, reaction) }
     }
 
     private func expand() {
-        guard let host = parent else { return }
-        let picker = UIHostingController(
-            rootView: HistoryEmojiPicker { [weak self, weak host] emoji in
-                host?.dismiss(animated: true) { self?.choose(emoji) }
-            })
-        picker.sheetPresentationController?.detents = [.medium(), .large()]
-        picker.sheetPresentationController?.prefersGrabberVisible = true
-        host.present(picker, animated: true)
+        guard !expanded, !closing else { return }
+        expanded = true
+        let panel = UIHostingController(
+            rootView: ReactionPanel(
+                top: ReactionUsage.top(), isOwn: { [weak self] in self?.isOwn($0) ?? false },
+                onSelect: { [weak self] in self?.choose($0) }))
+        panel.safeAreaRegions = []
+        panel.view.backgroundColor = .clear
+        panel.view.alpha = 0
+        addChild(panel)
+        panel.view.frame = strip.bounds
+        strip.contentView.addSubview(panel.view)
+        panel.didMove(toParent: self)
+        self.panel = panel
+        for gesture in strip.gestureRecognizers ?? [] { gesture.isEnabled = false }
+        card.isUserInteractionEnabled = false
+        // Same shape as the capsule at the bar's height, so the corners hold while it grows.
+        strip.cornerConfiguration = .corners(radius: .fixed(strip.bounds.height / 2))
+        view.bringSubviewToFront(stripContainer)
+        view.setNeedsLayout()
+        let changes = {
+            self.view.layoutIfNeeded()
+            self.emojiStack.alpha = 0
+            panel.view.alpha = 1
+            for part in [self.card, self.largeDrop, self.smallDropContainer] { part.alpha = 0 }
+        }
+        if Self.reducesMotion {
+            UIView.animate(withDuration: 0.2, animations: changes)
+        } else {
+            UIView.animate(springDuration: 0.4, bounce: 0.1, initialSpringVelocity: 0, delay: 0, options: [], animations: changes)
+        }
+        UIAccessibility.post(notification: .screenChanged, argument: panel.view)
     }
 
     private func confirmDelete() {
@@ -383,7 +420,7 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     func track(_ point: CGPoint, state: UIGestureRecognizer.State) {
-        guard isViewLoaded, !closing else { return }
+        guard isViewLoaded, !closing, !expanded else { return }
         func hit(_ target: UIView) -> Bool { target.bounds.contains(target.convert(point, from: view)) }
         // Rows scrolled out of the card are clipped, so they only count inside it.
         let button = buttons.first(where: hit) ?? (hit(card) ? actionRows.first(where: hit) : nil)
