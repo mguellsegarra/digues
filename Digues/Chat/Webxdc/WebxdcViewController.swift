@@ -379,10 +379,13 @@ import WebKit
                 let file = try await payload.prepareFile()
                 if let chatId {
                     defer { if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
+                    var clean: URL?
+                    if let file { clean = try await ImageMetadata.cleanCopy(of: file, viewtype: "File") }
+                    defer { if let clean { ImageMetadata.discard(clean) } }
                     _ = try await client.sendMsg(
                         accountId: accountId, chatId: chatId,
                         data: MessageData(
-                            text: payload.text, viewtype: file == nil ? nil : "File", file: file?.path,
+                            text: payload.text, viewtype: file == nil ? nil : "File", file: (clean ?? file)?.path,
                             filename: file?.lastPathComponent))
                 } else if let item: Any = file ?? payload.text {
                     let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)

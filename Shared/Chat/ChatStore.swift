@@ -310,10 +310,13 @@ final class ChatStore {
         let done = await perform {
             for (index, item) in attachments.enumerated() {
                 let isLast = index == attachments.count - 1
+                // Core copies the file while sending, so the clean copy can go right after.
+                let clean = try await ImageMetadata.cleanCopy(of: item.url, viewtype: item.viewtype)
+                defer { if let clean { ImageMetadata.discard(clean) } }
                 _ = try await client.sendMsg(
                     accountId: accountId, chatId: chatId,
                     data: MessageData(
-                        text: isLast ? caption : nil, viewtype: item.viewtype, file: item.url.path,
+                        text: isLast ? caption : nil, viewtype: item.viewtype, file: (clean ?? item.url).path,
                         filename: item.filename, quotedMessageId: index == 0 ? quoting?.id : nil))
                 sent += 1
             }
