@@ -270,8 +270,16 @@ final class ShareModel {
         }
     }
 
+    /// A bare file URL from another app: anything inside Digues' own containers (profiles, keys) is refused, so a
+    /// shared link can't make the user send their own data.
     @concurrent private static func copied(_ url: URL) async throws -> SharedFile {
-        try copy(url, type: UTType(filenameExtension: url.pathExtension))
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let own = [
+            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues"),
+            URL(filePath: NSHomeDirectory()),
+        ].compactMap { $0?.resolvingSymlinksInPath().standardizedFileURL.path }
+        guard !own.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { throw CocoaError(.fileReadNoPermission) }
+        return try copy(url, type: UTType(filenameExtension: url.pathExtension))
     }
 
     nonisolated private static func copy(_ source: URL, type: UTType?, suggestedName: String? = nil) throws -> SharedFile {
@@ -281,6 +289,8 @@ final class ShareModel {
         if let suggestedName, !suggestedName.isEmpty, (name as NSString).pathExtension.isEmpty || name.hasPrefix(".") {
             name = suggestedName + (type?.preferredFilenameExtension.map { "." + $0 } ?? "")
         }
+        // The source app picks the name: only its last component stays, so the copy can't leave its folder.
+        name = (name.replacingOccurrences(of: "\\", with: "/") as NSString).lastPathComponent
         if [".", "..", "", "/"].contains(name) { name = "file" }
         let dir = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
