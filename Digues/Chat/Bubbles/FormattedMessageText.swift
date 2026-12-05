@@ -330,7 +330,7 @@ private struct CodeBlockView: View {
         var white: CGFloat = 0
         resolved.getWhite(&white, alpha: nil)
         let palette = white > 0.5 ? CodeHighlighter.Palette.dark : .light
-        for (range, token) in CodeHighlighter.tokens(in: code) {
+        for (range, token) in CodeHighlighter.tokens(in: code, language: language) {
             guard let swiftRange = Range(range, in: code),
                 let lower = AttributedString.Index(swiftRange.lowerBound, within: string),
                 let upper = AttributedString.Index(swiftRange.upperBound, within: string)

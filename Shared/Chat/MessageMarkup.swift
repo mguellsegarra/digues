@@ -123,14 +123,21 @@ enum MessageMarkup {
 
     // MARK: Blocks
 
+    /// Group 4 marks a fence left open, which runs to the end: the core shortens long messages and cuts the close.
     private static let fence = try! NSRegularExpression(
-        pattern: "(```|~~~)(?:([A-Za-z0-9_+#.-]+)?[ \\t]*\\n)?([\\s\\S]*?)\\1")
+        pattern: "(```|~~~)(?:([A-Za-z0-9_+#.-]+)?[ \\t]*\\n)?([\\s\\S]*?)(?:\\1|(\\z))")
 
     static func blocks(in text: String) -> [Block] {
         let source = text.replacingOccurrences(of: "\r\n", with: "\n") as NSString
         var blocks: [Block] = []
         var cursor = 0
         for match in fence.matches(in: source as String, range: NSRange(location: 0, length: source.length)) {
+            // An open fence counts only on a line of its own, so a stray ``` in a sentence stays text.
+            if match.range(at: 4).location != NSNotFound {
+                let start = match.range.location, code = match.range(at: 3).location
+                guard start == 0 || source.character(at: start - 1) == 0x0A, source.character(at: code - 1) == 0x0A
+                else { continue }
+            }
             var before = source.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
             if before.hasSuffix("\n") { before.removeLast() }
             textBlocks(before, into: &blocks)
@@ -471,19 +478,19 @@ enum MessageMarkup {
 /// A language-agnostic tokenizer for code blocks: comments, strings, numbers and one keyword set shared by the
 /// C family, Python, Java, TypeScript, Swift, Rust, Go and Vala, so untagged blocks still read well.
 enum CodeHighlighter {
-    enum Token: Sendable { case keyword, type, function, string, number, comment, constant }
+    enum Token: Sendable { case keyword, type, function, string, number, comment, constant, inserted, deleted }
 
     struct Palette {
         let colors: [Token: Color]
         static let light = Palette(colors: [
             .keyword: Color(hex: 0xCF222E), .type: Color(hex: 0x953800), .function: Color(hex: 0x8250DF),
             .string: Color(hex: 0x0A3069), .number: Color(hex: 0x0550AE), .comment: Color(hex: 0x6E7781),
-            .constant: Color(hex: 0x0550AE),
+            .constant: Color(hex: 0x0550AE), .inserted: Color(hex: 0x1A7F37), .deleted: Color(hex: 0xCF222E),
         ])
         static let dark = Palette(colors: [
             .keyword: Color(hex: 0xFF7B72), .type: Color(hex: 0xFFA657), .function: Color(hex: 0xD2A8FF),
             .string: Color(hex: 0xA5D6FF), .number: Color(hex: 0x79C0FF), .comment: Color(hex: 0x8B949E),
-            .constant: Color(hex: 0x79C0FF),
+            .constant: Color(hex: 0x79C0FF), .inserted: Color(hex: 0x7EE787), .deleted: Color(hex: 0xFFA198),
         ])
     }
 
@@ -511,7 +518,8 @@ enum CodeHighlighter {
     ]
 
     /// Token ranges (UTF-16) in `code`.
-    static func tokens(in code: String) -> [(NSRange, Token)] {
+    static func tokens(in code: String, language: String? = nil) -> [(NSRange, Token)] {
+        if ["diff", "patch"].contains(language?.lowercased()) || code.hasPrefix("diff --git ") { return diffTokens(in: code) }
         let u = Array(code.utf16)
         let n = u.count
         var result: [(NSRange, Token)] = []
@@ -556,6 +564,25 @@ enum CodeHighlighter {
             } else {
                 i += 1
             }
+        }
+        return result
+    }
+
+    /// Whole lines: file headers, hunk headers, added and removed lines.
+    private static func diffTokens(in code: String) -> [(NSRange, Token)] {
+        var result: [(NSRange, Token)] = []
+        (code as NSString).enumerateSubstrings(in: NSRange(location: 0, length: (code as NSString).length), options: .byLines) {
+            line, range, _, _ in
+            guard let line else { return }
+            let token: Token? =
+                ["diff ", "index ", "+++", "---"].contains(where: line.hasPrefix)
+                ? .comment
+                : line.hasPrefix("@@")
+                    ? .function
+                    : line.hasPrefix("+")
+                        ? .inserted
+                        : line.hasPrefix("-") ? .deleted : nil
+            if let token, range.length > 0 { result.append((range, token)) }
         }
         return result
     }

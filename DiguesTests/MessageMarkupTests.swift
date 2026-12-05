@@ -83,6 +83,20 @@ struct MessageMarkupTests {
         #expect(MessageMarkup.blocks(in: "```print(1)```") == [.code(language: nil, text: "print(1)", highlights: true)])
     }
 
+    @Test func aFenceCutOffByTheCoreRunsToTheEnd() {
+        #expect(
+            MessageMarkup.blocks(in: "commit\n```diff\n+a\n-b [...]")
+                == [.paragraph(MessageMarkup.inline("commit")), .code(language: "diff", text: "+a\n-b [...]", highlights: true)])
+        #expect(MessageMarkup.blocks(in: "type ``` to start") == [.paragraph(MessageMarkup.inline("type ``` to start"))])
+    }
+
+    @Test func diffLinesTakeTheirColour() {
+        let code = "--- a/x.c\n+++ b/x.c\n@@ -1 +1 @@\n-old\n+new\n same"
+        let kinds = CodeHighlighter.tokens(in: code, language: "diff").map { ((code as NSString).substring(with: $0.0), $0.1) }
+        #expect(kinds.map(\.0) == ["--- a/x.c", "+++ b/x.c", "@@ -1 +1 @@", "-old", "+new"])
+        #expect(kinds.map(\.1) == [.comment, .comment, .function, .deleted, .inserted])
+    }
+
     @Test func pipeTablesAlign() {
         let blocks = MessageMarkup.blocks(in: "| a | bb |\n|---|---:|\n| ccc | d |")
         #expect(blocks == [.code(language: nil, text: "a   |  bb\n----+----\nccc |   d", highlights: false)])
