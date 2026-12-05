@@ -145,7 +145,9 @@ private struct ChatScreenContent: View {
                 // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
                 ToolbarItem(placement: .principal) { header }
                     .sharedBackgroundVisibility(.hidden)
+                // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
                 ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+                    .sharedBackgroundVisibility(.hidden)
             }
         }
         .environment(\.chatActions, actions)
@@ -610,6 +612,7 @@ private struct ChatScreenContent: View {
             avatar.frame(width: 44, height: 44).contentShape(Circle())
                 .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
                 .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
+                .diguesGlassCircle(.panel, interactive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Profile")

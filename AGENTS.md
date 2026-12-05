@@ -73,6 +73,12 @@ python3 scripts/check-strings.py
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.
 
+## TestFlight
+
+- Every TestFlight upload bumps the patch version (`MARKETING_VERSION`, e.g. 0.5.4 → 0.5.5) and the build number
+  (`CURRENT_PROJECT_VERSION`, +1) in one `chore: prepare iOS <version> (<build>) for TestFlight` commit, pushed
+  before the archive.
+
 ## Code style
 
 - Smallest complete change. Reuse what exists before adding anything (see "Shared pieces" below).
