@@ -97,6 +97,13 @@ final class ChatQuickLookView: NSView {
         return super.hitTest(point)
     }
 
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    // Claimed here so the views below never see the click, and the keyboard stays with the viewer for Esc.
+    override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
+
+    override func cancelOperation(_ sender: Any?) { dismiss() }
+
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         if let offset = Self.edgeOffset(at: point, in: mediaArea) {
