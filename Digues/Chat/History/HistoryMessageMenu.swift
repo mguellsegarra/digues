@@ -122,6 +122,11 @@ final class HistoryMessageMenu: UIViewController {
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
+        if MessageSpeech.isSpeaking {
+            addRow(String(localized: "Stop Speaking"), icon: "speaker.slash") { MessageSpeech.stop() }
+        } else if !MessageSpeech.spokenText(message.text).isEmpty {
+            addRow(String(localized: "Speak"), icon: "speaker.wave.2") { [message] in MessageSpeech.speak(message.text) }
+        }
         if message.isOutgoing, message.viewType == "Text" {
             addRow(String(localized: "Edit"), icon: "square.and.pencil") { [actions, message] in actions.edit(message) }
         }
@@ -154,6 +159,9 @@ final class HistoryMessageMenu: UIViewController {
         label.font = .systemFont(ofSize: 17)
         label.text = title
         label.textColor = color
+        // Long translations shrink a little instead of running past the card.
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.8
         let symbol = UIImageView(image: UIImage(systemName: icon))
         symbol.tintColor = color
         symbol.contentMode = .scaleAspectFit
@@ -164,6 +172,7 @@ final class HistoryMessageMenu: UIViewController {
         }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 60),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -16),
             symbol.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 36),
             button.heightAnchor.constraint(equalToConstant: 44),
         ])

@@ -20,6 +20,7 @@ final class VoicePlayback {
 
     func beginRecording() {
         stop()
+        MessageSpeech.stop()
         recording = true
     }
 
@@ -54,6 +55,7 @@ final class VoicePlayback {
             deactivate()
             return
         }
+        MessageSpeech.stop()
         setEarMode(true)
         do {
             try applyRoute()

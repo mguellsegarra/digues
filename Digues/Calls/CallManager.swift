@@ -416,6 +416,7 @@ final class CallManager: NSObject {
     }
 
     private func configureAudio(video: Bool) {
+        MessageSpeech.stop()
         let configuration = RTCAudioSessionConfiguration.webRTC()
         configuration.category = AVAudioSession.Category.playAndRecord.rawValue
         configuration.mode = (video ? AVAudioSession.Mode.videoChat : .voiceChat).rawValue
