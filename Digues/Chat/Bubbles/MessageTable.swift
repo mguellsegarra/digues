@@ -125,7 +125,7 @@ struct TableMetrics: Equatable, Sendable {
         var height: CGFloat { visible + footer }
     }
 
-    static let previewLines: CGFloat = 10
+    static let previewLines: CGFloat = 20
 
     /// "Show Table", like the code block's language label.
     static func footerFont(base: CGFloat) -> UIFont {
