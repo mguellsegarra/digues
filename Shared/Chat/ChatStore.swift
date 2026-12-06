@@ -382,7 +382,8 @@ final class ChatStore {
 
     /// Drops a jump and loads the newest page.
     func showNewest() {
-        guard includedId != nil || retainsPages else { return }
+        // hasNewer too: after a failed load the page can still stop short with nothing left to reset.
+        guard hasNewer || includedId != nil || retainsPages else { return }
         resetPage(to: nil)
         reload()
     }

@@ -112,6 +112,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var refreshPresentation = false
     private var displayedGeometry: RowGeometry?
     private let newest = UIButton(type: .system)
+    /// Takes the show/hide scale instead of the glass button: a transform on the button itself fights its press effect,
+    /// which then swells over the screen and the tap ends outside it.
+    private let newestHost = UIView()
     private var newestBottom: NSLayoutConstraint!
     private var newestTrailing: NSLayoutConstraint!
     private var showsNewest = false
@@ -541,6 +544,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 if !changes.isEmpty { animateHeightChanges(changes, previous: bottomsBefore) }
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
+        } else if returningToNewest && !hasNewer {
+            // The newest page came back with the same rows: nothing to re-apply, but the reader still asked to go down.
+            returningToNewest = false
+            scrollToNewest(animated: true)
         }
         if changedSearch {
             var snapshot = dataSource.snapshot()
@@ -724,7 +731,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else {
             pill = configuration.makeContentView()
             pill.isUserInteractionEnabled = false
-            view.insertSubview(pill, belowSubview: newest)
+            view.insertSubview(pill, belowSubview: newestHost)
             stickyDate = pill
             stickyDay = (day.id, theme)
         }
@@ -783,14 +790,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         newest.accessibilityElementsHidden = true
         newest.addAction(UIAction { [weak self] _ in self?.showNewestRows() }, for: .touchUpInside)
         newest.translatesAutoresizingMaskIntoConstraints = false
-        newestBottom = newest.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
-        newestTrailing = newest.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8)
+        newestHost.translatesAutoresizingMaskIntoConstraints = false
+        newestHost.addSubview(newest)
+        newestBottom = newestHost.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
+        newestTrailing = newestHost.trailingAnchor.constraint(
+            equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8)
         NSLayoutConstraint.activate([
             newest.widthAnchor.constraint(equalToConstant: 40), newest.heightAnchor.constraint(equalToConstant: 40),
+            newest.leadingAnchor.constraint(equalTo: newestHost.leadingAnchor),
+            newest.trailingAnchor.constraint(equalTo: newestHost.trailingAnchor),
+            newest.topAnchor.constraint(equalTo: newestHost.topAnchor),
+            newest.bottomAnchor.constraint(equalTo: newestHost.bottomAnchor),
         ])
-        newest.isHidden = true
-        newest.alpha = 0
-        newest.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
+        newestHost.isHidden = true
+        newestHost.alpha = 0
+        newestHost.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
     }
 
     private func showNewestRows() {
@@ -819,23 +833,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard show != showsNewest else { return }
         showsNewest = show
         if show {
-            if newest.superview == nil {
-                view.addSubview(newest)
+            if newestHost.superview == nil {
+                view.addSubview(newestHost)
                 NSLayoutConstraint.activate([newestTrailing, newestBottom])
             }
             positionNewestButton()
         }
-        newest.isHidden = false
-        newest.isUserInteractionEnabled = show
+        newestHost.isHidden = false
+        newestHost.isUserInteractionEnabled = show
         UIView.animate(
             withDuration: 0.3, delay: 0, usingSpringWithDamping: 1, initialSpringVelocity: 0,
             options: [.beginFromCurrentState, .allowUserInteraction]
         ) {
-            self.newest.alpha = show ? 1 : 0
-            self.newest.transform = show ? .identity : CGAffineTransform(scaleX: 0.2, y: 0.2)
-        } completion: { _ in
-            self.newest.isHidden = !self.showsNewest
-            if !self.showsNewest { self.newest.removeFromSuperview() }
+            self.newestHost.alpha = show ? 1 : 0
+            self.newestHost.transform = show ? .identity : CGAffineTransform(scaleX: 0.2, y: 0.2)
+        } completion: { finished in
+            // An interrupting animation finishes the job itself.
+            guard finished else { return }
+            self.newestHost.isHidden = !self.showsNewest
+            if !self.showsNewest { self.newestHost.removeFromSuperview() }
         }
     }
 
