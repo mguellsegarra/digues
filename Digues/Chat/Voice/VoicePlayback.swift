@@ -14,13 +14,30 @@ final class VoicePlayback {
     private(set) var duration = 0.0
     private(set) var playing = false
     private(set) var recording = false
+    /// Voice messages and read-aloud share it, and it stays for the next launch.
+    private(set) var speed =
+        VoicePlayback.speeds.contains(UserDefaults.standard.double(forKey: "playbackSpeed"))
+        ? UserDefaults.standard.double(forKey: "playbackSpeed") : 1
     private var player: AVAudioPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var proximityObserver: NSObjectProtocol?
 
+    nonisolated static let speeds = [1.0, 1.5, 2.0]
+
+    nonisolated static func next(after speed: Double) -> Double {
+        speeds.first { $0 > speed } ?? speeds[0]
+    }
+
+    func cycleSpeed() {
+        speed = Self.next(after: speed)
+        UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+        player?.rate = Float(speed)
+        MessageSpeech.shared.speedChanged()
+    }
+
     func beginRecording() {
         stop()
-        MessageSpeech.stop()
+        MessageSpeech.shared.stop()
         recording = true
     }
 
@@ -55,7 +72,7 @@ final class VoicePlayback {
             deactivate()
             return
         }
-        MessageSpeech.stop()
+        MessageSpeech.shared.stop()
         setEarMode(true)
         do {
             try applyRoute()
@@ -89,7 +106,10 @@ final class VoicePlayback {
     private func select(_ file: URL, messageID: Int?, sender: String?) throws {
         guard url != file || self.messageID != messageID else { return }
         stop()
+        MessageSpeech.shared.stop()
         let opened = try AVAudioPlayer(contentsOf: file)
+        opened.enableRate = true
+        opened.rate = Float(speed)
         player = opened
         duration = opened.duration
         url = file

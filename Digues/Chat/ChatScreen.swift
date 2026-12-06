@@ -626,10 +626,15 @@ private struct ChatScreenContent: View {
 
     /// Bars docked under the header: voice playback, live location, then the pinned message.
     @ViewBuilder private var topBars: some View {
-        let playing = VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
+        // Like voice playback, read-aloud keeps its bar in the profile's other chats.
+        let speaking = MessageSpeech.shared.item?.accountId == store.accountId
+        let playing = speaking || VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
         VStack(spacing: 8) {
             // Glass ignores the default fade, so the bars slide in from under the navigation bar instead of popping in.
-            if playing { ChatVoiceBar(messages: store.messages).transition(.move(edge: .top).combined(with: .opacity)) }
+            if playing {
+                ChatVoiceBar(messages: store.messages, speaking: speaking)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             if showsLiveBar {
                 LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
                     .transition(.move(edge: .top).combined(with: .opacity))
@@ -644,6 +649,7 @@ private struct ChatScreenContent: View {
         .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
         .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)
         .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
+        .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
     }
 
     @ViewBuilder private var avatar: some View {
@@ -801,34 +807,56 @@ extension ChatMessage {
     }
 }
 
-/// Media playback panel: play/pause, who sent the voice message, close, and a progress line.
+/// Media playback panel: play/pause, who sent the voice message or the message read aloud, speed, close, and a progress
+/// line.
 private struct ChatVoiceBar: View {
     let messages: [ChatMessage]
+    /// Read-aloud of a message in this profile; it and voice playback stop each other.
+    let speaking: Bool
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         let playback = VoicePlayback.shared
+        let speech = MessageSpeech.shared
         // Ids repeat across profiles, so a message only matches with the same file.
         let message = messages.first { $0.id == playback.messageID && $0.file.map(URL.init(fileURLWithPath:)) == playback.url }
+        let playing = speaking ? speech.playing : playback.playing
+        let progress = speaking ? speech.progress : playback.duration > 0 ? playback.position / playback.duration : 0
         HStack(spacing: 0) {
             Button {
-                if let url = playback.url { try? playback.toggle(url, messageID: playback.messageID) }
+                if speaking {
+                    speech.toggle()
+                } else if let url = playback.url {
+                    try? playback.toggle(url, messageID: playback.messageID)
+                }
             } label: {
-                Image(systemName: playback.playing ? "pause.fill" : "play.fill")
+                Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: 17))
                     .frame(width: 44, height: 40)
                     .contentTransition(.symbolEffect(.replace))
             }
-            .accessibilityLabel(playback.playing ? "Pause" : "Play")
+            .accessibilityLabel(playing ? "Pause" : "Play")
             VStack(spacing: 0) {
-                Text(playback.sender ?? message?.voiceSenderName ?? "")
+                Text(speaking ? speech.item?.sender ?? "" : playback.sender ?? message?.voiceSenderName ?? "")
                     .font(.system(size: 13, weight: .medium))
-                Text("Voice Message").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(speaking ? "Read Aloud" : "Voice Message").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity)
+            // Centred on the bar: as wide as the speed button on the other side.
+            .padding(.leading, 44)
             Button {
-                playback.stop()
+                playback.cycleSpeed()
+            } label: {
+                Text(verbatim: "\(playback.speed.formatted())×")
+                    .font(.system(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .frame(width: 44, height: 40)
+            }
+            .accessibilityLabel("Playback Speed")
+            .accessibilityValue(Text(verbatim: "\(playback.speed.formatted())×"))
+            Button {
+                if speaking { speech.stop() } else { playback.stop() }
             } label: {
                 Image(systemName: "xmark").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 40)
             }
@@ -840,10 +868,7 @@ private struct ChatVoiceBar: View {
         .overlay(alignment: .bottomLeading) {
             GeometryReader { geometry in
                 Capsule().fill(theme.accent)
-                    .frame(
-                        width: geometry.size.width * (playback.duration > 0 ? playback.position / playback.duration : 0),
-                        height: 2
-                    )
+                    .frame(width: geometry.size.width * progress, height: 2)
                     .frame(maxHeight: .infinity, alignment: .bottom)
             }
             .padding(.horizontal, 20)

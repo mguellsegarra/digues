@@ -122,10 +122,12 @@ final class HistoryMessageMenu: UIViewController {
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
-        if MessageSpeech.isSpeaking {
-            addRow(String(localized: "Stop Speaking"), icon: "speaker.slash") { MessageSpeech.stop() }
+        if MessageSpeech.shared.isReading(message, accountId: actions.accountId) {
+            addRow(String(localized: "Stop Speaking"), icon: "speaker.slash") { MessageSpeech.shared.stop() }
         } else if !MessageSpeech.spokenText(message.text).isEmpty {
-            addRow(String(localized: "Speak"), icon: "speaker.wave.2") { [message] in MessageSpeech.speak(message.text) }
+            addRow(String(localized: "Speak"), icon: "speaker.wave.2") { [actions, message] in
+                MessageSpeech.shared.speak(message, accountId: actions.accountId)
+            }
         }
         if message.isOutgoing, message.viewType == "Text" {
             addRow(String(localized: "Edit"), icon: "square.and.pencil") { [actions, message] in actions.edit(message) }

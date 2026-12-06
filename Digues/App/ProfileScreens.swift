@@ -19,7 +19,7 @@ final class ProfileScreens {
     /// Every screen above the tab roots closes, and playback stops with them.
     func leave() {
         VoicePlayback.shared.stop()
-        MessageSpeech.stop()
+        MessageSpeech.shared.stop()
         StickerFlight.cancel()
         webxdcDock.reset()
         tabs?.closeDetails()
@@ -30,7 +30,7 @@ final class ProfileScreens {
     /// Drops what the iPhone kept about a removed profile; `files` is the folder that held its attachments.
     func forget(accountId: Int, files: URL?, in defaults: UserDefaults) {
         VoicePlayback.shared.stop()
-        MessageSpeech.stop()
+        MessageSpeech.shared.stop()
         if let files { VoiceTranscripts.shared.forget(under: files) }
         appearance?.settings.forget(accountId: accountId)
         defaults.removeObject(forKey: StickerLibrary.recentKey(accountId))

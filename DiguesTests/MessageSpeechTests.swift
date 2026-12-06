@@ -11,4 +11,9 @@ struct MessageSpeechTests {
     func languageNeedsAConfidentGuess(text: String, language: String?) {
         #expect(MessageSpeech.language(of: text)?.rawValue == language)
     }
+
+    @Test(arguments: [(1.0, 1.5), (1.5, 2.0), (2.0, 1.0), (1.25, 1.5)])
+    func speedCyclesBackToNormal(speed: Double, next: Double) {
+        #expect(VoicePlayback.next(after: speed) == next)
+    }
 }
