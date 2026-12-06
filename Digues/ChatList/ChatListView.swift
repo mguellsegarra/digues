@@ -83,7 +83,18 @@ struct ChatListView: View {
     }
 
     private func titleLayer(visible: Bool, @ViewBuilder content: () -> some View) -> some View {
-        content().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+        content()
+            // Beside the words, not the widest state's frame; an overlay, so the centred title doesn't move.
+            .overlay(alignment: .trailing) {
+                // Follows the visible layer instead of sitting on every hidden one.
+                if visible, model.profiles.unread(outside: store.accountId) > 0 {
+                    Circle().fill(theme.chatList.unreadBadgeActiveBackground)
+                        .frame(width: 8, height: 8)
+                        .offset(x: 14)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .opacity(visible ? 1 : 0).accessibilityHidden(!visible)
     }
 
     private var title: some View {
@@ -132,19 +143,17 @@ struct ChatListView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             let profiles = model.profiles.profiles
-            // The title opens the profiles and the sync pause; the chevron shows only when there is a profile to switch to.
+            let otherUnread = model.profiles.unread(outside: store.accountId)
+            // The title opens the profiles and the sync pause; a dot beside it says another profile has unread messages.
             Menu {
                 profileMenu(profiles)
             } label: {
-                HStack(spacing: 4) {
-                    title
-                    if profiles.count > 1 {
-                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
-                    }
-                }
-                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                title
+                    .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    .animation(.spring(duration: 0.3, bounce: 0), value: otherUnread > 0)
             }
             .accessibilityLabel(profiles.count > 1 ? Text("Switch Profile") : Text("Chats"))
+            .accessibilityValue(otherUnread > 0 ? Text("\(otherUnread) unread messages") : Text(verbatim: ""))
             .opacity(searchActive ? 0 : 1)
             .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
             .accessibilityHidden(searchActive)
