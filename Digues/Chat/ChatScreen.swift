@@ -27,6 +27,8 @@ private struct ChatScreenContent: View {
     @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
+    /// The pin the bar shows; nil (or an unpinned id) shows the newest.
+    @State private var pinnedShown: Int?
     @State private var searchJump: ChatHistoryView.SearchJump?
     @State private var dateTarget: Int?
     @State private var search: ChatSearch?
@@ -191,6 +193,8 @@ private struct ChatScreenContent: View {
         .onChange(of: presentsList) { _, visible in animateResultList(visible) }
         .onChange(of: search?.filter) { dateTarget = nil }
         .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
+        // A new newest pin shows first, wherever the bar was.
+        .onChange(of: store.pinned.last?.id) { pinnedShown = nil }
         .task(id: SearchRequest(filter: search?.filter, revision: search?.revision, retry: searchRetry)) {
             guard let search else { return }
             let previous = search.selected
@@ -639,9 +643,14 @@ private struct ChatScreenContent: View {
                 LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
-            if let message = store.pinned.last {
-                ChatPinnedBar(message: message, count: store.pinned.count) { jumpTarget = message.id }
-                    .transition(.move(edge: .top).combined(with: .opacity))
+            let pins = store.pinned
+            if let index = PinnedCycle.shown(pinnedShown, in: pins.map(\.id)) {
+                let message = pins[index]
+                ChatPinnedBar(message: message, number: index + 1, count: pins.count) {
+                    jumpTarget = message.id
+                    pinnedShown = PinnedCycle.previous(index).map { pins[$0].id }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .padding(.horizontal, 16)
@@ -752,8 +761,21 @@ private struct ChatScreenContent: View {
 }
 
 /// Pinned-message panel: a glass capsule with an accent rule, "Pinned Message" and the text.
+/// Which pin the bar shows, oldest first as core lists them.
+enum PinnedCycle {
+    /// The remembered pin, or the newest when it is unset or no longer pinned.
+    static func shown(_ id: Int?, in ids: [Int]) -> Int? {
+        ids.lastIndex { $0 == id } ?? (ids.isEmpty ? nil : ids.count - 1)
+    }
+
+    /// Each tap steps to the pin before; nil after the oldest goes back to following the newest.
+    static func previous(_ index: Int) -> Int? { index > 0 ? index - 1 : nil }
+}
+
 private struct ChatPinnedBar: View {
     let message: ChatMessage
+    /// Its place among the pins, oldest first.
+    let number: Int
     let count: Int
     let onTap: () -> Void
     @Environment(\.diguesTheme) private var theme
@@ -763,7 +785,7 @@ private struct ChatPinnedBar: View {
             HStack(spacing: 10) {
                 Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(count > 1 ? "Pinned Message #\(count)" : "Pinned Message")
+                    Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(theme.accent)
                     Text(summary)
@@ -784,7 +806,10 @@ private struct ChatPinnedBar: View {
         .buttonStyle(.plain)
         .diguesGlassPill(.panel, interactive: true)
         .transition(.move(edge: .top).combined(with: .opacity))
-        .accessibilityLabel("Pinned message: \(summary)")
+        .accessibilityLabel(
+            count > 1 ? Text("Pinned message \(number) of \(count): \(summary)") : Text("Pinned message: \(summary)")
+        )
+        .accessibilityHint(count > 1 ? Text("Shows the message and moves to the previous pin") : Text(verbatim: ""))
     }
 
     private var summary: String {
