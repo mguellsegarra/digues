@@ -426,6 +426,8 @@ enum MessageMarkup {
         var links: [(NSRange, URL)] = []
         /// No `]` in `from..<at`, and `at` is a `]` or `hi`: a line full of `[` stays linear.
         private var bracket = (from: 0, at: -1, hi: -1)
+        /// The same for the first `)` or space after a `](`, which ends the address.
+        private var urlStop = (from: 0, at: -1, hi: -1)
 
         init(_ text: String) {
             source = text as NSString
@@ -547,11 +549,14 @@ enum MessageMarkup {
                 bracket = (open + 1, j, hi)
             }
             let textEnd = bracket.at
-            guard textEnd < hi, textEnd > open + 1,
-                textEnd + 1 < hi, units[textEnd + 1] == 0x28,
-                let urlEnd = (textEnd + 2..<hi).first(where: { units[$0] == 0x29 || Self.isSpace(units[$0]) }),
-                units[urlEnd] == 0x29, urlEnd > textEnd + 2
-            else { return nil }
+            guard textEnd < hi, textEnd > open + 1, textEnd + 1 < hi, units[textEnd + 1] == 0x28 else { return nil }
+            if urlStop.hi != hi || urlStop.from > textEnd + 2 || urlStop.at < textEnd + 2 {
+                var j = textEnd + 2
+                while j < hi, units[j] != 0x29, !Self.isSpace(units[j]) { j += 1 }
+                urlStop = (textEnd + 2, j, hi)
+            }
+            let urlEnd = urlStop.at
+            guard urlEnd < hi, units[urlEnd] == 0x29, urlEnd > textEnd + 2 else { return nil }
             let raw = source.substring(with: NSRange(location: textEnd + 2, length: urlEnd - textEnd - 2))
             guard let url = URL(string: raw), MessageLinks.isAllowedExternal(url) else { return nil }
             return (textEnd, urlEnd + 1, url)
