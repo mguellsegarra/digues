@@ -192,7 +192,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         previewFiles = message.isViewerMedia ? store.messages.filter(\.isViewerMedia).compactMap(ChatPreviewItem.init) : [item]
         previewIndex = previewFiles.firstIndex(where: { $0.messageId == message.id }) ?? 0
         window.makeFirstResponder(view)
-        if window.isMainWindow, !Snapshot.isEnabled, let panel = QLPreviewPanel.shared() {
+        if !message.isViewerMedia, window.isMainWindow, !Snapshot.isEnabled, let panel = QLPreviewPanel.shared() {
             panel.updateController()
             if panel.currentController as AnyObject? === self {
                 panel.makeKeyAndOrderFront(nil)
@@ -200,14 +200,15 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
                 return
             }
         }
+        let host = window.contentView ?? view
         let preview = ChatQuickLookView(files: previewFiles, index: previewIndex)
-        preview.frame = view.bounds
+        preview.frame = host.bounds
         preview.autoresizingMask = [.width, .height]
         preview.onClose = { [weak self] in
             self?.dismissPreview(); self?.composer.focus()
         }
         embeddedPreview = preview
-        view.addSubview(preview)
+        host.addSubview(preview)
         window.makeFirstResponder(preview)
     }
 
