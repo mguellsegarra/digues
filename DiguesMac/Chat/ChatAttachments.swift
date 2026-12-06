@@ -24,7 +24,7 @@ enum ChatAttachmentSource: Sendable {
                 let directory = FileManager.default.temporaryDirectory.appending(path: "DiguesUpload-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
                 do {
-                    let url: URL
+                    var url: URL
                     switch source {
                     case .file(let picked):
                         let scoped = picked.startAccessingSecurityScopedResource()
@@ -34,7 +34,11 @@ enum ChatAttachmentSource: Sendable {
                             throw CocoaError(.fileReadUnsupportedScheme)
                         }
                         url = directory.appending(path: picked.lastPathComponent)
-                        try FileManager.default.copyItem(at: original, to: url)
+                        if let jpeg = jpegURL(converting: original, to: url) {
+                            url = jpeg
+                        } else {
+                            try FileManager.default.copyItem(at: original, to: url)
+                        }
                     case .image(let data, let ext):
                         url = directory.appending(path: "Image.png")
                         if ext == "png" {
@@ -73,6 +77,24 @@ enum ChatAttachmentSource: Sendable {
             await discard(items)
             throw error
         }
+    }
+
+    /// HEIC and other photo formats go as JPEG, which every client shows; nil keeps the original (core sends it as a file).
+    nonisolated private static func jpegURL(converting source: URL, to target: URL) -> URL? {
+        guard let type = UTType(filenameExtension: source.pathExtension), type.conforms(to: .image),
+            ![UTType.jpeg, .png, .webP, .gif].contains(where: type.conforms(to:)),
+            let image = CGImageSourceCreateWithURL(source as CFURL, nil)
+        else { return nil }
+        let url = target.deletingPathExtension().appendingPathExtension("jpg")
+        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { return nil }
+        let options = [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
+        CGImageDestinationAddImageFromSource(destination, image, 0, options)
+        guard CGImageDestinationFinalize(destination) else {
+            try? FileManager.default.removeItem(at: url)
+            return nil
+        }
+        return url
     }
 
     @concurrent static func discard(_ items: [OutgoingAttachment]) async {
