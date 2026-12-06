@@ -300,6 +300,8 @@ struct MessageRow: View {
 
     private func textView(_ text: String) -> some View {
         FormattedMessageText(formatted: MessageMarkup.format(text), isOutgoing: message.isOutgoing, base: bodySize)
+            // A reused cell starts the next message with spoilers hidden.
+            .id(message.id)
             .padding(.bottom, DiguesTypography.messageLineSpacing(size: bodySize))
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 /// Markup in message text. Messages travel as plain text, so formatting is read from the text each time it is shown,
 /// with the desktop client's rules: **bold** and __bold__, *italic* and _italic_, ~~strike~~, `code`, ``` / ~~~
 /// fenced blocks with an optional language, # headings, `* [ ]` task boxes and pipe tables. On top of those:
-/// ||spoiler||, `>` quotes, [text](url) links and backslash escapes.
+/// ||spoiler||, `>` quotes, [text](url) links, backslash escapes, `---` dividers and `-` / `1.` lists.
 enum MessageMarkup {
     struct Style: OptionSet, Hashable, Sendable {
         let rawValue: UInt16
@@ -37,29 +37,89 @@ enum MessageMarkup {
     enum Block: Equatable, Sendable {
         case paragraph(Inline)
         case quote(Inline)
-        /// A fenced block, or a pipe table laid out as aligned monospaced text (`highlights` false).
+        /// A fenced block, or a table over the size cap laid out as aligned monospaced text (`highlights` false).
         case code(language: String?, text: String, highlights: Bool)
+        case table(Table)
+        /// A line of only `---`, `***` or `___`.
+        case divider
+        /// Consecutive `-`, `*`, `+`, `1.` or `- [ ]` items.
+        case list([ListItem])
+
+        /// Every inline text in the block, in reading order.
+        var inlines: [Inline] {
+            switch self {
+            case .paragraph(let inline), .quote(let inline): [inline]
+            case .code, .divider: []
+            case .table(let table): table.header + table.rows.flatMap { $0 }
+            case .list(let items): items.map(\.content)
+            }
+        }
+
+        fileprivate var isStructure: Bool {
+            switch self {
+            case .table, .divider, .list: true
+            case .paragraph, .quote, .code: false
+            }
+        }
+    }
+
+    struct Table: Equatable, Sendable {
+        enum Alignment: Equatable, Sendable { case left, center, right }
+        let header: [Inline]
+        /// Every row has `header.count` cells.
+        let rows: [[Inline]]
+        let alignments: [Alignment]
+
+        /// The table as aligned plain text, spoilers hidden, for monospaced fallback drawing.
+        var alignedText: String {
+            let lines = ([header] + rows).map { $0.map(MessageMarkup.plain) }
+            var widths = [Int](repeating: 3, count: header.count)
+            for row in lines { for (c, cell) in row.enumerated() { widths[c] = max(widths[c], cell.count) } }
+            var out: [String] = []
+            for (r, row) in lines.enumerated() {
+                out.append(row.enumerated().map { c, cell in Self.pad(cell, widths[c], alignments[c]) }.joined(separator: " | "))
+                if r == 0 { out.append(widths.map { String(repeating: "-", count: $0) }.joined(separator: "-+-")) }
+            }
+            return out.joined(separator: "\n")
+        }
+
+        private static func pad(_ cell: String, _ width: Int, _ align: Alignment) -> String {
+            let gap = max(0, width - cell.count)
+            switch align {
+            case .left: return cell + String(repeating: " ", count: gap)
+            case .right: return String(repeating: " ", count: gap) + cell
+            case .center: return String(repeating: " ", count: gap / 2) + cell + String(repeating: " ", count: gap - gap / 2)
+            }
+        }
+    }
+
+    struct ListItem: Equatable, Sendable {
+        enum Marker: Equatable, Sendable {
+            case bullet
+            /// The number as written, so `3.` after a paragraph stays 3.
+            case ordered(Int)
+            case task(checked: Bool)
+
+            /// The marker as plain text, for previews, copies and plain drawing.
+            var prefix: String {
+                switch self {
+                case .bullet: "• "
+                case .ordered(let number): "\(number). "
+                case .task(let checked): checked ? "✅ " : "⬜ "
+                }
+            }
+        }
+        /// 0 for a top-level item, up to 3.
+        let level: Int
+        let marker: Marker
+        let content: Inline
     }
 
     struct Formatted: Equatable, Sendable {
         let blocks: [Block]
-        var hasSpoiler: Bool {
-            blocks.contains {
-                switch $0 {
-                case .paragraph(let inline), .quote(let inline): inline.hasSpoiler
-                case .code: false
-                }
-            }
-        }
+        var hasSpoiler: Bool { blocks.contains { $0.inlines.contains(where: \.hasSpoiler) } }
         /// Links in reading order (written and detected), for the link preview.
-        var links: [URL] {
-            blocks.flatMap { block -> [URL] in
-                switch block {
-                case .paragraph(let inline), .quote(let inline): inline.runs.compactMap(\.link)
-                case .code: []
-                }
-            }
-        }
+        var links: [URL] { blocks.flatMap { $0.inlines.flatMap { $0.runs.compactMap(\.link) } } }
     }
 
     // MARK: Entry points
@@ -74,10 +134,7 @@ enum MessageMarkup {
     /// The message split into blocks with inline styles; cached, since every layout pass asks again.
     static func format(_ text: String) -> Formatted {
         if let hit = cache.object(forKey: text as NSString) { return hit.value }
-        // Markup scans are quadratic in the worst case; a huge message shows as plain text with its links.
-        let formatted = Formatted(
-            blocks: text.utf16.count > maxMarkupLength
-                ? [.paragraph(InlineParser(text).build())] : blocks(in: text))
+        let formatted = Formatted(blocks: blocks(in: text))
         cache.setObject(Box(formatted), forKey: text as NSString)
         return formatted
     }
@@ -85,12 +142,28 @@ enum MessageMarkup {
     /// Plain text for one-line previews (chat list, replies, notifications): markers removed, spoilers hidden.
     static func preview(_ text: String) -> String {
         guard mightContainMarkup(text) else { return text }
-        return format(text).blocks.map { block -> String in
+        return format(text).blocks.compactMap { block -> String? in
             switch block {
             case .paragraph(let inline), .quote(let inline): plain(inline)
             case .code(_, let code, _): code
+            case .table(let table):
+                ([table.header] + table.rows).map { $0.map(plain).joined(separator: " | ") }.joined(separator: "\n")
+            case .divider: nil
+            case .list(let items): plain(listText(items, indented: false))
             }
         }.joined(separator: "\n")
+    }
+
+    /// `preview` for the core's chat summary, which joins the message's lines with spaces: later `>` quote markers,
+    /// `---` dividers and table pipes land mid-line, so they go too. `| a | b | |---|---| | 1 | 2 |` reads "a | b | 1 | 2".
+    /// shortcut: also drops a literal " > " or "---" between words, accepted to keep quotes and dividers clean.
+    static func summaryPreview(_ text: String) -> String {
+        var line = text.replacing(#/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/#, with: " ")
+        let rowless = line.replacing(#/\|(?:\s*:?-+:?\s*\|)+/#, with: " ")
+        // Only a table loses its pipes; a lone "a|b" stays.
+        if rowless != line { line = rowless.replacing(#/(?:\s*\|)+\s*/#, with: " | ") }
+        line = preview(line).replacingOccurrences(of: " > ", with: " ")
+        return line.replacing(#/\s+/#, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " |"))
     }
 
     /// Plain text for copying: markers removed, spoilers kept.
@@ -100,11 +173,36 @@ enum MessageMarkup {
             switch block {
             case .paragraph(let inline), .quote(let inline): inline.text
             case .code(_, let code, _): code
+            case .table(let table):
+                ([table.header] + table.rows).map { $0.map(\.text).joined(separator: "\t") }.joined(separator: "\n")
+            case .divider: ""
+            case .list(let items): listText(items, indented: true).text
             }
         }.joined(separator: "\n")
     }
 
-    private static func plain(_ inline: Inline) -> String {
+    /// The items as one text with their markers as prefixes, two spaces per level when `indented`.
+    static func listText(_ items: [ListItem], indented: Bool) -> Inline {
+        var text = "", runs: [Run] = [], length = 0
+        for (index, item) in items.enumerated() {
+            let lead =
+                (index > 0 ? "\n" : "") + (indented ? String(repeating: "  ", count: item.level) : "") + item.marker.prefix
+            runs.append(Run(range: NSRange(location: length, length: lead.utf16.count), style: [], link: nil))
+            text += lead
+            length += lead.utf16.count
+            for run in item.content.runs {
+                runs.append(
+                    Run(
+                        range: NSRange(location: length + run.range.location, length: run.range.length), style: run.style,
+                        link: run.link, hidesURL: run.hidesURL))
+            }
+            text += item.content.text
+            length += item.content.text.utf16.count
+        }
+        return Inline(text: text, runs: runs)
+    }
+
+    fileprivate static func plain(_ inline: Inline) -> String {
         guard inline.hasSpoiler else { return inline.text }
         let text = NSMutableString(string: inline.text)
         for run in inline.runs.reversed() where run.style.contains(.spoiler) {
@@ -114,11 +212,12 @@ enum MessageMarkup {
         return text as String
     }
 
-    static let maxMarkupLength = 16_000
+    /// Lines longer than this keep only their detected links: markup scans are quadratic in the worst case.
+    static let maxLineLength = 8_000
 
-    private static let markupCharacters = CharacterSet(charactersIn: "*_~`|[#>\\")
+    private static let markupCharacters = CharacterSet(charactersIn: "*_~`|[#>\\-+")
     private static func mightContainMarkup(_ text: String) -> Bool {
-        text.utf16.count <= maxMarkupLength && text.rangeOfCharacter(from: markupCharacters) != nil
+        text.rangeOfCharacter(from: markupCharacters) != nil || text.contains(/(?m)^[ \t]*\d{1,9}[.)][ \t]/)
     }
 
     // MARK: Blocks
@@ -152,13 +251,16 @@ enum MessageMarkup {
         return blocks
     }
 
-    /// Splits fence-free text into paragraphs, `>` quotes and pipe tables.
+    /// Splits fence-free text into paragraphs, `>` quotes, pipe tables, dividers and lists.
     private static func textBlocks(_ text: String, into blocks: inout [Block]) {
         guard !text.isEmpty else { return }
         let lines = text.components(separatedBy: "\n")
         var paragraph: [String] = []
         var quote: [String] = []
-        func flushParagraph() {
+        // Blank lines between a paragraph and a table, divider or list would only add a gap.
+        func flushParagraph(beforeStructure: Bool = false) {
+            if blocks.last?.isStructure == true { paragraph = Array(paragraph.drop(while: isBlank)) }
+            if beforeStructure { while paragraph.last.map(isBlank) == true { paragraph.removeLast() } }
             if !paragraph.isEmpty { blocks.append(.paragraph(inline(paragraph.joined(separator: "\n")))) }
             paragraph = []
         }
@@ -173,9 +275,17 @@ enum MessageMarkup {
                 flushParagraph()
                 quote.append(content)
                 i += 1
-            } else if let (table, end) = Table.render(lines, at: i) {
-                flushParagraph(); flushQuote()
-                blocks.append(.code(language: nil, text: table, highlights: false))
+                continue
+            }
+            // Tables first, so a `---|---` separator isn't a divider; a divider before lists, so `- - -` isn't an item.
+            let interrupting = paragraph.last.map { !isBlank($0) } ?? false
+            let structure =
+                TableParser.parse(lines, at: i)
+                ?? (isDivider(line) ? (.divider, i + 1) : list(lines, at: i, interrupting: interrupting))
+            if let (block, end) = structure {
+                flushParagraph(beforeStructure: true)
+                flushQuote()
+                blocks.append(block)
                 i = end
             } else {
                 flushQuote()
@@ -183,7 +293,8 @@ enum MessageMarkup {
                 i += 1
             }
         }
-        flushParagraph(); flushQuote()
+        flushParagraph()
+        flushQuote()
     }
 
     private static func quoteContent(_ line: String) -> String? {
@@ -193,11 +304,108 @@ enum MessageMarkup {
         return String(rest.first == " " ? rest.dropFirst() : rest)
     }
 
+    private static func isBlank(_ line: String) -> Bool { line.allSatisfy { $0 == " " || $0 == "\t" } }
+
+    private static func indent(_ line: String) -> Int {
+        var width = 0
+        for c in line {
+            if c == " " { width += 1 } else if c == "\t" { width += 4 } else { break }
+        }
+        return width
+    }
+
+    /// Three or more of the same `-`, `*` or `_`, spaces allowed between them.
+    private static func isDivider(_ line: String) -> Bool {
+        let trimmed = line.drop { $0 == " " }
+        guard line.count - trimmed.count <= 3, let mark = trimmed.first, "-*_".contains(mark) else { return false }
+        var count = 0
+        for c in trimmed {
+            if c == mark { count += 1 } else if c != " " && c != "\t" { return false }
+        }
+        return count >= 3
+    }
+
+    /// A `-`, `*` or `+` bullet or a `1.` / `1)` number followed by a space, and the item's text after it.
+    private static func listItem(_ line: String) -> (indent: Int, marker: ListItem.Marker, content: Substring)? {
+        let rest = line.drop { $0 == " " || $0 == "\t" }
+        var marker: ListItem.Marker
+        var content: Substring
+        if let first = rest.first, "-*+".contains(first) {
+            marker = .bullet
+            content = rest.dropFirst()
+        } else {
+            let digits = rest.prefix { $0.isASCII && $0.isNumber }
+            guard (1...9).contains(digits.count), let number = Int(digits),
+                let dot = rest.dropFirst(digits.count).first, dot == "." || dot == ")"
+            else { return nil }
+            marker = .ordered(number)
+            content = rest.dropFirst(digits.count + 1)
+        }
+        guard let space = content.first, space == " " || space == "\t" else { return nil }
+        content = content.drop { $0 == " " || $0 == "\t" }
+        let box = Array(content.prefix(4))
+        if marker == .bullet, box.count >= 3, box[0] == "[", box[2] == "]", " xX".contains(box[1]),
+            box.count == 3 || box[3] == " "
+        {
+            marker = .task(checked: box[1] != " ")
+            content = content.dropFirst(3).drop { $0 == " " }
+        } else if content.isEmpty {
+            return nil
+        }
+        return (indent(line), marker, content)
+    }
+
+    /// Consecutive items from `start`, with indented continuation lines and blank lines between items. Inside a
+    /// paragraph only bullets and a list starting at 1 begin a list, so a sentence starting with a year stays text.
+    private static func list(_ lines: [String], at start: Int, interrupting: Bool) -> (Block, Int)? {
+        guard let first = listItem(lines[start]) else { return nil }
+        if interrupting, case .ordered(let number) = first.marker, number != 1 { return nil }
+        var items: [(level: Int, marker: ListItem.Marker, lines: [Substring])] = []
+        var indents: [Int] = []
+        var i = start
+        while i < lines.count {
+            let line = lines[i]
+            if isDivider(line) { break }
+            if let item = listItem(line) {
+                while let last = indents.last, last >= item.indent { indents.removeLast() }
+                // Another kind of marker at the top level starts its own list, with its own marker column.
+                if indents.isEmpty, !items.isEmpty, !sameKind(item.marker, first.marker) { break }
+                items.append((min(indents.count, 3), item.marker, [item.content]))
+                indents.append(item.indent)
+                i += 1
+            } else if isBlank(line) {
+                var next = i + 1
+                while next < lines.count, isBlank(lines[next]) { next += 1 }
+                guard next < lines.count, !isDivider(lines[next]),
+                    listItem(lines[next]) != nil || indent(lines[next]) > (indents.last ?? 0)
+                else { break }
+                i = next
+            } else if indent(line) > (indents.last ?? 0) {
+                items[items.count - 1].lines.append(line.drop { $0 == " " || $0 == "\t" })
+                i += 1
+            } else {
+                break
+            }
+        }
+        let parsed = items.map {
+            ListItem(level: $0.level, marker: $0.marker, content: inline($0.lines.joined(separator: "\n"), lineSyntax: false))
+        }
+        return (.list(parsed), i)
+    }
+
+    private static func sameKind(_ a: ListItem.Marker, _ b: ListItem.Marker) -> Bool {
+        switch (a, b) {
+        case (.bullet, .bullet), (.ordered, .ordered), (.task, .task): true
+        default: false
+        }
+    }
+
     // MARK: Inline
 
-    static func inline(_ text: String) -> Inline {
+    /// `lineSyntax` false leaves `#` headings as text, for table cells and list items.
+    static func inline(_ text: String, lineSyntax: Bool = true) -> Inline {
         var parser = InlineParser(text)
-        parser.parseLines()
+        parser.parseLines(lineSyntax: lineSyntax)
         return parser.build()
     }
 
@@ -216,23 +424,27 @@ enum MessageMarkup {
         var edits: [Edit] = []
         var styled: [(NSRange, Style)] = []
         var links: [(NSRange, URL)] = []
+        /// No `]` in `from..<at`, and `at` is a `]` or `hi`: a line full of `[` stays linear.
+        private var bracket = (from: 0, at: -1, hi: -1)
 
         init(_ text: String) {
             source = text as NSString
             units = Array(text.utf16)
         }
 
-        mutating func parseLines() {
+        mutating func parseLines(lineSyntax: Bool = true) {
             var start = 0
             while start <= units.count {
                 var end = start
                 while end < units.count, units[end] != 0x0A { end += 1 }
-                parseLine(start, end)
+                if end - start <= MessageMarkup.maxLineLength {
+                    if lineSyntax { parseLine(start, end) } else { parse(start, end) }
+                }
                 start = end + 1
             }
         }
 
-        /// Headings and task boxes are line syntax; the rest of the line is inline markup.
+        /// Headings are line syntax; the rest of the line is inline markup.
         private mutating func parseLine(_ start: Int, _ end: Int) {
             var i = start
             while i < end, units[i] == 0x20 || units[i] == 0x09 { i += 1 }
@@ -246,21 +458,6 @@ enum MessageMarkup {
                 styled.append((NSRange(location: content, length: end - content), heading))
                 parse(content, end)
                 return
-            }
-            // `* [ ]` / `* [x]` task boxes.
-            if i + 5 <= end, units[i] == 0x2A, units[i + 1] == 0x20 {
-                var j = i + 1
-                while j < end, units[j] == 0x20 { j += 1 }
-                if j + 2 < end, units[j] == 0x5B, units[j + 2] == 0x5D, units[j + 1] == 0x20 || units[j + 1] == 0x78 {
-                    var content = j + 3
-                    while content < end, units[content] == 0x20 { content += 1 }
-                    edits.append(
-                        Edit(
-                            range: NSRange(location: i, length: content - i),
-                            replacement: (units[j + 1] == 0x78 ? "✅" : "⬜") + (content < end ? " " : "")))
-                    parse(content, end)
-                    return
-                }
             }
             parse(start, end)
         }
@@ -343,8 +540,14 @@ enum MessageMarkup {
         }
 
         /// `[text](url)` on one line, with a scheme that may leave the app.
-        private func linkAt(_ open: Int, _ hi: Int) -> (textEnd: Int, end: Int, url: URL)? {
-            guard let textEnd = (open + 1..<hi).first(where: { units[$0] == 0x5D }), textEnd > open + 1,
+        private mutating func linkAt(_ open: Int, _ hi: Int) -> (textEnd: Int, end: Int, url: URL)? {
+            if bracket.hi != hi || bracket.from > open + 1 || bracket.at <= open {
+                var j = open + 1
+                while j < hi, units[j] != 0x5D { j += 1 }
+                bracket = (open + 1, j, hi)
+            }
+            let textEnd = bracket.at
+            guard textEnd < hi, textEnd > open + 1,
                 textEnd + 1 < hi, units[textEnd + 1] == 0x28,
                 let urlEnd = (textEnd + 2..<hi).first(where: { units[$0] == 0x29 || Self.isSpace(units[$0]) }),
                 units[urlEnd] == 0x29, urlEnd > textEnd + 2
@@ -416,59 +619,99 @@ enum MessageMarkup {
 
     // MARK: Tables
 
-    private enum Table {
-        enum Align { case left, right, center }
+    private enum TableParser {
+        static let maxColumns = 16
+        static let maxCells = 500
 
-        /// A header row, a `---` separator row and the body rows that follow, laid out as aligned plain text.
-        static func render(_ lines: [String], at start: Int) -> (String, Int)? {
+        /// A header row, a `---` separator row and the body rows that follow. Short rows get empty cells and extra
+        /// cells are dropped; a table over the cap stays aligned monospaced text.
+        static func parse(_ lines: [String], at start: Int) -> (Block, Int)? {
             guard start + 1 < lines.count, let header = cells(lines[start]), let separator = cells(lines[start + 1]),
-                header.count >= 2, header.count == separator.count, separator.allSatisfy(isSeparator)
+                header.cells.count == separator.cells.count, separator.cells.allSatisfy(isSeparator),
+                header.cells.count >= 2 || (header.piped && separator.piped)
             else { return nil }
-            let aligns = separator.map { cell -> Align in
-                let s = cell.trimmingCharacters(in: .whitespaces)
-                return s.hasPrefix(":") && s.hasSuffix(":") ? .center : s.hasSuffix(":") ? .right : .left
+            let width = header.cells.count
+            let alignments = separator.cells.map { cell -> Table.Alignment in
+                cell.hasPrefix(":") && cell.hasSuffix(":") ? .center : cell.hasSuffix(":") ? .right : .left
             }
-            var rows = [header.map(MessageMarkup.preview)]
+            var rows: [[String]] = []
             var end = start + 2
-            while end < lines.count, !lines[end].trimmingCharacters(in: .whitespaces).isEmpty,
-                let row = cells(lines[end]), row.count == header.count
-            {
-                rows.append(row.map(MessageMarkup.preview))
+            while end < lines.count, !isBlank(lines[end]), let row = cells(lines[end]) {
+                rows.append(Array((row.cells + Array(repeating: "", count: max(0, width - row.cells.count))).prefix(width)))
                 end += 1
             }
-            var widths = [Int](repeating: 3, count: header.count)
-            for row in rows { for (c, cell) in row.enumerated() { widths[c] = max(widths[c], cell.count) } }
-            var out: [String] = []
-            for (r, row) in rows.enumerated() {
-                out.append(row.enumerated().map { c, cell in pad(cell, widths[c], aligns[c]) }.joined(separator: " | "))
-                if r == 0 { out.append(widths.map { String(repeating: "-", count: $0) }.joined(separator: "-+-")) }
+            func cell(_ text: String) -> Inline { inline(text, lineSyntax: false) }
+            let table = Table(header: header.cells.map(cell), rows: rows.map { $0.map(cell) }, alignments: alignments)
+            guard width <= maxColumns, (rows.count + 1) * width <= maxCells else {
+                return (.code(language: nil, text: table.alignedText, highlights: false), end)
             }
-            return (out.joined(separator: "\n"), end)
+            return (.table(table), end)
         }
 
-        private static func cells(_ line: String) -> [String]? {
-            var inner = line.trimmingCharacters(in: .whitespaces)
-            guard inner.contains("|") else { return nil }
-            if inner.hasPrefix("|") { inner.removeFirst() }
-            if inner.hasSuffix("|") { inner.removeLast() }
-            let cells = inner.components(separatedBy: "|").map { $0.trimmingCharacters(in: .whitespaces) }
-            return cells.count >= 2 ? cells : nil
+        /// The trimmed cells of a row, split on pipes outside `\|`, inline code and `||spoilers||`. `piped` is
+        /// true when the row starts and ends with a pipe, which a one-column header and separator need.
+        private static func cells(_ line: String) -> (cells: [String], piped: Bool)? {
+            var chars = Array(line.trimmingCharacters(in: .whitespaces))
+            guard chars.contains("|") else { return nil }
+            let leading = chars.first == "|"
+            if leading { chars.removeFirst() }
+            var cells: [String] = []
+            var current: [Character] = []
+            var trailing = false
+            var i = 0
+            while i < chars.count {
+                let c = chars[i]
+                trailing = false
+                if c == "\\", i + 1 < chars.count {
+                    current += chars[i...i + 1]
+                    i += 2
+                } else if c == "`" {
+                    var run = 1
+                    while i + run < chars.count, chars[i + run] == "`" { run += 1 }
+                    let next = closingTicks(chars, from: i + run, count: run).map { $0 + run } ?? i + run
+                    current += chars[i..<next]
+                    i = next
+                } else if c == "|", i + 2 < chars.count, chars[i + 1] == "|",
+                    let close = (i + 2..<chars.count - 1).first(where: { chars[$0] == "|" && chars[$0 + 1] == "|" })
+                {
+                    current += chars[i...close + 1]
+                    i = close + 2
+                } else if c == "|" {
+                    cells.append(String(current))
+                    current = []
+                    trailing = i == chars.count - 1
+                    i += 1
+                } else {
+                    current.append(c)
+                    i += 1
+                }
+            }
+            if !trailing { cells.append(String(current)) }
+            let piped = leading && trailing
+            return (cells.map { $0.trimmingCharacters(in: .whitespaces) }, piped)
+        }
+
+        /// The start of the next run of exactly `count` backticks.
+        private static func closingTicks(_ chars: [Character], from start: Int, count: Int) -> Int? {
+            var j = start
+            while j < chars.count {
+                guard chars[j] == "`" else {
+                    j += 1
+                    continue
+                }
+                var run = 1
+                while j + run < chars.count, chars[j + run] == "`" { run += 1 }
+                if run == count { return j }
+                j += run
+            }
+            return nil
         }
 
         private static func isSeparator(_ cell: String) -> Bool {
-            var s = Substring(cell.trimmingCharacters(in: .whitespaces))
+            var s = Substring(cell)
             if s.hasPrefix(":") { s = s.dropFirst() }
             if s.hasSuffix(":") { s = s.dropLast() }
-            return s.count >= 3 && s.allSatisfy { $0 == "-" }
-        }
-
-        private static func pad(_ cell: String, _ width: Int, _ align: Align) -> String {
-            let gap = max(0, width - cell.count)
-            switch align {
-            case .left: return cell + String(repeating: " ", count: gap)
-            case .right: return String(repeating: " ", count: gap) + cell
-            case .center: return String(repeating: " ", count: gap / 2) + cell + String(repeating: " ", count: gap - gap / 2)
-            }
+            return !s.isEmpty && s.allSatisfy { $0 == "-" }
         }
     }
 }

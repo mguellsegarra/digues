@@ -186,6 +186,12 @@ final class ChatStore {
     private var nextPendingId = -1
     /// Waiting attachments already asked for, so each reload doesn't ask again.
     private var requestedDownloads: Set<Int> = []
+    /// Whole texts of messages core shortened with "[...]", by profile, message and shortened text, for the first frame.
+    private static let fullTexts: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 200
+        return cache
+    }()
 
     init(
         client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
@@ -559,6 +565,23 @@ final class ChatStore {
         return RecoveredMessage(id: id, text: text, author: author, outgoing: outgoing)
     }
 
+    /// Core shortens long incoming texts with "[...]" in the message, but keeps the whole text for the summary.
+    /// shortcut: messages stored by cores before 2.68 are shortened in the database too and stay shortened.
+    private func fullText(of message: ChatMessage) async -> String? {
+        guard message.viewType == "Text", message.file == nil, message.text.hasSuffix("[...]") else { return nil }
+        // The shortened text is part of the key, so an edit asks again.
+        let key = "\(accountId).\(message.id).\(message.text.hashValue)" as NSString
+        if let hit = Self.fullTexts.object(forKey: key) { return hit as String }
+        // A failed read keeps the shortened text and is asked again on the next load.
+        guard
+            let summary = try? await client.request(
+                "get_message_summary_text", [accountId, message.id, false, false, 0], as: String.self)
+        else { return nil }
+        let full = summary.utf16.count > message.text.utf16.count ? summary : message.text
+        Self.fullTexts.setObject(full as NSString, forKey: key)
+        return full
+    }
+
     private func load() async {
         let requestVersion = pageRevision
         do {
@@ -604,6 +627,10 @@ final class ChatStore {
                         }
                     }
                 }
+            }
+            for id in page {
+                guard let message = fetched[id], let full = await fullText(of: message), full != message.text else { continue }
+                fetched[id] = message.withText(full)
             }
             let loaded = page.compactMap { fetched[$0] }
             let target = destination.flatMap { id in loaded.firstIndex(where: { $0.id == id }) }
@@ -697,6 +724,20 @@ extension ChatMessage {
         let hasSize = dimensionsWidth > 0 && dimensionsHeight > 0
         json["viewType"] = hasSize ? ((duration ?? 0) > 0 ? "Video" : "Image") : "File"
         json["text"] = text.replacing(/\ ?\[[^\[\]]* – [^\[\]]*\]$/, with: "")
+        guard let patched = try? JSONSerialization.data(withJSONObject: json),
+            let message = try? JSONDecoder().decode(ChatMessage.self, from: patched)
+        else { return self }
+        return message
+    }
+}
+
+extension ChatMessage {
+    /// The message with another text, for a text core shortened.
+    func withText(_ text: String) -> ChatMessage {
+        guard let data = try? JSONEncoder().encode(self),
+            var json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        else { return self }
+        json["text"] = text
         guard let patched = try? JSONSerialization.data(withJSONObject: json),
             let message = try? JSONDecoder().decode(ChatMessage.self, from: patched)
         else { return self }

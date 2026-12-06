@@ -379,7 +379,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
             alert.addAction(
                 UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in self?.openTarget(target) })
-            present(alert, animated: true)
+            presenter.present(alert, animated: true)
         case .mention(let contactId):
             actions.openContact(contactId)
         case nil:
@@ -387,12 +387,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
+    /// A link in a table's full-screen viewer opens over the viewer, not under it.
+    private var presenter: UIViewController { UIApplication.shared.topViewController ?? self }
+
     private func openTarget(_ url: URL) {
         if DeepLink(url) != nil, let appOpenURL {
             appOpenURL(url)
         } else if ["http", "https"].contains(url.scheme?.lowercased()) {
             UIApplication.shared.dismissKeyboard()
-            present(SFSafariViewController(url: url), animated: true)
+            presenter.present(SFSafariViewController(url: url), animated: true)
         } else if MessageLinks.isAllowedExternal(url) {
             UIApplication.shared.open(url)
         }

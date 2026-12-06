@@ -63,9 +63,8 @@ struct MessageMarkupTests {
         #expect(MessageLinks.firstWebURL(in: "```\nhttps://example.org\n```") == nil)
     }
 
-    @Test func headingsAndTaskBoxes() {
-        let inline = MessageMarkup.inline("# Title\n* [ ] todo\n* [x] done")
-        #expect(inline.text == "Title\n⬜ todo\n✅ done")
+    @Test func headings() {
+        #expect(MessageMarkup.inline("# Title").text == "Title")
         #expect(styles("# Title").first?.1 == .heading1)
     }
 
@@ -97,9 +96,171 @@ struct MessageMarkupTests {
         #expect(kinds.map(\.1) == [.comment, .comment, .function, .deleted, .inserted])
     }
 
-    @Test func pipeTablesAlign() {
-        let blocks = MessageMarkup.blocks(in: "| a | bb |\n|---|---:|\n| ccc | d |")
-        #expect(blocks == [.code(language: nil, text: "a   |  bb\n----+----\nccc |   d", highlights: false)])
+    private typealias Item = MessageMarkup.ListItem
+
+    private func table(_ text: String) throws -> MessageMarkup.Table {
+        let blocks = MessageMarkup.blocks(in: text)
+        guard blocks.count == 1, case .table(let table) = blocks[0] else {
+            Issue.record("not one table: \(blocks)")
+            throw CancellationError()
+        }
+        return table
+    }
+
+    @Test func pipeTablesKeepCellsAndAlignment() throws {
+        let table = try table("| a | **bb** |  c |\n|---|---:|:-:|\n| ccc | d | [x](https://example.org) |")
+        #expect(table.header.map(\.text) == ["a", "bb", "c"])
+        #expect(table.rows.map { $0.map(\.text) } == [["ccc", "d", "x"]])
+        #expect(table.alignments == [.left, .right, .center])
+        #expect(table.header[1].runs.contains { $0.style == .bold })
+        let linked = MessageMarkup.format("| a | b |\n|-|-|\n| [x](https://example.org) | y |")
+        #expect(linked.links.map { $0.host() } == ["example.org"])
+        #expect(table.alignedText == "a   |  bb |  c \n----+-----+----\nccc |   d |  x ")
+    }
+
+    @Test(arguments: [
+        (#"| a\|b | c |"#, ["a|b", "c"]),
+        ("| `a|b` | c |", ["a|b", "c"]),
+        ("| ||x|y|| | c |", ["x|y", "c"]),
+    ])
+    func tableCellsKeepProtectedPipes(header: String, cells: [String]) throws {
+        let table = try table("\(header)\n|-|-|")
+        #expect(table.header.map(\.text) == cells)
+    }
+
+    @Test func spoilerInATableCell() throws {
+        let formatted = MessageMarkup.format("| a | ||b|| |\n|-|-|")
+        #expect(formatted.hasSpoiler)
+        #expect(MessageMarkup.preview("| a | ||secret|| |\n|-|-|\n| c | d |") == "a | ⠿⠿⠿⠿⠿⠿\nc | d")
+        #expect(MessageMarkup.plainText("| a | ||secret|| |\n|-|-|\n| c | d |") == "a\tsecret\nc\td")
+    }
+
+    @Test func oneColumnAndRaggedTables() throws {
+        let single = try table("| only |\n|---|\n| one |\n| two |")
+        #expect(single.header.map(\.text) == ["only"])
+        #expect(single.rows.map { $0.map(\.text) } == [["one"], ["two"]])
+        // One column needs its outer pipes.
+        #expect(MessageMarkup.blocks(in: "only\n---").contains(.divider))
+
+        let ragged = try table("a | b | c\n-|-|-\n1 |\n1 | 2 | 3 | 4")
+        #expect(ragged.rows.map { $0.map(\.text) } == [["1", "", ""], ["1", "2", "3"]])
+    }
+
+    @Test func oversizedTablesStayMonospacedText() {
+        let header = (1...17).map { "c\($0)" }.joined(separator: " | ")
+        let separator = Array(repeating: "-", count: 17).joined(separator: " | ")
+        let blocks = MessageMarkup.blocks(in: "\(header)\n\(separator)\n")
+        guard case .code(nil, let text, false) = blocks.first else {
+            Issue.record("expected the monospaced fallback: \(blocks)")
+            return
+        }
+        #expect(text.hasPrefix("c1 "))
+        let rows = String(repeating: "| a | b |\n", count: 250)
+        guard case .code = MessageMarkup.blocks(in: "| x | y |\n|-|-|\n" + rows).first else {
+            Issue.record("expected the monospaced fallback for 502 cells")
+            return
+        }
+    }
+
+    @Test(arguments: ["---", "***", "___", "- - -", " * * * ", "_____"])
+    func dividers(line: String) {
+        #expect(MessageMarkup.blocks(in: line) == [.divider])
+        #expect(
+            MessageMarkup.blocks(in: "text\n\(line)\nmore")
+                == [.paragraph(MessageMarkup.inline("text")), .divider, .paragraph(MessageMarkup.inline("more"))])
+    }
+
+    @Test func dividersStayCodeInsideFencesAndTextNextToWords() {
+        #expect(MessageMarkup.blocks(in: "```\n---\n```") == [.code(language: nil, text: "---", highlights: true)])
+        #expect(MessageMarkup.blocks(in: "--- a/x.c") == [.paragraph(MessageMarkup.inline("--- a/x.c"))])
+        #expect(MessageMarkup.blocks(in: "a\n\n---\n\nb").count == 3)  // blank lines around add no gap
+    }
+
+    @Test func bulletsAndOrderedLists() {
+        #expect(
+            MessageMarkup.blocks(in: "Steps:\n- one\n* **two**\n+ three")
+                == [
+                    .paragraph(MessageMarkup.inline("Steps:")),
+                    .list([
+                        Item(level: 0, marker: .bullet, content: MessageMarkup.inline("one")),
+                        Item(level: 0, marker: .bullet, content: MessageMarkup.inline("**two**")),
+                        Item(level: 0, marker: .bullet, content: MessageMarkup.inline("three")),
+                    ]),
+                ])
+        #expect(
+            MessageMarkup.blocks(in: "9. nine\n10. ten")
+                == [
+                    .list([
+                        Item(level: 0, marker: .ordered(9), content: MessageMarkup.inline("nine")),
+                        Item(level: 0, marker: .ordered(10), content: MessageMarkup.inline("ten")),
+                    ])
+                ])
+        // Only a list starting at 1 interrupts a paragraph.
+        #expect(MessageMarkup.blocks(in: "In\n2024. was good").count == 1)
+    }
+
+    @Test func markupInsideAFenceStaysCode() {
+        let source = "| a | b |\n|---|---|\n| **1** | 2 |\n---\n- item"
+        #expect(MessageMarkup.blocks(in: "```\n\(source)\n```") == [.code(language: nil, text: source, highlights: true)])
+    }
+
+    @Test func anotherMarkerKindStartsAnotherList() {
+        let blocks = MessageMarkup.blocks(in: "- a\n\n1. one\n- [ ] todo\n- b")
+        #expect(
+            blocks == [
+                .list([Item(level: 0, marker: .bullet, content: MessageMarkup.inline("a"))]),
+                .list([Item(level: 0, marker: .ordered(1), content: MessageMarkup.inline("one"))]),
+                .list([Item(level: 0, marker: .task(checked: false), content: MessageMarkup.inline("todo"))]),
+                .list([Item(level: 0, marker: .bullet, content: MessageMarkup.inline("b"))]),
+            ])
+    }
+
+    @Test func nestedItemsAndContinuationLines() {
+        let blocks = MessageMarkup.blocks(in: "1. first\n   still first\n   - inner\n      - deeper\n\n2. second\nafter")
+        #expect(
+            blocks == [
+                .list([
+                    Item(level: 0, marker: .ordered(1), content: MessageMarkup.inline("first\nstill first")),
+                    Item(level: 1, marker: .bullet, content: MessageMarkup.inline("inner")),
+                    Item(level: 2, marker: .bullet, content: MessageMarkup.inline("deeper")),
+                    Item(level: 0, marker: .ordered(2), content: MessageMarkup.inline("second")),
+                ]),
+                .paragraph(MessageMarkup.inline("after")),
+            ])
+    }
+
+    @Test(arguments: [("- [ ] todo", false), ("* [x] done", true), ("- [X] Done", true)])
+    func taskItems(line: String, checked: Bool) {
+        guard case .list(let items) = MessageMarkup.blocks(in: line).first else {
+            Issue.record("not a list")
+            return
+        }
+        #expect(items.first?.marker == .task(checked: checked))
+        #expect(MessageMarkup.preview(line) == (checked ? "✅ " : "⬜ ") + String(line.dropFirst(6)))
+    }
+
+    @Test func listPreviewsAndCopiesKeepMarkers() {
+        let text = "- a ||s||\n  - b\n1. [c](https://example.org)"
+        #expect(MessageMarkup.preview(text) == "• a ⠿\n• b\n1. c")
+        #expect(MessageMarkup.plainText(text) == "• a s\n  • b\n1. c")
+        #expect(MessageMarkup.format(text).hasSpoiler)
+        #expect(MessageMarkup.format(text).links.map { $0.host() } == ["example.org"])
+        #expect(MessageMarkup.preview("a\n---\nb") == "a\nb")
+    }
+
+    /// The core's chat summary has the message's lines joined with spaces.
+    @Test(arguments: [
+        ("from launch.sh: --- You are reviewing", "from launch.sh: You are reviewing"),
+        (
+            "Status: | PR | **Title** | |---|:---:| | #1 | Fix | | #2 | Add | Done",
+            "Status: | PR | Title | #1 | Fix | #2 | Add | Done"
+        ),
+        ("a > b > c", "a b c"),
+        ("pipes a|b stay", "pipes a|b stay"),
+        ("a - b -- c", "a - b -- c"),
+    ])
+    func summariesDropFlattenedBlockMarkup(summary: String, expected: String) {
+        #expect(MessageMarkup.summaryPreview(summary) == expected)
     }
 
     @Test func previewsHideSpoilersAndMarkers() {
@@ -118,7 +279,7 @@ struct MessageMarkupTests {
         #expect(kinds.contains { $0 == ("\"hi\"", .string) })
     }
 
-    @Test func hugeMessagesSkipMarkup() {
+    @Test func hugeLinesSkipMarkup() {
         let text = String(repeating: "[**a ", count: 5000)
         let formatted = MessageMarkup.format(text)
         #expect(
@@ -131,6 +292,19 @@ struct MessageMarkupTests {
                                 range: NSRange(location: 0, length: (text as NSString).length), style: [], link: nil)
                         ]))
             ])
+    }
+
+    @Test func longMessagesKeepTheirMarkupLineByLine() {
+        let filler = String(repeating: "word ", count: 4000)  // 20k units, many lines below the cap
+        let text = (0..<10).map { _ in String(filler.prefix(2000)) }.joined(separator: "\n") + "\n**end**"
+        let blocks = MessageMarkup.format(text).blocks
+        guard case .paragraph(let inline) = blocks.last else {
+            Issue.record("expected a paragraph")
+            return
+        }
+        #expect(inline.text.hasSuffix("\nend"))
+        // A line full of brackets stays linear.
+        #expect(MessageMarkup.inline(String(repeating: "[", count: 7999)).text.count == 7999)
     }
 
     @Test func messagesCannotTriggerInternalActions() throws {

@@ -23,6 +23,8 @@ final class FakeChatCore: CoreClient {
         var sent: [MessageData] = []
         var incoming: Set<Int> = []
         var seen: [Int] = []
+        var texts: [Int: String] = [:]
+        var summaries: [Int: String] = [:]
         var holds: Set<String> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
@@ -42,6 +44,13 @@ final class FakeChatCore: CoreClient {
     /// Messages with these ids arrive from a contact, still fresh.
     func setIncoming(_ ids: Set<Int>) { state.withLock { $0.incoming = ids } }
     var seen: [Int] { state.withLock { $0.seen } }
+    /// Message `id` carries `text`; its summary, the whole text core keeps, is `summary`.
+    func setText(_ id: Int, _ text: String, summary: String) {
+        state.withLock {
+            $0.texts[id] = text
+            $0.summaries[id] = summary
+        }
+    }
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
@@ -99,14 +108,20 @@ final class FakeChatCore: CoreClient {
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            let incoming = state.withLock { $0.incoming }
+            let (incoming, texts) = state.withLock { ($0.incoming, $0.texts) }
             json =
                 "{"
-                + ids.map { "\"\($0)\":\(Self.message($0, kind: true, incoming: incoming.contains($0)))" }
+                + ids.map { "\"\($0)\":\(Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0]))" }
                 .joined(separator: ",") + "}"
         case "get_message":
             let id = params[1] as? Int ?? 0
             json = Self.message(id, kind: false, incoming: state.withLock { $0.incoming.contains(id) })
+        case "get_message_summary_text":
+            let id = params[1] as? Int ?? 0
+            guard let summary = state.withLock({ $0.summaries[id] }) else {
+                throw CoreError.rpc(code: -1, message: "no summary")
+            }
+            json = Self.jsonString(summary)
         case "get_pinned_messages":
             json = "[]"
         case "get_draft":
@@ -135,9 +150,13 @@ final class FakeChatCore: CoreClient {
         return try JSONDecoder().decode(R.self, from: Data(json.utf8))
     }
 
-    private static func message(_ id: Int, kind: Bool, incoming: Bool = false) -> String {
+    private static func jsonString(_ text: String) -> String {
+        String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self)
+    }
+
+    private static func message(_ id: Int, kind: Bool, incoming: Bool = false, text: String? = nil) -> String {
         """
-        {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":\(incoming ? 5 : 1),"text":"m\(id)","state":\(incoming ? 10 : 20),"timestamp":\(id),
+        {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":\(incoming ? 5 : 1),"text":\(jsonString(text ?? "m\(id)")),"state":\(incoming ? 10 : 20),"timestamp":\(id),
          "sortTimestamp":\(id),"receivedTimestamp":\(id),
          "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
          "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}

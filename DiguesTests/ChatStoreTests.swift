@@ -29,6 +29,23 @@ struct ChatStoreTests {
         #expect(core.seen == [1, 2])
     }
 
+    @Test func shortenedTextsShowTheWholeTextCoreKept() async {
+        let core = FakeChatCore()
+        core.setIds([1, 2, 3])
+        core.setText(2, "Long answer [...]", summary: "Long answer, all of it")
+        core.setText(3, "Legacy row [...]", summary: "Legacy row")  // stored shortened by an older core
+        let store = ChatStore(client: core, accountId: 77, chatId: 10)
+        await store.loadNow()
+        #expect(store.messages.map(\.text) == ["m1", "Long answer, all of it", "Legacy row [...]"])
+        let asked = core.calls("get_message_summary_text")
+        #expect(asked == 2)
+
+        store.reload()
+        await store.loadNow()
+        #expect(store.messages.map(\.text) == ["m1", "Long answer, all of it", "Legacy row [...]"])
+        #expect(core.calls("get_message_summary_text") == asked)  // cached for the first frame
+    }
+
     @Test func partialAttachmentSendReturnsOnlyTheUnsentOnes() async throws {
         let core = FakeChatCore()
         core.failSend(call: 2)

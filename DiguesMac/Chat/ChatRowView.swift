@@ -11,6 +11,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     var contextMenu: ((ChatMessage, URL?) -> NSMenu?)?
     var onDisplay: ((ChatRowView) -> Void)?
     private var dragStart: CGPoint?
+    /// The table a sideways gesture scrolls; undecided until the gesture's first movement.
+    private var scrolledTable: (decided: Bool, index: Int?) = (true, nil)
     private enum Granularity { case character, word, paragraph }
     /// Selected characters of the message text. The anchor is the unit the last plain click chose: drags and
     /// shift-clicks grow the selection from it by the click's unit (character, word or paragraph).
@@ -57,6 +59,10 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             selection = NSRange(location: 0, length: 0)
             selectionAnchor = nil
             isSelecting = false
+        } else if let part = row.bodyPart, let scroll = previous?.body?.layout.scroll,
+            scroll.count == row.parts[part].layout.tables.count
+        {
+            self.row?.parts[part].layout.scroll = zip(scroll, row.parts[part].layout.tables).map { min($0, $1.maxScroll) }
         }
         if previous?.entry.id != row.entry.id {
             layer?.removeAnimation(forKey: "arrival")
@@ -414,6 +420,37 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             }
         }
         return row.targets.first(where: { $0.0.contains(point) })?.1
+    }
+
+    /// A sideways gesture over a table wider than the bubble scrolls the table; anything else scrolls the history.
+    override func scrollWheel(with event: NSEvent) {
+        if event.phase.contains(.began) || event.phase.contains(.mayBegin) || event.phase.isEmpty && event.momentumPhase.isEmpty {
+            scrolledTable = (false, nil)
+        }
+        if !scrolledTable.decided, event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
+            let sideways = abs(event.scrollingDeltaX) > abs(event.scrollingDeltaY)
+            scrolledTable = (true, sideways ? scrollableTable(at: convert(event.locationInWindow, from: nil)) : nil)
+        }
+        guard let table = scrolledTable.index, let part = row?.bodyPart, let layout = row?.body?.layout,
+            table < layout.tables.count
+        else { return super.scrollWheel(with: event) }
+        let offset = min(max(0, layout.scroll[table] - event.scrollingDeltaX), layout.tables[table].maxScroll)
+        if offset != layout.scroll[table] {
+            row?.parts[part].layout.scroll[table] = offset
+            needsDisplay = true
+            window?.invalidateCursorRects(for: self)
+        }
+        // The history saw the gesture begin, so it also sees it end.
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) { super.scrollWheel(with: event) }
+    }
+
+    private func scrollableTable(at location: CGPoint) -> Int? {
+        guard let row, let body = row.body else { return nil }
+        let origin = row.origin(in: bounds.width)
+        let point = CGPoint(x: location.x - origin.x - body.origin.x, y: location.y - origin.y - body.origin.y)
+        return body.layout.tables.indices.first {
+            body.layout.tables[$0].maxScroll > 0 && body.layout.tables[$0].viewport.contains(point)
+        }
     }
 
     override var acceptsFirstResponder: Bool { true }

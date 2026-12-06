@@ -745,11 +745,7 @@ struct ChatListRow: View {
         .animation(DiguesMotion.standardSpring, value: item.freshMessageCounter)
     }
 
-    /// Core joins a summary's lines with spaces, so later `>` quote markers land mid-line; drop them too.
-    /// shortcut: also drops a literal " > " (as in "a > b"), accepted to keep quotes clean.
-    private var previewText: String {
-        MessageMarkup.preview(item.summaryText2).replacingOccurrences(of: " > ", with: " ")
-    }
+    private var previewText: String { MessageMarkup.summaryPreview(item.summaryText2) }
 
     private var preview: some View {
         // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.

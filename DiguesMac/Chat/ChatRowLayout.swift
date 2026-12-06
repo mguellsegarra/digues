@@ -2,61 +2,278 @@ import AppKit
 import Chatmail
 import CoreText
 
-/// The same CoreText lines supply the row height, glyph positions, drawing and link hit testing.
+/// The same CoreText lines supply the row height, glyph positions, drawing and link hit testing. A message body is one
+/// text laid out in blocks: running text, dividers and tables whose cells are ranges of that text, so selection, copy
+/// and links work across all of them.
 struct ChatTextLayout {
+    enum Block {
+        case text(NSRange)
+        case divider(Int)
+        /// The header row first. Cells are ranges of the text, joined by tabs and rows by line breaks.
+        case table(rows: [[NSRange]], alignments: [MessageMarkup.Table.Alignment])
+    }
+
     struct Line {
         let line: CTLine
+        /// Added to the line's string indices, which count from the start of its block or cell.
+        let offset: Int
+        let x: CGFloat
+        let top: CGFloat
         let baseline: CGFloat
         let bottom: CGFloat
         let width: CGFloat
+        let region: Int
     }
+
+    /// A text block, divider or table cell: its box, where its text starts and its table.
+    struct Region {
+        let rect: CGRect
+        let start: Int
+        let table: Int?
+    }
+
+    struct Table {
+        let frame: CGRect
+        let columns: [CGFloat]
+        let rows: [CGFloat]
+        /// The visible part: the whole table, or the text width when it scrolls sideways.
+        let viewport: CGRect
+        var maxScroll: CGFloat { frame.width - viewport.width }
+    }
+
+    nonisolated static let cellInset = CGSize(width: 13, height: 7)
+    nonisolated static let blockGap: CGFloat = 6
+    private nonisolated static let dividerHeight: CGFloat = 9
 
     let text: NSAttributedString
     let lines: [Line]
+    let regions: [Region]
+    let tables: [Table]
+    /// The middle of each divider.
+    let dividers: [CGFloat]
     let size: CGSize
+    /// Where the last line ends, or nil when the text ends with a table or divider.
+    let lastLineEnd: CGFloat?
+    /// Grid and divider colour.
+    private let ink: NSColor
+    /// Sideways scroll of each table, kept by the row view.
+    var scroll: [CGFloat]
 
     /// `truncated` keeps one line and ends it with an ellipsis when it is wider than `width`.
-    init(_ text: NSAttributedString, width: CGFloat, truncated: Bool = false) {
+    init(
+        _ text: NSAttributedString, blocks: [Block]? = nil, width: CGFloat, truncated: Bool = false,
+        ink: NSColor = .labelColor
+    ) {
         self.text = text
-        let wrapped: [CTLine]
+        self.ink = ink
+        var lines: [Line] = [], regions: [Region] = [], tables: [Table] = [], dividers: [CGFloat] = []
+        var y: CGFloat = 0, widest: CGFloat = 0, endsWithText = true
         if truncated {
             let line = CTLineCreateWithAttributedString(text)
             let ellipsis = CTLineCreateWithAttributedString(
                 NSAttributedString(
                     string: "…", attributes: text.length > 0 ? text.attributes(at: 0, effectiveRange: nil) : [:]))
-            wrapped = [CTLineCreateTruncatedLine(line, Double(max(1, width)), .end, ellipsis) ?? line]
+            let one = CTLineCreateTruncatedLine(line, Double(max(1, width)), .end, ellipsis) ?? line
+            (lines, y) = Self.stack([one], xs: [0], offset: 0, top: 0, region: 0)
+            regions = [Region(rect: CGRect(x: 0, y: 0, width: width, height: y), start: 0, table: nil)]
         } else {
-            let setter = CTFramesetterCreateWithAttributedString(text)
-            let path = CGPath(rect: CGRect(x: 0, y: 0, width: max(1, width), height: 10_000_000), transform: nil)
-            wrapped = CTFrameGetLines(CTFramesetterCreateFrame(setter, CFRange(), path, nil)) as? [CTLine] ?? []
+            for (index, block) in (blocks ?? [.text(NSRange(location: 0, length: text.length))]).enumerated() {
+                if index > 0 { y += Self.blockGap }
+                endsWithText = false
+                switch block {
+                case .text(let range):
+                    let (set, bottom) = Self.lines(
+                        text.attributedSubstring(from: range), offset: range.location, width: width,
+                        at: CGPoint(x: 0, y: y), region: regions.count)
+                    regions.append(
+                        Region(rect: CGRect(x: 0, y: y, width: width, height: bottom - y), start: range.location, table: nil))
+                    lines += set
+                    y = bottom
+                    endsWithText = true
+                case .divider(let location):
+                    regions.append(
+                        Region(rect: CGRect(x: 0, y: y, width: width, height: Self.dividerHeight), start: location, table: nil))
+                    dividers.append(y + floor(Self.dividerHeight / 2))
+                    widest = max(widest, min(width, 80))
+                    y += Self.dividerHeight
+                case .table(let rows, let alignments):
+                    let (table, set, cells) = Self.table(
+                        text, rows: rows, alignments: alignments, width: width, top: y, region: regions.count,
+                        index: tables.count)
+                    tables.append(table)
+                    lines += set
+                    regions += cells
+                    widest = max(widest, table.viewport.width)
+                    y = table.frame.maxY
+                }
+            }
         }
+        for line in lines where regions[line.region].table == nil { widest = max(widest, line.x + line.width) }
+        self.lines = lines
+        self.regions = regions
+        self.tables = tables
+        self.dividers = dividers
+        scroll = tables.map { _ in 0 }
+        lastLineEnd = endsWithText ? lines.last.map { $0.x + $0.width } : nil
+        size = CGSize(width: min(width, ceil(widest)), height: y)
+    }
+
+    nonisolated static func width(_ text: NSAttributedString) -> CGFloat {
+        CGFloat(CTLineGetTypographicBounds(CTLineCreateWithAttributedString(text), nil, nil, nil))
+    }
+
+    /// The widest stretch between line break opportunities, the narrowest a column can get without breaking a word.
+    nonisolated static func widestWord(_ text: NSAttributedString) -> CGFloat {
+        let string = text.string as CFString
+        let tokenizer = CFStringTokenizerCreate(
+            nil, string, CFRange(location: 0, length: CFStringGetLength(string)), kCFStringTokenizerUnitLineBreak, nil)
+        var widest: CGFloat = 0
+        while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+            let token = CFStringTokenizerGetCurrentTokenRange(tokenizer)
+            let line = CTLineCreateWithAttributedString(
+                text.attributedSubstring(from: NSRange(location: token.location, length: token.length)))
+            widest = max(
+                widest, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) - CTLineGetTrailingWhitespaceWidth(line))
+        }
+        return widest
+    }
+
+    private static func lines(_ string: NSAttributedString, offset: Int, width: CGFloat, at origin: CGPoint, region: Int)
+        -> ([Line], CGFloat)
+    {
+        let setter = CTFramesetterCreateWithAttributedString(string)
+        let path = CGPath(rect: CGRect(x: 0, y: 0, width: max(1, width), height: 10_000_000), transform: nil)
+        let frame = CTFramesetterCreateFrame(setter, CFRange(), path, nil)
+        let wrapped = CTFrameGetLines(frame) as? [CTLine] ?? []
+        var origins = [CGPoint](repeating: .zero, count: wrapped.count)
+        CTFrameGetLineOrigins(frame, CFRange(), &origins)
+        return stack(wrapped, xs: origins.map { origin.x + $0.x }, offset: offset, top: origin.y, region: region)
+    }
+
+    private static func stack(_ wrapped: [CTLine], xs: [CGFloat], offset: Int, top: CGFloat, region: Int) -> ([Line], CGFloat) {
         var lines: [Line] = []
-        var y: CGFloat = 0, widest: CGFloat = 0
-        for line in wrapped {
+        var y = top
+        for (line, x) in zip(wrapped, xs) {
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             let length = CGFloat(CTLineGetTypographicBounds(line, &ascent, &descent, &leading))
             let baseline = y + ceil(ascent)
-            y = baseline + ceil(descent + leading)
-            lines.append(Line(line: line, baseline: baseline, bottom: y, width: length))
-            widest = max(widest, length)
+            let bottom = baseline + ceil(descent + leading)
+            lines.append(
+                Line(line: line, offset: offset, x: x, top: y, baseline: baseline, bottom: bottom, width: length, region: region))
+            y = bottom
         }
-        self.lines = lines
-        size = CGSize(width: min(width, ceil(widest)), height: y)
+        return (lines, y)
+    }
+
+    /// Columns get their natural width (one line per cell) until the table is wider than `width`; then they wrap,
+    /// down to their longest word, and below that the table scrolls. The tallest cell sets each row's height.
+    private static func table(
+        _ text: NSAttributedString, rows: [[NSRange]], alignments: [MessageMarkup.Table.Alignment], width: CGFloat,
+        top: CGFloat, region: Int, index: Int
+    ) -> (Table, [Line], [Region]) {
+        let inset = cellInset
+        let cells = rows.map { row in
+            row.enumerated().map { column, range in
+                let cell = NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.alignment =
+                    switch alignments[column] {
+                    case .left: .left
+                    case .center: .center
+                    case .right: .right
+                    }
+                cell.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: cell.length))
+                return cell
+            }
+        }
+        var natural = [CGFloat](repeating: 0, count: alignments.count), unbreakable = natural
+        for row in cells {
+            for (column, cell) in row.enumerated() {
+                natural[column] = max(natural[column], ceil(Self.width(cell)) + 2 * inset.width)
+                unbreakable[column] = max(unbreakable[column], ceil(widestWord(cell)) + 2 * inset.width)
+            }
+        }
+        let columns = TableColumns.widths(natural: natural, unbreakable: unbreakable, available: width).widths
+        let lefts = columns.indices.map { columns[..<$0].reduce(0, +) }
+        var lines: [Line] = [], regions: [Region] = [], heights: [CGFloat] = []
+        var y = top
+        for (number, row) in cells.enumerated() {
+            var height: CGFloat = 0
+            for (column, cell) in row.enumerated() {
+                let (set, bottom) = Self.lines(
+                    cell, offset: rows[number][column].location, width: columns[column] - 2 * inset.width,
+                    at: CGPoint(x: lefts[column] + inset.width, y: y + inset.height), region: region + regions.count + column)
+                lines += set
+                height = max(height, bottom - y - inset.height)
+            }
+            height += 2 * inset.height
+            for column in row.indices {
+                regions.append(
+                    Region(
+                        rect: CGRect(x: lefts[column], y: y, width: columns[column], height: height),
+                        start: rows[number][column].location, table: index))
+            }
+            heights.append(height)
+            y += height
+        }
+        let frame = CGRect(x: 0, y: top, width: columns.reduce(0, +), height: y - top)
+        let viewport = CGRect(x: 0, y: top, width: min(frame.width, width), height: frame.height)
+        return (Table(frame: frame, columns: columns, rows: heights, viewport: viewport), lines, regions)
     }
 
     func draw(at origin: CGPoint, in context: CGContext, selected: NSRange? = nil, selectionColor: NSColor? = nil) {
         context.saveGState()
         context.textMatrix = .identity
         context.translateBy(x: origin.x, y: origin.y)
+        context.setFillColor(ink.withAlphaComponent(0.25).cgColor)
+        for y in dividers { context.fill(CGRect(x: floor(size.width / 4), y: y, width: floor(size.width / 2), height: 1)) }
+        draw(lines.filter { regions[$0.region].table == nil }, in: context, selected: selected, selectionColor: selectionColor)
+        for (index, table) in tables.enumerated() {
+            context.saveGState()
+            context.clip(to: table.viewport)
+            context.translateBy(x: -scroll[index], y: 0)
+            let frame = table.frame.insetBy(dx: 0.5, dy: 0.5)
+            let border = CGPath(roundedRect: frame, cornerWidth: 10, cornerHeight: 10, transform: nil)
+            let grid = ink.withAlphaComponent(0.2).cgColor
+            context.saveGState()
+            context.addPath(border)
+            context.clip()
+            context.setFillColor(ink.withAlphaComponent(0.06).cgColor)
+            context.fill(CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: table.rows.first ?? 0))
+            context.setFillColor(grid)
+            var x = table.frame.minX
+            for column in table.columns.dropLast() {
+                x += column
+                context.fill(CGRect(x: x - 0.5, y: frame.minY, width: 1, height: frame.height))
+            }
+            var y = table.frame.minY
+            for row in table.rows.dropLast() {
+                y += row
+                context.fill(CGRect(x: frame.minX, y: y - 0.5, width: frame.width, height: 1))
+            }
+            context.restoreGState()
+            context.addPath(border)
+            context.setStrokeColor(grid)
+            context.setLineWidth(1)
+            context.strokePath()
+            draw(
+                lines.filter { regions[$0.region].table == index }, in: context, selected: selected,
+                selectionColor: selectionColor)
+            context.restoreGState()
+        }
+        context.restoreGState()
+    }
+
+    private func draw(_ lines: [Line], in context: CGContext, selected: NSRange?, selectionColor: NSColor?) {
         for line in lines {
             let range = CTLineGetStringRange(line.line)
-            let nsRange = NSRange(location: range.location, length: range.length)
+            let nsRange = NSRange(location: range.location + line.offset, length: range.length)
             text.enumerateAttributes(in: nsRange) { attributes, run, _ in
                 let background = attributes[.backgroundColor] as? NSColor
                 let struck = attributes[.strikethroughStyle] != nil && attributes[ChatMessageText.spoiler] == nil
                 guard background != nil || struck else { return }
-                let left = CTLineGetOffsetForStringIndex(line.line, run.location, nil)
-                let right = CTLineGetOffsetForStringIndex(line.line, NSMaxRange(run), nil)
+                let left = line.x + CTLineGetOffsetForStringIndex(line.line, run.location - line.offset, nil)
+                let right = line.x + CTLineGetOffsetForStringIndex(line.line, NSMaxRange(run) - line.offset, nil)
                 let height = CTLineGetBoundsWithOptions(line.line, []).height
                 if let background {
                     context.setFillColor(background.cgColor)
@@ -72,11 +289,14 @@ struct ChatTextLayout {
         }
         if let selected, selected.length > 0, let selectionColor {
             context.setFillColor(selectionColor.cgColor)
-            for rect in rects(for: selected) { context.fill(rect) }
+            for line in lines {
+                for rect in Self.rects(for: selected, in: line) { context.fill(rect) }
+            }
         }
+        context.saveGState()
         context.scaleBy(x: 1, y: -1)
         for line in lines {
-            context.textPosition = CGPoint(x: 0, y: -line.baseline)
+            context.textPosition = CGPoint(x: line.x, y: -line.baseline)
             CTLineDraw(line.line, context)
         }
         context.restoreGState()
@@ -111,61 +331,91 @@ struct ChatTextLayout {
         return controls
     }
 
+    /// The block or cell under `point`, else the nearest one, with the point moved into its table's scrolled content.
+    private func region(at point: CGPoint) -> (index: Int, point: CGPoint, inside: Bool)? {
+        var best: (index: Int, point: CGPoint, distance: CGFloat, visible: Bool)?
+        for (index, region) in regions.enumerated() {
+            var moved = point
+            var visible = true
+            if let table = region.table {
+                let viewport = tables[table].viewport
+                visible = point.x >= viewport.minX && point.x < viewport.maxX
+                moved.x = min(max(point.x, viewport.minX), viewport.maxX) + scroll[table]
+            }
+            let dx = max(region.rect.minX - moved.x, 0, moved.x - region.rect.maxX)
+            let dy = max(region.rect.minY - moved.y, 0, moved.y - region.rect.maxY)
+            let distance = dx * dx + dy * dy
+            if distance < best?.distance ?? .infinity { best = (index, moved, distance, visible) }
+        }
+        return best.map { ($0.index, $0.point, $0.distance == 0 && $0.visible) }
+    }
+
     /// The character boundary nearest to `point`, clamped to the text: above it is 0, below it the end.
     func boundary(at point: CGPoint) -> Int {
         guard point.y >= 0 else { return 0 }
-        guard let line = lines.first(where: { point.y < $0.bottom }) else { return text.length }
-        let index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: max(0, point.x), y: 0))
-        return index == kCFNotFound ? text.length : min(max(0, index), text.length)
+        guard point.y < size.height, let hit = region(at: point) else { return text.length }
+        let inside = lines.filter { $0.region == hit.index }
+        guard let line = inside.first(where: { hit.point.y < $0.bottom }) ?? inside.last else { return regions[hit.index].start }
+        let index = CTLineGetStringIndexForPosition(line.line, CGPoint(x: max(0, hit.point.x - line.x), y: 0))
+        return index == kCFNotFound ? text.length : min(max(0, index + line.offset), text.length)
     }
 
-    /// At a change of writing direction a logical range can cover separate spans on the same line.
+    /// At a change of writing direction a logical range can cover separate spans on the same line. Table cells are
+    /// clipped to the visible part of their table.
     func rects(for range: NSRange) -> [CGRect] {
+        lines.flatMap { line -> [CGRect] in
+            let rects = Self.rects(for: range, in: line)
+            guard let table = regions[line.region].table else { return rects }
+            let viewport = tables[table].viewport
+            return rects.map { $0.offsetBy(dx: -scroll[table], dy: 0).intersection(viewport) }.filter { !$0.isEmpty }
+        }
+    }
+
+    private static func rects(for range: NSRange, in line: Line) -> [CGRect] {
+        let coveredLine = CTLineGetStringRange(line.line)
+        guard
+            NSIntersectionRange(range, NSRange(location: coveredLine.location + line.offset, length: coveredLine.length))
+                .length > 0
+        else { return [] }
         var rects: [CGRect] = []
-        var top: CGFloat = 0
-        for line in lines {
-            defer { top = line.bottom }
-            let coveredLine = CTLineGetStringRange(line.line)
-            guard NSIntersectionRange(range, NSRange(location: coveredLine.location, length: coveredLine.length)).length > 0
-            else {
-                continue
+        for run in CTLineGetGlyphRuns(line.line) as? [CTRun] ?? [] {
+            let characters = CTRunGetStringRange(run)
+            let span = NSRange(location: characters.location + line.offset, length: characters.length)
+            let covered = NSIntersectionRange(range, span)
+            guard covered.length > 0, CTRunGetGlyphCount(run) > 0 else { continue }
+            var first = CGPoint.zero
+            CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
+            let last = first.x + CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil)
+            let reversed = CTRunGetStatus(run).contains(.rightToLeft)
+            func offset(_ index: Int) -> CGFloat {
+                if index == span.location { return reversed ? last : first.x }
+                if index == NSMaxRange(span) { return reversed ? first.x : last }
+                return CTLineGetOffsetForStringIndex(line.line, index - line.offset, nil)
             }
-            for run in CTLineGetGlyphRuns(line.line) as? [CTRun] ?? [] {
-                let characters = CTRunGetStringRange(run)
-                let span = NSRange(location: characters.location, length: characters.length)
-                let covered = NSIntersectionRange(range, span)
-                guard covered.length > 0, CTRunGetGlyphCount(run) > 0 else { continue }
-                var first = CGPoint.zero
-                CTRunGetPositions(run, CFRange(location: 0, length: 1), &first)
-                let last = first.x + CTRunGetTypographicBounds(run, CFRange(), nil, nil, nil)
-                let reversed = CTRunGetStatus(run).contains(.rightToLeft)
-                func offset(_ index: Int) -> CGFloat {
-                    if index == span.location { return reversed ? last : first.x }
-                    if index == NSMaxRange(span) { return reversed ? first.x : last }
-                    return CTLineGetOffsetForStringIndex(line.line, index, nil)
-                }
-                let start = offset(covered.location), end = offset(NSMaxRange(covered))
-                rects.append(CGRect(x: min(start, end), y: top, width: abs(end - start), height: line.bottom - top))
-            }
+            let start = offset(covered.location), end = offset(NSMaxRange(covered))
+            rects.append(
+                CGRect(x: line.x + min(start, end), y: line.top, width: abs(end - start), height: line.bottom - line.top))
         }
         return rects
     }
 
     /// Word clicks and links use the glyph under the pointer, even on the trailing half of its last character.
     func character(at point: CGPoint) -> Int? {
-        guard point.y >= 0, let line = lines.first(where: { point.y < $0.bottom }),
-            point.x >= 0, point.x < line.width
+        guard let hit = region(at: point), hit.inside,
+            let line = lines.first(where: { $0.region == hit.index && hit.point.y >= $0.top && hit.point.y < $0.bottom })
         else { return nil }
+        let x = hit.point.x - line.x
+        guard x >= 0, x < line.width else { return nil }
         for run in CTLineGetGlyphRuns(line.line) as? [CTRun] ?? [] {
             for glyph in 0..<CTRunGetGlyphCount(run) {
                 let one = CFRange(location: glyph, length: 1)
                 var position = CGPoint.zero, advance = CGSize.zero
                 CTRunGetPositions(run, one, &position)
                 CTRunGetAdvances(run, one, &advance)
-                if point.x >= position.x, point.x < position.x + advance.width {
+                if x >= position.x, x < position.x + advance.width {
                     var index = 0
                     CTRunGetStringIndices(run, one, &index)
-                    return (0..<text.length).contains(index) ? index : nil
+                    return (0..<text.length).contains(index + line.offset) ? index + line.offset : nil
                 }
             }
         }
@@ -247,7 +497,7 @@ struct ChatRowOptions: Equatable {
 @MainActor
 struct ChatRowLayout {
     struct TextPart {
-        let layout: ChatTextLayout
+        var layout: ChatTextLayout
         var origin: CGPoint
     }
 
@@ -483,11 +733,11 @@ struct ChatRowLayout {
                 gradient = []
             case .text, .location: break
             }
-            let attributed = ChatMessageText.format(
+            let formatted = ChatMessageText.format(
                 caption, font: kind == .emoji ? .systemFont(ofSize: 40) : style.font,
                 ink: ink, accent: accent, revealed: options.revealed, query: options.query, selected: options.selected)
             let captionWidth = imageRect.map { max(1, $0.width - 2 * mediaInset) } ?? width
-            let body = ChatTextLayout(attributed, width: captionWidth)
+            let body = ChatTextLayout(formatted.text, blocks: formatted.blocks, width: captionWidth, ink: ink)
             if !caption.isEmpty {
                 bodyPart = parts.count
                 parts.append(TextPart(layout: body, origin: CGPoint(x: x, y: y)))
@@ -544,7 +794,7 @@ struct ChatRowLayout {
                 let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
                 let meta = ChatTextLayout(Self.string(edited + stamp, MacTypography.bubbleTime, secondary), width: width)
                 let metaWidth = meta.size.width + receiptWidth
-                let lastWidth = lastReaction.map { $0.maxX - x } ?? body.lines.last?.width
+                let lastWidth = lastReaction.map { $0.maxX - x } ?? body.lastLineEnd
                 let combined = (lastWidth ?? 0) + 10 + metaWidth
                 let inline =
                     lastWidth != nil && combined <= captionWidth
