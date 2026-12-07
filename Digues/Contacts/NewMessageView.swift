@@ -172,6 +172,7 @@ struct NewContactView: View {
     @State private var link = ""
     @State private var isJoining = false
     @State private var error: String?
+    @State private var scanning = false
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -187,6 +188,7 @@ struct NewContactView: View {
                         link = UIPasteboard.general.string ?? ""
                     }
                 }
+                Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
             } header: {
                 Text("Invite link")
             } footer: {
@@ -195,6 +197,12 @@ struct NewContactView: View {
                 )
             }
             if let error { Section { Text(error).foregroundStyle(theme.list.destructive) } }
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            QRScannerView {
+                link = $0
+                join()
+            }
         }
         .navigationTitle("New Contact")
         .navigationBarTitleDisplayMode(.inline)
