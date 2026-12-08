@@ -62,6 +62,26 @@ enum EmojiCatalog {
         return mood.words.contains { name.contains($0) }
     }
 
+    /// Emoji whose Unicode name has a word starting with each typed word, or whose mood's name starts with the query.
+    // shortcut: English Unicode names only (no synonyms such as "strong"), add CLDR keyword annotations if search misses.
+    nonisolated static func search(_ query: String) -> [String] {
+        let typed = query.uppercased().split(separator: " ")
+        guard !typed.isEmpty else { return [] }
+        let text = typed.joined(separator: " ")
+        let hitMoods = moods.filter {
+            String(localized: $0.name).uppercased().hasPrefix(text) || $0.id.uppercased().hasPrefix(text)
+        }
+        return named.filter { item in
+            typed.allSatisfy { word in item.words.contains { $0.hasPrefix(word) } }
+                || hitMoods.contains { matches(item.emoji, $0) }
+        }.map(\.emoji)
+    }
+
+    private nonisolated static let named: [(emoji: String, words: [Substring])] = categories.flatMap(\.emoji).map { emoji in
+        let name = emoji.unicodeScalars.compactMap(\.properties.name).joined(separator: " ")
+        return (emoji, name.split { $0 == " " || $0 == "-" })
+    }
+
     nonisolated static let recentKey = "recentEmoji"
     nonisolated static let recentLimit = 32
 

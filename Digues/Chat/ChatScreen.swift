@@ -348,7 +348,10 @@ private struct ChatScreenContent: View {
             $composerMode, $forwarding, $quickLookURL, $jumpTarget, $addingSticker
         )
         actions.reply = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .reply($0) } }
-        actions.react = { [weak store] message, emoji in Task { await store?.react(message, emoji) } }
+        actions.react = { [weak store] message, emoji in
+            if let emoji { ReactionUsage.noteUsed(emoji) }
+            Task { await store?.react(message, emoji) }
+        }
         actions.edit = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .edit($0) } }
         actions.forward = {
             UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0

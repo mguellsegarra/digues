@@ -151,6 +151,17 @@ final class HistoryMessageMenu: UIViewController {
             viewport.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
         ])
+        // A view pinned to the viewport makes keyboard moves lay the menu out again, inside the keyboard's animation.
+        let keyboardTracker = UIView()
+        keyboardTracker.isHidden = true
+        keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(keyboardTracker)
+        NSLayoutConstraint.activate([
+            keyboardTracker.topAnchor.constraint(equalTo: viewport.topAnchor),
+            keyboardTracker.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
+            keyboardTracker.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
+            keyboardTracker.widthAnchor.constraint(equalToConstant: 0),
+        ])
     }
 
     private func addRow(_ title: String, icon: String, destructive: Bool = false, action: @escaping () -> Void) {
@@ -368,7 +379,6 @@ final class HistoryMessageMenu: UIViewController {
 
     private func choose(_ emoji: String) {
         let reaction = isOwn(emoji) ? nil : emoji
-        if let reaction { ReactionUsage.noteUsed(reaction) }
         close(reaction: true) { [actions, message] in actions.react(message, reaction) }
     }
 
