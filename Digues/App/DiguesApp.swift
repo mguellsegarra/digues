@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct DiguesApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
     @State private var model = AppModel()
     @State private var appearance = AppearanceStore()
     @Environment(\.scenePhase) private var scenePhase
@@ -21,7 +22,9 @@ struct DiguesApp: App {
                     }
                     await AttachmentExport.sweep()
                     await appearance.prepareWallpapers()
+                    appDelegate.model = model
                     await model.start()
+                    appDelegate.applyPushToken()
                     guard case .ready = model.phase else { return }
                     // The first message would otherwise initialize the link and phone number detector during layout.
                     await Task.detached(priority: .utility) {

@@ -65,6 +65,8 @@ export default {
         const url = new URL(request.url);
         if (request.method !== "POST") return new Response("Digues push bridge\n");
         if (!(await checkVapid(request.headers.get("authorization"), env.NOTIFIERS_VAPID_KEY, url.origin))) {
+            // The key notifiers signs with is only in its startup log; this is how we learn it.
+            console.log("vapid rejected", /k=([^,\s]+)/.exec(request.headers.get("authorization") ?? "")?.[1]);
             return new Response("unauthorized", { status: 401 });
         }
 
