@@ -313,6 +313,21 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         animator.addAnimations { menu.commit() }
     }
 
+    func collectionView(
+        _ collectionView: UICollectionView, willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
+        animator: (any UIContextMenuInteractionAnimating)?
+    ) {
+        guard let id = configuration.identifier as? String else { return }
+        // A menu action can change the row while the menu hides it; draw it again once it is back in the list.
+        animator?.addCompletion { [weak self] in
+            guard let self else { return }
+            var snapshot = dataSource.snapshot()
+            guard snapshot.itemIdentifiers.contains(.row(id)) else { return }
+            snapshot.reconfigureItems([.row(id)])
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
+    }
+
     // MARK: Scrolling
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
