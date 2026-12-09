@@ -1,5 +1,4 @@
 import Chatmail
-import SafariServices
 import SwiftUI
 import UIKit
 import UIKit.UIGestureRecognizerSubclass
@@ -397,8 +396,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if DeepLink(url) != nil, let appOpenURL {
             appOpenURL(url)
         } else if ["http", "https"].contains(url.scheme?.lowercased()) {
-            UIApplication.shared.dismissKeyboard()
-            presenter.present(SFSafariViewController(url: url), animated: true)
+            SystemActions.openWeb(url)
         } else if MessageLinks.isAllowedExternal(url) {
             UIApplication.shared.open(url)
         }

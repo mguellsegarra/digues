@@ -52,16 +52,49 @@ enum PastedLinkCleaner {
             "spm scm aff_platform aff_trace_key aff_fcid aff_fsk terminal_id pdp_npi gatewayadapt algo_pvid algo_exp_id utparam-url"
         ),
     ]
+    // Lowercased host + path of known redirect wrappers → query names that carry the destination.
+    private static let redirects: [(String, [String])] = [
+        (#"^(www\.)?google\.(com|cat|(com?\.)?[a-z]{2})/url$"#, ["url", "q"]),
+        (#"^(www\.|m\.)?youtube\.com/redirect$"#, ["q"]),
+        (#"^lm?\.facebook\.com/l\.php$"#, ["u"]),
+        (#"^l\.instagram\.com/?$"#, ["u"]),
+        (#"^out\.reddit\.com/"#, ["url"]),
+        (#"^duckduckgo\.com/l/?$"#, ["uddg"]),
+        (#"^steamcommunity\.com/linkfilter/?$"#, ["url", "u"]),
+        (#"^(www\.)?linkedin\.com/(redir/redirect|safety/go)/?$"#, ["url"]),
+        (#"^[a-z0-9-]+\.safelinks\.protection\.outlook\.com/"#, ["url"]),
+    ]
+
+    private static func unwrapped(_ raw: String) -> String? {
+        guard let parts = URLComponents(string: raw), let host = parts.host?.lowercased() else { return nil }
+        let place = host + parts.path.lowercased()
+        guard let names = redirects.first(where: { place.range(of: $0.0, options: .regularExpression) != nil })?.1,
+            let target = parts.queryItems?.lazy.compactMap({ names.contains($0.name) ? $0.value : nil }).first(where: {
+                // Printable ASCII only: no other schemes, spaces or bidi tricks in the destination.
+                $0.range(of: #"^https?://[!-~]+$"#, options: [.regularExpression, .caseInsensitive]) != nil
+            }),
+            // The recipient's link detector must still see the whole destination as one link.
+            MessageLinks.matches(in: target).map(\.range) == [NSRange(target.startIndex..., in: target)],
+            URL(string: target, encodingInvalidCharacters: false)?.host(percentEncoded: false)?.isEmpty == false
+        else { return nil }
+        // Browsers carry the wrapper's fragment across the redirect when the destination has none.
+        guard let fragment = parts.percentEncodedFragment, !target.contains("#") else { return target }
+        return target + "#" + fragment
+    }
 
     static func clean(_ text: String, filter: TrackingFilter? = nil) -> String {
         guard text.contains("?") || text.contains("/ref=") else { return text }
         let source = text as NSString
         let result = NSMutableString(string: text)
         for match in MessageLinks.matches(in: text).reversed() {
-            let raw = source.substring(with: match.range)
-            guard raw.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil,
-                let host = match.url.host()?.lowercased()
-            else { continue }
+            let original = source.substring(with: match.range)
+            guard original.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil else { continue }
+            var raw = original
+            for _ in 0..<3 {
+                guard let next = unwrapped(raw) else { break }
+                raw = next
+            }
+            guard let host = (raw == original ? match.url : URL(string: raw))?.host()?.lowercased() else { continue }
             let afterFilter = filter?.clean(raw, host: host) ?? raw
             let site = sites.first { rule in
                 rule.domains.contains { host == $0 || host.hasSuffix("." + $0) }
@@ -83,7 +116,7 @@ enum PastedLinkCleaner {
                 if !kept.isEmpty { cleaned += "?" + kept.joined(separator: "&") }
             }
             cleaned += afterFilter[fragment...]
-            if cleaned != raw { result.replaceCharacters(in: match.range, with: cleaned) }
+            if cleaned != original { result.replaceCharacters(in: match.range, with: cleaned) }
         }
         return result as String
     }

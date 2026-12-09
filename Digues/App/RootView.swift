@@ -78,7 +78,12 @@ extension View {
             .environment(
                 \.openURL,
                 OpenURLAction { url in
-                    model.open(url, inApp: true) ? .handled : MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
+                    if model.open(url, inApp: true) { return .handled }
+                    if ["http", "https"].contains(url.scheme?.lowercased()) {
+                        SystemActions.openWeb(url)
+                        return .handled
+                    }
+                    return MessageLinks.isAllowedExternal(url) ? .systemAction : .discarded
                 })
     }
 

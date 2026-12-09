@@ -8,6 +8,8 @@ struct PrivacySettingsView: View {
     @AppStorage(PastedLinkCleaner.preferenceKey) private var cleanPastedLinks = false
     @AppStorage(CallConnection.relayOnlyKey) private var relayCalls = false
     @AppStorage(PrivacyCover.key) private var hidesInAppSwitcher = false
+    @AppStorage(SystemActions.inAppBrowserKey) private var opensLinksInApp = true
+    @AppStorage(SystemActions.appLinksKey) private var opensLinksInApps = true
     @Environment(\.diguesTheme) private var theme
 
     @Environment(AppModel.self) private var model
@@ -19,46 +21,66 @@ struct PrivacySettingsView: View {
     var body: some View {
         List {
             Section {
-                Toggle("Remove tracking from pasted links", isOn: $cleanPastedLinks)
-                    .tint(theme.list.switchOn)
-                if cleanPastedLinks {
-                    Button("Custom filter list") {
-                        filterURL = TrackingFilterStore.shared.address
-                        editingFilter = true
-                    }
-                    .disabled(download != nil)
-                    if download != nil { ProgressView("Downloading…") }
-                    if let filterError { Text(filterError).foregroundStyle(.secondary) }
+                Toggle(isOn: $hidesInAppSwitcher) {
+                    row("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
                 }
+                .tint(theme.list.switchOn)
+                Toggle(isOn: $relayCalls) {
+                    row("Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
+                }
+                .tint(theme.list.switchOn)
             }
             Section {
                 Toggle(isOn: $sendsLinkPreviews) {
-                    row("Send Link Previews", detail: "Load the page's picture as you type and send it with the link.")
+                    row("Send Link Previews", detail: "Attach a preview to links you send")
                 }
                 .tint(theme.list.switchOn)
                 Toggle(isOn: $linkPreviewsEnabled) {
-                    row("Load Missing Previews", detail: "Add a preview if the sender didn't include one.")
+                    row("Load Missing Previews", detail: "For links that arrive without one")
                 }
                 .tint(theme.list.switchOn)
             } header: {
                 Text("Link Previews")
             } footer: {
                 Text(
-                    "Previews from the sender always appear without contacting the website, even with both settings off. Both settings get new previews from the website, which can see your IP address."
+                    "Both settings load the page from its website, which can see your IP address. Previews the sender included never contact the website"
                 )
             }
             // Turning either off stops what is loading; the composer and the chats start again on their own.
             .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             Section {
-                Toggle(isOn: $relayCalls) {
-                    row("Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse.")
+                Toggle(isOn: $cleanPastedLinks.animation()) {
+                    row("Remove Tracking", detail: "Cleans links when you paste them")
                 }
                 .tint(theme.list.switchOn)
-                Toggle(isOn: $hidesInAppSwitcher) {
-                    row("Hide in App Switcher", detail: "Blurs your chats when you leave Digues.")
+                if cleanPastedLinks {
+                    Button {
+                        filterURL = TrackingFilterStore.shared.address
+                        editingFilter = true
+                    } label: {
+                        filterListRow
+                    }
+                    .disabled(download != nil)
+                    if let filterError { Text(filterError).foregroundStyle(.secondary) }
+                }
+            } header: {
+                Text("Pasted Links")
+            }
+            Section {
+                Toggle(isOn: $opensLinksInApp.animation()) {
+                    row("In-App Browser", detail: "Turn off to use your default browser")
                 }
                 .tint(theme.list.switchOn)
+                // The default browser hands links to their apps itself, so the choice only applies inside Digues.
+                if opensLinksInApp {
+                    Toggle(isOn: $opensLinksInApps) {
+                        row("Open in Apps", detail: "Use the site's app")
+                    }
+                    .tint(theme.list.switchOn)
+                }
+            } header: {
+                Text("Opening Links")
             }
         }
         .alert("Custom filter list", isPresented: $editingFilter) {
@@ -83,6 +105,21 @@ struct PrivacySettingsView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Privacy and Security")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Which rules clean pasted links; the spinner takes the value's place while a list downloads.
+    private var filterListRow: some View {
+        HStack {
+            Text("Filter List").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+            Spacer()
+            if download != nil {
+                ProgressView()
+            } else {
+                Text(TrackingFilterStore.shared.address.isEmpty ? "Built-In" : "Custom")
+                    .font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+            }
+            Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
     }
 
     /// A switch's title with a line on what it does, as in Power Saving.

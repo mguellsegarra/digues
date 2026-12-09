@@ -31,6 +31,43 @@ struct MessageLinksTests {
         #expect(TrackingFilter("! empty list") == nil)
     }
 
+    @Test(arguments: [
+        (
+            "https://www.google.com/url?rct=j&sa=t&url=https://www.youtube.com/watch%3Fv%3DuUbNjqCuC5g&ct=ga&usg=AOv",
+            "https://www.youtube.com/watch?v=uUbNjqCuC5g"
+        ),
+        (
+            "a https://www.google.co.uk/url?q=https%3A%2F%2Fexample.org%2Fa%3Fb%3D1%26utm_source%3Dx&sa=D b",
+            "a https://example.org/a?b=1 b"
+        ),
+        (
+            "https://l.facebook.com/l.php?u=https%3A%2F%2Fwww.google.es%2Furl%3Fq%3Dhttps%253A%252F%252Fexample.org%252F&h=AT",
+            "https://example.org/"
+        ),
+        (
+            "https://www.google.com/url?sa=t&q=&esrc=s&url=https%3A%2F%2Fexample.org%2F&usg=x",
+            "https://example.org/"
+        ),
+        ("https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fpage&sa=D#section", "https://example.org/page#section"),
+        ("https://steamcommunity.com/linkfilter/?u=https%3A%2F%2Fexample.org%2F", "https://example.org/"),
+    ])
+    func unwrapsKnownRedirectors(pasted: String, expected: String) {
+        #expect(PastedLinkCleaner.clean(pasted) == expected)
+    }
+
+    @Test(arguments: [
+        "https://www.google.com/url?q=javascript%3Aalert(1)", "https://www.google.com/url?q=data%3Atext%2Fhtml%2Chi",
+        "https://www.google.com/url?sa=t", "https://www.google.com/url?q=https%3A%2F%2Fa.org%2F%ZZ",
+        "https://www.google.com/url?q=https%3A%2F%2Fa.org%2Fa%20b", "https://www.google.com/search?q=https://a.org/",
+        "https://google.com.evil.org/url?q=https://a.org/", "https://example.org/login?url=https://a.org/",
+        "https://www.google.com@evil.org/url?q=https://a.org/", "https://www.google.com/url?q=https%3A%2F%2Fa.org%2Fa%29b",
+        "https://www.google.com/url?q=https%3A%2F%2Fevil.com%5C%40google.com%2F", "https://www.google.com/url?q=https://:80/",
+        "https://www.google.com/url?q=https%3A%2F%2Fa.org%2F%25ZZ", "https://google.co.com/url?q=https://a.org/",
+    ])
+    func leavesOtherLinksWrapped(pasted: String) {
+        #expect(PastedLinkCleaner.clean(pasted) == pasted)
+    }
+
     @Test func firstWebURLSkipsMailAndPhone() {
         let text =
             "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"

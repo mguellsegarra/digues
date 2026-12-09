@@ -1,0 +1,49 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { b64urlEncode, checkVapid, decryptToken } from "../src/index.js";
+
+const te = new TextEncoder();
+const ecdh = { name: "ECDH", namedCurve: "P-256" };
+
+// Same steps the app runs with CryptoKit.
+async function encryptToken(text, bridgePublic) {
+    const eph = await crypto.subtle.generateKey(ecdh, true, ["deriveBits"]);
+    const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: bridgePublic }, eph.privateKey, 256);
+    const hkdf = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
+    const key = await crypto.subtle.deriveKey(
+        { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(), info: te.encode("digues-push-v1") },
+        hkdf, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, te.encode(text));
+    const pub = await crypto.subtle.exportKey("raw", eph.publicKey);
+    return b64urlEncode(new Uint8Array([...new Uint8Array(pub), ...iv, ...new Uint8Array(ct)]));
+}
+
+test("decrypts what the app encrypts", async () => {
+    const bridge = await crypto.subtle.generateKey(ecdh, true, ["deriveBits"]);
+    const jwk = await crypto.subtle.exportKey("jwk", bridge.privateKey);
+    const hex = "ab".repeat(32);
+    assert.deepEqual(await decryptToken(await encryptToken(`sandbox:${hex}`, bridge.publicKey), jwk), { token: hex, sandbox: true });
+    assert.deepEqual(await decryptToken(await encryptToken(hex, bridge.publicKey), jwk), { token: hex, sandbox: false });
+    await assert.rejects(decryptToken(await encryptToken("not hex", bridge.publicKey), jwk));
+    const other = await crypto.subtle.exportKey("jwk", (await crypto.subtle.generateKey(ecdh, true, ["deriveBits"])).privateKey);
+    await assert.rejects(decryptToken(await encryptToken(hex, bridge.publicKey), other));
+});
+
+test("accepts only a valid VAPID header from the expected key", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const k = b64urlEncode(await crypto.subtle.exportKey("raw", pair.publicKey));
+    const jwt = async (claims) => {
+        const h = b64urlEncode(te.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+        const p = b64urlEncode(te.encode(JSON.stringify(claims)));
+        const s = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, te.encode(`${h}.${p}`));
+        return `${h}.${p}.${b64urlEncode(s)}`;
+    };
+    const origin = "https://push.example";
+    const good = await jwt({ aud: origin, exp: 2000, sub: "x" });
+    assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, origin, 1000), true);
+    assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, "other", origin, 1000), false);
+    assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, "https://evil.example", 1000), false);
+    assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, origin, 3000), false);
+    assert.equal(await checkVapid(null, k, origin, 1000), false);
+});

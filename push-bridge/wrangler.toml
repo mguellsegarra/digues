@@ -1,0 +1,10 @@
+name = "digues-push"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
+
+[vars]
+APNS_TEAM_ID = "6626TRP9F2"
+APNS_TOPIC = "dev.ondori.Digues"
+
+# Secrets (wrangler secret put): APNS_KEY (.p8 PEM), APNS_KEY_ID, BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY.
