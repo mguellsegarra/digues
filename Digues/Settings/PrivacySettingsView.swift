@@ -23,8 +23,7 @@ struct PrivacySettingsView: View {
                     .tint(theme.list.switchOn)
                 if cleanPastedLinks {
                     Button("Custom filter list") {
-                        let saved = TrackingFilterStore.shared.address
-                        filterURL = saved.isEmpty ? TrackingFilterStore.suggestedURL : saved
+                        filterURL = TrackingFilterStore.shared.address
                         editingFilter = true
                     }
                     .disabled(download != nil)

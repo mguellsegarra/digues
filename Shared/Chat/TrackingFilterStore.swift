@@ -4,7 +4,6 @@ import Foundation
 @MainActor
 final class TrackingFilterStore {
     static let shared = TrackingFilterStore()
-    static let suggestedURL = "https://filters.adtidy.org/extension/ublock/filters/17.txt"
     private let key = "pastedLinkFilter"
     private let defaults: UserDefaults
     private(set) var filter: TrackingFilter?

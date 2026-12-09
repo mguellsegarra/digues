@@ -368,8 +368,7 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
         let alert = NSAlert()
         alert.messageText = String(localized: "Custom filter list")
         alert.informativeText = String(localized: "Enter a $removeparam list URL, or clear it to use the built-in rules.")
-        let saved = TrackingFilterStore.shared.address
-        let field = NSTextField(string: saved.isEmpty ? TrackingFilterStore.suggestedURL : saved)
+        let field = NSTextField(string: TrackingFilterStore.shared.address)
         field.frame.size = NSSize(width: 360, height: 24)
         alert.accessoryView = field
         alert.window.initialFirstResponder = field

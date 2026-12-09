@@ -10,7 +10,7 @@ struct MessageLinksTests {
         #expect(PastedLinkCleaner.clean(text) == "👀 https://youtu.be/abc?t=90#video and https://example.org/a?si=x&q=a%2Bb.")
     }
 
-    @Test func customListReplacesBuiltinsAndHonorsExceptions() throws {
+    @Test func customListAddsToBuiltinsAndHonorsExceptions() throws {
         let filter = try #require(
             TrackingFilter(
                 """
@@ -19,9 +19,15 @@ struct MessageLinksTests {
                 @@||example.org/keep^$removeparam=campaign
                 """))
         let text = "https://example.org/keep?campaign=7&ref_id=1&utm_source=x#top"
-        #expect(PastedLinkCleaner.clean(text, filter: filter) == "https://example.org/keep?campaign=7&utm_source=x#top")
+        #expect(PastedLinkCleaner.clean(text, filter: filter) == "https://example.org/keep?campaign=7#top")
         #expect(
             PastedLinkCleaner.clean("https://else.test/?campaign=7&ref_id=1", filter: filter) == "https://else.test/?ref_id=1")
+        let teatsy =
+            "https://teatsy.com/products/vortex-kit\u{2014}heat-resistant-glass-handled-teapot-with-rotating-strainer-travel-set?utm_source=fb&utm_medium=paid_social&utm_campaign=120241310391060169&utm_content=120254210706200169&new=1&utm_term=120241310391080169"
+        #expect(
+            PastedLinkCleaner.clean(teatsy, filter: filter)
+                == "https://teatsy.com/products/vortex-kit\u{2014}heat-resistant-glass-handled-teapot-with-rotating-strainer-travel-set?new=1"
+        )
         #expect(TrackingFilter("! empty list") == nil)
     }
 

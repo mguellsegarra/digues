@@ -62,15 +62,12 @@ enum PastedLinkCleaner {
             guard raw.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil,
                 let host = match.url.host()?.lowercased()
             else { continue }
-            if let filter {
-                result.replaceCharacters(in: match.range, with: filter.clean(raw, host: host))
-                continue
-            }
+            let afterFilter = filter?.clean(raw, host: host) ?? raw
             let site = sites.first { rule in
                 rule.domains.contains { host == $0 || host.hasSuffix("." + $0) }
             }
-            let fragment = raw.firstIndex(of: "#") ?? raw.endIndex
-            let address = raw[..<fragment]
+            let fragment = afterFilter.firstIndex(of: "#") ?? afterFilter.endIndex
+            let address = afterFilter[..<fragment]
             let query = address.firstIndex(of: "?") ?? address.endIndex
             var base = address[..<query]
             if site?.domains.contains("amazon.com") == true, let ref = base.range(of: "/ref=") {
@@ -85,7 +82,7 @@ enum PastedLinkCleaner {
                 }
                 if !kept.isEmpty { cleaned += "?" + kept.joined(separator: "&") }
             }
-            cleaned += raw[fragment...]
+            cleaned += afterFilter[fragment...]
             if cleaned != raw { result.replaceCharacters(in: match.range, with: cleaned) }
         }
         return result as String
