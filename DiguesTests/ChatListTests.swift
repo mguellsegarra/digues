@@ -58,6 +58,27 @@ struct ChatListTests {
         #expect(deleted.rows == Array(rows.prefix(2)))
     }
 
+    @Test func patchingChangesOnlyTheGivenChatAndField() throws {
+        let rows = [try chat(1, pinned: false, fresh: 2), try chat(2, pinned: false, fresh: 3)]
+        let muted = ChatListStore.patching([1], in: rows, ["isMuted": true])
+        #expect(muted[0].chat?.isMuted == true)
+        #expect(muted[1] == rows[1])
+        #expect(ChatListStore.patching([1], in: muted, ["isMuted": false]) == rows)
+        #expect(ChatListStore.patching([1, 2], in: rows, ["freshMessageCounter": 0]).map(\.chat?.freshMessageCounter) == [0, 0])
+    }
+
+    @Test func pinningMovesTheChatWhereCoreListsIt() throws {
+        let rows = [
+            ChatListStore.Row.archive(unread: 0, names: []), try chat(1, pinned: true, updated: 5),
+            try chat(2, pinned: false, updated: 9), try chat(3, pinned: false, updated: 4),
+        ]
+        let pinned = try #require(ChatListStore.pinning(3, true, in: rows))
+        #expect(pinned.map(\.id) == ["archive", "chat-1", "chat-3", "chat-2"])
+        #expect(pinned[2].chat?.isPinned == true)
+        let unpinned = try #require(ChatListStore.pinning(1, false, in: rows))
+        #expect(unpinned.map(\.id) == ["archive", "chat-2", "chat-1", "chat-3"])
+    }
+
     @Test func dateFormatTodayWeekYear() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!
