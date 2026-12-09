@@ -20,7 +20,7 @@ final class RelaysStore {
             case .idle: String(localized: "Discover from Contacts")
             case .scanning: String(localized: "Scanning…")
             case .done(0): String(localized: "No New Relays")
-            case .done(let count): String(localized: "Found \(count) New Relays")
+            case .done(let count): String(AttributedString(localized: "Found ^[\(count) New Relay](inflect: true)").characters)
             }
         }
     }
@@ -111,7 +111,11 @@ final class RelaysStore {
             .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map {
                 Candidate(
-                    domain: $0.key, note: String(localized: "\($0.value) contacts", comment: "How many contacts use a relay"))
+                    domain: $0.key,
+                    note: String(
+                        AttributedString(
+                            localized: "^[\($0.value) contact](inflect: true)", comment: "How many contacts use a relay"
+                        ).characters))
             }
         discovery = .done(discovered.count)
     }

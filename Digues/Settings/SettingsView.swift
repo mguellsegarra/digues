@@ -23,6 +23,7 @@ struct SettingsView: View {
     @State private var headerScrolledAway = false
     /// The profile a swipe asked to remove, until the alert is answered.
     @State private var removal: Profile?
+    @State private var language = AppLanguage.selected()
 
     var body: some View {
         List {
@@ -115,9 +116,11 @@ struct SettingsView: View {
                 pickingPhoto = true
             } label: {
                 Label {
-                    Text("Set Profile Photo").foregroundStyle(theme.accent)
+                    Text("Set Profile Photo").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
                 } icon: {
+                    // The badges' width, so the title lines up with the rows below.
                     Image(systemName: "camera").font(.system(size: 20)).foregroundStyle(theme.accent)
+                        .frame(width: DiguesMetrics.List.settingsIconSize)
                 }
             }
         }
@@ -125,14 +128,12 @@ struct SettingsView: View {
         Section {
             Toggle(isOn: Bindable(SyncPause.shared).isOn) {
                 Label {
-                    Text("Go Offline").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                    SettingsRowText("Go Offline", detail: "Messages wait until you're back online")
                 } icon: {
                     SettingsIconBadge(systemName: "airplane", color: .orange)
                 }
             }
             .tint(theme.list.switchOn)
-        } footer: {
-            Text("New messages don't arrive, and the ones you send wait until you go online.")
         }
         Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
@@ -155,8 +156,7 @@ struct SettingsView: View {
                 RelaysView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(
-                    title: "Relays", icon: "server.rack", color: .orange,
-                    detail: profile.relayCount.flatMap { $0 > 1 ? "\($0)" : nil })
+                    title: "Relays", icon: "server.rack", color: .teal, detail: profile.relayCount.map { $0.formatted() })
             }
         } header: {
             Text("Account")
@@ -186,15 +186,18 @@ struct SettingsView: View {
             TabNavigationLink {
                 PowerSavingView()
             } label: {
-                SettingsRow(
-                    title: "Power Saving", icon: "bolt.fill", color: .green,
-                    detail: PowerSaving.shared.isActive ? String(localized: "On") : nil)
+                SettingsRow(title: "Power Saving", icon: "bolt.fill", color: .red, detail: powerSavingValue)
             }
             TabNavigationLink {
                 LanguageSettingsView()
             } label: {
-                SettingsRow(title: "Language", icon: "globe", color: .purple)
+                SettingsRow(
+                    title: "Language", icon: "globe", color: .purple,
+                    detail: AppLanguage.all.first { $0.code == language }?.name
+                        ?? String(localized: "System", comment: "Language choice: follow the iPhone's language"))
             }
+            // The choice is stored outside the app's observed state; read it again when the screen comes back.
+            .onAppear { language = AppLanguage.selected() }
         } header: {
             Text("General")
         } footer: {
@@ -212,15 +215,23 @@ struct SettingsView: View {
                 .autocorrectionDisabled()
                 .submitLabel(.done)
         } footer: {
-            Text("Your name is shown to the people you chat with.")
+            Text("Shown to the people you chat with")
         }
         Section {
             TextField("Bio", text: $draftBio, axis: .vertical)
                 .lineLimit(1...5)
         } footer: {
-            Text("A few words about you. Delta Chat apps show it in your profile.")
+            Text("A few words about you. Delta Chat apps show it in your profile")
         }
         if let saveError { Section { Text(saveError).foregroundStyle(theme.list.destructive) } }
+    }
+
+    private var powerSavingValue: String {
+        switch PowerSaving.shared.threshold {
+        case ...0: String(localized: "Off")
+        case 100...: String(localized: "Always")
+        default: String(localized: "Below \(PowerSaving.shared.threshold)%")
+        }
     }
 
     // MARK: Toolbar
@@ -335,6 +346,46 @@ struct SettingsRow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// A row's title with a line on what it does, such as a switch's explanation.
+struct SettingsRowText: View {
+    let title: Text
+    let detail: Text
+    var titleColor: Color?
+    @Environment(\.diguesTheme) private var theme
+
+    init(_ title: LocalizedStringKey, detail: LocalizedStringKey, titleColor: Color? = nil) {
+        self.init(title: Text(title), detail: Text(detail), titleColor: titleColor)
+    }
+
+    init(title: Text, detail: Text, titleColor: Color? = nil) {
+        self.title = title
+        self.detail = detail
+        self.titleColor = titleColor
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            title.font(DiguesTypography.listRowTitle).foregroundStyle(titleColor ?? theme.list.primaryText)
+            detail.font(DiguesTypography.contactSubtitle).foregroundStyle(theme.list.secondaryText)
+        }
+    }
+}
+
+/// A row that opens a choice: its title and the current value in grey. `TabNavigationLink` adds the chevron.
+struct SettingsValueRow: View {
+    let title: LocalizedStringKey
+    let value: String
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+            Spacer(minLength: 8)
+            Text(value).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+        }
     }
 }
 

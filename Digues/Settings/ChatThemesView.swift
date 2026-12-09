@@ -17,26 +17,7 @@ struct ChatThemesView: View {
                 }
                 .listRowInsets(.init(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
-                AppearanceHeading(title: "Select a Theme")
-            }
-            Section {
-                VStack(alignment: .leading, spacing: 0) {
-                    AppearancePreviewCard()
-                    BaseThemePicker(
-                        presets: DiguesThemePreset.allCases.filter { $0.isDark == preset.isDark },
-                        selected: preset
-                    ) { appearance.settings.select($0, currentlyDark: colorScheme == .dark) }
-                    .padding(16)
-                }
-                .listRowInsets(EdgeInsets())
-                accentStrip
-                    .listRowInsets(EdgeInsets())
-            } header: {
-                AppearanceHeading(title: "Build Your Own Theme")
-            }
-            Section {
-                Button("Edit Current Theme", systemImage: "paintbrush") { begin(.edit) }
-                Button("Create a New Theme", systemImage: "plus") { begin(.create) }
+                Text("Themes")
             }
             if let saved = appearance.settings.savedStyles, !saved.isEmpty {
                 Section("My Themes") {
@@ -45,7 +26,7 @@ struct ChatThemesView: View {
                             appearance.settings.selectStyle(style.id)
                         } label: {
                             HStack {
-                                Text(style.name).foregroundStyle(theme.list.primaryText)
+                                Text(style.name).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                                 Spacer()
                                 if appearance.settings.currentStyleID == style.id { Image(systemName: "checkmark") }
                             }
@@ -63,6 +44,25 @@ struct ChatThemesView: View {
                         }
                     }
                 }
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 0) {
+                    AppearancePreviewCard()
+                    BaseThemePicker(
+                        presets: DiguesThemePreset.allCases.filter { $0.isDark == preset.isDark },
+                        selected: preset
+                    ) { appearance.settings.select($0, currentlyDark: colorScheme == .dark) }
+                    .padding(16)
+                }
+                .listRowInsets(EdgeInsets())
+                accentStrip
+                    .listRowInsets(EdgeInsets())
+                Button("Edit Colors", systemImage: "paintbrush") { begin(.edit) }
+                    .font(DiguesTypography.listRowTitle)
+                Button("New Theme", systemImage: "plus") { begin(.create) }
+                    .font(DiguesTypography.listRowTitle)
+            } header: {
+                Text("Custom Theme")
             }
         }
         .appearanceList(topInset: 14)

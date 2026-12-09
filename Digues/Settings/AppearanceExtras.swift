@@ -37,22 +37,30 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// Appearance's App Icon and Media Viewer sections; place inside a `List`.
+/// Appearance's Media Viewer, Tab Bar and App Icon sections; place inside a `List`.
 struct AppearanceExtrasSections: View {
     @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
+    @AppStorage(TabNavigationController.showsContactsKey) private var showsContactsTab = true
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        if UIApplication.shared.supportsAlternateIcons { AppIconSection() }
         Section {
-            Toggle("Tap to Show Next Media", isOn: $tapToShowNextMedia)
-                .tint(theme.list.switchOn)
+            Toggle(isOn: $tapToShowNextMedia) {
+                SettingsRowText("Tap Edges to Browse", detail: "Tap the left or right edge to see the next photo or video")
+            }
+            .tint(theme.list.switchOn)
         } header: {
-            AppearanceHeading(title: "Media Viewer")
-        } footer: {
-            Text("Tap near the left or right edge of a photo or video to move to the one beside it.")
-                .font(DiguesTypography.listSectionFooter)
+            Text("Media Viewer")
         }
+        Section {
+            Toggle(isOn: $showsContactsTab) {
+                SettingsRowText("Contacts Tab", detail: "Contacts are still there when you start a new chat")
+            }
+            .tint(theme.list.switchOn)
+        } header: {
+            Text("Tab Bar")
+        }
+        if UIApplication.shared.supportsAlternateIcons { AppIconSection() }
     }
 }
 
@@ -76,7 +84,7 @@ private struct AppIconSection: View {
             .padding(.vertical, 12)
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         } header: {
-            AppearanceHeading(title: "App Icon")
+            Text("App Icon")
         }
         .alert("App Icon", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }

@@ -45,26 +45,27 @@ struct NightModeSection: View {
         let settings = appearance.settings
         let mode = settings.autoNightMode
         Section {
-            Toggle(
-                "Night Mode",
-                isOn: Binding {
-                    mode == .disabled && settings.fixedTheme.isDark
-                } set: { on in
-                    appearance.updateNight { $0.setNightMode(on) }
-                }
-            )
-            .tint(theme.list.switchOn)
-            .disabled(mode != .disabled)
-            .foregroundStyle(mode == .disabled ? theme.list.primaryText : theme.list.secondaryText.opacity(0.65))
             TabNavigationLink {
                 AutoNightModeView()
             } label: {
-                Text("Auto-Night Mode")
-                Spacer(minLength: 8)
-                Text(mode.title).foregroundStyle(.secondary)
+                SettingsValueRow(title: "Auto-Night Mode", value: mode.title)
             }
+            // While Auto-Night Mode picks the theme, a manual switch would only show a state it can't change.
+            if mode == .disabled {
+                Toggle(
+                    isOn: Binding {
+                        settings.fixedTheme.isDark
+                    } set: { on in
+                        appearance.updateNight { $0.setNightMode(on) }
+                    }
+                ) {
+                    Text("Night Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                }
+                .tint(theme.list.switchOn)
+            }
+        } header: {
+            Text("Night Mode")
         }
-        .listRowInsets(.horizontal, 16)
     }
 }
 
@@ -85,7 +86,11 @@ struct AutoNightModeView: View {
             if mode == .scheduled {
                 Section {
                     DatePicker("From", selection: time(\.start), displayedComponents: .hourAndMinute)
+                        .font(DiguesTypography.listRowTitle)
                     DatePicker("To", selection: time(\.end), displayedComponents: .hourAndMinute)
+                        .font(DiguesTypography.listRowTitle)
+                } header: {
+                    Text("Schedule")
                 }
             }
             if mode == .automatic {
@@ -104,10 +109,10 @@ struct AutoNightModeView: View {
                         Image(systemName: "sun.max")
                     }
                 } header: {
-                    Text("Brightness Threshold")
+                    Text("Brightness")
                 } footer: {
                     Text(
-                        "The night theme shows while screen brightness is below \(threshold, format: .percent.precision(.fractionLength(0)))."
+                        "The night theme shows while screen brightness is below \(threshold, format: .percent.precision(.fractionLength(0)))"
                     )
                     .font(DiguesTypography.listSectionFooter)
                 }
@@ -121,7 +126,7 @@ struct AutoNightModeView: View {
                     .padding(16)
                     .listRowInsets(EdgeInsets())
                 } header: {
-                    AppearanceHeading(title: "Preferred Night Theme")
+                    Text("Night Theme")
                 }
             }
         }
@@ -133,15 +138,15 @@ struct AutoNightModeView: View {
         Button {
             appearance.updateNight { $0.setAutoNightMode(mode, currentlyDark: colorScheme == .dark) }
         } label: {
-            HStack(spacing: 16) {
+            HStack {
+                Text(mode.title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                Spacer()
                 // Always laid out, so choosing another row moves nothing.
                 Image(systemName: "checkmark")
-                    .fontWeight(.semibold)
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(theme.accent)
                     .opacity(isSelected ? 1 : 0)
                     .accessibilityHidden(true)
-                Text(mode.title).foregroundStyle(theme.list.primaryText)
-                Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
         }

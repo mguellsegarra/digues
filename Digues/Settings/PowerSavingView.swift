@@ -33,7 +33,7 @@ struct PowerSavingView: View {
             Section {
                 thresholdControl
             } header: {
-                AppearanceHeading(title: power.isActive ? "Power Saving Mode (On)" : "Power Saving Mode (Off)")
+                Text("Power Saving Mode")
             } footer: {
                 // The longest sentence reserves the height at any text size, so dragging never moves the switches below.
                 ZStack(alignment: .topLeading) {
@@ -44,25 +44,24 @@ struct PowerSavingView: View {
             }
             Section {
                 row(
-                    .autoplayVideos, "Autoplay Videos", detail: "Play a video as soon as you open it.", icon: "video.fill",
+                    .autoplayVideos, "Autoplay Videos", detail: "Play a video as soon as you open it", icon: "video.fill",
                     color: .red)
                 row(
-                    .autoplayGifs, "Autoplay GIFs", detail: "Play GIFs in chats and in GIF search.", icon: "photo.stack.fill",
+                    .autoplayGifs, "Autoplay GIFs", detail: "Play GIFs in chats and in GIF search", icon: "photo.stack.fill",
                     color: .orange)
                 row(
-                    .stickerAnimations, "Sticker Animations", detail: "Play animated stickers in chats.",
+                    .stickerAnimations, "Sticker Animations", detail: "Play animated stickers in chats",
                     icon: "face.smiling.inverse", color: .green)
                 row(
-                    .interfaceEffects, "Interface Effects", detail: "Animate spoilers, message menus and the composer.",
+                    .interfaceEffects, "Interface Effects", detail: "Spoilers, message menus and the composer",
                     icon: "sparkles", color: .cyan)
                 row(
-                    .preloadMedia, "Preload Media", detail: "Load link previews and nearby videos ahead of time.",
-                    icon: "photo.fill", color: .blue)
+                    .preloadMedia, "Preload Media", detail: "Link previews and nearby videos", icon: "photo.fill", color: .blue)
                 row(
-                    .backgroundUpdates, "Background Updates", detail: "Check for new messages less often when saving power.",
+                    .backgroundUpdates, "Background Updates", detail: "Check for new messages in the background",
                     icon: "clock.fill", color: .purple)
             } header: {
-                AppearanceHeading(title: "Resource-Intensive Processes")
+                Text("Battery-Heavy Features")
             }
         }
         .appearanceList()
@@ -72,7 +71,7 @@ struct PowerSavingView: View {
     private var thresholdControl: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text("Off")
+                Text("Never")
                     .foregroundStyle(theme.list.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
@@ -84,7 +83,7 @@ struct PowerSavingView: View {
                     }
                 }
                 .layoutPriority(1)
-                Text("On")
+                Text("Always")
                     .foregroundStyle(theme.list.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -113,14 +112,15 @@ struct PowerSavingView: View {
 
     private var thresholdExplanation: Text {
         switch power.threshold {
-        case ...0: Text("Resource-intensive processes are never disabled automatically.")
-        case 100...: Text("All resource-intensive processes are always disabled.")
+        case ...0: Text("Power saving never turns on by itself")
+        case 100...: Text("The features below are always off, and Background Updates check less often")
         default: belowExplanation(power.threshold)
         }
     }
 
+    // Background Updates stay on while saving power; they only check less often (`PowerSaving.refreshInterval`).
     private func belowExplanation(_ percent: Int) -> Text {
-        Text("Automatically disable all resource-intensive processes when your battery is below \(percent)%.")
+        Text("Turns off the features below when your battery is under \(percent)%, and Background Updates check less often")
     }
 
     private func row(
@@ -129,10 +129,7 @@ struct PowerSavingView: View {
         let paused = power.isActive && feature != .backgroundUpdates
         return Toggle(isOn: paused ? .constant(false) : $power[isOn: feature]) {
             Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                    Text(detail).font(DiguesTypography.contactSubtitle).foregroundStyle(theme.list.secondaryText)
-                }
+                SettingsRowText(title, detail: detail)
             } icon: {
                 SettingsIconBadge(systemName: icon, color: color)
             }

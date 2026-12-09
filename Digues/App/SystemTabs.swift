@@ -12,6 +12,7 @@ struct SystemTabs: UIViewControllerRepresentable {
     let otherProfilesUnread: Int
     @Environment(AppModel.self) private var model
     @Environment(AppearanceStore.self) private var appearance
+    @AppStorage(TabNavigationController.showsContactsKey) private var showsContacts = true
 
     func makeUIViewController(context: Context) -> TabNavigationController {
         let people = tab(
@@ -30,6 +31,7 @@ struct SystemTabs: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
+        tabs.showContactsTab(showsContacts)
         let theme = context.environment.diguesTheme
         tabs.view.tintColor = UIColor(theme.accent)
         tabs.showUnreadCount(
@@ -47,8 +49,11 @@ struct SystemTabs: UIViewControllerRepresentable {
 /// The tab controller is the first screen in the stack. Its bar is clipped and moves with the list,
 /// including while an interactive pop is held or cancelled. Each tab supplies its own navigation items.
 final class TabNavigationController: UINavigationController, UINavigationControllerDelegate, UITabBarControllerDelegate {
+    /// Off hides the Contacts tab; contacts stay reachable when starting a new chat.
+    static let showsContactsKey = "showsContactsTab"
     let tabs = UITabBarController()
     private let root = UIViewController()
+    private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
@@ -84,6 +89,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
+        self.contacts = contacts
         self.chats = chats
         self.settings = settings
         super.init(nibName: nil, bundle: nil)
@@ -192,6 +198,16 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         }
         settings.tabBarItem.accessibilityValue =
             otherProfiles > 0 ? String(localized: "\(otherProfiles) unread in other profiles") : nil
+    }
+
+    func showContactsTab(_ shown: Bool) {
+        let wanted = shown ? [contacts, chats, settings] : [chats, settings]
+        guard tabs.viewControllers != wanted else { return }
+        if !shown, tabs.selectedViewController === contacts {
+            tabs.selectedViewController = chats
+            root.title = chats.tabBarItem.title
+        }
+        tabs.setViewControllers(wanted, animated: false)
     }
 
     /// Every screen above the tab roots leaves now, without animation, so each runs what it does on leaving.

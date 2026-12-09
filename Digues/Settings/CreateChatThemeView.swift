@@ -27,6 +27,7 @@ struct CreateChatThemeView: View {
             List {
                 Section {
                     TextField("Theme Name", text: $name)
+                        .font(DiguesTypography.listRowTitle)
                         .focused($naming)
                         .textInputAutocapitalization(.words)
                         .submitLabel(.done)
@@ -36,7 +37,9 @@ struct CreateChatThemeView: View {
                         .environment(\.diguesTheme, palette)
                         .listRowInsets(EdgeInsets())
                     Button("Change Colors") { editingColors = true }
+                        .font(DiguesTypography.listRowTitle)
                     Button("Create from File…") { importing = true }
+                        .font(DiguesTypography.listRowTitle)
                 }
             }
             .appearanceList()

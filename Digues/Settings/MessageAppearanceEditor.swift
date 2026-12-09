@@ -66,11 +66,18 @@ struct MessageAppearanceEditor: View {
             } set: { follows in
                 draft.textSize = follows ? nil : shownTextSize
             }
+            .animation()
         )
         .font(DiguesTypography.listRowTitle)
         .foregroundStyle(theme.list.primaryText)
         .frame(minHeight: 52)
-        DiguesHairline()
+        if draft.textSize != nil {
+            DiguesHairline()
+            textSizeSlider
+        }
+    }
+
+    private var textSizeSlider: some View {
         HStack(spacing: 12) {
             Text(verbatim: "A").font(DiguesTypography.sizeSliderSmall).accessibilityHidden(true)
             Slider(
@@ -84,7 +91,6 @@ struct MessageAppearanceEditor: View {
                 Text("Text Size")
             }
             .accessibilityValue(MessageAppearance.points(shownTextSize))
-            .disabled(draft.textSize == nil)
             Text(verbatim: "A").font(DiguesTypography.sizeSliderLarge).accessibilityHidden(true)
         }
         .foregroundStyle(theme.list.secondaryText)

@@ -27,16 +27,17 @@ struct RelaysView: View {
                             }
                         }
                 }
+            } header: {
+                Text("Your Relays")
             } footer: {
-                Text("Your profile receives messages on each of these addresses. Swipe left to remove one.")
+                Text(
+                    store.canRemoveTransport
+                        ? "Messages reach you on each of these addresses. Swipe left to remove one"
+                        : "Messages reach you on each of these addresses")
             }
             Section {
-                Button(action: { Task { await store.discover() } }) {
-                    Text(store.discovery.title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
-                }
-                .disabled(store.discovery != .idle)
                 HStack {
-                    TextField("Custom server name", text: $customDomain)
+                    TextField("Custom server name", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
                         .font(DiguesTypography.listRowTitle)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -47,29 +48,40 @@ struct RelaysView: View {
                         .font(DiguesTypography.listRowTitle)
                         .disabled(trimmedCustomDomain.isEmpty || store.busyDomain != nil)
                 }
-                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
-                ForEach(store.candidates) { candidate in
-                    Button {
-                        pending = .add(candidate.domain)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(candidate.domain).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                                Text(candidate.note).font(DiguesTypography.listSectionFooter).foregroundStyle(
-                                    theme.list.secondaryText)
-                            }
-                            Spacer()
-                            if store.busyDomain == candidate.domain { ProgressView() }
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(store.busyDomain != nil)
+                Button(action: { Task { await store.discover() } }) {
+                    SettingsRowText(
+                        title: Text(store.discovery.title),
+                        detail: Text("Finds the relays your contacts use on all your profiles"),
+                        titleColor: theme.accent)
                 }
+                .disabled(store.discovery != .idle)
             } header: {
                 Text("Add Relay")
-            } footer: {
-                Text("Discover scans the contacts of all your profiles and lists the relays they use.")
+            }
+            if !store.candidates.isEmpty {
+                Section {
+                    ForEach(store.candidates) { candidate in
+                        Button {
+                            pending = .add(candidate.domain)
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(candidate.domain).font(DiguesTypography.listRowTitle).foregroundStyle(
+                                        theme.list.primaryText)
+                                    Text(candidate.note).font(DiguesTypography.listSectionFooter).foregroundStyle(
+                                        theme.list.secondaryText)
+                                }
+                                Spacer()
+                                if store.busyDomain == candidate.domain { ProgressView() }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(store.busyDomain != nil)
+                    }
+                } header: {
+                    Text("Public Relays")
+                }
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

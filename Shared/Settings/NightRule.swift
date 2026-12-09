@@ -1,16 +1,16 @@
 import SwiftUI
 
 enum AutoNightMode: CaseIterable, Identifiable {
-    case system, disabled, scheduled, automatic
+    case system, scheduled, automatic, disabled
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .system: String(localized: "Appearance.System", defaultValue: "System")
-        case .disabled: String(localized: "Disabled")
+        case .disabled: String(localized: "Off")
         case .scheduled: String(localized: "Scheduled")
-        case .automatic: String(localized: "Automatic")
+        case .automatic: String(localized: "By Brightness", comment: "Auto-Night Mode: follows the screen brightness")
         }
     }
 }
