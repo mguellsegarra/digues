@@ -15,6 +15,7 @@
 
 <p align="center">
   <a href="#meet-minai">Meet Minai</a> &nbsp; · &nbsp;
+  <a href="#about">About</a> &nbsp; · &nbsp;
   <a href="#download">Download</a> &nbsp; · &nbsp;
   <a href="#features">Features</a> &nbsp; · &nbsp;
   <a href="#privacy-and-security">Privacy</a> &nbsp; · &nbsp;
@@ -32,8 +33,6 @@
   </a>
 </p>
 
----
-
 <h3 align="center" id="meet-minai"><strong>Meet Minai</strong></h3>
 
 <p align="center">
@@ -49,23 +48,20 @@
   On iPhone, Minai is also available as an alternate app icon in <strong>Settings → Appearance</strong> (light and dark)
 </p>
 
----
+## About
 
-<h3 align="center">
-  Open-source, encrypted messaging does not have to look rough or feel dated
-</h3>
+**Open-source, encrypted messaging does not have to look rough or feel dated**
 
-<p align="center">
-  <strong>Digues brings <a href="https://delta.chat">Delta Chat</a> into a native iPhone and Mac interface with the layout, speed and visual polish people expect from a modern messenger</strong>
-</p>
+Digues brings [Delta Chat](https://delta.chat) into a native iPhone and Mac interface with the layout, speed and visual polish people expect from a modern messenger
 
-<p align="center">
-  The app is built around customization: themes, bubble corners, wallpapers, app icons, Auto-Night Mode, tabs, privacy rules and relays can all be configured to fit how you like to chat
-</p>
+The app is built around customization: themes, bubble corners, wallpapers, app icons, Auto-Night Mode, tabs, privacy rules and relays can all be configured to fit how you like to chat
 
-<p align="center">
-  Under the hood, Digues runs on <a href="https://github.com/mguellsegarra/chatmail-swift">chatmail-swift</a>, a Swift package wrapping <a href="https://github.com/chatmail/core">chatmail core</a> in-process over the same JSON-RPC API as <code>deltachat-rpc-server</code>. The iPhone app uses SwiftUI with a UIKit chat history (<code>UICollectionView</code>); the Mac app uses AppKit. Both share the same stores, models and localization layer. Product behaviour and the core model follow <a href="https://github.com/trufae/parla">Parla</a>, the GTK Delta Chat client
-</p>
+### ⚙️ Under the hood
+
+- Runs on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift), a Swift package that wraps [chatmail core](https://github.com/chatmail/core) in-process over the same JSON-RPC API as `deltachat-rpc-server`
+- The iPhone app uses SwiftUI with a UIKit chat history (`UICollectionView`); the Mac app uses AppKit
+- Both apps share the same stores, models and localization layer
+- Product behaviour and the core model follow [Parla](https://github.com/trufae/parla), the GTK Delta Chat client
 
 ## Features
 
