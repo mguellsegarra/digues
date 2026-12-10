@@ -29,6 +29,8 @@ final class RelaysStore {
     private let client: any CoreClient
     /// nil until the first successful read, so a failed read never looks like "no relays".
     private(set) var transports: [String]?
+    /// Connection and storage per address, from core's connectivity report; empty while IO is stopped.
+    private(set) var statuses: [String: RelayStatus] = [:]
     private(set) var discovered: [Candidate] = []
     private(set) var discovery = Discovery.idle
     /// The relay being added or the address being removed; one change at a time.
@@ -55,7 +57,16 @@ final class RelaysStore {
 
     private func load() async {
         do {
-            transports = try await client.listTransports(accountId: accountId).map(\.addr)
+            let addresses = try await client.listTransports(accountId: accountId).map(\.addr)
+            let html = try? await client.request("get_connectivity_html", [accountId], as: String.self)
+            transports = addresses
+            // Both lists come in transport id order; a failed report keeps the last statuses.
+            if let html {
+                let parsed = RelayStatus.parse(html)
+                statuses =
+                    parsed.count == addresses.count
+                    ? Dictionary(zip(addresses, parsed), uniquingKeysWith: { first, _ in first }) : [:]
+            }
         } catch {
             // The list keeps what it showed.
         }
@@ -124,5 +135,61 @@ final class RelaysStore {
                         ).characters))
             }
         discovery = .done(discovered.count)
+    }
+}
+
+/// One relay's entry in core's connectivity report (`get_connectivity_html`), the only API that exposes quota.
+struct RelayStatus: Equatable, Sendable {
+    enum Level: Equatable, Sendable {
+        case ok, warning, error
+
+        nonisolated init(color: Substring) {
+            switch color {
+            case "red": self = .error
+            case "yellow": self = .warning
+            default: self = .ok
+            }
+        }
+    }
+
+    var connection: Level?
+    /// Core's localized state, e.g. "Connected".
+    var state: String?
+    /// Core's localized usage, e.g. "57.56 MiB of 700 MiB used".
+    var usage: String?
+    var percent: Int?
+    var quotaLevel: Level?
+
+    /// The row's one line: a connected relay shows only its storage, anything else leads with the state.
+    var detail: String? {
+        let parts = connection == .ok && usage != nil ? [usage] : [state, usage]
+        let text = parts.compactMap(\.self).joined(separator: " · ")
+        return text.isEmpty ? nil : text
+    }
+
+    nonisolated static func parse(_ html: String) -> [RelayStatus] {
+        html.components(separatedBy: #"<li class="transport">"#).dropFirst().map { entry in
+            // The last relay's entry runs on into the outgoing section.
+            let entry = entry.components(separatedBy: "<h3>")[0]
+            var status = RelayStatus()
+            if let match = entry.firstMatch(of: /<span class="(\w+) dot"><\/span> <b>[^<]*<\/b> ([^<]*)<br/) {
+                status.connection = Level(color: match.1)
+                status.state = unescaped(String(match.2))
+            }
+            if let match = entry.firstMatch(
+                of: /<ul class="quota-list"><li>(.*?)<div class="bar"><div class="progress (\w+)"[^>]*>(\d+)%/)
+            {
+                status.usage = unescaped(String(match.1).replacing(/<[^>]+>/, with: ""))
+                status.quotaLevel = Level(color: match.2)
+                status.percent = Int(match.3)
+            }
+            return status
+        }
+    }
+
+    private nonisolated static func unescaped(_ text: String) -> String {
+        text.replacing("&lt;", with: "<").replacing("&gt;", with: ">").replacing("&quot;", with: "\"")
+            .replacing("&#39;", with: "'").replacing("&#x27;", with: "'").replacing("&amp;", with: "&")
+            .trimmingCharacters(in: .whitespaces)
     }
 }

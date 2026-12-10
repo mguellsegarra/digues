@@ -24,7 +24,7 @@ struct SystemTabs: UIViewControllerRepresentable {
             root: ChatListView(session: session, store: chats, contacts: contacts))
         let settings = tab(
             String(localized: "Settings"), image: "gear", router: TabRouter(model: model, appearance: appearance),
-            root: SettingsView(client: session.client, accountId: chats.accountId, profile: $profile))
+            root: SettingsView(client: session.client, accountId: chats.accountId, events: session.events, profile: $profile))
         let tabs = TabNavigationController(contacts: people, chats: messages, settings: settings)
         model.screens.tabs = tabs
         return tabs

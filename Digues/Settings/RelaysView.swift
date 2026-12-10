@@ -8,8 +8,10 @@ struct RelaysView: View {
     @Environment(\.diguesTheme) private var theme
     @State private var customDomain = ""
     @State private var pending: Pending?
+    private let events: EventDispatcher
 
-    init(client: RPCClient, accountId: Int) {
+    init(client: RPCClient, accountId: Int, events: EventDispatcher) {
+        self.events = events
         _store = State(initialValue: RelaysStore(client: client, accountId: accountId))
     }
 
@@ -17,9 +19,7 @@ struct RelaysView: View {
         List {
             Section {
                 ForEach(store.transports ?? [], id: \.self) { address in
-                    Text(address)
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
+                    RelayRow(address: address, status: store.statuses[address])
                         .swipeActions {
                             // Core refuses to remove the last relay.
                             if store.canRemoveTransport {
@@ -91,6 +91,9 @@ struct RelaysView: View {
         .navigationTitle("Relays")
         .navigationBarTitleDisplayMode(.inline)
         .task { await store.reload() }
+        .coreEvents(events) { [store] event in
+            if event.contextId == store.accountId, event.kind == .connectivityChanged { Task { await store.reload() } }
+        }
         .alert(
             pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
             presenting: pending
@@ -122,6 +125,66 @@ struct RelaysView: View {
         let domain = trimmedCustomDomain
         guard !domain.isEmpty, store.busyDomain == nil else { return }
         pending = .add(domain)
+    }
+}
+
+/// A relay address with a connection dot in front, its one status line underneath and a storage ring at the end.
+private struct RelayRow: View {
+    let address: String
+    let status: RelayStatus?
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                // A symbol in the address's font stays on its cap height at every text size; grey until core reports.
+                Image(systemName: "circlebadge.fill")
+                    .font(DiguesTypography.listRowTitle)
+                    .imageScale(.small)
+                    .foregroundStyle(status?.connection.map(color) ?? theme.list.switchOff)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(address)
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                    if let detail = status?.detail {
+                        // Core localizes it.
+                        Text(verbatim: detail)
+                            .font(DiguesTypography.listSectionFooter)
+                            .foregroundStyle(theme.list.secondaryText)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            if let percent = status?.percent {
+                ZStack {
+                    Circle().strokeBorder(theme.list.switchOff, lineWidth: Self.ringWidth)
+                    Circle().inset(by: Self.ringWidth / 2)
+                        .trim(from: 0, to: Double(min(percent, 100)) / 100)
+                        .stroke(ringColor, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                }
+                .frame(width: 28, height: 28)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: address))
+        .accessibilityValue(Text(verbatim: [status?.state, status?.usage].compactMap(\.self).joined(separator: ", ")))
+    }
+
+    private static let ringWidth: CGFloat = 4
+
+    /// Neutral while there is room, so only a relay that is filling up draws the eye.
+    private var ringColor: Color {
+        guard let level = status?.quotaLevel, level != .ok else { return theme.list.primaryText }
+        return color(level)
+    }
+
+    private func color(_ level: RelayStatus.Level) -> Color {
+        switch level {
+        case .ok: .green
+        case .warning: .orange
+        case .error: .red
+        }
     }
 }
 

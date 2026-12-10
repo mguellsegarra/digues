@@ -7,6 +7,7 @@ import SwiftUI
 struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
+    let events: EventDispatcher
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Binding var profile: SettingsProfile
@@ -167,7 +168,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Backup", icon: "externaldrive.fill", color: .orange)
             }
             TabNavigationLink {
-                RelaysView(client: client, accountId: accountId)
+                RelaysView(client: client, accountId: accountId, events: events)
             } label: {
                 SettingsRow(
                     title: "Relays", icon: "server.rack", color: .teal, detail: profile.relayCount.map { $0.formatted() })

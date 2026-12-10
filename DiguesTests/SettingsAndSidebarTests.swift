@@ -111,6 +111,13 @@ struct SettingsAndSidebarTests {
         await store.reload()
         #expect(store.transports == ["me@nine.testrun.org", "me@custom.example"])
         #expect(store.canRemoveTransport)
+        #expect(
+            store.statuses["me@nine.testrun.org"]
+                == RelayStatus(
+                    connection: .ok, state: "Connected", usage: "57.56 MiB of 700 MiB used", percent: 8, quotaLevel: .ok))
+        #expect(store.statuses["me@custom.example"] == RelayStatus(connection: .warning, state: "Connecting&more"))
+        #expect(store.statuses["me@nine.testrun.org"]?.detail == "57.56 MiB of 700 MiB used")
+        #expect(store.statuses["me@custom.example"]?.detail == "Connecting&more")
         #expect(!store.candidates.contains { $0.domain == "nine.testrun.org" })
 
         await store.discover()
@@ -225,6 +232,15 @@ private struct RecordedCall: Sendable {
 }
 
 private actor SettingsSpyCore: CoreClient {
+    /// Core's report shape: a relay with storage quota, one still connecting, then the outgoing section.
+    static let connectivityHTML = """
+        <html><body><h3>Incoming messages</h3><ul><li class="transport"><span class="green dot"></span> <b>nine.testrun.org:</b> \
+        Connected<br /><ul class="quota-list"><li>57.56 MiB of 700 MiB used<div class="bar"><div class="progress grey" \
+        style="width: 8%">8%</div></div></li></ul></li><li class="transport"><span class="yellow dot"></span> \
+        <b>custom.example:</b> Connecting&amp;more<br /></li></ul><h3>Outgoing messages</h3><ul><li>\
+        <span class="green dot"></span> Last message sent</li></ul></body></html>
+        """
+
     private var configValues: [String: String]
     private let failingConfigKeys: Set<String>
     private let failTransports: Bool
@@ -289,6 +305,8 @@ private actor SettingsSpyCore: CoreClient {
                 "["
                 + transports.map { "{\"addr\":\(Self.jsonString($0))}" }.joined(separator: ",")
                 + "]"
+        case "get_connectivity_html":
+            json = Self.jsonString(Self.connectivityHTML)
         case "get_all_account_ids":
             json = "[1]"
         case "is_configured":
