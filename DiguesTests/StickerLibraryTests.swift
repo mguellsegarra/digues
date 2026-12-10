@@ -84,7 +84,7 @@ struct StickerLibraryTests {
         return defaults
     }
 
-    @Test func packOrderFollowsDragsAndSentStickersOnceThePanelReopens() async throws {
+    @Test func packOrderFollowsDragsAndSendingNeverReordersIt() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
         let directory = root.appending(path: "Stickers")
@@ -105,20 +105,19 @@ struct StickerLibraryTests {
         #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
         #expect(library.recentStickers.isEmpty)
         library.applyStoredOrder()
-        #expect(library.packs.map(\.name) == ["Cats", "Bees", "Ants"])
+        #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
         #expect(library.recentStickers == [cat])
 
-        defaults.set(false, forKey: StickerLibrary.dynamicOrderKey)
         library.noteSent(try #require(library.packs[2].stickers.first))
         library.applyStoredOrder()
-        #expect(library.packs.map(\.name) == ["Cats", "Bees", "Ants"])
+        #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
         #expect(library.recentStickers.map(\.pack) == ["Ants", "Cats"])
 
         // A new pack goes last; a fresh library reads the same order back.
         try Data([1]).write(to: directory.appending(path: "Aardvarks____d.png"))
         let reopened = StickerLibrary(directory: directory, defaults: defaults)
         await reopened.reload().value
-        #expect(reopened.packs.map(\.name) == ["Cats", "Bees", "Ants", "Aardvarks"])
+        #expect(reopened.packs.map(\.name) == ["Bees", "Cats", "Ants", "Aardvarks"])
     }
 
     @Test func recentStickersBelongToTheSelectedProfileWhilePacksStayShared() async throws {
@@ -137,6 +136,7 @@ struct StickerLibraryTests {
         library.select(accountId: 2)
         #expect(library.recentStickers.isEmpty)
         library.noteSent(bee)
+        library.movePacks(fromOffsets: [1], toOffset: 0)
         library.applyStoredOrder()
         #expect(library.recentStickers == [bee])
         #expect(library.packs.map(\.name) == ["Bees", "Ants"])

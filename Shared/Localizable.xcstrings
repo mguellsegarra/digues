@@ -90666,100 +90666,6 @@
         }
       }
     },
-    "Packs you use move to the top" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Els paquets que fas servir pugen al capdamunt"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Genutzte Pakete rücken nach oben"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los paquetes que usas suben al principio"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Erabiltzen dituzun paketeak goialdera igotzen dira"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les packs que tu utilises remontent en haut"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os paquetes que usas soben ao principio"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I pacchetti che usi salgono in cima"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使ったパックが上に移動します"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "사용한 팩이 맨 위로 올라갑니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es paquets qu’utilizes pugen ath capdamunt"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os pacotes que usas passam para o topo"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pachetele pe care le folosești ajung primele"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Наборы, которыми ты пользуешься, поднимаются вверх"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Набори, якими ти користуєшся, піднімаються вгору"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你使用的贴纸包会移到最前面"
-          }
-        }
-      }
-    },
     "Power saving never turns on by itself" : {
       "localizations" : {
         "ca" : {
@@ -90944,100 +90850,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "公共中继服务器"
-          }
-        }
-      }
-    },
-    "Recent Packs First" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paquets recents primer"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zuletzt genutzte zuerst"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paquetes recientes primero"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azken paketeak lehenik"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Packs récents en premier"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paquetes recentes primeiro"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pacchetti recenti prima"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近のパックを先頭に"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "최근 팩 우선"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paquets recents prumèr"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pacotes recentes primeiro"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pachete recente primele"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сначала недавние наборы"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Спочатку нещодавні набори"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最近贴纸包优先"
           }
         }
       }
@@ -95375,6 +95187,12 @@
             "value" : "D’aquí ve «Digues». Jo soc la Minai."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Und dass Digues auf Katalanisch „sag“ heißt."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -95387,22 +95205,16 @@
             "value" : "Eta Digues katalanez «esan» dela."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E que Digues significa «di» en catalán."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "E que Digues vòl dire «digas» en catalan."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Et que Digues veut dire « dis » en catalan."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E que Digues significa «di» en catalán."
           }
         },
         "it" : {
@@ -95411,10 +95223,22 @@
             "value" : "E che Digues in catalano vuol dire «di’»."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Și că Digues înseamnă „spune” în catalană."
+            "value" : "それと、Digues はカタルーニャ語で「言って」。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "그리고 Digues는 카탈루냐어로 “말해”라는 뜻이야."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "E que Digues vòl dire «digas» en catalan."
           }
         },
         "pt" : {
@@ -95423,28 +95247,10 @@
             "value" : "E que Digues quer dizer «diz» em catalão."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Und dass Digues auf Katalanisch „sag“ heißt."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "还有，Digues 在加泰罗尼亚语里是“说吧”。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "それと、Digues はカタルーニャ語で「言って」。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "І що Digues каталанською — «скажи»."
+            "value" : "Și că Digues înseamnă „spune” în catalană."
           }
         },
         "ru" : {
@@ -95453,10 +95259,16 @@
             "value" : "И что Digues по-каталански значит «скажи»."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "그리고 Digues는 카탈루냐어로 “말해”라는 뜻이야."
+            "value" : "І що Digues каталанською — «скажи»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还有，Digues 在加泰罗尼亚语里是“说吧”。"
           }
         }
       }
@@ -95467,6 +95279,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Que som minairons, follets del Pirineu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sag, wir sind Minairons, Kobolde der Pyrenäen."
           }
         },
         "es" : {
@@ -95481,22 +95299,16 @@
             "value" : "Esan minairoiak garela, Pirinioetako iratxoak."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Di que somos minairons, trasnos dos Pireneos."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digas que sèm de minairons, fadets dels Pirenèus."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dis qu’on est des minairons, lutins des Pyrénées."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Di que somos minairons, trasnos dos Pireneos."
           }
         },
         "it" : {
@@ -95505,10 +95317,22 @@
             "value" : "Di’ che siamo minairons, folletti dei Pirenei."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spune că suntem minaironi, spiriduși din Pirinei."
+            "value" : "わたしたちはミナイロン、ピレネーの妖精だって言って。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "우리는 미나이론, 피레네의 요정이라고 말해."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digas que sèm de minairons, fadets dels Pirenèus."
           }
         },
         "pt" : {
@@ -95517,28 +95341,10 @@
             "value" : "Diz que somos minairons, duendes dos Pirenéus."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sag, wir sind Minairons, Kobolde der Pyrenäen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "就说我们是 minairons，比利牛斯山的小精灵。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "わたしたちはミナイロン、ピレネーの妖精だって言って。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Скажи, що ми мінайрони, ельфи з Піренеїв."
+            "value" : "Spune că suntem minaironi, spiriduși din Pirinei."
           }
         },
         "ru" : {
@@ -95547,10 +95353,16 @@
             "value" : "Скажи, что мы минайроны, эльфы из Пиренеев."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "우리는 미나이론, 피레네의 요정이라고 말해."
+            "value" : "Скажи, що ми мінайрони, ельфи з Піренеїв."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "就说我们是 minairons，比利牛斯山的小精灵。"
           }
         }
       }
@@ -95561,6 +95373,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Què farem, què direm?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Was machen wir, was sagen wir?"
           }
         },
         "es" : {
@@ -95575,22 +95393,16 @@
             "value" : "Zer egingo dugu, zer esango dugu?"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Que faremos, que diremos?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qué farem, qué direm?"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Que ferons-nous, que dirons-nous ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Que faremos, que diremos?"
           }
         },
         "it" : {
@@ -95599,10 +95411,22 @@
             "value" : "Che faremo, che diremo?"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce vom face, ce vom spune?"
+            "value" : "何をしよう、何を話そう？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "뭘 할까, 뭘 말할까?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qué farem, qué direm?"
           }
         },
         "pt" : {
@@ -95611,28 +95435,10 @@
             "value" : "Que faremos, que diremos?"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Was machen wir, was sagen wir?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "我们做什么，说什么？"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "何をしよう、何を話そう？"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Що робитимем, що казатимем?"
+            "value" : "Ce vom face, ce vom spune?"
           }
         },
         "ru" : {
@@ -95641,10 +95447,16 @@
             "value" : "Что будем делать, что будем говорить?"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "뭘 할까, 뭘 말할까?"
+            "value" : "Що робитимем, що казатимем?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "我们做什么，说什么？"
           }
         }
       }

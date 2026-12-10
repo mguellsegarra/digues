@@ -61,8 +61,6 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     static let seededFilesKey = "stickerSeededFiles"
     /// Where the selected profile's recents are stored; the bare key until a profile is selected.
     @ObservationIgnored private var recentKey = StickerLibrary.recentKey
-    /// Settings → Stickers and Emoji → Dynamic Pack Order: sending a sticker moves its pack to the top. On by default.
-    static let dynamicOrderKey = "stickerDynamicPackOrder"
     static let recentLimit = 20
 
     init(directory: URL, defaults: UserDefaults = .standard, bundledDirectory: URL? = nil) {
@@ -93,16 +91,12 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     private var storedOrder: [String] { defaults.stringArray(forKey: Self.orderKey) ?? [] }
 
-    /// Remembers a sent sticker and, with Dynamic Pack Order on, moves its pack to the top. Both show the next time the
-    /// panel opens (`applyStoredOrder`), so the grid never moves under the finger.
+    /// Remembers a sent sticker. It shows the next time the panel opens (`applyStoredOrder`), so the grid never moves
+    /// under the finger. The pack order stays the one set in Settings.
     func noteSent(_ sticker: Sticker) {
         let stored = defaults.stringArray(forKey: recentKey) ?? []
         let recent = [sticker.fileName] + stored.filter { $0 != sticker.fileName }
         defaults.set(Array(recent.prefix(Self.recentLimit)), forKey: recentKey)
-        if defaults.object(forKey: Self.dynamicOrderKey) as? Bool ?? true {
-            let names = storedOrder.isEmpty ? packs.map(\.name) : storedOrder
-            defaults.set([sticker.pack] + names.filter { $0 != sticker.pack }, forKey: Self.orderKey)
-        }
     }
 
     /// Publishes what `noteSent` stored; synchronous, so the panel's first frame already has it.

@@ -1,12 +1,11 @@
 import SwiftUI
 
-/// Settings → Stickers and GIFs, also opened as a sheet from the composer panel's settings button: large emoji, pack
-/// order, sticker packs on this iPhone (which Edit selects, reorders, deletes and shares), and GIF search keys.
+/// Settings → Stickers and GIFs, also opened as a sheet from the composer panel's settings button: large emoji,
+/// sticker packs on this iPhone (which Edit selects, reorders, deletes and shares), and GIF search keys.
 struct StickerSettingsView: View {
     /// In the panel's sheet: a close button, and packs open inside the sheet.
     var isSheet = false
     @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
-    @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
     @State private var klipyKey = PrivacyPreferences.klipyKey()
     @State private var giphyKey = PrivacyPreferences.giphyKey()
     @State private var keySaveFailed = false
@@ -29,10 +28,6 @@ struct StickerSettingsView: View {
             Section {
                 Toggle(isOn: $largeEmoji) {
                     SettingsRowText("Large Emoji", detail: "Show emoji-only messages bigger")
-                }
-                .tint(theme.list.switchOn)
-                Toggle(isOn: $dynamicOrder) {
-                    SettingsRowText("Recent Packs First", detail: "Packs you use move to the top")
                 }
                 .tint(theme.list.switchOn)
             }

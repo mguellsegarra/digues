@@ -269,8 +269,8 @@ struct PanelSectionStrip<Icon: View>: View {
     }
 }
 
-/// Recently used stickers, each pack, then the stickers seen in chats, five a row. A tap sends; a long press previews
-/// with Send, and Remove for kept ones.
+/// Recently used stickers, each pack in Settings' order, then the stickers seen in chats, five a row. A tap sends; a
+/// long press previews with Send, and Remove for kept ones.
 struct StickerPage: View {
     var addingToPhoto = false
     let chatStickers: [String]
@@ -309,26 +309,9 @@ struct StickerPage: View {
                         let matches = library.packs.flatMap(\.stickers).filter { EmojiCatalog.matches($0.emoji, mood) }
                         grid(matches)
                     } else {
-                        if !library.recentStickers.isEmpty {
-                            VStack(spacing: 0) {
-                                PanelSectionHeader(title: Text("Recently Used")) { library.clearRecent() }
-                                grid(library.recentStickers)
-                            }
-                            .id(Self.recentID)
-                        }
-                        ForEach(library.packs) { pack in
-                            VStack(spacing: 0) {
-                                PanelSectionHeader(title: Text(verbatim: pack.name))
-                                grid(pack.stickers)
-                            }
-                            .id(Self.packID(pack.name))
-                        }
-                        if !chatStickers.isEmpty {
-                            VStack(spacing: 0) {
-                                PanelSectionHeader(title: Text("From Chats"))
-                                chatGrid
-                            }
-                            .id(Self.chatsID)
+                        // One ForEach over the strip's ids: a lazy stack only finds unbuilt rows by ForEach identity.
+                        ForEach(ids, id: \.self) { id in
+                            section(id)
                         }
                     }
                     if library.packs.isEmpty, chatStickers.isEmpty {
@@ -346,6 +329,21 @@ struct StickerPage: View {
             .scrollIndicators(.hidden)
         }
         .onAppear { library.applyStoredOrder() }
+    }
+
+    private func section(_ id: String) -> some View {
+        VStack(spacing: 0) {
+            if id == Self.recentID {
+                PanelSectionHeader(title: Text("Recently Used")) { library.clearRecent() }
+                grid(library.recentStickers)
+            } else if id == Self.chatsID {
+                PanelSectionHeader(title: Text("From Chats"))
+                chatGrid
+            } else if let pack = library.packs.first(where: { Self.packID($0.name) == id }) {
+                PanelSectionHeader(title: Text(verbatim: pack.name))
+                grid(pack.stickers)
+            }
+        }
     }
 
     private func select(_ id: String) {
