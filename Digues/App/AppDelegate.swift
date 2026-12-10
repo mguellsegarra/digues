@@ -1,9 +1,10 @@
 import UIKit
 
-/// Receives the APNs token and hands its Web Push form to the core.
+/// Receives the APNs token, hands its Web Push form to the core and answers the bridge's heartbeats.
 final class AppDelegate: NSObject, UIApplicationDelegate {
     var model: AppModel?
     private var pushToken: String?
+    private var registeredForHeartbeats = false
 
     func application(
         _ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
@@ -22,5 +23,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func applyPushToken() {
         guard let pushToken, let session = model?.session else { return }
         session.setPushDeviceToken(pushToken)
+        guard !registeredForHeartbeats else { return }
+        registeredForHeartbeats = true
+        Task { await PushToken.registerForHeartbeats(pushToken) }
+    }
+
+    /// A heartbeat: fetch like a background refresh, so servers without push still bring new messages.
+    func application(
+        _ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]
+    ) async -> UIBackgroundFetchResult {
+        guard application.applicationState != .active, let model else { return .noData }
+        await model.backgroundRefresh()
+        return .newData
     }
 }

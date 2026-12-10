@@ -39,6 +39,17 @@ enum PushToken {
         return "webpush:\(bridgeURL)\(base64URL(path))|\(base64URL(receiver))|\(base64URL(auth))"
     }
 
+    /// Lets the bridge send heartbeats to this device. It sees the device's IP; the token arrives sealed as in the push URL.
+    static func registerForHeartbeats(_ webPushToken: String) async {
+        let prefix = "webpush:" + bridgeURL
+        guard webPushToken.hasPrefix(prefix), let url = URL(string: bridgeURL + "register") else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.httpBody = Data(webPushToken.dropFirst(prefix.count).prefix { $0 != "|" }.utf8)
+        // Without it the device only misses heartbeats; the next launch registers again.
+        _ = try? await URLSession.shared.data(for: request)
+    }
+
     static func base64URL(_ data: Data) -> String {
         data.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")

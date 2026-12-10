@@ -3,6 +3,14 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
 
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "digues-push"
+database_id = "e107d497-1569-48e1-8549-10c4aecd1395"
+
 [vars]
 APNS_TEAM_ID = "6626TRP9F2"
 APNS_TOPIC = "dev.ondori.Digues"

@@ -60,10 +60,63 @@ async function apnsJwt(env) {
     return cachedJwt.jwt;
 }
 
+const ALERT = { aps: { alert: { "loc-key": "New message" }, sound: "default", "mutable-content": 1 } };
+const WAKE = { aps: { "content-available": 1 } };
+export const BUCKETS = 30; // Each device gets a heartbeat every 30 minutes.
+// shortcut: the free plan allows 50 outgoing fetches per run, so at most 1500 devices get heartbeats; raise on Workers Paid.
+export const PER_RUN = 50;
+
+// Returns "sent", "dead" (APNs says the token is gone) or "error".
+async function sendAPNs(env, device, payload) {
+    const host = device.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
+    const wake = payload === WAKE;
+    const res = await fetch(`https://${host}/3/device/${device.token}`, {
+        method: "POST",
+        headers: {
+            authorization: `bearer ${await apnsJwt(env)}`,
+            "apns-topic": env.APNS_TOPIC,
+            "apns-push-type": wake ? "background" : "alert",
+            "apns-priority": wake ? "5" : "10",
+        },
+        body: JSON.stringify(payload),
+    });
+    if (res.ok) return "sent";
+    const reason = await res.text();
+    console.log("apns", res.status, reason);
+    return res.status === 410 || reason.includes("BadDeviceToken") ? "dead" : "error";
+}
+
+// Silent pushes to this minute's bucket, so the app fetches mail from servers without push.
+export async function heartbeat(env, now = Date.now()) {
+    const bucket = Math.floor(now / 60000) % BUCKETS;
+    const { results } = await env.DB.prepare(
+        "SELECT token, sandbox FROM devices WHERE bucket = ? ORDER BY random() LIMIT ?").bind(bucket, PER_RUN).all();
+    await Promise.all(results.map(async (row) => {
+        const device = { token: row.token, sandbox: row.sandbox === 1 };
+        if ((await sendAPNs(env, device, WAKE)) === "dead") {
+            await env.DB.prepare("DELETE FROM devices WHERE token = ?").bind(row.token).run();
+        }
+    }));
+}
+
+async function register(request, env) {
+    let device;
+    try {
+        device = await decryptToken((await request.text()).trim(), JSON.parse(env.BRIDGE_PRIVATE_JWK));
+    } catch {
+        return new Response("bad token", { status: 400 });
+    }
+    // A token keeps its bucket, so re-registering on every launch doesn't shift its heartbeat.
+    await env.DB.prepare("INSERT INTO devices (token, sandbox, bucket) VALUES (?, ?, ?) ON CONFLICT (token) DO NOTHING")
+        .bind(device.token, device.sandbox ? 1 : 0, Math.floor(Math.random() * BUCKETS)).run();
+    return new Response(null, { status: 204 });
+}
+
 export default {
     async fetch(request, env) {
         const url = new URL(request.url);
         if (request.method !== "POST") return new Response("Digues push bridge\n");
+        if (url.pathname === "/register") return register(request, env);
         if (!(await checkVapid(request.headers.get("authorization"), env.NOTIFIERS_VAPID_KEY, url.origin))) {
             // The key notifiers signs with is only in its startup log; this is how we learn it.
             console.log("vapid rejected", /k=([^,\s]+)/.exec(request.headers.get("authorization") ?? "")?.[1]);
@@ -77,23 +130,13 @@ export default {
             // 404 makes notifiers answer 410, so the relay forgets this token.
             return new Response("unknown token", { status: 404 });
         }
+        const result = await sendAPNs(env, device, ALERT);
+        if (result === "sent") return new Response(null, { status: 201 });
+        // The token is dead: 404 lets the relay drop it.
+        return result === "dead" ? new Response("gone", { status: 404 }) : new Response("apns error", { status: 502 });
+    },
 
-        const host = device.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-        const res = await fetch(`https://${host}/3/device/${device.token}`, {
-            method: "POST",
-            headers: {
-                authorization: `bearer ${await apnsJwt(env)}`,
-                "apns-topic": env.APNS_TOPIC,
-                "apns-push-type": "alert",
-                "apns-priority": "10",
-            },
-            body: JSON.stringify({ aps: { alert: { "loc-key": "New message" }, sound: "default", "mutable-content": 1 } }),
-        });
-        if (res.ok) return new Response(null, { status: 201 });
-        const reason = await res.text();
-        console.log("apns", res.status, reason);
-        // 400 BadDeviceToken and 410 Unregistered: the token is dead, let the relay drop it.
-        if (res.status === 410 || reason.includes("BadDeviceToken")) return new Response("gone", { status: 404 });
-        return new Response("apns error", { status: 502 });
+    async scheduled(_controller, env, ctx) {
+        ctx.waitUntil(heartbeat(env));
     },
 };

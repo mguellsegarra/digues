@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { b64urlEncode, checkVapid, decryptToken } from "../src/index.js";
+import { b64urlEncode, BUCKETS, checkVapid, decryptToken, heartbeat } from "../src/index.js";
 
 const te = new TextEncoder();
 const ecdh = { name: "ECDH", namedCurve: "P-256" };
@@ -46,4 +46,37 @@ test("accepts only a valid VAPID header from the expected key", async () => {
     assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, "https://evil.example", 1000), false);
     assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, origin, 3000), false);
     assert.equal(await checkVapid(null, k, origin, 1000), false);
+});
+
+test("heartbeat wakes this minute's bucket and forgets dead tokens", async () => {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const pem = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    const queries = [];
+    const db = {
+        prepare: (sql) => ({
+            bind: (...args) => ({
+                all: async () => {
+                    queries.push([sql, args]);
+                    return { results: [{ token: "aa", sandbox: 1 }, { token: "bb", sandbox: 0 }] };
+                },
+                run: async () => queries.push([sql, args]),
+            }),
+        }),
+    };
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+        sent.push([url, init.headers["apns-push-type"], init.body]);
+        return url.endsWith("/bb") ? new Response('{"reason":"Unregistered"}', { status: 410 }) : new Response(null, { status: 200 });
+    };
+    try {
+        await heartbeat({ DB: db, APNS_KEY: pem, APNS_KEY_ID: "K", APNS_TEAM_ID: "T", APNS_TOPIC: "dev.ondori.Digues" }, 7 * 60000);
+    } finally {
+        globalThis.fetch = realFetch;
+    }
+    assert.equal(queries[0][1][0], 7 % BUCKETS);
+    assert.deepEqual(sent.map(([url]) => url).sort(), [
+        "https://api.push.apple.com/3/device/bb", "https://api.sandbox.push.apple.com/3/device/aa"]);
+    assert.ok(sent.every(([, type, body]) => type === "background" && body === '{"aps":{"content-available":1}}'));
+    assert.deepEqual(queries.slice(1), [["DELETE FROM devices WHERE token = ?", ["bb"]]]);
 });
