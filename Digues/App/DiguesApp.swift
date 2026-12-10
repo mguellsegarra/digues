@@ -3,7 +3,7 @@ import SwiftUI
 @main
 struct DiguesApp: App {
     @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
-    @State private var model = AppModel()
+    private var model: AppModel { appDelegate.model }
     @State private var appearance = AppearanceStore()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -20,16 +20,12 @@ struct DiguesApp: App {
                         Task { try? await client.maybeNetwork() }
                         return true
                     }
+                    MessageNotification.recordAppLanguage()
                     await AttachmentExport.sweep()
                     await appearance.prepareWallpapers()
-                    appDelegate.model = model
                     await model.start()
-                    appDelegate.applyPushToken()
                     guard case .ready = model.phase else { return }
-                    // The first message would otherwise initialize the link and phone number detector during layout.
-                    await Task.detached(priority: .utility) {
-                        _ = MessageLinks.matches(in: "Hello")
-                    }.value
+                    await Self.warmLinkDetector()
                 }
                 // initial: a launch straight into the foreground has no later change to report.
                 .onChange(of: scenePhase, initial: true) { _, phase in
@@ -38,5 +34,10 @@ struct DiguesApp: App {
                 }
         }
         .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { await model.backgroundRefresh() }
+    }
+
+    /// The first message would otherwise initialize the link and phone number detector during layout.
+    @concurrent private static func warmLinkDetector() async {
+        _ = MessageLinks.matches(in: "Hello")
     }
 }

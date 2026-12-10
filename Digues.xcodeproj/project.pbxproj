@@ -19,6 +19,7 @@
 		C10000000000000000000113 /* ShareSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000023 /* ShareSuggestions.swift */; };
 		C10000000000000000000114 /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000024 /* ShareHandoff.swift */; };
 		D10000000000000000000111 /* ShareHandoff.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000024 /* ShareHandoff.swift */; };
+		D1000000000000000000011C /* ShareSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000023 /* ShareSuggestions.swift */; };
 		D10000000000000000000112 /* MessageNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000021 /* MessageNotification.swift */; };
 		D10000000000000000000113 /* CoreIOLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* CoreIOLock.swift */; };
 		D10000000000000000000114 /* PrivacyPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000023 /* PrivacyPreferences.swift */; };
@@ -515,6 +516,7 @@
 			files = (
 				D10000000000000000000111 /* ShareHandoff.swift in Sources */,
 				D10000000000000000000112 /* MessageNotification.swift in Sources */,
+				D1000000000000000000011C /* ShareSuggestions.swift in Sources */,
 				D10000000000000000000113 /* CoreIOLock.swift in Sources */,
 				D10000000000000000000114 /* PrivacyPreferences.swift in Sources */,
 				D10000000000000000000115 /* SyncPause.swift in Sources */,

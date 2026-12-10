@@ -26,6 +26,8 @@ final class FakeChatCore: CoreClient {
         var texts: [Int: String] = [:]
         var summaries: [Int: String] = [:]
         var holds: Set<String> = []
+        var muted: Set<Int> = []
+        var fresh: [Int: Int] = [:]
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
 
@@ -51,6 +53,9 @@ final class FakeChatCore: CoreClient {
             $0.summaries[id] = summary
         }
     }
+    /// Banners skip a muted chat and one with nothing fresh left (read elsewhere); others hold one fresh message.
+    func setMuted(_ chatId: Int) { state.withLock { _ = $0.muted.insert(chatId) } }
+    func setFresh(_ chatId: Int, _ count: Int) { state.withLock { $0.fresh[chatId] = count } }
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
@@ -124,6 +129,17 @@ final class FakeChatCore: CoreClient {
             json = Self.jsonString(summary)
         case "get_pinned_messages":
             json = "[]"
+        case "get_all_account_ids":
+            json = "[1]"
+        case "get_basic_chat_info":
+            let id = params[1] as? Int ?? 0
+            let muted = state.withLock { $0.muted.contains(id) }
+            json =
+                ##"{"id":\##(id),"name":"Chat \##(id)","color":"#876492","chatType":"Single","archived":false,"pinned":false,"isMuted":\##(muted),"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false}"##
+        case "get_fresh_msg_cnt":
+            json = String(state.withLock { $0.fresh[params[1] as? Int ?? 0] } ?? 1)
+        case "get_message_notification_info":
+            json = ##"{"chatName":"G","summaryPrefix":"Anna","summaryText":"m\##(params[1] as? Int ?? 0)"}"##
         case "get_draft":
             if failingDraftRead && call == 1 { throw CoreError.rpc(code: -1, message: "draft read failed") }
             json =

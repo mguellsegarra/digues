@@ -8,16 +8,22 @@ import UniformTypeIdentifiers
 
 struct ChatAttachmentSourceTests {
     @Test(arguments: [
-        ("Library/Application Support/accounts/accounts.toml", true),
-        ("Library/Application Support/accounts/x/dc.db-blobs/../dc.db", true),
-        ("Library/Application Support/accounts/x/dc.db-blobs/photo.jpg", false),
+        ("accounts.toml", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/../dc.db", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/photo.jpg", "x/dc.db-blobs", false),
+        ("x/dc.db-blobs/sub/photo.jpg", "x/dc.db-blobs", true),
+        ("y/dc.db-blobs/photo.jpg", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/photo.jpg", nil, true),
     ])
-    func aFileInsideTheOwnContainerIsRefused(relative: String, own: Bool) {
-        #expect(ChatAttachmentSource.isOwn(URL(filePath: NSHomeDirectory()).appending(path: relative)) == own)
+    func onlyTheActiveProfilesMessageFilesLeaveTheContainer(relative: String, blobs: String?, own: Bool) {
+        let accounts = URL(filePath: NSHomeDirectory()).appending(path: "Library/Application Support/accounts")
+        let url = accounts.appending(path: relative)
+        #expect(ChatAttachmentSource.isOwn(url, blobDirectory: blobs.map { accounts.appending(path: $0) }) == own)
     }
 
     @Test func aFileInTheTemporaryFolderIsAllowed() {
-        #expect(!ChatAttachmentSource.isOwn(FileManager.default.temporaryDirectory.appending(path: "photo.jpg")))
+        let url = FileManager.default.temporaryDirectory.appending(path: "photo.jpg")
+        #expect(!ChatAttachmentSource.isOwn(url, blobDirectory: nil))
     }
 
     @Test func aDroppedHEICPhotoGoesAsJPEG() async throws {

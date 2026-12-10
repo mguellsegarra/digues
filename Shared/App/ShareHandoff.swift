@@ -11,6 +11,8 @@ enum ShareHandoff {
     private static let token = UnsafeRawPointer(bitPattern: 0xD16)
 
     private static var takeOver: (@MainActor () -> Bool)?
+    /// The question out now; callers that ask meanwhile share its answer.
+    private static var check: Task<Bool, Never>?
     private static var waiting: CheckedContinuation<Bool, Never>?
 
     /// App side, once at launch: answers the extension when `takeOver` sends its queue and returns true.
@@ -28,21 +30,33 @@ enum ShareHandoff {
 
     /// Extension side, after queueing: whether the running app took the sending over. A suspended app can't answer.
     static func appIsSending() async -> Bool {
+        if let check { return await check.value }
+        let task = Task {
+            defer { check = nil }
+            return await ask()
+        }
+        check = task
+        return await task.value
+    }
+
+    private static func ask() async -> Bool {
         CFNotificationCenterAddObserver(
             center, token,
             { _, _, _, _, _ in Task { @MainActor in ShareHandoff.finish(true) } }, pong, nil, .deliverImmediately)
         defer { CFNotificationCenterRemoveObserver(center, token, CFNotificationName(pong), nil) }
+        var timer: Task<Void, Never>?
+        defer { timer?.cancel() }
         return await withCheckedContinuation { continuation in
             waiting = continuation
             post(ping)
-            Task {
-                // Harmless: a late answer finds nothing waiting.
-                try? await Task.sleep(for: .milliseconds(400))
+            timer = Task {
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
                 finish(false)
             }
         }
     }
 
+    /// Resumes once: a late answer finds nothing waiting.
     private static func finish(_ answer: Bool) {
         waiting?.resume(returning: answer)
         waiting = nil

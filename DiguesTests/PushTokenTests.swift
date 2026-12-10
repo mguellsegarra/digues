@@ -6,6 +6,17 @@ import Testing
 
 struct PushTokenTests {
     /// Mirrors the bridge's decryption (push-bridge/src/index.js).
+    private func open(_ sealed: String, with bridge: P256.KeyAgreement.PrivateKey, info: String) throws -> String {
+        let raw = PushToken.base64URLDecoded(sealed)
+        let ephemeral = try P256.KeyAgreement.PublicKey(x963Representation: raw.prefix(65))
+        let key = try bridge.sharedSecretFromKeyAgreement(with: ephemeral).hkdfDerivedSymmetricKey(
+            using: SHA256.self, salt: Data(), sharedInfo: Data(info.utf8), outputByteCount: 32)
+        let box = try AES.GCM.SealedBox(
+            nonce: AES.GCM.Nonce(data: raw.dropFirst(65).prefix(12)), ciphertext: raw.dropFirst(77).dropLast(16),
+            tag: raw.suffix(16))
+        return String(decoding: try AES.GCM.open(box, using: key), as: UTF8.self)
+    }
+
     @Test func theBridgeCanOpenTheSealedToken() throws {
         let bridge = P256.KeyAgreement.PrivateKey()
         let token = try PushToken.make(
@@ -15,16 +26,20 @@ struct PushTokenTests {
         #expect(fields.count == 3)
         let url = try #require(fields.first?.dropFirst("webpush:".count))
         #expect(url.hasPrefix(PushToken.bridgeURL))
-        let raw = PushToken.base64URLDecoded(String(url.dropFirst(PushToken.bridgeURL.count)))
-        let ephemeral = try P256.KeyAgreement.PublicKey(x963Representation: raw.prefix(65))
-        let key = try bridge.sharedSecretFromKeyAgreement(with: ephemeral).hkdfDerivedSymmetricKey(
-            using: SHA256.self, salt: Data(), sharedInfo: Data("digues-push-v1".utf8), outputByteCount: 32)
-        let box = try AES.GCM.SealedBox(
-            nonce: AES.GCM.Nonce(data: raw.dropFirst(65).prefix(12)), ciphertext: raw.dropFirst(77).dropLast(16),
-            tag: raw.suffix(16))
-        #expect(String(decoding: try AES.GCM.open(box, using: key), as: UTF8.self) == "sandbox:abcd")
+        let sealed = String(url.dropFirst(PushToken.bridgeURL.count))
+        #expect(try open(sealed, with: bridge, info: "digues-push-v1") == "sandbox:abcd")
+        #expect(throws: (any Error).self) { try open(sealed, with: bridge, info: "digues-register-v1") }
         #expect(PushToken.base64URLDecoded(fields[1]).count == 65)
         #expect(PushToken.base64URLDecoded(fields[2]).count == 16)
+    }
+
+    /// `/register` and `/unregister` take the same token under their own key, so a push URL can't be replayed there.
+    @Test func theBridgeCanOpenTheRegistrationToken() throws {
+        let bridge = P256.KeyAgreement.PrivateKey()
+        let sealed = try PushToken.sealed(
+            "sandbox:abcd", bridgeKey: PushToken.base64URL(bridge.publicKey.x963Representation), info: PushToken.registerInfo)
+        #expect(try open(sealed, with: bridge, info: "digues-register-v1") == "sandbox:abcd")
+        #expect(throws: (any Error).self) { try open(sealed, with: bridge, info: "digues-push-v1") }
     }
 
     @Test func aTokenFitsTheCorePadding() throws {

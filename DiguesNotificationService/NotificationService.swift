@@ -10,72 +10,91 @@ final class NotificationService: UNNotificationServiceExtension, @unchecked Send
         let handler: (UNNotificationContent) -> Void
     }
 
-    private let pending = Mutex<(call: Call?, work: Task<Void, Never>?)>((nil, nil))
+    /// Per push: iOS may hand this instance another one before the first finished.
+    private let pending = Mutex<[UUID: (call: Call, work: Task<Void, Never>?)]>([:])
 
     override func didReceive(
         _ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void
     ) {
+        let key = UUID()
         let call = Call(push: request.content, handler: contentHandler)
+        pending.withLock { $0[key] = (call, nil) }
         let work = Task { @MainActor in
             let content = await PushFetch.content(replacing: call.push)
-            self.finish(content)
+            self.finish(key, content)
         }
-        pending.withLock { $0 = (call, work) }
+        pending.withLock { $0[key]?.work = work }
     }
 
-    /// Out of time: the push's own banner goes out.
+    /// Out of time: the pushes' own banners go out.
     override func serviceExtensionTimeWillExpire() {
-        let push = pending.withLock { pending in
-            pending.work?.cancel()
-            return pending.call?.push
+        let calls = pending.withLock { pending in
+            defer { pending.removeAll() }
+            for entry in pending.values { entry.work?.cancel() }
+            return pending.values.map(\.call)
         }
-        if let push { finish(push) }
+        for call in calls { call.handler(call.push) }
     }
 
     /// The handler runs exactly once, whichever of the fetch and the deadline comes first.
-    private func finish(_ content: UNNotificationContent) {
-        let call = pending.withLock { pending in
-            defer { pending.call = nil }
-            return pending.call
-        }
-        call?.handler(content)
+    private func finish(_ key: UUID, _ content: UNNotificationContent) {
+        pending.withLock { $0.removeValue(forKey: key) }?.call.handler(content)
     }
 }
 
 @MainActor
 enum PushFetch {
-    /// Without the filtering entitlement iOS still shows something; an empty content is the closest to nothing.
-    private static let nothing = UNNotificationContent()
-
     static func content(replacing push: UNNotificationContent) async -> UNNotificationContent {
+        await MessageNotification.removeQuiet()
+        let nothing = MessageNotification.quiet()
         guard NotificationPreferences.isEnabled(), !NotificationPreferences.store.bool(forKey: SyncPause.key) else {
             return nothing
         }
+        // Taken before asking the app: an app that starts its network meanwhile waits for it and already answers yes.
+        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return push }
         // The app's network is running: it receives this message and posts its own banner.
-        if await ShareHandoff.appIsSending() { return nothing }
-        guard let session = try? openCore() else { return push }
-        let client = session.client
-        let messages: [IncomingMessage]
+        if await ShareHandoff.appIsSending() {
+            CoreIOLock.release(lock)
+            return nothing
+        }
+        let fetched: (session: CoreSession, messages: [IncomingMessage])?
         do {
-            messages = try await fetch(session)
+            let session = try await openCore()
+            fetched = (session, try await fetch(session))
         } catch {
             // The message stays on the relay; the app fetches it later, the generic banner tells the user meanwhile.
-            return push
+            fetched = nil
         }
-        guard !Task.isCancelled else { return push }
-        let contents = await contents(for: messages, client: client)
+        CoreIOLock.release(lock)
+        guard let (session, messages) = fetched, !Task.isCancelled else { return push }
+        let preview = NotificationPreferences.showsPreview()
+        let banners = await MessageNotification.banners(
+            for: messages, client: session.client, preview: preview, sound: NotificationPreferences.playsSound())
+        var contents: [(id: String, content: UNNotificationContent)] = []
+        for banner in banners {
+            guard !Task.isCancelled else { return push }
+            // shortcut: a chat without a photo keeps the app icon, the app's initials avatar needs its SwiftUI views
+            let shown =
+                preview
+                ? await MessageNotification.updating(
+                    banner.content,
+                    from: MessageNotification.intent(
+                        for: banner.content, accountId: banner.accountId, chat: banner.chat, sender: banner.sender,
+                        photo: await MessageNotification.imageData(atPath: banner.chat.profileImage)),
+                    id: banner.id, accountId: banner.accountId, chatId: banner.chat.id) : banner.content
+            contents.append((banner.id, shown))
+        }
         guard let newest = contents.last, !Task.isCancelled else { return contents.isEmpty ? nothing : push }
         // The push's banner shows the newest; the others become banners of their own in their chats' groups.
         let center = UNUserNotificationCenter.current()
         for (id, content) in contents.dropLast() {
-            content.sound = nil
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }
         return newest.content
     }
 
     /// The profiles in the shared container, as the share extension opens them. Never creates a store.
-    private static func openCore() throws -> CoreSession {
+    @concurrent private static func openCore() async throws -> CoreSession {
         guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
         else { throw CocoaError(.fileNoSuchFile) }
         let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
@@ -85,76 +104,38 @@ enum PushFetch {
         return try CoreSession(directory: directory)
     }
 
-    /// Runs core's network once, holding the lock only for that, and returns what arrived.
+    /// Runs core's network once, while the caller holds the lock, and returns what arrived.
     private static func fetch(_ session: CoreSession) async throws -> [IncomingMessage] {
-        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { throw CancellationError() }
-        defer { CoreIOLock.release(lock) }
         let events = session.events
         let collected = Collected()
         let id = events.register { event in
-            if event.kind == .incomingMsg, let chatId = event.chatId, let msgId = event.msgId {
-                collected.messages.append(IncomingMessage(accountId: event.contextId, chatId: chatId, msgId: msgId))
-            } else if event.kind == .unknown("AccountsBackgroundFetchDone") {
+            switch event.kind {
+            case .incomingMsg, .incomingCall:
+                guard let chatId = event.chatId, let msgId = event.msgId else { return }
+                collected.messages.append(
+                    IncomingMessage(
+                        accountId: event.contextId, chatId: chatId, msgId: msgId, isCall: event.kind == .incomingCall))
+            case .unknown("AccountsBackgroundFetchDone"):
                 collected.finish()
+            default:
+                break
             }
         }
         defer { events.unregister(id) }
         events.start()
-        // About 30 s in all: the lock wait, this and the banners must fit.
-        _ = try await session.client.request("background_fetch", [12.0], as: CoreNull.self)
+        do {
+            // About 30 s in all: the lock wait, this and the banners must fit.
+            _ = try await session.client.request("background_fetch", [12.0], as: CoreNull.self)
+        } catch {
+            // Cancelled at the deadline: core's fetch goes on without this request and must end before the lock goes.
+            _ = await Task { try? await session.client.request("stop_background_fetch", [], as: CoreNull.self) }.value
+            await collected.done(within: .seconds(2))
+            throw error
+        }
         // Core reports the end of the fetch after its last message; their events may still be on the way.
         await collected.done(within: .seconds(2))
         return collected.messages
     }
-
-    /// The same checks as the app's banners: not muted, still unread, at most the last few of a big fetch.
-    private static func contents(
-        for messages: [IncomingMessage], client: RPCClient
-    ) async -> [(id: String, content: UNMutableNotificationContent)] {
-        let preview = NotificationPreferences.showsPreview()
-        let profiles = (try? await client.getAllAccountIds()) ?? []
-        var contents: [(id: String, content: UNMutableNotificationContent)] = []
-        // Newest first, so muted chats don't crowd out the ones that notify.
-        for message in messages.reversed() {
-            guard contents.count < limit, !Task.isCancelled else { break }
-            do {
-                let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
-                if chat.isMuted { continue }
-                // Read on another device while this one fetched.
-                let fresh = try await client.request(
-                    "get_fresh_msg_cnt", [message.accountId, message.chatId], as: Int.self)
-                guard fresh > 0 else { continue }
-                let info = try await client.request(
-                    "get_message_notification_info", [message.accountId, message.msgId], as: MessageNotificationInfo.self)
-                let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
-                let content = MessageNotification.content(
-                    info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
-                    preview: preview)
-                if NotificationPreferences.playsSound() { content.sound = .default }
-                contents.insert(
-                    (MessageNotification.identifier(accountId: message.accountId, msgId: message.msgId), content), at: 0)
-            } catch {
-                // Skip this one; the others still show.
-            }
-        }
-        return contents
-    }
-
-    /// A fetch after days offline can bring hundreds; the chat list has the rest.
-    static let limit = 5
-
-    /// The name the app's profile switcher shows.
-    private static func profileName(_ accountId: Int, client: RPCClient) async -> String? {
-        let info = try? await client.getAccountInfo(accountId: accountId)
-        let address = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
-        return [info?.displayName, address].compactMap { $0 }.first { !$0.isEmpty }
-    }
-}
-
-struct IncomingMessage: Sendable {
-    let accountId: Int
-    let chatId: Int
-    let msgId: Int
 }
 
 /// What the event handler saw during one fetch.

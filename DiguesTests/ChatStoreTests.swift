@@ -304,6 +304,24 @@ struct ChatStoreTests {
         #expect(store.draft == nil)
     }
 
+    @Test func legacyPendingDraftMovesOutOfTheInjectedDefaults() async throws {
+        let suite = "ChatStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let drafts = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        defaults.set(Data("{}".utf8), forKey: "pending-draft.1.10")
+        let core = FakeChatCore()
+        core.setDraft("from core")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10, linkPreviewDefaults: defaults, draftDirectory: drafts)
+        await store.loadNow()
+        #expect(defaults.data(forKey: "pending-draft.1.10") == nil)
+        #expect(FileManager.default.fileExists(atPath: drafts.appending(path: "1.10.json").path))
+        #expect(store.draft == "from core")
+    }
+
     @Test func missingSenderStillShowsAnAddressOnlyChatAndItsMultilineDraft() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

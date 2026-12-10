@@ -7,7 +7,7 @@ import Observation
 final class ChatStore {
     let accountId: Int
     let chatId: Int
-    /// Where the messages sent with their link preview removed are remembered.
+    /// Where the messages sent with their link preview removed are remembered, and where older versions kept drafts.
     let linkPreviewDefaults: UserDefaults
     private(set) var chat: ChatInfo?
     private(set) var messages: [ChatMessage] = []
@@ -86,10 +86,10 @@ final class ChatStore {
 
     private func pendingDraft(for source: DraftSource?) async -> String? {
         // Older versions kept it in the backed-up defaults: it moves to the file once.
-        if let old = UserDefaults.standard.data(forKey: legacyRecoveryKey),
+        if let old = linkPreviewDefaults.data(forKey: legacyRecoveryKey),
             (try? await Self.writePending(old, to: recoveryFile)) != nil
         {
-            UserDefaults.standard.removeObject(forKey: legacyRecoveryKey)
+            linkPreviewDefaults.removeObject(forKey: legacyRecoveryKey)
         }
         guard let data = await Self.readPending(recoveryFile),
             let pending = try? JSONDecoder().decode(PendingDraft.self, from: data)
@@ -237,6 +237,12 @@ final class ChatStore {
         self.accountId = accountId
         self.chatId = chatId
         self.includedId = messageId
+    }
+
+    /// The profile's message files folder; nil when core can't say.
+    func blobDirectory() async -> URL? {
+        let path = (try? await client.request("get_blob_dir", [accountId], as: String?.self)) ?? nil
+        return path.map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
     func handle(_ event: CoreEvent) {

@@ -15,10 +15,10 @@ enum PrivacyCover {
             covers = []
             return
         }
-        guard covers.isEmpty else { return }
-        // Every window: the call window may be key and go away while the app is in the background.
+        // Every window, also one made since the last update: the call window may come and go while the app is away.
+        covers.removeAll { $0.window == nil }
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        for window in windows {
+        for window in windows where !covers.contains(where: { $0.superview === window }) {
             // On the window itself, above sheets and apps presented from UIKit.
             let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
             view.frame = window.bounds

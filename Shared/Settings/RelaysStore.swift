@@ -31,8 +31,10 @@ final class RelaysStore {
     private(set) var transports: [String]?
     private(set) var discovered: [Candidate] = []
     private(set) var discovery = Discovery.idle
+    /// The relay being added or the address being removed; one change at a time.
     private(set) var busyDomain: String?
     var error: String?
+    private let reloader = Coalescer()
 
     init(client: any CoreClient, accountId: Int) {
         self.client = client
@@ -48,11 +50,12 @@ final class RelaysStore {
 
     var canRemoveTransport: Bool { (transports?.count ?? 0) > 1 }
 
-    func reload() async {
+    /// Ends once a read that started after this call has finished.
+    func reload() async { await reloader.run { await self.load() }.value }
+
+    private func load() async {
         do {
-            let loaded = try await client.listTransports(accountId: accountId).map(\.addr)
-            guard !Task.isCancelled else { return }
-            transports = loaded
+            transports = try await client.listTransports(accountId: accountId).map(\.addr)
         } catch {
             // The list keeps what it showed.
         }
@@ -77,6 +80,9 @@ final class RelaysStore {
     }
 
     func remove(_ address: String) async {
+        guard busyDomain == nil else { return }
+        busyDomain = address
+        defer { busyDomain = nil }
         do {
             _ = try await client.request("delete_transport", [accountId, address], as: CoreNull.self)
         } catch {

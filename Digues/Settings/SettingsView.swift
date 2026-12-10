@@ -19,6 +19,7 @@ struct SettingsView: View {
     @State private var isSaving = false
     @State private var saveError: String?
     @State private var photo: PhotosPickerItem?
+    @State private var photoSave: Task<Void, Never>?
     @State private var pickingPhoto = false
     @State private var headerScrolledAway = false
     /// The profile a swipe asked to remove, until the alert is answered.
@@ -68,7 +69,14 @@ struct SettingsView: View {
         .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
             guard let item else { return }
-            Task { await setPhoto(item) }
+            photo = nil
+            let previous = photoSave
+            previous?.cancel()
+            // Waits for an older save already past its checks, so the newest pick is the one core keeps.
+            photoSave = Task {
+                await previous?.value
+                await setPhoto(item)
+            }
         }
         .task {
             var loaded = await SettingsProfile.load(client, accountId: accountId)
@@ -296,8 +304,11 @@ struct SettingsView: View {
     }
 
     private func setPhoto(_ item: PhotosPickerItem) async {
-        photo = nil
         guard let data = try? await item.loadTransferable(type: Data.self), let url = await Self.writeAvatar(data) else {
+            return
+        }
+        guard !Task.isCancelled else {
+            await Self.remove(url)
             return
         }
         do {
@@ -310,7 +321,7 @@ struct SettingsView: View {
             return
         }
         // A failed read keeps the picture shown; the next load brings the new one.
-        guard let saved = try? await client.getContact(accountId: accountId, contactId: 1) else { return }
+        guard let saved = try? await client.getContact(accountId: accountId, contactId: 1), !Task.isCancelled else { return }
         profile.avatar = saved.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
     }
 

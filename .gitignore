@@ -24,3 +24,6 @@ __pycache__/
 # Local Cloudflare Worker state and secrets (push-bridge)
 .wrangler/
 .dev.vars
+
+# push-bridge dependencies
+node_modules/

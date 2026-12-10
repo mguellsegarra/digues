@@ -139,60 +139,18 @@ extension AppModel {
         _ content: UNNotificationContent, accountId: Int, id: String, chat: ChatInfo, sender: String?
     ) async -> UNNotificationContent {
         let intent = await messageNotificationIntent(for: content, accountId: accountId, chat: chat, sender: sender)
-        let interaction = INInteraction(intent: intent, response: nil)
-        interaction.direction = .incoming
-        // Lets a deleted message, chat or profile take its donation with it.
-        interaction.identifier = id
-        interaction.groupIdentifier = Self.interactionGroup(accountId: accountId, chatId: chat.id)
-        do {
-            try await interaction.donate()
-            return try content.updating(from: intent)
-        } catch {
-            // Without the communication entitlement the plain notification with the app icon still posts.
-            return content
-        }
+        return await MessageNotification.updating(content, from: intent, id: id, accountId: accountId, chatId: chat.id)
     }
 
     func messageNotificationIntent(
         for content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: String?
     ) async -> INSendMessageIntent {
-        let thread = content.threadIdentifier
-        let photo = await Self.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
-        let image = photo.map { INImage(imageData: $0) }
-        let isGroup = chat.chatType != "Single"
-        let person = INPerson(
-            personHandle: INPersonHandle(value: thread, type: .unknown), nameComponents: nil,
-            displayName: isGroup ? sender : chat.name, image: isGroup ? nil : image, contactIdentifier: nil,
-            customIdentifier: thread)
-        let me = INPerson(
-            // Each profile is its own "me": the system must not merge their conversations.
-            personHandle: INPersonHandle(value: "me-\(accountId)", type: .unknown), nameComponents: nil, displayName: nil,
-            image: nil,
-            contactIdentifier: nil, customIdentifier: nil, isMe: true)
-        // The intent replaces the content's own subtitle with its conversation name, so the profile travels there:
-        // alone under a contact's name, after the group's name in a group.
-        let profile = content.subtitle.isEmpty ? nil : content.subtitle
-        let conversation = isGroup ? [chat.name, profile].compactMap { $0 }.joined(separator: " · ") : profile
-        let intent = INSendMessageIntent(
-            recipients: conversation == nil ? nil : [me, person], outgoingMessageType: .outgoingMessageText,
-            // The system keeps donations; the message text stays in the banner only.
-            content: nil, speakableGroupName: conversation.map { INSpeakableString(spokenPhrase: $0) },
-            conversationIdentifier: thread, serviceName: nil, sender: person, attachments: nil)
-        #if os(iOS)
-            // macOS has no group picture on the intent; its group notifications keep the app icon.
-            if isGroup { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
-        #endif
-        return intent
+        let photo = await MessageNotification.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
+        return MessageNotification.intent(for: content, accountId: accountId, chat: chat, sender: sender, photo: photo)
     }
 
     nonisolated static func interactionGroup(accountId: Int, chatId: Int) -> String {
         ShareSuggestions.group(accountId: accountId, chatId: chatId)
-    }
-
-    @concurrent
-    private static func imageData(atPath path: String?) async -> Data? {
-        guard let path else { return nil }
-        return try? Data(contentsOf: URL(filePath: path))
     }
 
     /// Clears the delivered notifications of one chat, or of a whole profile when `chatId` is nil.
@@ -270,6 +228,8 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        // The quiet entry only stands in for a push that brought nothing.
+        if notification.request.content.threadIdentifier == MessageNotification.quietThread { return [] }
         let active = await MainActor.run { model?.scenePhase == .active }
         return active ? [] : [.banner, .sound]
     }

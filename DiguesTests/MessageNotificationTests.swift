@@ -1,5 +1,8 @@
+import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 import UserNotifications
 
 @testable import Digues
@@ -23,6 +26,19 @@ struct MessageNotificationTests {
         #expect(content.threadIdentifier == "2-10")
     }
 
+    /// The extension starts in the system language; its texts must follow the language the app recorded.
+    @Test func theExtensionUsesTheAppsLanguage() throws {
+        let suite = "MessageNotificationTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(MessageNotification.bundle(in: defaults) == .main)
+        defaults.set("ca", forKey: "appLanguage")
+        #expect(MessageNotification.bundle(in: defaults).bundlePath.hasSuffix("ca.lproj"))
+        #expect(
+            String(localized: "Checked for new messages", bundle: MessageNotification.bundle(in: defaults))
+                == "S'ha comprovat si hi ha missatges nous")
+    }
+
     /// The extension's banner keeps the push's identifier; withdrawing a deleted message must still find it.
     @Test(arguments: [("2-99", true), ("new-message", true), ("2-99", false)])
     func theMessageOfABannerIsFound(identifier: String, carriesUserInfo: Bool) {
@@ -43,6 +59,14 @@ struct MessageNotificationTests {
         #expect(MessageNotification.message(of: request) == nil)
     }
 
+    /// Two pushes that ask at once used to leave the first one waiting until iOS killed the extension.
+    @MainActor @Test(.timeLimit(.minutes(1))) func pushesThatAskTheAppAtOnceBothGetTheAnswer() async {
+        async let first = ShareHandoff.appIsSending()
+        async let second = ShareHandoff.appIsSending()
+        let answers = await [first, second]
+        #expect(answers[0] == answers[1])
+    }
+
     @Test func onlyOneHolderRunsCoreNetwork() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "core-io-\(UUID()).lock")
         defer { try? FileManager.default.removeItem(at: file) }
@@ -51,5 +75,54 @@ struct MessageNotificationTests {
         CoreIOLock.release(first)
         let second = try #require(await CoreIOLock.acquire(within: .zero, file: file))
         CoreIOLock.release(second)
+    }
+
+    /// The extension's choice of banners: no muted chat, nothing read elsewhere, the newest few, only the newest rings.
+    @Test func aFetchShowsTheNewestUnreadMessagesOfChatsThatNotify() async {
+        let core = FakeChatCore()
+        core.setMuted(11)
+        core.setFresh(12, 0)
+        let messages =
+            (1...7).map { IncomingMessage(accountId: 1, chatId: 10, msgId: $0) }
+            + [IncomingMessage(accountId: 1, chatId: 11, msgId: 8), IncomingMessage(accountId: 1, chatId: 12, msgId: 9)]
+        let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: true)
+        #expect(banners.map(\.id) == ["1-3", "1-4", "1-5", "1-6", "1-7"])
+        #expect(banners.map { $0.content.sound != nil } == [false, false, false, false, true])
+        #expect(banners.last?.content.body == "Anna: m7")
+    }
+
+    @Test(arguments: [true, false])
+    func aRingingCallShowsAsACallOfItsChat(sound: Bool) async throws {
+        let core = FakeChatCore()
+        let messages = [
+            IncomingMessage(accountId: 1, chatId: 12, msgId: 3, isCall: true),
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 4),
+        ]
+        let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: sound)
+        let call = try #require(banners.first)
+        #expect(call.content.title == "Chat 12")
+        #expect(call.content.body == String(localized: "Incoming call"))
+        #expect(call.content.threadIdentifier == "1-12")
+        #expect(call.content.userInfo["chatId"] as? Int == 12)
+        #expect((call.content.sound != nil) == sound)
+    }
+
+    @Test func anAvatarIsDownsampledForTheBanner() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "avatar-\(UUID()).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let context = try #require(
+            CGContext(
+                data: nil, width: 1200, height: 800, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let image = try #require(context.makeImage())
+        let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+
+        let data = try #require(await MessageNotification.imageData(atPath: file.path))
+        let small = try #require(
+            CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        #expect(max(small.width, small.height) == 240)
+        #expect(await MessageNotification.imageData(atPath: file.path + "-missing") == nil)
     }
 }

@@ -46,7 +46,8 @@ final class TrackingFilterStore {
             filter = nil
             return
         }
-        guard let parsed = URL(string: url), parsed.scheme?.lowercased() == "https", parsed.host != nil else {
+        // Core fetches it: only https on a public host, like link previews.
+        guard let parsed = URL(string: url), LinkPreviewStore.isFetchable(parsed) else {
             throw URLError(.badURL)
         }
         guard case .ready(let account) = model.phase, let client = model.client else { throw URLError(.notConnectedToInternet) }

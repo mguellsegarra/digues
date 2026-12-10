@@ -16,7 +16,8 @@ enum ChatAttachmentSource: Sendable {
         return []
     }
 
-    @concurrent static func stage(_ sources: [Self]) async throws -> [OutgoingAttachment] {
+    /// `blobDirectory` is the active profile's message files folder, the only part of the container a file may come from.
+    @concurrent static func stage(_ sources: [Self], blobDirectory: URL? = nil) async throws -> [OutgoingAttachment] {
         var items: [OutgoingAttachment] = []
         do {
             for source in sources {
@@ -30,7 +31,7 @@ enum ChatAttachmentSource: Sendable {
                         let scoped = picked.startAccessingSecurityScopedResource()
                         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
                         let original = picked.resolvingSymlinksInPath()
-                        guard !isOwn(original) else { throw CocoaError(.fileReadNoPermission) }
+                        guard !isOwn(original, blobDirectory: blobDirectory) else { throw CocoaError(.fileReadNoPermission) }
                         guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                             throw CocoaError(.fileReadUnsupportedScheme)
                         }
@@ -81,15 +82,17 @@ enum ChatAttachmentSource: Sendable {
     }
 
     /// A file inside Digues' own container (profiles, keys) is refused, so a pasted path can't make the user send their
-    /// own data. Message files and the temporary folder stay allowed: the history lets the user drag them out anyway.
-    nonisolated static func isOwn(_ url: URL) -> Bool {
+    /// own data. The temporary folder and files directly in the active profile's blob folder stay allowed: the history
+    /// lets the user drag those out anyway.
+    nonisolated static func isOwn(_ url: URL, blobDirectory: URL?) -> Bool {
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
         func inside(_ folder: URL) -> Bool {
             let folder = folder.resolvingSymlinksInPath().standardizedFileURL.path
             return resolved.path == folder || resolved.path.hasPrefix(folder + "/")
         }
         guard inside(URL(filePath: NSHomeDirectory())), !inside(FileManager.default.temporaryDirectory) else { return false }
-        return !resolved.pathComponents.dropLast().contains("dc.db-blobs")
+        guard let blobDirectory else { return true }
+        return resolved.deletingLastPathComponent().path != blobDirectory.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     /// HEIC and other photo formats go as JPEG, which every client shows; nil keeps the original (core sends it as a file).

@@ -59,7 +59,7 @@ final class ShareModel {
             await Self.sweep()
             content = await Self.load(providers)
             do {
-                let client = try Self.openCore()
+                let client = try await Self.openCore()
                 self.client = client
                 profiles = try await Self.profiles(client)
                 let suggested = ShareSuggestions.chat(in: conversation)
@@ -108,7 +108,8 @@ final class ShareModel {
             await Self.deliver(client)
             Self.discard(content.files)
             phase = .sent
-            do { try await Task.sleep(for: .milliseconds(700)) } catch {}
+            // Cancelled or not, the sheet closes after its check mark.
+            try? await Task.sleep(for: .milliseconds(700))
             finish()
         }
     }
@@ -186,7 +187,7 @@ final class ShareModel {
     // MARK: - Core
 
     /// The app's profiles in the shared container. Never creates a store: an empty one would hide the real profiles.
-    private static func openCore() throws -> RPCClient {
+    @concurrent private static func openCore() async throws -> RPCClient {
         guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
         else { throw ShareError.noProfile }
         let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
@@ -210,10 +211,11 @@ final class ShareModel {
     /// Sends what was queued now, since the app may not run again for a while. Gives up after a while and leaves the
     /// rest queued: the app sends it the next time its network runs.
     private static func deliver(_ client: RPCClient) async {
-        if await ShareHandoff.appIsSending() { return }
-        // A notification fetch runs core's network for a few seconds at most.
+        // A notification fetch runs core's network for a few seconds at most. Taken before asking the app: an app that
+        // starts its network meanwhile waits for it and already answers yes.
         guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return }
         defer { CoreIOLock.release(lock) }
+        if await ShareHandoff.appIsSending() { return }
         do { try await client.startIOForAllAccounts() } catch { return }
         let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {
@@ -300,6 +302,10 @@ final class ShareModel {
         guard !isOwn(source) else { throw CocoaError(.fileReadNoPermission) }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        // Folders, pipes and devices aren't attachments; a pipe would block the copy.
+        guard (try? source.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
+            throw CocoaError(.fileReadUnknown)
+        }
         var name = source.lastPathComponent
         if let suggestedName, !suggestedName.isEmpty, (name as NSString).pathExtension.isEmpty || name.hasPrefix(".") {
             name = suggestedName + (type?.preferredFilenameExtension.map { "." + $0 } ?? "")

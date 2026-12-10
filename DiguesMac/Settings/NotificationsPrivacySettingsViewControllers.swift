@@ -433,7 +433,7 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
             }
         }
         statusLabel.textColor = saved ? .secondaryLabelColor : .systemRed
-        statusLabel.stringValue = saved ? String(localized: "Saved") : String(localized: "Couldn’t save the key in the Keychain")
+        statusLabel.stringValue = saved ? String(localized: "Saved") : String(localized: "Couldn't save the key to Keychain")
         updateSaveKeysButton()
     }
 }

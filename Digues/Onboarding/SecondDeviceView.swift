@@ -6,6 +6,7 @@ struct SecondDeviceView: View {
     @Environment(AppModel.self) private var model
     @State private var code: String
     @State private var photo: PhotosPickerItem?
+    @State private var photoLoad: Task<Void, Never>?
     @State private var scanning = false
     @State private var working = false
     @State private var error: String?
@@ -72,8 +73,9 @@ struct SecondDeviceView: View {
         .navigationTitle("Existing Profile")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in
+            photoLoad?.cancel()
             guard let item else { return }
-            Task { await readQR(from: item) }
+            photoLoad = Task { await readQR(from: item) }
         }
     }
 
@@ -82,9 +84,11 @@ struct SecondDeviceView: View {
 
     private func readQR(from item: PhotosPickerItem) async {
         error = nil
-        guard let data = try? await item.loadTransferable(type: Data.self),
-            let text = QRImage.decode(data)
-        else {
+        let data = try? await item.loadTransferable(type: Data.self)
+        let text = if let data { await QRScannerView.decode(data) } else { String?.none }
+        // A newer pick replaced this one while it loaded.
+        guard !Task.isCancelled, photo == item else { return }
+        guard let text else {
             error = String(localized: "No QR code found in that image.")
             return
         }

@@ -39,16 +39,28 @@ nonisolated enum PrivacyPreferences {
     }
 
     /// Keys the user typed live in the Keychain, on this device only and out of backups. A key an older version kept
-    /// in the defaults moves there on first read.
+    /// in the defaults, or on the Mac in the file-based keychain, moves to the data protection keychain on first read.
     private static func secret(_ account: String, in defaults: UserDefaults, service: String) -> String {
         if let old = defaults.string(forKey: account), !setSecret(old, for: account, in: defaults, service: service) {
             return old
         }
-        var item: CFTypeRef?
-        var query = keychainItem(account, service: service)
+        if let value = read(keychainItem(account, service: service)) { return value }
+        #if os(macOS)
+            if let old = read(legacyItem(account, service: service)) {
+                // A failed move leaves the old item in place for the next read.
+                _ = setSecret(old, for: account, in: defaults, service: service)
+                return old
+            }
+        #endif
+        return ""
+    }
+
+    private static func read(_ item: [String: Any]) -> String? {
+        var query = item
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return "" }
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
@@ -59,13 +71,30 @@ nonisolated enum PrivacyPreferences {
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = value.isEmpty ? errSecSuccess : SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { return false }
+        #if os(macOS)
+            // Only once the new item is stored, so a refused write never loses the old key.
+            SecItemDelete(legacyItem(account, service: service) as CFDictionary)
+        #endif
         defaults.removeObject(forKey: account)
         return true
     }
 
     private static func keychainItem(_ account: String, service: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: account, kSecUseDataProtectionKeychain as String: true,
+        ]
     }
+
+    #if os(macOS)
+        /// Where Mac versions before the data protection keychain kept the key; `false` keeps the query to that keychain.
+        static func legacyItem(_ account: String, service: String) -> [String: Any] {
+            [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: account, kSecUseDataProtectionKeychain as String: false,
+            ]
+        }
+    #endif
 
     /// Reads core's `mdns_enabled` setting; nil if the read failed so callers never write back a wrong value.
     static func loadReadReceipts(_ client: any CoreClient, accountId: Int) async -> Bool? {

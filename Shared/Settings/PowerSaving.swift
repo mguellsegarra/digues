@@ -24,6 +24,8 @@ enum PowerFeature: String, CaseIterable {
     private var switchedOff: Set<PowerFeature>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var batteryObserver: NSObjectProtocol?
+    /// The iPhone stops or starts its push heartbeats.
+    @ObservationIgnored var onBackgroundUpdatesChange: (() -> Void)?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -38,6 +40,7 @@ enum PowerFeature: String, CaseIterable {
         set {
             if newValue { switchedOff.remove(feature) } else { switchedOff.insert(feature) }
             defaults.set(newValue, forKey: feature.rawValue)
+            if feature == .backgroundUpdates { onBackgroundUpdatesChange?() }
         }
     }
 
