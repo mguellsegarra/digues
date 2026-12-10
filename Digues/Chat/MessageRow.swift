@@ -93,7 +93,10 @@ struct MessageRow: View {
             if run.style.contains(.strike) { intent.insert(.strikethrough) }
             if run.style.contains(.code) { intent.insert(.code) }
             part.inlinePresentationIntent = intent
-            part.link = run.link
+            // Same link policy as the bubble: a hidden spoiler opens nothing, a masked link asks first.
+            if let link = run.link, !run.style.contains(.spoiler) {
+                part.link = run.hidesURL ? MessageTextAction.url(confirming: link) : link
+            }
             body += part
         }
         return body
