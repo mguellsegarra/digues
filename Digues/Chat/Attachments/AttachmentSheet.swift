@@ -125,8 +125,8 @@ struct AttachmentSheet: View {
         .fullScreenCover(item: $review) { review in
             PastedMediaSheet(prepared: review.items, caption: caption, fromCamera: review.fromCamera) { items, caption in
                 let rest = await onSend(items, caption)
+                // Closing the sheet takes the cover with it in one animation; closing both waits for the cover first.
                 if rest.isEmpty {
-                    self.review = nil
                     dismiss()
                 } else if rest.count < items.count {
                     selection = []
@@ -142,7 +142,6 @@ struct AttachmentSheet: View {
             ) { items, caption in
                 let rest = await onSend(items, caption)
                 if rest.isEmpty {
-                    opened = nil
                     dismiss()
                 }
                 return rest
