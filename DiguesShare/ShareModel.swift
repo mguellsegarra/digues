@@ -55,6 +55,8 @@ final class ShareModel {
 
     func start(providers: [NSItemProvider], conversation: String?) {
         Task {
+            // Copies a killed extension left behind.
+            await Self.sweep()
             content = await Self.load(providers)
             do {
                 let client = try Self.openCore()
@@ -227,6 +229,10 @@ final class ShareModel {
         FileManager.default.temporaryDirectory.appending(path: "share", directoryHint: .isDirectory)
     }
 
+    @concurrent private static func sweep() async {
+        try? FileManager.default.removeItem(at: folder)
+    }
+
     private static func discard(_ files: [SharedFile]) {
         for file in files { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
     }
@@ -273,19 +279,25 @@ final class ShareModel {
         }
     }
 
-    /// A bare file URL from another app: anything inside Digues' own containers (profiles, keys) is refused, so a
-    /// shared link can't make the user send their own data.
+    /// A bare file URL from another app.
     @concurrent private static func copied(_ url: URL) async throws -> SharedFile {
+        try copy(url, type: UTType(filenameExtension: url.pathExtension))
+    }
+
+    /// Anything inside Digues' own containers (profiles, keys) is refused, so a shared item can't make the user send
+    /// their own data. The temporary folder stays allowed: the system hands provider copies over there.
+    nonisolated private static func isOwn(_ url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        let own = [
-            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues"),
-            URL(filePath: NSHomeDirectory()),
-        ].compactMap { $0?.resolvingSymlinksInPath().standardizedFileURL.path }
-        guard !own.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { throw CocoaError(.fileReadNoPermission) }
-        return try copy(url, type: UTType(filenameExtension: url.pathExtension))
+        func inside(_ folder: URL?) -> Bool {
+            guard let folder = folder?.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
+            return path == folder || path.hasPrefix(folder + "/")
+        }
+        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        return inside(group) || (inside(URL(filePath: NSHomeDirectory())) && !inside(FileManager.default.temporaryDirectory))
     }
 
     nonisolated private static func copy(_ source: URL, type: UTType?, suggestedName: String? = nil) throws -> SharedFile {
+        guard !isOwn(source) else { throw CocoaError(.fileReadNoPermission) }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         var name = source.lastPathComponent

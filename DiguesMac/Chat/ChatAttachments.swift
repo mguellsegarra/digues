@@ -30,6 +30,7 @@ enum ChatAttachmentSource: Sendable {
                         let scoped = picked.startAccessingSecurityScopedResource()
                         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
                         let original = picked.resolvingSymlinksInPath()
+                        guard !isOwn(original) else { throw CocoaError(.fileReadNoPermission) }
                         guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                             throw CocoaError(.fileReadUnsupportedScheme)
                         }
@@ -77,6 +78,18 @@ enum ChatAttachmentSource: Sendable {
             await discard(items)
             throw error
         }
+    }
+
+    /// A file inside Digues' own container (profiles, keys) is refused, so a pasted path can't make the user send their
+    /// own data. Message files and the temporary folder stay allowed: the history lets the user drag them out anyway.
+    nonisolated static func isOwn(_ url: URL) -> Bool {
+        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        func inside(_ folder: URL) -> Bool {
+            let folder = folder.resolvingSymlinksInPath().standardizedFileURL.path
+            return resolved.path == folder || resolved.path.hasPrefix(folder + "/")
+        }
+        guard inside(URL(filePath: NSHomeDirectory())), !inside(FileManager.default.temporaryDirectory) else { return false }
+        return !resolved.pathComponents.dropLast().contains("dc.db-blobs")
     }
 
     /// HEIC and other photo formats go as JPEG, which every client shows; nil keeps the original (core sends it as a file).

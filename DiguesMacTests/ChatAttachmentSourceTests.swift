@@ -7,6 +7,19 @@ import UniformTypeIdentifiers
 @testable import Digues
 
 struct ChatAttachmentSourceTests {
+    @Test(arguments: [
+        ("Library/Application Support/accounts/accounts.toml", true),
+        ("Library/Application Support/accounts/x/dc.db-blobs/../dc.db", true),
+        ("Library/Application Support/accounts/x/dc.db-blobs/photo.jpg", false),
+    ])
+    func aFileInsideTheOwnContainerIsRefused(relative: String, own: Bool) {
+        #expect(ChatAttachmentSource.isOwn(URL(filePath: NSHomeDirectory()).appending(path: relative)) == own)
+    }
+
+    @Test func aFileInTheTemporaryFolderIsAllowed() {
+        #expect(!ChatAttachmentSource.isOwn(FileManager.default.temporaryDirectory.appending(path: "photo.jpg")))
+    }
+
     @Test func aDroppedHEICPhotoGoesAsJPEG() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
