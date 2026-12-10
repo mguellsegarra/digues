@@ -418,7 +418,7 @@ final class AppModel {
         // What the app kept about the profile outside core goes with it.
         screens.forget(accountId: accountId, files: blobs.map { URL(filePath: $0) }, in: defaults)
         ChatListStore.forget(accountId: accountId, in: defaults)
-        ChatStore.forgetDrafts(accountId: accountId, in: defaults)
+        await ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }

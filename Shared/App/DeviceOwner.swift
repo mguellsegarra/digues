@@ -5,8 +5,16 @@ import LocalAuthentication
 enum DeviceOwner {
     static func confirm(_ reason: String) async throws {
         let context = LAContext()
-        // Without a passcode there is nothing to ask for.
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return }
+        var error: NSError?
+        if !context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) {
+            guard isPasscodeMissing(error) else { throw error ?? LAError(.authenticationFailed) }
+            return
+        }
         try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+    }
+
+    /// Only a device without a passcode has nothing to ask for; any other failure (lockout, busy) stays closed.
+    nonisolated static func isPasscodeMissing(_ error: NSError?) -> Bool {
+        error?.domain == LAErrorDomain && error?.code == LAError.Code.passcodeNotSet.rawValue
     }
 }

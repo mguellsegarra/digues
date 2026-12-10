@@ -9,6 +9,7 @@ struct StickerSettingsView: View {
     @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
     @State private var klipyKey = PrivacyPreferences.klipyKey()
     @State private var giphyKey = PrivacyPreferences.giphyKey()
+    @State private var keySaveFailed = false
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
@@ -67,15 +68,20 @@ struct StickerSettingsView: View {
             if !editMode.isEditing {
                 Section {
                     keyField("KLIPY", text: $klipyKey, label: "KLIPY API Key")
-                        .onChange(of: klipyKey) { _, key in PrivacyPreferences.setKlipyKey(key) }
+                        .onChange(of: klipyKey) { _, key in keySaveFailed = !PrivacyPreferences.setKlipyKey(key) }
                     keyField("GIPHY", text: $giphyKey, label: "GIPHY API Key")
-                        .onChange(of: giphyKey) { _, key in PrivacyPreferences.setGiphyKey(key) }
+                        .onChange(of: giphyKey) { _, key in keySaveFailed = !PrivacyPreferences.setGiphyKey(key) }
                 } header: {
                     Text("GIF Search")
                 } footer: {
-                    Text(
-                        "Type @gif or @pic and a search in a chat. GIFs come from KLIPY or GIPHY, pictures from Openverse. Searches go straight from this iPhone to them"
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        if keySaveFailed {
+                            Text("Couldn’t save the key in the Keychain").foregroundStyle(.red)
+                        }
+                        Text(
+                            "Type @gif or @pic and a search in a chat. GIFs come from KLIPY or GIPHY, pictures from Openverse. Searches go straight from this iPhone to them"
+                        )
+                    }
                     .font(DiguesTypography.listSectionFooter)
                 }
             }

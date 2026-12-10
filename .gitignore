@@ -20,3 +20,7 @@ Secrets.xcconfig
 
 # Python bytecode from the QA scripts
 __pycache__/
+
+# Local Cloudflare Worker state and secrets (push-bridge)
+.wrangler/
+.dev.vars
