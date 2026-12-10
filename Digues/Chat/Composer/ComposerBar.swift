@@ -8,12 +8,14 @@ struct ComposerBar: View {
     /// The text, the reply or edit, and whether the user removed the link preview.
     /// Text, mode, whether the typed link's preview was removed, and the preview to send with the text.
     let onSendText: (String, ComposerMode?, Bool, LinkPreview?) async -> Bool
-    let onAttach: () -> Void
+    /// Each gets the typed text, which goes out as the caption; `captionSent` hands it back once it went.
+    let onAttach: (String) -> Void
     let onSendVoice: (URL) async -> Bool
     /// The sticker's file and the name it is sent under.
     let onSendSticker: (URL, String) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
-    let onPasteMedia: ([NSItemProvider]) -> Void
+    let onPasteMedia: ([NSItemProvider], String) -> Void
+    @Binding var captionSent: String?
     /// Sticker files seen in this profile's chats, for the panel.
     let aboveMinimizedApp: Bool
     let loadChatStickers: () async -> [String]
@@ -53,10 +55,11 @@ struct ComposerBar: View {
     init(
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
-        onAttach: @escaping () -> Void, onSendVoice: @escaping (URL) async -> Bool,
+        onAttach: @escaping (String) -> Void, onSendVoice: @escaping (URL) async -> Bool,
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
-        onPasteMedia: @escaping ([NSItemProvider]) -> Void = { _ in },
+        onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
+        captionSent: Binding<String?> = .constant(nil),
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
@@ -73,6 +76,7 @@ struct ComposerBar: View {
         self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
         self.onPasteMedia = onPasteMedia
+        _captionSent = captionSent
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
         self.mentions = mentions
@@ -110,7 +114,9 @@ struct ComposerBar: View {
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible {
-                Button(action: onAttach) {
+                Button {
+                    onAttach(isEditing ? "" : text)
+                } label: {
                     Group {
                         if let discardedAt, !reduceMotion {
                             RecordingDiscardGlyph(started: discardedAt)
@@ -247,6 +253,11 @@ struct ComposerBar: View {
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
         .task(id: typedURL) { await loadLinkPreview() }
         .onChange(of: newestMessageId) { _, _ in clearSentText() }
+        .onChange(of: captionSent) { _, sent in
+            guard let sent else { return }
+            captionSent = nil
+            if text == sent, !sent.isEmpty { withTransaction(Transaction(animation: nil)) { text = "" } }
+        }
         .onAppear { StickerLibrary.shared.reload() }
         // Loaded with the chat, so the panel has them in its first frame.
         .task { chatStickers = await loadChatStickers() }
@@ -287,7 +298,7 @@ struct ComposerBar: View {
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
-            onPasteMedia: isEditing ? nil : onPasteMedia,
+            onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
             trailingOverlap: trailingButtonsWidth
         )
         .padding(.trailing, -trailingButtonsWidth)

@@ -63,11 +63,12 @@ struct AttachmentSheet: View {
 
     /// `library` is one the chat prepared before presenting the sheet (its first thumbnails already decoded).
     init(
-        library: PhotoLibrary? = nil, locationChat: LocationSharing.ChatKey? = nil,
+        library: PhotoLibrary? = nil, caption: String = "", locationChat: LocationSharing.ChatKey? = nil,
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.onSend = onSend
+        _caption = State(initialValue: caption)
         self.locationChat = locationChat
         self.onSendLocation = onSendLocation
         _library = State(initialValue: library ?? PhotoLibrary())

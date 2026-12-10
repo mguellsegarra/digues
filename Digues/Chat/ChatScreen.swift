@@ -28,6 +28,9 @@ private struct ChatScreenContent: View {
     let seed: ChatListItem?
     private let store: ChatStore
     @State private var composerMode: ComposerMode?
+    /// The composer's text when attachments opened; it is their caption and leaves the composer once sent.
+    @State private var attachmentCaption = ""
+    @State private var captionSent: String?
     @State private var showsAttachments = false
     @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
@@ -161,7 +164,7 @@ private struct ChatScreenContent: View {
         .addingSticker($addingSticker)
         .sheet(isPresented: $showsAttachments) {
             AttachmentSheet(
-                library: attachmentLibrary,
+                library: attachmentLibrary, caption: attachmentCaption,
                 locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
                 onSendLocation: { coordinate in
                     let sent = await store.sendLocation(
@@ -172,14 +175,20 @@ private struct ChatScreenContent: View {
             ) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 // The reply went with the first attachment; keep it while nothing was sent.
-                if unsent.count < items.count { composerMode = nil }
+                if unsent.count < items.count {
+                    composerMode = nil
+                    captionSent = attachmentCaption
+                }
                 return unsent
             }
         }
         .fullScreenCover(item: $pasted) { media in
-            PastedMediaSheet(providers: media.providers) { items, caption in
+            PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                if unsent.count < items.count { composerMode = nil }
+                if unsent.count < items.count {
+                    composerMode = nil
+                    captionSent = media.caption
+                }
                 return unsent
             }
         }
@@ -716,7 +725,9 @@ private struct ChatScreenContent: View {
                 onSendText: { text, mode, hidesLinkPreview, linkPreview in
                     await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
                 },
-                onAttach: openAttachments,
+                onAttach: {
+                    attachmentCaption = $0; openAttachments()
+                },
                 onSendVoice: { url in
                     let quoting = replyTarget
                     return await store.send(
@@ -747,7 +758,8 @@ private struct ChatScreenContent: View {
                         caption: nil, quoting: quoting
                     ).isEmpty
                 },
-                onPasteMedia: { pasted = PastedMedia(providers: $0) },
+                onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
+                captionSent: $captionSent,
                 loadChatStickers: { await store.stickersInChats() },
                 newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                 mentions: mentions,
@@ -917,4 +929,5 @@ private struct ChatVoiceBar: View {
 private struct PastedMedia: Identifiable {
     let id = UUID()
     let providers: [NSItemProvider]
+    var caption = ""
 }
