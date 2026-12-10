@@ -40,7 +40,7 @@ Each flow prints `PASS`, `FAIL` or `SKIP` with the reason and its screenshots.
 | `scroll-older` | scroll up through 164 messages (a page is 100) until the oldest is on screen | yes |
 | `context-menu`, `chat-menu` | right-click a message / a sidebar row: a menu with the expected items | yes |
 | `search` | filter and clear the sidebar, move the highlight with ↓, then press Return to open the matching message | yes |
-| `settings` | ⌘, opens Settings | yes |
+| `settings` | ⌘, opens Settings in the main window, Invite QR opens in the detail pane and Back returns to Profile | yes |
 
 ## How it reads the screen
 
@@ -49,8 +49,8 @@ intersect the window before asserting that their text or media is visible.
 
 For each screenshot the driver sends `SIGUSR1` to the staged process. The app renders its AppKit frame view,
 including the title bar and attached sheets, at the window’s backing scale. It writes the PNG atomically in its
-sandbox. The driver copies each completed frame into the run directory. To capture a secondary window such as
-Settings, it writes that window number to `<path>.window` before signalling. For a context menu it writes `menu` so AppKit selects the tracked menu even if its window number changes.
+sandbox. The driver copies each completed frame into the run directory. To capture a secondary window,
+it writes that window number to `<path>.window` before signalling. For a context menu it writes `menu` so AppKit selects the tracked menu even if its window number changes.
 
 Burst captures sample successive frames while the flow runs. The driver compares the history area, prints a letter
 for each distinct frame and saves a contact sheet. A repeated state such as `A B A` can indicate flicker. Changes

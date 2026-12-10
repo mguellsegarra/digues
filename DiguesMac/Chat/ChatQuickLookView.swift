@@ -3,34 +3,48 @@ import Chatmail
 import Quartz
 
 final class ChatPreviewItem: NSObject, QLPreviewItem {
-    let messageId: Int
-    let previewItemURL: URL?
+    let message: ChatMessage
+    let url: URL
+    var messageId: Int { message.id }
+    var previewItemURL: URL? { url }
     let previewItemTitle: String?
-    let isStill: Bool
+    var isVideo: Bool { message.viewType == "Video" }
+    var isAnimated: Bool { message.viewType == "Gif" }
+    var size: CGSize { CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight) }
 
     init?(_ message: ChatMessage) {
         guard let file = message.file else { return nil }
-        messageId = message.id
-        isStill = ["Image", "Gif"].contains(message.viewType)
-        previewItemURL = URL(fileURLWithPath: file)
+        self.message = message
+        url = URL(fileURLWithPath: file)
         let caption = message.text.isEmpty ? nil : MessageMarkup.preview(message.text)
-        // A photo's file name is generated, so the viewer shows its caption instead.
-        previewItemTitle = isStill ? caption : message.fileName ?? caption
+        previewItemTitle = ["Image", "Gif"].contains(message.viewType) ? caption : message.fileName ?? caption
     }
 }
 
-/// Media shown over the whole window on a dark backdrop: a click outside the media, Esc or the close button returns.
 @MainActor
 final class ChatQuickLookView: NSView {
-    private let files: [ChatPreviewItem]
+    private final class Surface: NSView { override var isFlipped: Bool { true } }
+    private let surface = Surface()
+    private var files: [ChatPreviewItem]
     private var index: Int
-    private let still = NSImageView()
-    private let content = QLPreviewView(frame: .zero, style: .normal)
+    var current: ChatPreviewItem? { files.indices.contains(index) ? files[index] : nil }
+    private let media = ChatPreviewMediaView()
+    private let filmstrip = ChatPreviewFilmstrip()
+    private var document: QLPreviewView?
     private let title = NSTextField(labelWithString: "")
     private lazy var older = viewerButton("chevron.left", String(localized: "Previous item"), #selector(previous))
     private lazy var newer = viewerButton("chevron.right", String(localized: "Next item"), #selector(next))
     private lazy var close = viewerButton("xmark", String(localized: "Close preview"), #selector(dismiss))
+    lazy var more = viewerButton("ellipsis", String(localized: "More"), #selector(openMenu))
+    private var flight: NSView?
+    private var closing = false
+    private var inputMonitor: Any?
+    private var galleryLoad: Task<Void, Never>?
+    private var originalFullScreen: Bool?
+    var sourceFrame: ((Int) -> CGRect)?
     var onClose: (() -> Void)?
+    var onShowInChat: ((Int) -> Void)?
+    var onDelete: ((ChatMessage) -> Void)?
 
     init(files: [ChatPreviewItem], index: Int) {
         self.files = files
@@ -38,21 +52,22 @@ final class ChatQuickLookView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         appearance = NSAppearance(named: .darkAqua)
-        still.imageScaling = .scaleAxesIndependently
-        still.animates = true
+        surface.wantsLayer = true
+        surface.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.95).cgColor
+        addSubview(surface)
         title.font = MacTypography.header
         title.textColor = .white
         title.lineBreakMode = .byTruncatingMiddle
         title.alignment = .center
-        addSubview(still)
-        if let content { content.autostarts = false; addSubview(content) }
-        for item in [title, older, newer, close] { addSubview(item) }
+        filmstrip.choose = { [weak self] in self?.select($0) }
+        for item in [media, title, filmstrip, older, newer, more, close] { surface.addSubview(item) }
+        filmstrip.show(files, selected: index)
         showItem()
     }
 
     private func viewerButton(_ symbol: String, _ label: String, _ action: Selector) -> NSButton {
         let button = chatButton(symbol, label, target: self, action: action)
-        button.symbolConfiguration = .init(pointSize: 22, weight: .medium)
+        button.symbolConfiguration = .init(pointSize: 20, weight: .medium)
         button.contentTintColor = .white
         return button
     }
@@ -60,28 +75,22 @@ final class ChatQuickLookView: NSView {
     required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-    override var wantsUpdateLayer: Bool { true }
-    override func updateLayer() { layer?.backgroundColor = NSColor.black.withAlphaComponent(0.92).cgColor }
-
-    /// Room left for the media between the title bar, the side arrows and the caption.
-    private var mediaArea: CGRect { CGRect(x: 72, y: 56, width: max(0, bounds.width - 144), height: max(0, bounds.height - 112)) }
 
     override func layout() {
         super.layout()
-        close.frame = CGRect(x: bounds.width - 52, y: 12, width: 40, height: 40)
-        older.frame = CGRect(x: 16, y: bounds.midY - 20, width: 40, height: 40)
-        newer.frame = CGRect(x: bounds.width - 56, y: bounds.midY - 20, width: 40, height: 40)
-        title.frame = CGRect(x: 72, y: bounds.height - 40, width: max(0, bounds.width - 144), height: 22)
-        let area = mediaArea
-        content?.frame = area
-        guard let size = still.image?.size, size.width > 0, size.height > 0 else { return }
-        let scale = min(1, area.width / size.width, area.height / size.height)
-        let fit = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
-        still.frame = CGRect(
-            x: floor(area.midX - fit.width / 2), y: floor(area.midY - fit.height / 2), width: fit.width, height: fit.height)
+        surface.frame = bounds
+        let control: CGFloat = 44
+        close.frame = CGRect(x: bounds.width - 12 - control, y: 8, width: control, height: control)
+        more.frame = close.frame.offsetBy(dx: -control, dy: 0)
+        title.frame = CGRect(x: 104, y: 20, width: max(0, bounds.width - 208), height: 24)
+        let bottom: CGFloat = filmstrip.isHidden ? 24 : 80
+        media.frame = CGRect(x: 64, y: 60, width: max(0, bounds.width - 128), height: max(0, bounds.height - 60 - bottom))
+        document?.frame = media.frame
+        older.frame = CGRect(x: 8, y: media.frame.midY - control / 2, width: control, height: control)
+        newer.frame = CGRect(x: bounds.width - 8 - control, y: older.frame.minY, width: control, height: control)
+        let width = min(filmstrip.stripWidth, max(0, bounds.width - 32))
+        filmstrip.frame = CGRect(x: (bounds.width - width) / 2, y: bounds.height - 64, width: width, height: 48)
     }
-
-    private var mediaFrame: CGRect { still.isHidden ? (content?.frame ?? .zero) : still.frame }
 
     static func edgeOffset(at point: CGPoint, in area: CGRect) -> Int? {
         guard MediaPreferences.pagesByClick, area.insetBy(dx: 0, dy: min(45, area.height / 4)).contains(point) else { return nil }
@@ -91,52 +100,229 @@ final class ChatQuickLookView: NSView {
         return nil
     }
 
+    private func pageOffset(at point: CGPoint) -> Int? {
+        guard media.zoom.scale == 1, let step = Self.edgeOffset(at: point, in: media.frame), files.indices.contains(index + step)
+        else { return nil }
+        return step
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
         let local = convert(point, from: superview)
-        if Self.edgeOffset(at: local, in: mediaArea) != nil { return self }
-        return super.hitTest(point)
+        if closing || pageOffset(at: local) != nil { return self }
+        if let hit = super.hitTest(point), hit !== surface { return hit }
+        return bounds.contains(local) ? self : nil
     }
 
     override var mouseDownCanMoveWindow: Bool { false }
-
-    // Claimed here so the views below never see the click, and the keyboard stays with the viewer for Esc.
     override func mouseDown(with event: NSEvent) { window?.makeFirstResponder(self) }
-
     override func cancelOperation(_ sender: Any?) { dismiss() }
 
     override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        if let offset = Self.edgeOffset(at: point, in: mediaArea) {
-            if offset < 0 { previous() } else { next() }
-        } else if !mediaFrame.contains(point) {
+        if let offset = pageOffset(at: point) {
+            select(index + offset)
+        } else if !(document?.frame ?? media.convert(media.pictureFrame, to: self)).contains(point) {
             dismiss()
         }
     }
 
-    override func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 123: previous()
-        case 124: next()
-        case 49, 53: dismiss()
-        default: super.keyDown(with: event)
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor); self.inputMonitor = nil }
+        guard window != nil else { return }
+        // Native video controls and filmstrip cells can own first responder while the viewer is open.
+        inputMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .rightMouseDown, .leftMouseDown]) {
+            [weak self] event in
+            guard let self, let window = self.window, event.window === window, window.attachedSheet == nil else { return event }
+            if event.type == .keyDown { return self.handleKey(event) ? nil : event }
+            if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
+                if let index = self.filmstrip.index(atWindowPoint: event.locationInWindow) { self.select(index) }
+                if let menu = self.actionMenu() { NSMenu.popUpContextMenu(menu, with: event, for: self); return nil }
+            }
+            return event
         }
     }
 
+    override func keyDown(with event: NSEvent) {
+        if !handleKey(event) { super.keyDown(with: event) }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if flags.contains(.command), flags.subtracting([.command, .shift]).isEmpty, current?.message.isViewerMedia == true {
+            switch event.charactersIgnoringModifiers {
+            case "+", "=": media.setZoom(media.zoom.scale * 1.5)
+            case "-": media.setZoom(media.zoom.scale / 1.5)
+            case "0": media.setZoom(1)
+            case "c": copyMedia()
+            default: return false
+            }
+            return true
+        }
+        guard flags.isEmpty else { return false }
+        switch event.keyCode {
+        case 123: previous()
+        case 124: next()
+        case 49:
+            if current?.isVideo == true { media.togglePlayback() } else { dismiss() }
+        case 53: dismiss()
+        default:
+            guard event.charactersIgnoringModifiers?.lowercased() == "f", let window else { return false }
+            if !event.isARepeat {
+                if originalFullScreen == nil { originalFullScreen = window.styleMask.contains(.fullScreen) }
+                window.toggleFullScreen(nil)
+            }
+        }
+        return true
+    }
+
     private func showItem() {
-        guard files.indices.contains(index) else { return }
-        let item = files[index]
+        older.isHidden = index <= 0
+        newer.isHidden = index + 1 >= files.count
+        filmstrip.isHidden = current?.message.isViewerMedia != true
+        more.isHidden = filmstrip.isHidden
+        guard let item = current else { return }
         title.stringValue = item.previewItemTitle ?? ""
-        still.image = item.isStill ? item.previewItemURL.flatMap(NSImage.init(contentsOf:)) : nil
-        still.isHidden = still.image == nil
-        content?.isHidden = !still.isHidden
-        content?.previewItem = still.isHidden ? item : nil
-        older.isHidden = index == 0
-        newer.isHidden = index >= files.count - 1
+        if item.message.isViewerMedia {
+            media.show(item)
+        } else {
+            media.isHidden = true
+            let preview = QLPreviewView(frame: .zero, style: .normal)
+            preview?.autostarts = false
+            preview?.previewItem = item
+            if let preview { surface.addSubview(preview, positioned: .above, relativeTo: media) }
+            document = preview
+        }
         needsLayout = true
     }
 
-    @objc private func previous() { if index > 0 { index -= 1; showItem() } }
-    @objc private func next() { if index + 1 < files.count { index += 1; showItem() } }
-    @objc private func dismiss() { onClose?() }
-    func closePreview() { content?.close(); removeFromSuperview() }
+    @discardableResult func loadGallery(client: any CoreClient, accountId: Int, chatId: Int) -> Task<Void, Never> {
+        let loaded = Dictionary(files.map { ($0.messageId, $0) }, uniquingKeysWith: { first, _ in first })
+        galleryLoad?.cancel()
+        let load = Task { [weak self] in
+            let params: [any Encodable & Sendable] = [accountId, chatId] + PeerInfoPane.media.viewtypes
+            guard let ids = try? await client.request("get_chat_media", params, as: [Int].self) else { return }
+            var found = loaded
+            let missing = ids.filter { loaded[$0] == nil }
+            for start in stride(from: 0, to: missing.count, by: 100) {
+                guard !Task.isCancelled else { return }
+                let batch = Array(missing[start..<min(start + 100, missing.count)])
+                guard let messages = try? await client.getMessages(accountId: accountId, messageIds: batch) else { return }
+                for (id, result) in messages {
+                    if case .message(let message) = result, message.isViewerMedia { found[id] = ChatPreviewItem(message) }
+                }
+            }
+            guard !Task.isCancelled, let self, let current = self.current else { return }
+            let files = ids.compactMap { found[$0] }
+            guard let index = files.firstIndex(where: { $0.messageId == current.messageId }) else { return }
+            self.files = files
+            self.index = index
+            self.filmstrip.show(files, selected: index)
+            self.older.isHidden = index == 0
+            self.newer.isHidden = index + 1 == files.count
+            self.needsLayout = true
+        }
+        galleryLoad = load
+        return load
+    }
+
+    private func select(_ page: Int) {
+        guard !closing, files.indices.contains(page), page != index else { return }
+        endFlight()
+        index = page
+        filmstrip.select(page)
+        showItem()
+        window?.makeFirstResponder(self)
+    }
+
+    @objc private func previous() { select(index - 1) }
+    @objc private func next() { select(index + 1) }
+    @objc private func dismiss() { dismissViewer() }
+
+    func openPreview() { animateFlight(closing: false) {} }
+
+    func dismissViewer(then action: (() -> Void)? = nil) {
+        guard !closing else { return }
+        closing = true
+        animateFlight(closing: true) { [weak self] in
+            guard let self else { return }
+            self.onClose?()
+            action?()
+            self.closing = false
+        }
+    }
+
+    private func animateFlight(closing: Bool, completion: @escaping @MainActor () -> Void) {
+        layoutSubtreeIfNeeded()
+        let interrupted = flight?.layer?.presentation()?.frame
+        let interruptedImage = flight?.subviews.first?.layer?.presentation()?.frame
+        let interruptedAlpha = flight == nil ? nil : surface.layer?.presentation()?.opacity
+        endFlight()
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            let item = current, item.message.isViewerMedia, let window, let screen = sourceFrame?(item.messageId),
+            !screen.isEmpty, let image = media.poster, image.size.width > 0, image.size.height > 0
+        else { completion(); return }
+        let thumbnail = convert(window.convertFromScreen(screen), from: nil)
+        guard bounds.intersects(thumbnail) else { completion(); return }
+
+        // Clip the zoomed picture to the visible viewport and the thumbnail to the bubble's aspect fill.
+        let full = media.pictureFrame
+        let visible = full.intersection(media.bounds)
+        guard !visible.isEmpty else { completion(); return }
+        let expanded = media.convert(visible, to: self)
+        let expandedImage = full.offsetBy(dx: -visible.minX, dy: -visible.minY)
+        let fill = max(thumbnail.width / image.size.width, thumbnail.height / image.size.height)
+        let w = image.size.width * fill, h = image.size.height * fill
+        let thumbnailImage = CGRect(x: (thumbnail.width - w) / 2, y: (thumbnail.height - h) / 2, width: w, height: h)
+        let clip = Surface(frame: interrupted ?? (closing ? expanded : thumbnail))
+        clip.wantsLayer = true
+        clip.clipsToBounds = true
+        let picture = NSImageView()
+        picture.image = image
+        picture.imageScaling = .scaleAxesIndependently
+        picture.wantsLayer = true
+        picture.frame = interruptedImage ?? (closing ? expandedImage : thumbnailImage)
+        clip.addSubview(picture)
+        addSubview(clip)
+        flight = clip
+        media.isHidden = true
+        surface.alphaValue = interruptedAlpha.map(CGFloat.init) ?? (closing ? 1 : 0)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.2
+            context.timingFunction = CAMediaTimingFunction(name: .linear)
+            clip.animator().frame = closing ? thumbnail : expanded
+            picture.animator().frame = closing ? thumbnailImage : expandedImage
+            surface.animator().alphaValue = closing ? 0 : 1
+        } completionHandler: { [weak self, weak clip] in
+            Task { @MainActor in
+                guard let self, let clip, self.flight === clip else { return }
+                self.endFlight()
+                completion()
+            }
+        }
+    }
+
+    private func endFlight() {
+        flight?.removeFromSuperview()
+        flight = nil
+        surface.layer?.removeAllAnimations()
+        surface.alphaValue = 1
+        media.isHidden = document != nil
+    }
+
+    func closePreview() {
+        galleryLoad?.cancel()
+        media.stop()
+        endFlight()
+        document?.close()
+        if let originalFullScreen, let window, window.styleMask.contains(.fullScreen) != originalFullScreen {
+            window.toggleFullScreen(nil)
+        }
+        removeFromSuperview()
+    }
+
+    isolated deinit {
+        galleryLoad?.cancel()
+        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }
+    }
 }

@@ -93,6 +93,7 @@ struct ChatHistoryViewTests {
         let frame = CGRect(x: 0, y: 0, width: 500, height: 360)
         let window = NSWindow(contentRect: frame, styleMask: [], backing: .buffered, defer: true)
         let history = ChatHistoryView(store: store)
+        history.selfName = { "Marta" }
         history.frame = frame
         if attached { window.contentView = history }
         history.setInsets(top: 42, bottom: 60)
@@ -101,6 +102,43 @@ struct ChatHistoryViewTests {
         let scroll = try #require(history.subviews.compactMap { $0 as? NSScrollView }.first)
         let table = try #require(scroll.documentView as? NSTableView)
         return Pane(window: window, history: history, store: store, scroll: scroll, table: table)
+    }
+
+    @Test func albumUsesItsFirstQuoteAndRoutesTheMiddleTileToTheViewerAndMenu() async throws {
+        let original = try ChatHistoryFixture.message(1, text: "Which photos?")
+        let quote: [String: Any] = ["kind": "WithMessage", "text": original.text, "authorDisplayName": "Me", "messageId": 1]
+        let album = try (2...4).map { id in
+            var fields: [String: Any] = [
+                "viewType": "Image", "file": "/fixture/photo-\(id).jpg", "dimensionsWidth": 300, "dimensionsHeight": 200,
+            ]
+            if id == 2 { fields["quote"] = quote }
+            return try ChatHistoryFixture.message(id, text: id == 4 ? "Our photos" : "", from: 12, fields: fields)
+        }
+        let pane = try await pane(HistoryCore([original] + album))
+        let cell = try pane.cell(pane.table.numberOfRows - 1)
+        let layout = try #require(cell.row)
+        #expect(layout.mediaTiles.map(\.message.id) == [2, 3, 4])
+        let panel = try #require(layout.quote)
+        #expect(layout.parts.first { panel.rect.contains($0.origin) }?.layout.text.string == "Marta")
+        #expect(layout.bodyText == "Our photos")
+        let middle = try #require(layout.mediaTiles.first { $0.message.id == 3 })
+        let origin = layout.origin(in: cell.bounds.width)
+        let point = cell.convert(CGPoint(x: origin.x + middle.rect.midX, y: origin.y + middle.rect.midY), to: nil)
+        func click(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: pane.window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        var opened: Int?, menuOwner: Int?
+        cell.onAction = { message, action in if case .media = action { opened = message.id } }
+        cell.contextMenu = { message, _, _ in menuOwner = message.id }
+        cell.mouseDown(with: try click(.leftMouseDown))
+        cell.mouseUp(with: try click(.leftMouseUp))
+        #expect(opened == 3)
+        cell.rightMouseDown(with: try click(.rightMouseDown))
+        #expect(menuOwner == 3)
+        #expect(pane.history.mediaFrame(for: 3) == cell.screenFrame(for: middle.rect))
     }
 
     @Test func arrowKeysEditOnlyAVisibleOwnTextAtTheLatestEndAndOtherwiseScrollOneLine() async throws {
@@ -148,6 +186,21 @@ struct ChatHistoryViewTests {
         let offset = pane.top
         pane.history.markEditing(48)
         #expect(pane.top == offset)
+    }
+
+    @Test func showingAndHidingAPinnedBarKeepsTheHistoryAtItsWindowPosition() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...60))
+        let pane = try await pane(core)
+        pane.history.jump(to: 30)
+        let origin = pane.scroll.documentVisibleRect.minY
+        let inset = pane.scroll.contentInsets
+        pane.history.setInsets(top: inset.top + ChatPinnedBar.height + 8, bottom: inset.bottom)
+        pane.history.layoutSubtreeIfNeeded()
+        #expect(abs(pane.scroll.documentVisibleRect.minY - origin) < 1)
+        pane.history.setInsets(top: inset.top, bottom: inset.bottom)
+        pane.history.layoutSubtreeIfNeeded()
+        #expect(abs(pane.scroll.documentVisibleRect.minY - origin) < 1)
     }
 
     @Test func jumpingToAnUnloadedMessageCentersAndHighlightsOnlyItsRow() async throws {

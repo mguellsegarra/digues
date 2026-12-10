@@ -1,12 +1,28 @@
+import Chatmail
 import Foundation
 
-/// Single photo/video sizing.
+/// Photo, video, sticker and album sizing.
 enum MediaSizing {
     static let maxSize = CGSize(width: 300, height: 380)
     static let minSize = CGSize(width: 170, height: 74)
     static let videoMaxHorizontalHeight: CGFloat = 250
     static let videoMaxVerticalHeight: CGFloat = 360
     static let stickerMaxSide: CGFloat = 184
+
+    static func albumTiles(for messages: [ChatMessage], maxWidth: CGFloat) -> [MosaicLayout.Tile] {
+        let side = min(maxSize.width, maxWidth)
+        return MosaicLayout.tiles(for: messages.map(dimensions), maxSize: CGSize(width: side, height: side), spacing: 2)
+    }
+
+    /// The picture's pixel size, read the way a single media bubble reads it; unknown reads square.
+    private static func dimensions(_ message: ChatMessage) -> CGSize {
+        let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+        if dims.width > 0, dims.height > 0 { return dims }
+        if message.viewType != "Video", let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
+            return pixels
+        }
+        return CGSize(width: 1, height: 1)
+    }
 
     /// Aspect-fits `dimensions` into the caps, then grows to the minimum size (the picture is cropped to fill).
     static func size(for dimensions: CGSize, isVideo: Bool, maxWidth: CGFloat) -> CGSize {

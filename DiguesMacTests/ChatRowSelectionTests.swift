@@ -88,7 +88,8 @@ struct ChatRowSelectionTests {
         _ = try await client.request("add_pseudo_transport", [account, "user@example.invalid"], as: CoreNull.self)
         let chat = try await client.request("create_chat_by_contact_id", [account, 1], as: Int.self)
         let first = try await client.miscSendTextMessage(accountId: account, chatId: chat, text: "See you Saturday")
-        let second = try await client.miscSendTextMessage(accountId: account, chatId: chat, text: "At the garden")
+        let url = "https://example.org/garden"
+        let second = try await client.miscSendTextMessage(accountId: account, chatId: chat, text: url)
         let controller = ChatViewController(session: session, accountId: account, chatId: chat, item: nil, messageId: nil)
         let frame = CGRect(x: 0, y: 0, width: 500, height: 500)
         await controller.preload(in: frame.size)
@@ -111,20 +112,30 @@ struct ChatRowSelectionTests {
         row.mouseUp(with: try #require(event(.leftMouseUp, at: point, in: row, clicks: 2)))
         try #require(row.selectedText == "Saturday")
         let click = try #require(event(.rightMouseDown, at: point, in: row))
-        let menu = try #require(row.menu(for: click))
+        row.rightMouseDown(with: click)
+        let menu = try #require(controller.messageMenu)
         let message = try #require(layout.entry.message)
         let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
-        #expect(menu.items.first?.title == String(localized: "Sent at \(stamp)"))
-        #expect(menu.items.first?.isEnabled == false)
+        let controls = menu.subviews.flatMap(\.subviews)
+        #expect(controls.compactMap { $0 as? NSTextField }.contains { $0.stringValue == String(localized: "Sent at \(stamp)") })
+        #expect(row.selectedText == "Saturday")
         for (command, key) in [
             (String(localized: "Reply"), "r"), (String(localized: "Edit"), "e"), (String(localized: "Copy Selected Text"), "c"),
         ] {
-            let item = try #require(menu.item(withTitle: command))
+            let item = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == command })
             #expect(item.keyEquivalent == key && item.keyEquivalentModifierMask == .command)
         }
-        let otherClick = try #require(event(.rightMouseDown, at: .zero, in: other))
-        let otherMenu = try #require(other.menu(for: otherClick))
-        #expect(otherMenu.item(withTitle: String(localized: "Copy"))?.keyEquivalent == "c")
-        #expect(otherMenu.item(withTitle: String(localized: "Copy Selected Text")) == nil)
+        let otherLayout = try #require(other.row), link = try #require(otherLayout.body)
+        let linkBox = try #require(link.layout.rects(for: NSRange(location: 0, length: 1)).first)
+        let linkOrigin = otherLayout.origin(in: other.bounds.width)
+        let linkPoint = CGPoint(x: linkOrigin.x + link.origin.x + linkBox.midX, y: linkOrigin.y + link.origin.y + linkBox.midY)
+        let otherClick = try #require(event(.rightMouseDown, at: linkPoint, in: other))
+        other.rightMouseDown(with: otherClick)
+        let otherMenu = try #require(controller.messageMenu)
+        let buttons = otherMenu.subviews.flatMap(\.subviews).compactMap { $0 as? NSButton }
+        #expect(buttons.first { $0.title == String(localized: "Copy") }?.keyEquivalent == "c")
+        #expect(!buttons.contains { $0.title == String(localized: "Copy Selected Text") })
+        #expect(buttons.contains { $0.title == String(localized: "Copy Link") })
+        otherMenu.dismiss(animated: false)
     }
 }

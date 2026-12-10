@@ -1,55 +1,105 @@
 import AVFAudio
+import Observation
 
-@MainActor
-final class ChatVoicePlayer {
+private actor MacVoicePlayback {
+    private let file: String
     private var player: AVAudioPlayer?
-    private var load: Task<Void, Never>?
+
+    init(file: String) { self.file = file }
+
+    func setPlaying(_ playing: Bool, rate: Float) throws {
+        try Task.checkCancellation()
+        if player == nil {
+            let opened = try AVAudioPlayer(contentsOf: URL(fileURLWithPath: file))
+            opened.enableRate = true
+            player = opened
+        }
+        try Task.checkCancellation()
+        guard let player else { return }
+        player.rate = rate
+        if playing {
+            guard player.isPlaying || player.play() else { throw CocoaError(.fileReadUnknown) }
+        } else {
+            player.pause()
+        }
+    }
+
+    func status() -> (playing: Bool, position: Double, duration: Double) {
+        (player?.isPlaying == true, player?.currentTime ?? 0, player?.duration ?? 0)
+    }
+
+    func stop() { player?.stop() }
+}
+
+@MainActor @Observable
+final class ChatVoicePlayer {
+    private var transport: MacVoicePlayback?
+    @ObservationIgnored private var load: Task<Void, Never>?
     private(set) var path: String?
+    private(set) var messageID: Int?
+    private var playing = false
+    private(set) var position = 0.0
+    private var duration = 0.0
+    var speed: Double { VoicePlaybackRate.shared.value }
     var onChange: (() -> Void)?
+    var onError: ((String) -> Void)?
 
-    func toggle(_ file: String) {
-        if path == file, let player {
-            if player.isPlaying { player.pause(); load?.cancel() } else if player.play() { track() }
-            onChange?()
-            return
-        }
-        stop()
-        path = file
-        load = Task { [weak self] in
-            let player = try? await Self.open(file)
-            guard !Task.isCancelled, let self, self.path == file else { return }
-            self.player = player
-            if player?.play() == true { self.track() } else { self.stop() }
-        }
+    func cycleSpeed() {
+        VoicePlaybackRate.shared.cycle()
+        if transport != nil { update() }
     }
 
-    @concurrent private static func open(_ file: String) async throws -> sending AVAudioPlayer {
-        try AVAudioPlayer(contentsOf: URL(fileURLWithPath: file))
+    func toggle(_ file: String, messageID: Int? = nil) {
+        if path != file || self.messageID != messageID {
+            stop()
+            self.messageID = messageID
+            path = file
+            transport = MacVoicePlayback(file: file)
+        }
+        playing.toggle()
+        update()
     }
 
-    private func track() {
+    private func update() {
         load?.cancel()
-        load = Task { [weak self] in
-            while !Task.isCancelled, let self, let player, player.isPlaying {
-                onChange?()
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+        guard let transport else { return }
+        load = Task { [weak self, speed, playing] in
+            do {
+                try await transport.setPlaying(playing, rate: Float(speed))
+                repeat {
+                    let status = await transport.status()
+                    guard !Task.isCancelled, let self, self.transport === transport else { return }
+                    position = status.position
+                    duration = status.duration
+                    onChange?()
+                    guard playing else { return }
+                    guard status.playing else { stop(); return }
+                    try await Task.sleep(for: .milliseconds(50))
+                } while !Task.isCancelled
+            } catch {
+                guard !Task.isCancelled, let self, self.transport === transport else { return }
+                stop()
+                onError?(error.localizedDescription)
             }
-            if !Task.isCancelled { self?.stop() }
         }
     }
 
-    func status(for file: String?) -> (playing: Bool, fraction: CGFloat) {
-        guard let file, file == path, let player, player.duration > 0 else { return (false, 0) }
-        return (player.isPlaying, player.currentTime / player.duration)
+    func status(for file: String?, messageID: Int? = nil) -> (playing: Bool, fraction: CGFloat) {
+        guard let file, file == path, self.messageID == messageID else { return (false, 0) }
+        return (playing, duration > 0 ? position / duration : 0)
     }
 
     func stop() {
         load?.cancel()
-        player?.stop()
-        player = nil
+        if let transport { Task { await transport.stop() } }
+        transport = nil
         path = nil
+        messageID = nil
+        playing = false
+        duration = 0
+        position = 0
         onChange?()
     }
 
-    isolated deinit { load?.cancel(); player?.stop() }
+    isolated deinit { load?.cancel() }
 }

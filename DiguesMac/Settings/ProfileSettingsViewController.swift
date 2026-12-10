@@ -78,7 +78,8 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
 
     override func viewWillAppear() {
         super.viewWillAppear()
-        reloadProfile()
+        // Returning from a QR page keeps edits the user has not saved yet.
+        if profile != nil, nameField.stringValue == originalName, bioField.stringValue == originalBio ?? "" { reloadProfile() }
     }
 
     private func buildContent() {
@@ -382,20 +383,21 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
     }
 
     @objc private func showInviteQR() {
-        guard let accountId = activeAccountId, let client = model.client else { return }
-        presentAsSheet(
-            QRCodeSheetController(
-                client: client, accountId: accountId,
-                mode: .profileInvite(onScan: { [weak self] in
-                    self?.presentAsSheet(
-                        QRScannerViewController { [weak self] code in
-                            self?.model.handleScanned(code)
-                        })
-                })))
+        guard let pane = parent as? SettingsDetailViewController else { return }
+        showQR(
+            .profileInvite(onScan: { [weak pane, weak model] in
+                pane?.presentAsSheet(QRScannerViewController { [weak model] code in model?.handleScanned(code) })
+            }))
     }
 
-    @objc private func showLinkDevice() {
-        guard let accountId = activeAccountId, let client = model.client else { return }
-        presentAsSheet(QRCodeSheetController(client: client, accountId: accountId, mode: .linkDevice))
+    @objc private func showLinkDevice() { showQR(.linkDevice) }
+
+    private func showQR(_ mode: QRCodeSheetController.Mode) {
+        guard let accountId = activeAccountId, let client = model.client, let pane = parent as? SettingsDetailViewController
+        else {
+            return
+        }
+        let page = QRCodeSheetController(client: client, accountId: accountId, mode: mode, embedded: true)
+        pane.push(page, title: page.pageTitle)
     }
 }

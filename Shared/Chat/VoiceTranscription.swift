@@ -3,7 +3,7 @@ import Foundation
 import Observation
 import Speech
 
-/// On-device voice message transcription (Speech's SpeechAnalyzer); audio never leaves the phone.
+/// On-device voice message transcription (Speech's SpeechAnalyzer); audio stays on the device.
 @MainActor @Observable
 final class VoiceTranscripts {
     static let shared = VoiceTranscripts()
@@ -25,6 +25,8 @@ final class VoiceTranscripts {
     /// Messages whose transcript is shown under the waveform.
     private(set) var expanded: Set<Key> = []
 
+    @ObservationIgnored private var requests: [Key: Task<Void, Never>] = [:]
+
     static var isAvailable: Bool { SpeechTranscriber.isAvailable }
 
     /// Transcribe button: transcribe on first tap, then collapse/expand the cached text.
@@ -39,7 +41,7 @@ final class VoiceTranscripts {
         case .failed, nil: break
         }
         states[key] = .running
-        Task {
+        requests[key] = Task {
             let result: State
             do {
                 result = .done(try await Self.transcribe(key.file))
@@ -47,7 +49,9 @@ final class VoiceTranscripts {
                 result = .failed(error.localizedDescription)
             }
             // Its profile may have been removed while this ran.
-            if states[key] == .running { states[key] = result }
+            guard !Task.isCancelled else { return }
+            states[key] = result
+            requests[key] = nil
         }
     }
 
@@ -56,34 +60,46 @@ final class VoiceTranscripts {
         let prefix = directory.standardizedFileURL.path(percentEncoded: false)
         let prefixed = prefix.hasSuffix("/") ? prefix : prefix + "/"
         let isInside = { (key: Key) in key.file.standardizedFileURL.path(percentEncoded: false).hasPrefix(prefixed) }
+        for key in requests.keys.filter(isInside) { requests.removeValue(forKey: key)?.cancel() }
         states = states.filter { !isInside($0.key) }
         expanded = expanded.filter { !isInside($0) }
     }
 
-    nonisolated static func transcribe(_ file: URL) async throws -> String {
+    @concurrent static func transcribe(_ file: URL) async throws -> String {
         let status = await withCheckedContinuation { done in
             SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) }
         }
+        try Task.checkCancellation()
         guard status == .authorized else { throw TranscriptionError.notAllowed }
         guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .current) else {
             throw TranscriptionError.unsupportedLanguage
         }
         let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
-        // The upstream PR gave up when the language model wasn't installed; download it instead.
+        try Task.checkCancellation()
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             try await request.downloadAndInstall()
         }
+        try Task.checkCancellation()
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         let audio = try AVAudioFile(forReading: file)
-        async let text = transcriber.results.reduce(into: "") { $0 += String($1.text.characters) }
-        if let last = try await analyzer.analyzeSequence(from: audio) {
-            try await analyzer.finalizeAndFinish(through: last)
-        } else {
-            await analyzer.cancelAndFinishNow()
+        return try await withTaskCancellationHandler {
+            async let text = transcriber.results.reduce(into: "") { $0 += String($1.text.characters) }
+            do {
+                if let last = try await analyzer.analyzeSequence(from: audio) {
+                    try await analyzer.finalizeAndFinish(through: last)
+                } else {
+                    await analyzer.cancelAndFinishNow()
+                }
+                let trimmed = try await text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { throw TranscriptionError.noSpeech }
+                return trimmed
+            } catch {
+                await analyzer.cancelAndFinishNow()
+                throw error
+            }
+        } onCancel: {
+            Task { await analyzer.cancelAndFinishNow() }
         }
-        let trimmed = try await text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw TranscriptionError.noSpeech }
-        return trimmed
     }
 
     enum TranscriptionError: LocalizedError {

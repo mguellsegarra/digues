@@ -27,10 +27,12 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     var onType: ((NSEvent) -> Bool)? { didSet { table.onType = onType } }
     var onAccent: ((NSColor) -> Void)?
     var onAction: ((ChatMessage, ChatRowAction) -> Void)?
-    var contextMenu: ((ChatMessage, URL?) -> NSMenu?)?
-    /// The profile's own name, for our `/me` actions.
+    var onReply: ((ChatMessage) -> Void)?
+    var contextMenu: ((ChatMessage, URL?, CGPoint) -> Void)?
+    /// The profile's own name, for our quotes and `/me` actions.
     var selfName: () -> String? = { nil }
     let player = ChatVoicePlayer()
+    weak var locations: ChatLocations?
     private let store: ChatStore
     private let table = ChatMessageTable()
     private let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("message"))
@@ -178,9 +180,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             ? []
             : Set(
                 visibleRows().compactMap { index -> ChatRowView? in
-                    guard let type = entries[index].message?.viewType, ["Gif", "Video", "Sticker"].contains(type) else {
-                        return nil
-                    }
+                    guard entries[index].hasInlinePlayback else { return nil }
                     return table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
                 })
         for cell in playingCells.subtracting(visible) { cell.setInlinePlayback(false) }
@@ -189,8 +189,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
-        guard entries.indices.contains(row), let type = entries[row].message?.viewType,
-            ["Gif", "Video", "Sticker"].contains(type),
+        guard entries.indices.contains(row), entries[row].hasInlinePlayback,
             let cell = rowView.view(atColumn: 0) as? ChatRowView, window != nil, visibleRows().contains(row)
         else { return }
         playingCells.insert(cell)
@@ -262,6 +261,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         style.outgoingSelection = reference?.outgoingSelection ?? .selectedTextBackgroundColor
         style.plainSelection = reference?.plainSelection ?? .selectedTextBackgroundColor
         style.peerNames = reference?.peerNames ?? next.bubbles.groupAuthorPalette.map(NSColor.init)
+        style.voiceTheme = next
         style.isDark = dark
         style.bubbleBorder = nil
         if let reference {
@@ -364,7 +364,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
         var next: [ChatHistoryEntry] = [.spacer]
         for item in items {
-            if let unreadId, item.messageId == unreadId { next.append(.unread) }
+            if let unreadId, item.messageIds.contains(unreadId) { next.append(.unread) }
             next.append(.item(item))
         }
         let anchor = saved ?? self.anchor()
@@ -396,6 +396,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         let largeEmoji = MediaPreferences.showsLargeEmoji
         let previews = LinkPreviewStore.isEnabled
         let calls = store.calls
+        // shortcut: a quote of our own message outside the loaded page keeps core's "Me", until quotes carry a sender id.
+        let ownIds = Set(store.messages.lazy.filter { $0.sender.id == 1 }.map(\.id))
         let media = Dictionary(
             uniqueKeysWithValues: store.messages.compactMap { message -> (Int, ChatRowOptions.QuotedMedia)? in
                 guard ["Image", "Gif", "Sticker", "Video"].contains(message.viewType) else { return nil }
@@ -407,19 +409,26 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             let available = entry == .unread ? max(1, width - 20) : ChatRowLayout.textWidth(pane: width, group: group)
             var options = ChatRowOptions()
             if let message = entry.message {
+                if message.viewType == "Webxdc" {
+                    options.webxdc = WebxdcBubble(accountId: store.accountId, messageId: message.id)
+                }
+                if message.viewType == "Voice", let file = message.file {
+                    options.voice = ChatBubbleVoice.Options(file: file, id: message.id, speed: player.speed)
+                }
                 options.call = calls[message.id]
-                options.editing = editingId == message.id
+                options.editing = editingId.map { entry.messageIds.contains($0) } ?? false
                 options.revealed = revealed.contains(message.id)
                 options.query = !searchQuery.isEmpty && message.text.localizedStandardContains(searchQuery) ? searchQuery : ""
                 options.selected = selectedHit == message.id
                 options.largeEmoji = largeEmoji
                 if message.sender.id == 1 { options.selfName = selfName() }
-                if let quote = message.quote, quote.image == nil, let id = quote.messageId,
+                if let id = entry.quote?.messageId, ownIds.contains(id) { options.quotedSelfName = selfName() }
+                if let quote = entry.quote, quote.image == nil, let id = quote.messageId,
                     quote.chatId == nil || quote.chatId == message.chatId
                 {
                     options.quotedMedia = media[id]
                     if options.quotedMedia == nil, let previous = oldCache[entry.id],
-                        previous.layout.entry.message?.quote == quote
+                        previous.layout.entry.quote == quote
                     {
                         // Keep the reserved thumbnail when the original leaves the loaded page.
                         options.quotedMedia = previous.options.quotedMedia
@@ -483,7 +492,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             table.layoutSubtreeIfNeeded()
             guard viewport.width > 0, viewport.height > 0 else { return }
             if opening { needsOpeningPosition = false }
-            if let id = pendingJump, let index = next.firstIndex(where: { $0.messageId == id }) {
+            if let id = pendingJump, let index = next.firstIndex(where: { $0.messageIds.contains(id) }) {
                 pendingJump = nil
                 scrollTo(y: table.rect(ofRow: index).midY - viewport.height / 2)
                 landed = id
@@ -515,7 +524,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             }
         }
         if case .rows = anchor {
-            arrivals.formUnion(appended.compactMap { $0.message?.isOutgoing == false ? $0.messageId : nil })
+            arrivals.formUnion(appended.filter { $0.message?.isOutgoing == false }.flatMap(\.messageIds))
         }
         updateControls()
     }
@@ -536,7 +545,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     private func anchor() -> Anchor {
         guard viewport.width > 0, viewport.height > 0, !entries.isEmpty, !(atBottom && displayedNewest) else { return .bottom }
-        let top = visibleHistory.minY
+        // Keep the row's position in the window when a floating bar changes the top inset.
+        let top = scroll.documentVisibleRect.minY
         let neighbors = rows(in: visibleHistory).compactMap { index -> (String, CGFloat)? in
             let entry = entries[index]
             guard entry.messageId != nil || entry == .unread else { return nil }
@@ -559,7 +569,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         case .rows(let neighbors):
             for (id, offset) in neighbors {
                 if let index = entries.firstIndex(where: { $0.id == id }) {
-                    scrollTo(y: table.rect(ofRow: index).minY - offset)
+                    scrollTo(y: table.rect(ofRow: index).minY - offset + insets.top)
                     return
                 }
             }
@@ -592,10 +602,10 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         if flashOnDisplay != nil || !arrivalsOnDisplay.isEmpty {
             let visible = rows(in: visibleHistory).map { entries[$0] }
             arrivalsOnDisplay.formIntersection(visible.map(\.id))
-            if let id = flashOnDisplay, !visible.contains(where: { $0.messageId == id }) { flashOnDisplay = nil }
+            if let id = flashOnDisplay, !visible.contains(where: { $0.messageIds.contains(id) }) { flashOnDisplay = nil }
         }
         let visible = visibleRows()
-        store.protectVisible(Set(visible.compactMap { entries[$0].messageId }))
+        store.protectVisible(Set(visible.flatMap { entries[$0].messageIds }))
         if atBottom && !store.hasNewer { arrivals.removeAll() }
         latestBox.isHidden = atBottom && !store.hasNewer
         let waiting = max(arrivals.count, store.hasNewer ? store.chat?.freshMessageCounter ?? 0 : 0)
@@ -625,9 +635,9 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     func mediaFrame(for id: Int) -> CGRect {
-        guard let index = entries.firstIndex(where: { $0.messageId == id }),
+        guard let index = entries.firstIndex(where: { $0.messageIds.contains(id) }),
             let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView,
-            let box = cell.row?.imageRect ?? cell.row?.symbol?.rect
+            let box = cell.row?.mediaTiles.first(where: { $0.message.id == id })?.rect ?? cell.row?.symbol?.rect
         else { return .zero }
         return cell.screenFrame(for: box)
     }
@@ -636,7 +646,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         stopScrollMotion()
         flashOnDisplay = nil
         followsLatest = false
-        if viewport.height > 0, let index = entries.firstIndex(where: { $0.messageId == id }) {
+        if viewport.height > 0, let index = entries.firstIndex(where: { $0.messageIds.contains(id) }) {
             pendingJump = nil
             move(to: table.rect(ofRow: index).midY - viewport.height / 2, message: id)
         } else {
@@ -655,20 +665,20 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     private func flash(_ id: Int) {
-        guard let index = entries.firstIndex(where: { $0.messageId == id }) else { return }
+        guard let index = entries.firstIndex(where: { $0.messageIds.contains(id) }) else { return }
         flashOnDisplay = id
         table.view(atColumn: 0, row: index, makeIfNecessary: false)?.needsDisplay = true
     }
 
     private func willDisplay(_ cell: ChatRowView) {
         guard flashOnDisplay != nil || !arrivalsOnDisplay.isEmpty,
-            let entry = cell.row?.entry, let message = entry.messageId, cell.window?.isVisible == true,
+            let entry = cell.row?.entry, entry.messageId != nil, cell.window?.isVisible == true,
             !cell.isHiddenOrHasHiddenAncestor,
             visibleHistory.intersects(cell.convert(cell.bounds, to: table))
         else { return }
         if arrivalsOnDisplay.remove(entry.id) != nil { cell.animateArrival() }
-        if flashOnDisplay == message {
-            flashOnDisplay = nil
+        if let flashOnDisplay, entry.messageIds.contains(flashOnDisplay) {
+            self.flashOnDisplay = nil
             cell.flash(MacPalette.focus)
         }
     }
@@ -695,7 +705,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         guard timer === scrollTimer, let motion = scrollMotion else { return }
         var end = motion.end
         if let id = motion.message {
-            guard let index = entries.firstIndex(where: { $0.messageId == id }) else { stopScrollMotion(); return }
+            guard let index = entries.firstIndex(where: { $0.messageIds.contains(id) }) else { stopScrollMotion(); return }
             end = clampedTop(table.rect(ofRow: index).midY - viewport.height / 2)
         }
         let t = min(1, max(0, (CACurrentMediaTime() - motion.began) / 0.35))
@@ -721,7 +731,9 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard entries.indices.contains(row), let layout = cache[entries[row].id]?.layout else { return nil }
         let cell = table.makeView(withIdentifier: ChatRowView.reuse, owner: nil) as? ChatRowView ?? ChatRowView()
+        cell.locations = locations
         cell.onAction = onAction
+        cell.onReply = onReply
         cell.contextMenu = contextMenu
         cell.player = player
         cell.onDisplay = { [weak self] in self?.willDisplay($0) }

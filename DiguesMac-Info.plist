@@ -4,6 +4,8 @@
 <dict>
 	<!-- Merged with the generated Info.plist (INFOPLIST_KEY_* build settings). Kept outside DiguesMac/ so the
 	     synchronized group doesn't copy it as a resource. -->
+	<key>NSLocationUsageDescription</key>
+	<string>Digues uses your location when you send it or share it live in a chat.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -25,6 +27,12 @@
 			</array>
 		</dict>
 	</array>
+	<key>KlipyAPIKey</key>
+	<string>$(KLIPY_API_KEY)</string>
+	<key>GiphyAPIKey</key>
+	<string>$(GIPHY_API_KEY)</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Digues uses speech recognition to transcribe voice messages on your Mac.</string>
 	<!-- Core locks its profiles; a second copy of the app could only fail to open them. -->
 	<key>LSMultipleInstancesProhibited</key>
 	<true/>

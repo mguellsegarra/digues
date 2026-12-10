@@ -782,17 +782,6 @@ private struct ChatScreenContent: View {
 }
 
 /// Pinned-message panel: a glass capsule with an accent rule, "Pinned Message" and the text.
-/// Which pin the bar shows, oldest first as core lists them.
-enum PinnedCycle {
-    /// The remembered pin, or the newest when it is unset or no longer pinned.
-    static func shown(_ id: Int?, in ids: [Int]) -> Int? {
-        ids.lastIndex { $0 == id } ?? (ids.isEmpty ? nil : ids.count - 1)
-    }
-
-    /// Each tap steps to the pin before; nil after the oldest goes back to following the newest.
-    static func previous(_ index: Int) -> Int? { index > 0 ? index - 1 : nil }
-}
-
 private struct ChatPinnedBar: View {
     let message: ChatMessage
     /// Its place among the pins, oldest first.
@@ -802,6 +791,7 @@ private struct ChatPinnedBar: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
+        let summary = message.pinnedSummary
         Button(action: onTap) {
             HStack(spacing: 10) {
                 Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
@@ -833,24 +823,6 @@ private struct ChatPinnedBar: View {
         .accessibilityHint(count > 1 ? Text("Shows the message and moves to the previous pin") : Text(verbatim: ""))
     }
 
-    private var summary: String {
-        if !message.text.isEmpty { return message.text.replacingOccurrences(of: "\n", with: " ") }
-        return message.kindName ?? message.fileName ?? String(localized: "Message")
-    }
-}
-
-extension ChatMessage {
-    /// What a message without text is called; nil for kinds better known by their file name.
-    var kindName: String? {
-        switch viewType {
-        case "Image": String(localized: "Photo")
-        case "Video": String(localized: "Video")
-        case "Voice": String(localized: "Voice message")
-        case "Gif": String(localized: "GIF")
-        case "Sticker": String(localized: "Sticker")
-        default: nil
-        }
-    }
 }
 
 /// Media playback panel: play/pause, who sent the voice message or the message read aloud, speed, close, and a progress

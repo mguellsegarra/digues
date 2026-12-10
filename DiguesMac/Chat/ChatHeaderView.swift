@@ -42,7 +42,9 @@ final class ChatHeaderView: NSView {
         info.target = self
         info.action = #selector(showInfo)
         info.isHidden = true
-        info.setAccessibilityLabel(String(localized: "Chat Info"))
+        let infoLabel = String(localized: "Chat Info")
+        info.toolTip = infoLabel
+        info.setAccessibilityLabel(infoLabel)
         for glass in [titleGlass, actionsGlass] {
             glass.cornerRadius = Self.capsule / 2
             glass.contentView = FlippedView()

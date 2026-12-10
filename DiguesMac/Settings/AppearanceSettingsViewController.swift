@@ -30,14 +30,6 @@ final class AppearanceSettingsViewController: NSViewController {
     private var loop: ObservationLoop?
     private var importing: Task<Void, Never>?
 
-    static func tabItem() -> NSTabViewItem {
-        let item = NSTabViewItem(viewController: AppearanceSettingsViewController())
-        item.identifier = SettingsWindowController.Tab.appearance.rawValue
-        item.label = String(localized: "Appearance")
-        item.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: item.label)
-        return item
-    }
-
     override func loadView() {
         MacChatAppearance.shared.start()
         preferredContentSize = NSSize(width: 580, height: 400)

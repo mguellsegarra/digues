@@ -26,7 +26,7 @@ final class SidebarHeader: NSView {
     /// Height for the current state: the title row alone when the search field is hidden.
     var preferredHeight: CGFloat { search.isHidden ? Self.titleRow : Self.height }
 
-    init(back: NSButton? = nil, trailing: [NSButton]) {
+    init(back: NSButton? = nil, trailing: [NSButton], showsSearch: Bool = true) {
         self.back = back
         self.trailing = trailing
         super.init(frame: .zero)
@@ -76,6 +76,10 @@ final class SidebarHeader: NSView {
         }
         for child in [title, outline, search, idleIcon, idleText, spinner, divider] + trailing + [back].compactMap({ $0 }) {
             addSubview(child)
+        }
+        if !showsSearch {
+            search.isHidden = true
+            updateSearch(animated: false)
         }
     }
 
@@ -165,11 +169,22 @@ final class SidebarHeader: NSView {
             x -= 30
             button.frame = CGRect(x: x, y: 10, width: 30, height: 30)
         }
-        back?.frame = CGRect(x: 10, y: 10, width: 30, height: 30)
-        let side = max(bounds.width - x, back?.isHidden == false ? 40 : 0) + 4
+        let trailingInset = bounds.width - x + 4
+        var titleLeading = trailingInset
+        if let back, !back.isHidden {
+            var leading: CGFloat = 10
+            for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+                guard let button = window?.standardWindowButton(type), !button.isHiddenOrHasHiddenAncestor else { continue }
+                let frame = convert(button.bounds, from: button)
+                if frame.intersects(bounds) { leading = max(leading, frame.maxX + 8) }
+            }
+            back.frame = CGRect(x: leading, y: 10, width: 30, height: 30)
+            titleLeading = back.frame.maxX + 4
+        }
         let height = ceil(title.intrinsicContentSize.height)
         title.frame = CGRect(
-            x: side, y: floor((Self.titleRow - height) / 2) - 2, width: max(0, bounds.width - 2 * side), height: height)
+            x: titleLeading, y: floor((Self.titleRow - height) / 2) - 2,
+            width: max(0, bounds.width - titleLeading - trailingInset), height: height)
         outline.frame = CGRect(x: 10, y: Self.titleRow, width: max(0, bounds.width - 20), height: 30)
         // The borderless field editor starts at its frame origin; reserve the glass and centre the editing line itself.
         let line = ceil(MacTypography.chatListPreview.ascender - MacTypography.chatListPreview.descender) + 2

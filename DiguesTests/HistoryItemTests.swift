@@ -67,7 +67,7 @@ struct HistoryItemTests {
                 try message(5, from: 13, at: t + 3, viewType: "Image", text: ""),
                 try message(6, from: 13, at: t + 30, viewType: "Image", text: ""),
             ],
-            isGroup: false, albums: true)
+            isGroup: false)
         let rows = items.compactMap { item -> [Int]? in
             if case .message(let message, _, _, _, _, _, let album) = item {
                 album.isEmpty ? [message.id] : album.map(\.id)
@@ -78,6 +78,17 @@ struct HistoryItemTests {
         #expect(rows == [[1, 2, 3], [4], [5], [6]])
         #expect(items[1].id == "msg-1")
         #expect(items[1].messageIds == [1, 2, 3])
+    }
+
+    @Test func twoWidePhotosKeepTheirStackedFramesAndOutsideCorners() {
+        let tiles = MosaicLayout.tiles(
+            for: Array(repeating: CGSize(width: 1600, height: 900), count: 2),
+            maxSize: CGSize(width: 300, height: 300), spacing: 2)
+        #expect(
+            tiles == [
+                .init(frame: CGRect(x: 0, y: 0, width: 300, height: 149), edges: [.top, .left, .right]),
+                .init(frame: CGRect(x: 0, y: 151, width: 300, height: 149), edges: [.bottom, .left, .right]),
+            ])
     }
 
     @Test(arguments: 2...10) func mosaicFillsItsWidthWithoutOverlaps(count: Int) {

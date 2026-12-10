@@ -4,7 +4,6 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, DiguesMenuActions {
     private let model = AppModel(withAccountRemoval: ChatComposition.withAccountRemoval)
     private var windowController: MainWindowController?
-    private var settingsController: SettingsWindowController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // A snapshot run shows no Dock icon and never becomes the active app.
@@ -89,21 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     // MARK: App Menu Actions
 
-    private func ensureSettingsController() -> SettingsWindowController {
-        if let existing = settingsController { return existing }
-        let controller = SettingsWindowController(model: model) { [weak self] in
-            self?.windowController?.updateDockBadge()
-        }
-        settingsController = controller
-        return controller
-    }
-
     @objc func openSettings(_ sender: Any?) {
-        ensureSettingsController().show(tab: nil)
+        showMainWindow(sender)
+        windowController?.showSettings()
     }
 
     @objc func showAbout(_ sender: Any?) {
-        ensureSettingsController().show(tab: .about)
+        showMainWindow(sender)
+        windowController?.showSettings(section: .about)
     }
 
     @objc func showMainWindow(_ sender: Any?) {

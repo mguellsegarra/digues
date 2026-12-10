@@ -4,18 +4,23 @@ import Quartz
 
 @MainActor
 final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
+    let locations: ChatLocations
     let store: ChatStore
     let item: ChatListItem?
     let session: CoreSession
     private let initialMessage: Int?
+    weak var messageMenu: ChatMessageMenuView?
     var recipientTask: Task<Void, Never>?
     private var eventToken: UUID?
     private var loop: ObservationLoop?
+    private var memberIds: [Int]?
+    private var membersTask: Task<Void, Never>?
     private var shown = false
     private var previewFiles: [ChatPreviewItem] = []
     private var previewIndex = 0
     private var embeddedPreview: ChatQuickLookView?
     private let header = ChatHeaderView()
+    private let pinnedBar = ChatPinnedBar()
     private let readError = NSTextField(labelWithString: "")
     private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryRead))
     private let history: ChatHistoryView
@@ -30,24 +35,34 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     }
 
     init(session: CoreSession, accountId: Int, chatId: Int, item: ChatListItem?, messageId: Int?) {
+        WebxdcStore.shared.attach(client: session.client, events: session.events)
         self.session = session
         self.item = item
         initialMessage = messageId
         store = ChatStore(client: session.client, accountId: accountId, chatId: chatId, including: messageId)
         search = ChatSearchBar(client: session.client, store: store)
+        locations = ChatLocations(client: session.client, accountId: accountId, chatId: chatId)
         history = ChatHistoryView(store: store)
+        history.locations = locations
         composer = ChatComposerView(store: store)
         super.init(nibName: nil, bundle: nil)
     }
 
     private func observeEvents() {
         guard eventToken == nil else { return }
+        locations.reload()
         eventToken = session.events.register { [weak self] event in
             if let self, event.kind == .incomingMsg, event.contextId == self.store.accountId, event.chatId == self.store.chatId,
                 let id = event.msgId
             {
                 self.history.incoming(id)
             }
+            if let self,
+                (event.contextId == store.accountId && event.kind == .unknown("ContactsChanged")) || event.kind == .overflow
+            {
+                self.refreshMentions(force: true)
+            }
+            self?.locations.handle(event)
             self?.store.handle(event)
             self?.search.handle(event)
         }
@@ -56,6 +71,24 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     func stopObserving() {
         if let eventToken { session.events.unregister(eventToken) }
         eventToken = nil
+        membersTask?.cancel()
+        memberIds = nil
+    }
+
+    private func refreshMentions(force: Bool = false) {
+        let ids = store.chat?.chatType == "Group" ? store.chat?.contactIds ?? [] : nil
+        guard force || memberIds != ids else { return }
+        memberIds = ids
+        membersTask?.cancel()
+        guard ids != nil else { composer.mentions = MentionRoster(); return }
+        membersTask = Task { [weak self, client = session.client, store] in
+            guard let contacts = try? await client.chatMembers(accountId: store.accountId, chatId: store.chatId),
+                !Task.isCancelled, let self, memberIds == ids
+            else { return }
+            let ownName = selfName()
+            composer.mentions = MentionRoster(
+                members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? ownName : nil) })
+        }
     }
 
     func abandonPreload() {
@@ -75,10 +108,12 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         composer.bind()
         history.onAccent = { [weak self] in
             self?.composer.setAccent($0)
+            self?.pinnedBar.setAccent($0)
         }
         history.onType = { [weak composer] in composer?.typeFromHistory($0) ?? false }
         history.onAction = { [weak self] in self?.activate($0, $1) }
-        history.contextMenu = { [weak self] in self?.menu(for: $0, link: $1) }
+        history.onReply = { [weak composer] in composer?.reply($0) }
+        history.contextMenu = { [weak self] in self?.showMessageMenu(for: $0, link: $1, at: $2) }
         history.bind()
         await history.prepareWallpaper()
         guard !Task.isCancelled else { return }
@@ -98,6 +133,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             if shown { composer.focus() }
         }
         header.onFind = { [weak self] in self?.findInChat() }
+        pinnedBar.onJump = { [weak history] in history?.jump(to: $0) }
         search.onQuery = { [weak history] in history?.highlight($0, selection: $1) }
         search.onJump = { [weak history] in history?.jump(to: $0) }
         search.onClose = { [weak composer] in composer?.focus() }
@@ -113,7 +149,9 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         retry.isHidden = true
         retry.bezelStyle = .accessoryBarAction
         // The header, composer and bars float over the history, which scrolls underneath them.
-        for child in [history, header, search, composer, readError, retry, confirmation] { pane.addSubview(child) }
+        for child in [history, pinnedBar, header, search, composer, composer.autocomplete, readError, retry, confirmation] {
+            pane.addSubview(child)
+        }
         pane.arrange = { [weak self] in self?.arrange($0) }
         pane.acceptsFiles = { [weak self] in
             self?.confirmation.isHidden == true && self?.store.chat?.canSend == true && self?.composer.buffer?.edit == nil
@@ -125,6 +163,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             self?.search.closeSearch(restoresFocus: false)
             self?.history.jumpToLatest()
         }
+        history.player.onError = { [weak composer] in composer?.showVoiceError($0) }
         composer.stopPlayback = { [weak history] in history?.player.stop() }
         view = pane
     }
@@ -135,7 +174,9 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         header.frame = CGRect(x: 0, y: 0, width: bounds.width, height: headerHeight)
         let searchHeight: CGFloat = search.isHidden ? 0 : 48
         search.frame = CGRect(x: 0, y: headerHeight, width: bounds.width, height: searchHeight)
-        let errorTop = headerHeight + searchHeight
+        let pinTop = headerHeight + searchHeight
+        pinnedBar.frame = CGRect(x: 12, y: pinTop, width: max(0, bounds.width - 24), height: ChatPinnedBar.height)
+        let errorTop = pinTop + (store.pinned.isEmpty ? 0 : ChatPinnedBar.height + 8)
         let historyTop = errorTop + (readError.isHidden ? 0 : 32)
         retry.frame = CGRect(x: bounds.width - 68, y: errorTop + 4, width: 58, height: 24)
         readError.frame = CGRect(x: 12, y: errorTop + 8, width: max(1, retry.frame.minX - 20), height: 17)
@@ -158,17 +199,27 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         retry.isHidden = error == nil
         view.needsLayout = true
         history.markEditing(composer.buffer?.edit?.id)
+        refreshMentions()
         header.show(chat: store.chat, peer: store.peer, item: item)
+        pinnedBar.show(store.pinned)
     }
 
     private func activate(_ message: ChatMessage, _ action: ChatRowAction) {
         switch action {
         case .reveal: history.reveal(message.id)
-        case .react(let emoji): Task { await store.react(message, emoji) }
+        case .react(let emoji): react(to: message, with: emoji)
         case .quote(let id): history.jump(to: id)
         case .download: Task { await store.download(message) }
+        case .webxdc:
+            WebxdcWindow.open(session: session, accountId: store.accountId, message: message)
         case .voice:
-            if let path = message.file { history.player.toggle(path) }
+            if !composer.hasVoiceSession, let path = message.file { history.player.toggle(path, messageID: message.id) }
+        case .voiceSpeed: history.player.cycleSpeed()
+        case .transcribe:
+            if let file = message.file {
+                VoiceTranscripts.shared.toggle(.init(file: URL(fileURLWithPath: file), messageID: message.id))
+            }
+        case .location: presentAsSheet(ChatLocationMapController(locations: locations, focus: message, store: store))
         case .media: preview(message)
         case .url(let url):
             switch MessageTextAction(url) {
@@ -194,6 +245,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private func preview(_ message: ChatMessage) {
         guard let item = ChatPreviewItem(message), let window = view.window else { return }
         previewFiles = message.isViewerMedia ? store.messages.filter(\.isViewerMedia).compactMap(ChatPreviewItem.init) : [item]
+        if !previewFiles.contains(where: { $0.messageId == item.messageId }) { previewFiles.append(item) }
         previewIndex = previewFiles.firstIndex(where: { $0.messageId == message.id }) ?? 0
         window.makeFirstResponder(view)
         if !message.isViewerMedia, window.isMainWindow, !Snapshot.isEnabled, let panel = QLPreviewPanel.shared() {
@@ -211,9 +263,21 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         preview.onClose = { [weak self] in
             self?.dismissPreview(); self?.composer.focus()
         }
+        preview.sourceFrame = { [weak history] in history?.mediaFrame(for: $0) ?? .zero }
+        preview.onShowInChat = { [weak history] in history?.jump(to: $0) }
+        preview.onDelete = { [weak self] message in
+            guard let self else { return }
+            confirmation.show(String(localized: "Delete message?"), action: String(localized: "Delete for me")) { [store] in
+                Task { await store.delete(message, forAll: false) }
+            }
+        }
         embeddedPreview = preview
         host.addSubview(preview)
         window.makeFirstResponder(preview)
+        preview.openPreview()
+        if message.isViewerMedia, store.hasOlder || store.hasNewer {
+            preview.loadGallery(client: session.client, accountId: store.accountId, chatId: store.chatId)
+        }
     }
 
     private func showPreviewItem(in panel: QLPreviewPanel) {
@@ -278,6 +342,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         shown = true
         composer.bind()
         observeEvents()
+        refreshMentions()
         if view.window?.isKeyWindow == true { composer.focus() }
         if let window = view.window {
             for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.willCloseNotification] {
@@ -290,6 +355,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     override func viewWillDisappear() {
         super.viewWillDisappear()
         shown = false
+        messageMenu?.dismiss(animated: false)
         confirmation.dismiss()
         history.player.stop()
         recipientTask?.cancel()
@@ -320,6 +386,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     func saveDraft() { composer.buffer?.save() }
 
     isolated deinit {
+        membersTask?.cancel()
         if let eventToken { session.events.unregister(eventToken) }
         loop?.cancel()
         NotificationCenter.default.removeObserver(self)

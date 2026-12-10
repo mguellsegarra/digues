@@ -1,0 +1,209 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocationUsageDescription" : {
+      "comment" : "Shown when macOS asks for location access",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir la teva ubicació quan l'envies o la comparteixes en temps real en un xat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet deinen Standort, wenn du ihn in einem Chat sendest oder live teilst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses your location when you send it or share it live in a chat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa tu ubicación cuando la envías o la compartes en tiempo real en un chat."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek zure kokapena erabiltzen du txat batean bidaltzen edo denbora errealean partekatzen duzunean."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise ta position quand tu l’envoies ou que tu la partages en direct dans une discussion."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a túa localización cando a envías ou a compartes en tempo real nunha conversa."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la tua posizione quando la invii o la condividi in tempo reale in una chat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは、チャットで現在地を送信したり、リアルタイムで共有したりするときに位置情報を使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 채팅에서 내 위치를 보내거나 실시간으로 공유할 때 위치 정보를 사용합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilize era tua ubicacion quan l'envies o la compartisses en temps reau en ua convèrsa."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa a tua localização quando a envias ou a partilhas em tempo real numa conversa."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues îți folosește locația când o trimiți sau o partajezi în timp real într-o conversație."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует твою геопозицию, когда ты отправляешь её в чат или делишься ею в реальном времени."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує твою геопозицію, коли ти надсилаєш її в чат або ділишся нею в реальному часі."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在聊天中发送位置或共享实时位置时，Digues 会使用你的位置信息。"
+          }
+        }
+      }
+    },
+    "NSSpeechRecognitionUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir el reconeixement de veu per transcriure els missatges de veu al teu Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet die Spracherkennung, um Sprachnachrichten auf deinem Mac zu transkribieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses speech recognition to transcribe voice messages on your Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa el reconocimiento de voz para transcribir los mensajes de voz en tu Mac."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek ahots-ezagutza erabiltzen du zure Mac-ean ahots-mezuak transkribatzeko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise la reconnaissance vocale pour transcrire les messages vocaux sur ton Mac."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa o recoñecemento de voz para transcribir as mensaxes de voz no teu Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa il riconoscimento vocale per trascrivere i messaggi vocali sul tuo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは音声認識を使って、Mac上でボイスメッセージを文字に起こします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 Mac에서 음성 인식을 사용해 음성 메시지를 텍스트로 변환합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilize era reconeishença vocau entà transcríuer es messatges de votz en tòn Mac."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa o reconhecimento de fala para transcrever as mensagens de voz no teu Mac."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește recunoașterea vocală pentru a transcrie mesajele vocale pe Mac-ul tău."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует распознавание речи, чтобы расшифровывать голосовые сообщения на твоём Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує розпізнавання мовлення, щоб перетворювати голосові повідомлення на текст на твоєму Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 使用语音识别在你的 Mac 上将语音消息转为文字。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -15,22 +15,13 @@ final class VoicePlayback {
     private(set) var playing = false
     private(set) var recording = false
     /// Voice messages and read-aloud share it, and it stays for the next launch.
-    private(set) var speed =
-        VoicePlayback.speeds.contains(UserDefaults.standard.double(forKey: "playbackSpeed"))
-        ? UserDefaults.standard.double(forKey: "playbackSpeed") : 1
+    var speed: Double { VoicePlaybackRate.shared.value }
     private var player: AVAudioPlayer?
     @ObservationIgnored private var clock: Task<Void, Never>?
     @ObservationIgnored private var proximityObserver: NSObjectProtocol?
 
-    nonisolated static let speeds = [1.0, 1.5, 2.0]
-
-    nonisolated static func next(after speed: Double) -> Double {
-        speeds.first { $0 > speed } ?? speeds[0]
-    }
-
     func cycleSpeed() {
-        speed = Self.next(after: speed)
-        UserDefaults.standard.set(speed, forKey: "playbackSpeed")
+        VoicePlaybackRate.shared.cycle()
         player?.rate = Float(speed)
         MessageSpeech.shared.speedChanged()
     }

@@ -6,9 +6,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     static let reuse = NSUserInterfaceItemIdentifier("chatHistoryRow")
     private(set) var row: ChatRowLayout?
     private var avatar: AvatarView?
+    weak var locations: ChatLocations?
+    private var locationCard: ChatLocationCard?
     weak var player: ChatVoicePlayer?
     var onAction: ((ChatMessage, ChatRowAction) -> Void)?
-    var contextMenu: ((ChatMessage, URL?) -> NSMenu?)?
+    var onReply: ((ChatMessage) -> Void)?
+    var contextMenu: ((ChatMessage, URL?, CGPoint) -> Void)?
     var onDisplay: ((ChatRowView) -> Void)?
     private var dragStart: CGPoint?
     /// The table a sideways gesture scrolls; undecided until the gesture's first movement.
@@ -21,14 +24,21 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     private var granularity = Granularity.character
     private var isSelecting = false
     private var quotePicture: CGImage?
+    private var webxdcKey: WebxdcStore.Key?
     private var quoteTask: Task<Void, Never>?
     private weak var flashLayer: CALayer?
     private var resourceTask: Task<Void, Never>?
-    private var image: CGImage?
+    private struct PictureFile: Equatable {
+        let path: String
+        let isVideo: Bool
+    }
+    private var pictureFiles: [PictureFile] = []
+    private var pictures: [String: CGImage] = [:]
+    private var pictureTask: Task<Void, Never>?
     private var inlineFile: String?
     private var inlineTask: Task<Void, Never>?
     private var animatedFrame: CGImage?
-    private var movie: ChatInlineMovie?
+    private var movies: [Int: ChatInlineMovie] = [:]
     private var preview: LinkPreview?
     private var previewImage: CGImage?
     private var envelope: VoiceEnvelope?
@@ -42,6 +52,10 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
+        let doubleClick = NSClickGestureRecognizer(target: self, action: #selector(replyOnDoubleClick(_:)))
+        doubleClick.numberOfClicksRequired = 2
+        doubleClick.delaysPrimaryMouseButtonEvents = false
+        addGestureRecognizer(doubleClick)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -53,6 +67,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     func show(_ row: ChatRowLayout) {
+        if webxdcKey != row.webxdcKey {
+            webxdcKey = row.webxdcKey
+            if let key = webxdcKey {
+                Task { await WebxdcStore.shared.load(accountId: key.accountId, messageId: key.messageId) }
+            }
+        }
         let previous = self.row
         self.row = row
         if previous?.entry.id != row.entry.id || previous?.bodyText != row.bodyText {
@@ -83,24 +103,29 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 }
             }
         }
+        if let style = row.locationCard, let message = row.entry.message, let locations {
+            let card = locationCard ?? ChatLocationCard()
+            if locationCard == nil { locationCard = card; addSubview(card) }
+            card.show(message, locations: locations, style: style)
+        } else {
+            locationCard?.removeFromSuperview()
+            locationCard = nil
+        }
         window?.invalidateCursorRects(for: self)
-        if previous?.entry.message?.file != row.entry.message?.file { setInlinePlayback(false) }
+        loadPictures(row.mediaTiles)
         let file = row.entry.message?.file
         if file != previous?.entry.message?.file || row.previewURL != previous?.previewURL || row.entry.id != previous?.entry.id {
             resourceTask?.cancel()
-            image = file.flatMap(BubbleImageCache.cached)?.image
             envelope = file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) }
             let url = row.previewURL
             preview = LinkPreviewStore.isEnabled ? url.flatMap(LinkPreviewStore.warm) : nil
             previewImage = preview?.imageFile.flatMap {
                 BubbleImageCache.cached(LinkPreviewStore.directory.appending(path: $0).path)?.image
             }
-            if row.imageRect != nil && image == nil || row.voiceRect != nil && envelope == nil || url != nil {
+            if row.voiceRect != nil && envelope == nil || url != nil {
                 resourceTask = Task { [weak self] in
-                    var decoded: CGImage?, wave: VoiceEnvelope?, metadata: LinkPreview?, thumbnail: CGImage?
-                    if let file, row.imageRect != nil {
-                        decoded = await BubbleImageCache.load(file, isVideo: row.entry.message?.viewType == "Video")?.image
-                    } else if let file, row.voiceRect != nil {
+                    var wave: VoiceEnvelope?, metadata: LinkPreview?, thumbnail: CGImage?
+                    if let file, row.voiceRect != nil {
                         wave = try? await VoiceWaveforms.shared.envelope(URL(fileURLWithPath: file))
                     }
                     if let url, LinkPreviewStore.isEnabled, !Task.isCancelled {
@@ -113,7 +138,6 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                     guard !Task.isCancelled, let self, self.row?.entry.id == row.entry.id,
                         self.row?.entry.message?.file == file, self.row?.previewURL == url
                     else { return }
-                    if let decoded { self.image = decoded }
                     if let wave { self.envelope = wave }
                     if LinkPreviewStore.isEnabled { self.preview = metadata; self.previewImage = thumbnail }
                     if metadata != nil, let layout = self.row { self.updateAccessibility(layout) }
@@ -133,12 +157,50 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         needsDisplay = true
     }
 
+    private func loadPictures(_ tiles: [ChatRowLayout.MediaTile]) {
+        let files = tiles.compactMap { tile in
+            tile.message.file.map { PictureFile(path: $0, isVideo: tile.message.viewType == "Video") }
+        }
+        guard files != pictureFiles else { return }
+        pictureFiles = files
+        pictureTask?.cancel()
+        var warm: [String: CGImage] = [:]
+        for file in files { warm[file.path] = pictures[file.path] ?? BubbleImageCache.cached(file.path)?.image }
+        pictures = warm
+        let missing = files.filter { warm[$0.path] == nil }
+        guard !missing.isEmpty else { return }
+        pictureTask = Task { [weak self] in
+            for file in missing {
+                guard !Task.isCancelled else { return }
+                let picture = await BubbleImageCache.load(file.path, isVideo: file.isVideo)?.image
+                guard !Task.isCancelled else { return }
+                self?.pictures[file.path] = picture
+                self?.needsDisplay = true
+            }
+        }
+    }
+
     func setInlinePlayback(_ visible: Bool) {
+        let videos =
+            visible && PowerSaving.shared.allows(.autoplayVideos)
+            ? (row?.mediaTiles ?? []).filter { $0.message.viewType == "Video" && $0.ready } : []
+        for (id, movie) in movies where !videos.contains(where: { $0.message.id == id && $0.message.file == movie.file }) {
+            movie.stop()
+            movies[id] = nil
+        }
+        for tile in videos where movies[tile.message.id] == nil {
+            if let file = tile.message.file {
+                let movie = ChatInlineMovie(file: file)
+                movies[tile.message.id] = movie
+                addSubview(movie)
+                needsLayout = true
+            }
+        }
+
         let message = row?.entry.message
         let feature: PowerFeature? =
             switch message?.viewType {
             case "Gif": .autoplayGifs
-            case "Video": .autoplayVideos
             case "Sticker": .stickerAnimations
             default: nil
             }
@@ -146,24 +208,14 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         guard file != inlineFile else { return }
         inlineFile = file
         inlineTask?.cancel()
-        inlineTask = nil
         animatedFrame = nil
-        movie?.stop()
-        movie = nil
         needsDisplay = true
         guard let file else { return }
-        if feature == .autoplayVideos {
-            let video = ChatInlineMovie(file: file)
-            addSubview(video)
-            movie = video
-            needsLayout = true
-        } else {
-            inlineTask = Task { [weak self] in
-                await ChatAnimatedImage.play(file) { [weak self] frame in
-                    guard !Task.isCancelled, self?.inlineFile == file else { return }
-                    self?.animatedFrame = frame
-                    self?.needsDisplay = true
-                }
+        inlineTask = Task { [weak self] in
+            await ChatAnimatedImage.play(file) { [weak self] frame in
+                guard !Task.isCancelled, self?.inlineFile == file else { return }
+                self?.animatedFrame = frame
+                self?.needsDisplay = true
             }
         }
     }
@@ -180,7 +232,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         setAccessibilityElement(true)
         voiceControl = nil
         var controls: [ChatRowElement] = []
-        let mediaLabel: String =
+        func mediaLabel(for message: ChatMessage) -> String {
             switch message.viewType {
             case "Image": String(localized: "Photo")
             case "Gif": String(localized: "GIF")
@@ -189,14 +241,25 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case "Voice": String(localized: "Voice message")
             default: message.fileName ?? String(localized: "File")
             }
-        for (box, action) in row.targets {
+        }
+        for target in row.targets {
+            let action = target.action
+            let owner = target.owner ?? message
+            let mediaLabel = mediaLabel(for: owner)
             let role: NSAccessibility.Role
             let label: String
             switch action {
             case .media:
-                role = row.imageRect == nil ? .button : .image
+                role = row.mediaTiles.isEmpty ? .button : .image
                 label = mediaLabel
+            case .webxdc: role = .button; label = String(localized: "Start")
+            case .location:
+                role = .button
+                label = message.isLiveLocationStart ? String(localized: "Live Location") : String(localized: "Location")
             case .voice: role = .button; label = String(localized: "Play voice message")
+            case .voiceSpeed: role = .button; label = String(localized: "Playback Speed")
+            case .transcribe:
+                role = .button; label = row.voice?.options.transcribeLabel ?? String(localized: "Transcribe voice message")
             case .download: role = .button; label = String(localized: "Download \(mediaLabel)")
             case .quote: role = .button; label = String(localized: "Show quoted message")
             case .url(let url):
@@ -207,25 +270,27 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 label = emoji.map { String(localized: "React \($0)") } ?? String(localized: "Remove reaction")
             case .reveal: role = .button; label = String(localized: "Show spoiler")
             }
-            let control = ChatRowElement(view: self, box: box, role: role, label: label, action: action)
+            let control = ChatRowElement(view: self, box: target.rect, role: role, label: label, action: action, message: owner)
             if case .voice = action { voiceControl = control }
+            if case .voiceSpeed = action { control.setAccessibilityValue(row.voice?.options.speedLabel) }
             controls.append(control)
         }
         for part in row.parts {
             for (box, action, label) in part.layout.interactiveRuns(at: part.origin) {
                 let isLink = if case .url = action { true } else { false }
                 controls.append(
-                    ChatRowElement(view: self, box: box, role: isLink ? .link : .button, label: label, action: action))
+                    ChatRowElement(
+                        view: self, box: box, role: isLink ? .link : .button, label: label, action: action, message: message))
             }
         }
         setAccessibilityRole(controls.isEmpty ? .staticText : .group)
-        let content = row.imageRect != nil || row.voiceRect != nil ? mediaLabel + ", " + summary : summary
+        let content = !row.mediaTiles.isEmpty || row.voiceRect != nil ? mediaLabel(for: message) + ", " + summary : summary
         setAccessibilityLabel(content)
         setAccessibilityChildren(controls)
     }
 
     func playbackChanged() {
-        let playing = player?.status(for: row?.entry.message?.file).playing == true
+        let playing = player?.status(for: row?.entry.message?.file, messageID: row?.entry.message?.id).playing == true
         voiceControl?.setAccessibilityLabel(
             playing ? String(localized: "Pause voice message") : String(localized: "Play voice message"))
         needsDisplay = true
@@ -239,10 +304,17 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
 
     override func layout() {
         super.layout()
-        if let movie, let row, let box = row.imageRect {
+        if let row, let rect = row.locationCard?.rect {
             let origin = row.origin(in: bounds.width)
-            movie.frame = box.offsetBy(dx: origin.x, dy: origin.y)
-            movie.applyMask(row.mediaClip(in: movie.bounds))
+            locationCard?.frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+        }
+        if let row, !movies.isEmpty {
+            let origin = row.origin(in: bounds.width)
+            for tile in row.mediaTiles {
+                guard let movie = movies[tile.message.id] else { continue }
+                movie.frame = tile.rect.offsetBy(dx: origin.x, dy: origin.y)
+                movie.applyMask(row.mediaClip(in: movie.bounds, edges: tile.edges))
+            }
         }
         let side = ChatRowLayout.avatarSize
         if let row {
@@ -310,41 +382,30 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 context.fillPath()
             }
         }
-        if let box = row.imageRect {
-            if let image = animatedFrame ?? image {
-                draw(image, in: box, clip: row.mediaClip(in: box))
+        if let (box, pixels) = row.webxdcIcon, let image = pixels {
+            draw(image, in: box, clip: CGPath(roundedRect: box, cornerWidth: 10, cornerHeight: 10, transform: nil))
+        }
+        for tile in row.mediaTiles {
+            let box = tile.rect
+            let clip = row.mediaClip(in: box, edges: tile.edges)
+            let file = tile.message.file
+            if let image = (file == inlineFile ? animatedFrame : nil) ?? file.flatMap({ pictures[$0] }) {
+                draw(image, in: box, clip: clip)
             } else {
                 NSColor.secondaryLabelColor.withAlphaComponent(0.18).setFill()
-                context.addPath(row.mediaClip(in: box))
+                context.addPath(clip)
                 context.fillPath()
             }
-        }
-        if let box = row.voiceRect {
-            let peaks = envelope?.peaks ?? []
-            let state = player?.status(for: row.entry.message?.file)
-            let count = max(1, Int(box.width / 4))
-            for bar in 0..<count {
-                let value = peaks.isEmpty ? 0.1 : CGFloat(peaks[min(peaks.count - 1, bar * peaks.count / count)])
-                let height = max(2, value * box.height)
-                let active = CGFloat(bar) / CGFloat(count) < (state?.fraction ?? 0)
-                let ink = row.symbol?.color ?? .secondaryLabelColor
-                (active ? ink : ink.withAlphaComponent(0.45)).setFill()
-                NSBezierPath(
-                    roundedRect: CGRect(
-                        x: box.minX + CGFloat(bar) * 4, y: box.midY - height / 2,
-                        width: 2.5, height: height), xRadius: 1, yRadius: 1
-                ).fill()
-            }
-        }
-        if let symbol = row.symbol {
-            if row.imageRect != nil {
+            if let symbol = tile.symbol {
+                let rect = CGRect(x: box.midX - 9, y: box.midY - 9, width: 18, height: 18)
                 NSColor.black.withAlphaComponent(0.5).setFill()
-                NSBezierPath(ovalIn: symbol.rect.insetBy(dx: -10, dy: -10)).fill()
+                NSBezierPath(ovalIn: rect.insetBy(dx: -10, dy: -10)).fill()
+                drawSymbol(symbol, in: rect, color: .white)
             }
-            let playing = row.voiceRect != nil && player?.status(for: row.entry.message?.file).playing == true
-            let icon = NSImage(systemSymbolName: playing ? "pause.fill" : symbol.name, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(paletteColors: [symbol.color]))
-            icon?.draw(in: symbol.rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+        row.voice?.draw(envelope: envelope, player: player)
+        if let symbol = row.symbol {
+            drawSymbol(symbol.name, in: symbol.rect, color: symbol.color)
         }
         if let box = row.previewRect, let url = row.previewURL, LinkPreviewStore.isEnabled {
             let data = preview
@@ -393,6 +454,13 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             context.strokePath()
         }
     }
+
+    private func drawSymbol(_ name: String, in rect: CGRect, color: NSColor) {
+        let icon = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [color]))
+        icon?.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
     private func draw(_ image: CGImage, in rect: CGRect, clip: CGPath) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.saveGState()
@@ -419,7 +487,15 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 }
             }
         }
-        return row.targets.first(where: { $0.0.contains(point) })?.1
+        return row.targets.first(where: { $0.rect.contains(point) })?.action
+    }
+
+    private func message(at location: CGPoint) -> ChatMessage? {
+        guard let row else { return nil }
+        let origin = row.origin(in: bounds.width)
+        let point = CGPoint(x: location.x - origin.x, y: location.y - origin.y)
+        return row.targets.first { $0.rect.contains(point) }?.owner ?? row.mediaTiles.first { $0.rect.contains(point) }?.message
+            ?? row.entry.message
     }
 
     /// A sideways gesture over a table wider than the bubble scrolls the table; anything else scrolls the history.
@@ -455,7 +531,10 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
 
     override var acceptsFirstResponder: Bool { true }
 
+    var preservesMenuSelection = false
+
     override func resignFirstResponder() -> Bool {
+        if preservesMenuSelection { return true }
         setSelection(NSRange(location: 0, length: 0))
         selectionAnchor = nil
         return true
@@ -476,7 +555,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 }
             }
         }
-        for (box, _) in row.targets { addCursorRect(box.offsetBy(dx: origin.x, dy: origin.y), cursor: .pointingHand) }
+        for target in row.targets { addCursorRect(target.rect.offsetBy(dx: origin.x, dy: origin.y), cursor: .pointingHand) }
     }
 
     /// Where `location` falls in the message text: its character boundary, or nil outside the text's box.
@@ -513,7 +592,16 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         setSelection(NSUnionRange(anchor, unit(at: index, in: text)))
     }
 
+    @objc private func replyOnDoubleClick(_ gesture: NSClickGestureRecognizer) {
+        let point = gesture.location(in: self)
+        guard let row, let message = row.entry.message, message.id > 0,
+            CGRect(origin: row.origin(in: bounds.width), size: row.size).contains(point), action(at: point) == nil
+        else { return }
+        onReply?(message)
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { rightMouseDown(with: event); return }
         let start = convert(event.locationInWindow, from: nil)
         dragStart = nil
         isSelecting = false
@@ -544,13 +632,13 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             }
             return
         }
-        guard let start = dragStart, let file = row?.entry.message?.file else { super.mouseDragged(with: event); return }
+        guard let start = dragStart, let file = message(at: start)?.file else { super.mouseDragged(with: event); return }
         let point = convert(event.locationInWindow, from: nil)
         guard hypot(point.x - start.x, point.y - start.y) >= 4 else { return }
         dragStart = nil
         let url = URL(fileURLWithPath: file)
         let item = NSDraggingItem(pasteboardWriter: url as NSURL)
-        let preview = image.map { NSImage(cgImage: $0, size: .zero) } ?? NSWorkspace.shared.icon(forFile: file)
+        let preview = pictures[file].map { NSImage(cgImage: $0, size: .zero) } ?? NSWorkspace.shared.icon(forFile: file)
         item.setDraggingFrame(CGRect(x: start.x - 26, y: start.y - 26, width: 52, height: 52), contents: preview)
         beginDraggingSession(with: [item], event: event, source: self)
     }
@@ -560,12 +648,14 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { return }
         dragStart = nil
         if isSelecting {
             isSelecting = false
             return
         }
-        if let message = row?.entry.message, let target = action(at: convert(event.locationInWindow, from: nil)) {
+        let point = convert(event.locationInWindow, from: nil)
+        if let message = message(at: point), let target = action(at: point) {
             onAction?(message, target)
         } else {
             super.mouseUp(with: event)
@@ -573,14 +663,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     override func accessibilityPerformShowMenu() -> Bool {
-        guard let row, let message = row.entry.message, message.id > 0, let menu = contextMenu?(message, nil) else {
-            return false
-        }
-        let origin = row.origin(in: bounds.width)
-        Task { @MainActor [weak self] in
-            guard let self, window != nil else { return }
-            menu.popUp(positioning: nil, at: origin, in: self)
-        }
+        guard let row, let message = row.entry.message, message.id > 0, let contextMenu else { return false }
+        contextMenu(message, nil, convert(row.origin(in: bounds.width), to: nil))
         return true
     }
 
@@ -597,11 +681,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         menuItem.action != #selector(copy(_:)) || selection.length > 0
     }
 
-    override func menu(for event: NSEvent) -> NSMenu? {
-        guard let message = row?.entry.message, message.id > 0 else { return nil }
-        let target = action(at: convert(event.locationInWindow, from: nil))
+    override func rightMouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let message = message(at: point), message.id > 0 else { super.rightMouseDown(with: event); return }
+        let target = action(at: point)
         let link: URL? = if case .url(let value) = target { value } else { nil }
-        return contextMenu?(message, link)
+        contextMenu?(message, link, event.locationInWindow)
     }
 
     private func spring(_ keyPath: String) -> CASpringAnimation {
@@ -675,7 +760,13 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         CATransaction.commit()
     }
 
-    isolated deinit { resourceTask?.cancel(); quoteTask?.cancel(); inlineTask?.cancel(); movie?.stop() }
+    isolated deinit {
+        resourceTask?.cancel()
+        quoteTask?.cancel()
+        pictureTask?.cancel()
+        inlineTask?.cancel()
+        for movie in movies.values { movie.stop() }
+    }
 
 }
 
@@ -684,10 +775,12 @@ private final class ChatRowElement: NSAccessibilityElement {
     private nonisolated let frameOnScreen: @MainActor @Sendable () -> CGRect
     private nonisolated let perform: @MainActor @Sendable () -> Bool
 
-    init(view: ChatRowView, box: CGRect, role: NSAccessibility.Role, label: String, action: ChatRowAction) {
+    init(view: ChatRowView, box: CGRect, role: NSAccessibility.Role, label: String, action: ChatRowAction, message: ChatMessage) {
         frameOnScreen = { [weak view] in view?.screenFrame(for: box) ?? .zero }
         perform = { [weak view] in
-            guard let view, let message = view.row?.entry.message, let invoke = view.onAction else { return false }
+            guard let view, view.row?.entry.messageIds.contains(message.id) == true, let invoke = view.onAction else {
+                return false
+            }
             invoke(message, action)
             return true
         }

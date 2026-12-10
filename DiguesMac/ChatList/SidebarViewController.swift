@@ -1,11 +1,12 @@
 import AppKit
 import Chatmail
 
-/// The sidebar column: a glass card 8 pt inside the window's top, leading and bottom edges, holding the Contacts or
-/// Chats tab and a floating glass tab bar over its bottom.
-/// Settings opens the Settings window; its panes are fixed-size preference panes, so the tab keeps its selection.
+/// The sidebar card contains the selected list and its floating tab bar.
 @MainActor
 final class SidebarViewController: NSViewController {
+    let settings = SettingsListViewController()
+    var onTabChange: ((SidebarTabBar.Tab) -> Void)?
+    var selectedTab: SidebarTabBar.Tab { tabBar.selected }
     let chats: ChatListViewController
     private let session: CoreSession
     private let accountId: Int
@@ -27,6 +28,7 @@ final class SidebarViewController: NSViewController {
         chats.onColors = { [weak self] colors in
             self?.content.layer?.backgroundColor = colors.card?.cgColor
             self?.tabBar.tint = colors.tint
+            self?.settings.colors = colors
         }
         tabBar.onSelect = { [weak self] in self?.show($0) }
     }
@@ -61,16 +63,20 @@ final class SidebarViewController: NSViewController {
         let bounds = CGRect(origin: .zero, size: card.frame.size)
         chats.view.frame = bounds
         contacts?.view.frame = bounds
+        if settings.isViewLoaded { settings.view.frame = bounds }
         let width = min(500, max(0, bounds.width - 40))
         tabBar.frame = CGRect(
             x: floor((bounds.width - width) / 2), y: SidebarTabBar.bottomGap, width: width, height: SidebarTabBar.height)
     }
 
     func show(_ tab: SidebarTabBar.Tab) {
+        guard tab != selectedTab else { return }
+        _ = view
         switch tab {
-        case .settings:
-            NSApp.sendAction(#selector(DiguesMenuActions.openSettings(_:)), to: nil, from: self)
-            return
+        case .settings where settings.parent == nil:
+            addChild(settings)
+            content.addSubview(settings.view, positioned: .below, relativeTo: tabBar)
+            settings.view.frame = CGRect(origin: .zero, size: card.frame.size)
         case .contacts where contacts == nil:
             let list = SidebarContactsViewController(session: session, accountId: accountId)
             list.onOpenChat = { [weak self] in self?.onOpenChat?($0) }
@@ -85,6 +91,9 @@ final class SidebarViewController: NSViewController {
         tabBar.selected = tab
         chats.view.isHidden = tab != .chats
         contacts?.view.isHidden = tab != .contacts
+        if settings.isViewLoaded { settings.view.isHidden = tab != .settings }
+        onTabChange?(tab)
+        if tab == .settings { settings.focus() }
     }
 }
 

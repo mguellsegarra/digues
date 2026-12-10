@@ -1,6 +1,6 @@
 import Chatmail
 import Foundation
-import UIKit
+import Observation
 import WebKit
 
 /// What core says about a webxdc instance (`get_webxdc_info`), camelCase like the rest of the API.
@@ -31,9 +31,9 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
 
     struct Key: Hashable { let accountId: Int, messageId: Int }
 
-    private(set) var infos: [Key: WebxdcInfo] = [:]
-    private var icons: [Key: UIImage] = [:]
-    @ObservationIgnored private var loading: Set<Key> = []
+    private var infos: [Key: WebxdcInfo] = [:]
+    private var icons: [Key: ChatThumbnailImage] = [:]
+    @ObservationIgnored private var loads: [Key: Coalescer] = [:]
     @ObservationIgnored private var client: (any CoreClient)?
     @ObservationIgnored private var events: EventDispatcher?
     @ObservationIgnored private var token: UUID?
@@ -44,17 +44,22 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
     func attach(client: any CoreClient, events: EventDispatcher) {
         guard self.events !== events else { return }
         if let token { self.events?.unregister(token) }
+        infos.removeAll()
+        icons.removeAll()
+        loads.removeAll()
         self.client = client
         self.events = events
         token = events.register { [weak self] in self?.handle($0) }
-        // Apps once kept their storage in the shared default store, where a removed profile's data stayed.
-        if !UserDefaults.standard.bool(forKey: "webxdcSharedStoreCleared") {
-            Task {
-                await WKWebsiteDataStore.default().removeData(
-                    ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
-                UserDefaults.standard.set(true, forKey: "webxdcSharedStoreCleared")
+        #if os(iOS)
+            // Apps once kept their storage in the shared default store, where a removed profile's data stayed.
+            if !UserDefaults.standard.bool(forKey: "webxdcSharedStoreCleared") {
+                Task {
+                    await WKWebsiteDataStore.default().removeData(
+                        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+                    UserDefaults.standard.set(true, forKey: "webxdcSharedStoreCleared")
+                }
             }
-        }
+        #endif
     }
 
     /// Each app keeps its storage in its own store, removed with its message or its profile.
@@ -63,10 +68,17 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
     }
 
     private nonisolated static func storePrefix(accountId: Int) -> String {
-        String(format: "D16E5000-%04X-", min(max(accountId, 0), 0xFFFF))
+        #if os(iOS)
+            // Existing iPhone stores use this prefix; the origin still carries the full account id.
+            let account = UInt32(UInt16(clamping: accountId))
+        #else
+            let account = UInt32(clamping: accountId)
+        #endif
+        return String(format: "%08X-%04X-", 0xD16E_5000 ^ (account >> 16), account & 0xFFFF)
     }
 
     func forget(accountId: Int) {
+        loads = loads.filter { $0.key.accountId != accountId }
         infos = infos.filter { $0.key.accountId != accountId }
         icons = icons.filter { $0.key.accountId != accountId }
         Task {
@@ -88,22 +100,26 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
 
     func info(accountId: Int, messageId: Int) -> WebxdcInfo? { infos[Key(accountId: accountId, messageId: messageId)] }
 
-    func icon(accountId: Int, messageId: Int) -> UIImage? { icons[Key(accountId: accountId, messageId: messageId)] }
+    func icon(accountId: Int, messageId: Int) -> ChatThumbnailImage? { icons[Key(accountId: accountId, messageId: messageId)] }
 
     func load(accountId: Int, messageId: Int) async {
         let key = Key(accountId: accountId, messageId: messageId)
-        guard let client, !loading.contains(key) else { return }
-        loading.insert(key)
-        defer { loading.remove(key) }
-        guard let info = try? await client.request("get_webxdc_info", [accountId, messageId], as: WebxdcInfo.self) else {
-            return  // The bubble keeps its placeholder; the next event or appearance retries.
-        }
-        if infos[key] != info { infos[key] = info }
-        if icons[key] == nil, let data = try? await client.webxdcBlob(accountId: accountId, messageId: messageId, path: info.icon)
-        {
-            let image = await Self.decodeIcon(data)
-            if let image { icons[key] = image }
-        }
+        guard let client else { return }
+        let reload = loads[key] ?? Coalescer()
+        loads[key] = reload
+        await reload.run { [self] in
+            guard loads[key] === reload,
+                let info = try? await client.request("get_webxdc_info", [accountId, messageId], as: WebxdcInfo.self),
+                loads[key] === reload
+            else { return }
+            if infos[key] != info { infos[key] = info }
+            if icons[key] == nil,
+                let data = try? await client.webxdcBlob(accountId: accountId, messageId: messageId, path: info.icon)
+            {
+                let image = await Self.decodeIcon(data)
+                if loads[key] === reload, let image { icons[key] = image }
+            }
+        }.value
     }
 
     /// A summary or name change reaches core as a message change on the instance; a deleted one takes its storage.
@@ -111,18 +127,15 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         guard let messageId = event.msgId else { return }
         let key = Key(accountId: event.contextId, messageId: messageId)
         if event.kind == .unknown("MsgDeleted") {
+            loads[key] = nil
             infos[key] = nil
             icons[key] = nil
             Task { await Self.removeStore(Self.dataStore(accountId: key.accountId, messageId: messageId)) }
             return
         }
         guard event.kind == .msgsChanged else { return }
-        guard infos[key] != nil else { return }
+        guard loads[key] != nil else { return }
         Task { await load(accountId: key.accountId, messageId: key.messageId) }
-    }
-
-    @concurrent private static func decodeIcon(_ data: Data) async -> UIImage? {
-        await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 240))
     }
 }
 

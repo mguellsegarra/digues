@@ -164,6 +164,34 @@ final class ChatComposition {
         submit(submitted, mode: mode)
     }
 
+    func sendInline(
+        _ result: InlineResult, kind: InlineQuery.Kind,
+        download: @escaping @Sendable (InlineResult) async throws -> URL = InlineSearch.download
+    ) {
+        guard canSend, edit == nil, attachments.isEmpty else { return }
+        let destination = store, version = revision, quote = reply
+        sending = true
+        error = nil
+        _ = enqueue { [self] in
+            defer { sending = false; _ = save() }
+            do {
+                let file = try await download(result)
+                let item = OutgoingAttachment(
+                    url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
+                let remaining = await destination.send([item], caption: nil, quoting: quote)
+                await Self.discardInlineFile(file)
+                if !remaining.isEmpty { error = destination.error; return }
+                if revision == version { text = ""; reply = nil; changed() }
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    @concurrent private static func discardInlineFile(_ url: URL) async {
+        try? FileManager.default.removeItem(at: url)
+    }
+
     func dismissFailedText() { failedText = nil; error = nil }
 
     func retryText() {

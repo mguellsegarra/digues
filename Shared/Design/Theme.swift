@@ -980,3 +980,19 @@ public extension DiguesTheme {
         )
     )
 }
+
+extension DiguesTheme {
+    func voiceActive(outgoing: Bool) -> Color {
+        if preset == .night { return .white }
+        return outgoing ? bubbles.outgoingAccentControl : bubbles.incomingAccentText
+    }
+
+    func voiceInactive(outgoing: Bool) -> Color {
+        switch preset {
+        case .classic: Color(hex: outgoing ? 0x93D987 : 0xCACACA)
+        case .day: outgoing ? .white.opacity(0.65) : Color(hex: 0xCACACA)
+        case .night: .white.opacity(outgoing ? 0.5 : 0.4)
+        case .nightBlue: outgoing ? bubbles.outgoingSecondaryText : accent.opacity(0.5)
+        }
+    }
+}

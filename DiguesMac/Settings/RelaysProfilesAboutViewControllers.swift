@@ -540,7 +540,8 @@ final class ProfilesSettingsViewController: NSViewController, NSTableViewDataSou
     func tableViewSelectionDidChange(_ notification: Notification) { updateButtons() }
 
     @objc private func addProfileTapped() {
-        presentAsSheet(AddProfileSheetController(model: model) { [weak self] in self?.reloadProfiles() })
+        (parent as? SettingsDetailViewController)?.push(
+            AddProfileViewController(model: model), title: String(localized: "Add Profile"))
     }
 
     @objc private func switchSelectedProfile() {
@@ -585,11 +586,10 @@ final class ProfilesSettingsViewController: NSViewController, NSTableViewDataSou
     }
 }
 
-/// Sheet for adding a new profile from Settings → Profiles (create on relay or link existing device).
+/// Creates a profile on a relay or links an existing device.
 @MainActor
-private final class AddProfileSheetController: NSViewController, NSTextFieldDelegate {
+private final class AddProfileViewController: NSViewController, NSTextFieldDelegate {
     private let model: AppModel
-    private let onDone: @MainActor () -> Void
     private var task: Task<Void, Never>?
 
     private let modeControl = NSSegmentedControl(
@@ -604,10 +604,10 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
     private let spinner = NSProgressIndicator()
     private let actionButton = NSButton()
 
-    init(model: AppModel, onDone: @escaping @MainActor () -> Void) {
+    init(model: AppModel) {
         self.model = model
-        self.onDone = onDone
         super.init(nibName: nil, bundle: nil)
+        preferredContentSize = NSSize(width: 400, height: 270)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -615,7 +615,7 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
     isolated deinit { task?.cancel() }
 
     override func loadView() {
-        let root = SheetBackgroundView(frame: NSRect(x: 0, y: 0, width: 400, height: 270))
+        let root = NSView(frame: NSRect(origin: .zero, size: preferredContentSize))
 
         modeControl.selectedSegment = 0
         modeControl.target = self
@@ -656,16 +656,13 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
         spinner.controlSize = .small
         spinner.isDisplayedWhenStopped = false
 
-        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(closeSheet))
-        cancel.keyEquivalent = "\u{1b}"
-
         actionButton.title = String(localized: "Create")
         actionButton.bezelStyle = .push
         actionButton.keyEquivalent = "\r"
         actionButton.target = self
         actionButton.action = #selector(submit)
 
-        let buttons = NSStackView(views: [spinner, NSView(), cancel, actionButton])
+        let buttons = NSStackView(views: [spinner, NSView(), actionButton])
         buttons.orientation = .horizontal
         buttons.alignment = .centerY
         buttons.spacing = 8
@@ -681,7 +678,6 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 20),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -20),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -18),
             modeControl.widthAnchor.constraint(equalTo: stack.widthAnchor),
             createPane.widthAnchor.constraint(equalTo: stack.widthAnchor),
             nameField.widthAnchor.constraint(equalTo: createPane.widthAnchor),
@@ -695,6 +691,14 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
 
         view = root
         updateActionButton()
+    }
+
+    override func viewWillDisappear() {
+        super.viewWillDisappear()
+        if task != nil {
+            task?.cancel()
+            model.cancelAddProfile()
+        }
     }
 
     @objc private func modeChanged() {
@@ -774,9 +778,7 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
                     try await model.createAdditionalProfile(name: name, relay: relay)
                 }
                 guard !Task.isCancelled else { return }
-                let done = self.onDone
-                self.closeSheet()
-                done()
+                (self.parent as? SettingsDetailViewController)?.pop()
             } catch {
                 guard !Task.isCancelled else { return }
                 self.errorLabel.stringValue = error.localizedDescription
@@ -786,7 +788,6 @@ private final class AddProfileSheetController: NSViewController, NSTextFieldDele
         updateActionButton()
     }
 
-    @objc private func closeSheet() { presentingViewController?.dismiss(self) }
 }
 
 // MARK: - About Settings Tab

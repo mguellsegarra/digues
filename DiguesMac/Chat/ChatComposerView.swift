@@ -16,6 +16,8 @@ func chatButton(_ symbol: String, _ label: String, target: AnyObject?, action: S
 final class ChatComposerView: NSView, NSTextViewDelegate {
     func setAccent(_ color: NSColor) {
         accent = color
+        autocomplete.accent = color
+        voicePanel.accent = color
         cancel.contentTintColor = color
         update()
     }
@@ -34,7 +36,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private let field = ChatComposerField()
     private let store: ChatStore
     private(set) var buffer: ChatComposition?
-    private let voice = ChatVoiceRecorder()
+    private let voice: ChatVoiceRecorder
+    private lazy var voicePanel = ChatVoicePanel(recorder: voice)
+    var hasVoiceSession: Bool { voice.phase != .idle }
+    let autocomplete = ChatAutocompleteView()
+    var mentions = MentionRoster() { didSet { updateAutocomplete() } }
     let editor = ChatEditor(usingTextLayoutManager: false)
     private let scroll = OverlayScrollView()
     private let accessory = NSTextField(labelWithString: "")
@@ -44,8 +50,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private let reason = NSTextField(labelWithString: "")
     private lazy var attach = chatButton("paperclip", String(localized: "Attach"), target: self, action: #selector(chooseFiles))
     private lazy var emoji = chatButton("face.smiling", String(localized: "Emoji"), target: self, action: #selector(chooseEmoji))
-    private lazy var primary = chatButton(
-        "mic", String(localized: "Record voice message"), target: self, action: #selector(submit))
+    private let primary = ChatMicrophoneButton()
     private lazy var cancel = chatButton(
         "xmark.circle.fill", String(localized: "Cancel"), target: self, action: #selector(cancelMode))
     private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryPending))
@@ -70,7 +75,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    init(store: ChatStore) {
+    init(store: ChatStore, voice: ChatVoiceRecorder = ChatVoiceRecorder()) {
+        self.voice = voice
         self.store = store
         super.init(frame: .zero)
         editor.isRichText = false
@@ -89,6 +95,30 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         editor.autoresizingMask = .width
         editor.delegate = self
         editor.setAccessibilityLabel(String(localized: "Write a message…"))
+        autocomplete.onResize = { [weak self] in self?.onResize?() }
+        autocomplete.onSuggestion = { [weak self] query, item in
+            guard let self, editor.isEditable, !editor.hasMarkedText(),
+                MentionRoster.query(in: editor.string, caret: editor.selectedRange().location) == query
+            else { return }
+            let token: String
+            switch item {
+            case .search(let kind): token = kind.rawValue
+            case .member(let member): token = member.token
+            }
+            var range = query.range
+            let text = editor.string as NSString
+            if NSMaxRange(range) < text.length, text.character(at: NSMaxRange(range)) == 0x20 { range.length += 1 }
+            focus()
+            editor.insertText("@\(token) ", replacementRange: range)
+        }
+        autocomplete.onResult = { [weak self] query, result in
+            guard let self, let buffer, editor.isEditable, InlineQuery.parse(buffer.input) == query else { return }
+            buffer.sendInline(result, kind: query.kind)
+            onSend?()
+            focus()
+            update()
+        }
+        editor.complete = { [weak self] in self?.autocomplete.handle($0) ?? false }
         editor.send = { [weak self] in self?.sendText() }
         editor.escape = { [weak self] in self?.escape() ?? false }
         editor.importFiles = { [weak self] in self?.stage($0) }
@@ -117,6 +147,29 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             onJump?(target.id)
         }
         for glass in [attachGlass, fieldGlass, primaryGlass] { glass.cornerRadius = Self.button / 2 }
+        primary.target = self
+        primary.action = #selector(activateMicrophone)
+        primary.isBordered = false
+        primary.imagePosition = .imageOnly
+        primary.beginHold = { [weak self] in self?.beginVoice(locked: false) == true }
+        primary.cancelHold = { [weak voice] in voice?.cancelHold() }
+        primary.drag = { [weak voice] distance, velocity in voice?.drag(distance, releaseVelocity: velocity) }
+        primary.overLock = { [weak self] point in self?.voicePanel.containsLock(point) == true }
+        primary.lock = { [weak voice] in voice?.lock() }
+        let menu = NSMenu()
+        menu.addItem(withTitle: String(localized: "Lock recording"), action: #selector(startLocked), keyEquivalent: "").target =
+            self
+        primary.menu = menu
+        voice.onSend = { [weak self] file in
+            guard let self, enabled, let buffer, !buffer.needsDraftReview, !buffer.sending, buffer.attachments.isEmpty else {
+                return false
+            }
+            onSend?()
+            buffer.stage([file])
+            buffer.sendAttachments(caption: "")
+            return true
+        }
+        voice.player.onError = { [weak voice] message in voice?.error = message }
         primaryBox.wantsLayer = true
         primaryFill.wantsLayer = true
         primaryFill.layer?.cornerRadius = Self.button / 2
@@ -125,7 +178,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         for button in [attach, emoji, primary] {
             button.symbolConfiguration = .init(pointSize: 17, weight: .regular)
         }
-        for child in [scroll, emoji, cardClip, capsule, accessory, cancel, retry, reason] { field.addSubview(child) }
+        for child in [scroll, emoji, cardClip, capsule, accessory, cancel, retry, reason, voicePanel] { field.addSubview(child) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -146,12 +199,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if buffer.needsDraftReview {
             label = String(localized: "The saved draft changed while you were editing.")
             retryVisible = true
-        } else if voice.phase == .recording {
-            let time = BubbleFormat.duration(seconds: voice.seconds)
-            label = String(localized: "Recording \(time)")
-        } else if voice.phase == .requesting {
-            label = String(localized: "Connecting microphone…")
-        } else if !buffer.attachments.isEmpty, alert == nil {
+        } else if !buffer.attachments.isEmpty, alert == nil, !buffer.sending || buffer.attachments.first?.viewtype != "Voice" {
             label = buffer.attachments.map(\.filename).joined(separator: ", ")
             retryVisible = true
         } else if let failure = buffer.failedText {
@@ -175,26 +223,49 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             card.show(message, editing: buffer.edit != nil, accent: accent)
         }
         editor.isEditable = enabled && !buffer.needsDraftReview && voice.phase == .idle
-        attach.isEnabled = editor.isEditable && !buffer.sending && buffer.edit == nil
+        let recording = voice.showsPanel
+        scroll.isHidden = recording
+        emoji.isHidden = recording
+        attach.isEnabled = recording || (editor.isEditable && !buffer.sending && buffer.edit == nil)
+        let attachTitle = recording ? String(localized: "Discard voice message") : String(localized: "Attach")
+        attach.action = recording ? #selector(cancelMode) : #selector(chooseFiles)
+        attach.image = NSImage(systemSymbolName: recording ? "trash" : "paperclip", accessibilityDescription: attachTitle)
+        attach.toolTip = attachTitle
+        attach.setAccessibilityLabel(attachTitle)
         emoji.isEnabled = editor.isEditable
-        let ready = enabled && !buffer.needsDraftReview && !buffer.sending && voice.phase != .requesting
+        let ready = enabled && !buffer.needsDraftReview && !buffer.sending
         let editing = buffer.edit != nil
         let hasText = !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let sends = voice.phase == .idle && (editing || hasText)
+        updateAutocomplete()
+        let inline = !editing && InlineQuery.parse(editor.string) != nil
         capsule.isEnabled = ready && sends && hasText
-        primary.isEnabled = ready && !sends
+        capsule.action = inline ? #selector(clearSearch) : #selector(sendText)
+        primary.isEnabled = ready && !sends && buffer.attachments.isEmpty && voice.phase != .sending && voice.phase != .finishing
         capsule.show(
-            symbol: editing ? "checkmark" : "paperplane.fill",
-            label: editing ? String(localized: "Save edit") : String(localized: "Send"), accent: accent)
+            symbol: inline ? "xmark" : editing ? "checkmark" : "paperplane.fill",
+            label: inline
+                ? String(localized: "Clear Search") : editing ? String(localized: "Save edit") : String(localized: "Send"),
+            accent: inline ? .secondaryLabelColor : accent)
         capsule.setShown(sends, animated: canAnimate && lastPaneSize != nil)
-        let recording = voice.phase == .recording
-        let title = recording ? String(localized: "Stop and preview") : String(localized: "Record voice message")
+        let title: String, symbol: String
+        switch voice.phase {
+        case .locked, .finishing:
+            title = String(localized: "Stop and preview")
+            symbol = "stop.fill"
+        case .preview, .sending:
+            title = String(localized: "Send voice message")
+            symbol = "paperplane.fill"
+        default:
+            title = String(localized: "Record voice message")
+            symbol = "mic"
+        }
         primaryFill.isHidden = !recording
         primaryFill.layer?.backgroundColor = accent.cgColor
         primary.contentTintColor = recording ? .white : .secondaryLabelColor
-        attach.contentTintColor = .secondaryLabelColor
+        attach.contentTintColor = recording ? .systemRed : .secondaryLabelColor
         emoji.contentTintColor = .secondaryLabelColor
-        primary.image = NSImage(systemSymbolName: recording ? "stop.fill" : "mic", accessibilityDescription: title)
+        primary.image = NSImage(systemSymbolName: symbol, accessibilityDescription: title)
         primary.toolTip = title
         primary.setAccessibilityLabel(title)
         needsLayout = true
@@ -248,6 +319,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         retry.frame = CGRect(x: width - 104, y: statusTop + 2, width: 60, height: 28)
         let clipHeight = min(field.textSlot, textHeight)
         let slotTop = bottom - field.textSlot
+        voicePanel.frame = CGRect(x: 0, y: slotTop, width: width, height: field.textSlot)
         scroll.frame = CGRect(
             x: Self.textLeft, y: slotTop + floor((field.textSlot - clipHeight) / 2), width: textWidth(bounds.width),
             height: clipHeight)
@@ -266,11 +338,39 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             height: capsuleSize.height)
     }
 
+    func layoutAutocomplete(above frame: CGRect, availableTop: CGFloat) {
+        let field = CGRect(
+            x: frame.minX + Self.edge + Self.button + Self.gap, y: frame.minY,
+            width: frame.width - 2 * Self.edge - Self.button - Self.gap, height: 0)
+        autocomplete.place(above: field, availableTop: availableTop)
+    }
+
+    private func updateAutocomplete() {
+        guard let buffer, window?.firstResponder === editor, editor.isEditable, !editor.hasMarkedText(), !buffer.sending,
+            alert == nil
+        else {
+            autocomplete.update(nil)
+            return
+        }
+        autocomplete.update(
+            .forInput(
+                editor.string, selection: editor.selectedRange(), roster: mentions,
+                allowsSearch: buffer.edit == nil && buffer.attachments.isEmpty))
+    }
+
+    func textDidBeginEditing(_ notification: Notification) { updateAutocomplete() }
+
+    func textDidEndEditing(_ notification: Notification) { autocomplete.update(nil) }
+
+    func textViewDidChangeSelection(_ notification: Notification) { updateAutocomplete() }
+
     func textDidChange(_ notification: Notification) {
         buffer?.setInput(editor.string)
         editor.needsDisplay = true
         update()
     }
+
+    func showVoiceError(_ message: String) { voice.error = message }
 
     func focus() { if enabled { window?.makeFirstResponder(editor) } }
 
@@ -312,12 +412,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     func escape() -> Bool {
         guard !editor.hasMarkedText() else { return false }
+        if autocomplete.dismiss() { return true }
         guard let buffer else { return onEscape?() ?? false }
-        if buffer.edit != nil {
+        if hasVoiceSession {
+            cancelMode()
+        } else if buffer.edit != nil {
             cancelEdit()
         } else if onEscape?() == true {
             return true
-        } else if voice.phase != .idle || !buffer.attachments.isEmpty || buffer.failedText != nil {
+        } else if !buffer.attachments.isEmpty || buffer.failedText != nil {
             cancelMode()
         } else if buffer.reply != nil, editor.string.isEmpty {
             dismissCard()
@@ -373,27 +476,41 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
     }
 
+    @objc private func clearSearch() {
+        guard editor.isEditable, !editor.hasMarkedText() else { return }
+        focus()
+        editor.insertText("", replacementRange: NSRange(location: 0, length: editor.string.utf16.count))
+    }
+
     @objc private func sendText() {
         guard enabled, !editor.hasMarkedText(), let buffer, !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
+        if buffer.edit == nil, InlineQuery.parse(buffer.input) != nil { return }
         if buffer.edit == nil { onSend?() }
         buffer.sendText()
         update()
     }
 
-    @objc private func submit() {
-        guard enabled, let buffer else { return }
+    @discardableResult private func beginVoice(locked: Bool) -> Bool {
+        guard primary.isEnabled, !hasVoiceSession, incoming == nil, alert == nil, buffer?.edit == nil,
+            buffer?.attachments.isEmpty == true,
+            editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return false }
         localError = nil
-        if voice.phase == .recording {
-            if let file = voice.finish() { buffer.stage([file]); confirmAttachments() }
-        } else if editor.string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, buffer.edit == nil {
-            stopPlayback?()
-            voice.start { [weak self] recording in
-                buffer.stage([recording])
-                self?.confirmAttachments()
-            }
-        } else {
-            sendText()
+        stopPlayback?()
+        voice.start(locked: locked)
+        return true
+    }
+
+    @objc private func startLocked() { beginVoice(locked: true) }
+
+    @objc private func activateMicrophone() {
+        switch voice.phase {
+        case .idle: startLocked()
+        case .holding, .requesting, .arming: voice.lock()
+        case .locked: voice.finish(send: false)
+        case .preview: voice.submit()
+        case .finishing, .sending: break
         }
     }
 
@@ -415,6 +532,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
                 if response == .alertThirdButtonReturn { buffer.resolveDraft(keepingEdits: false) }
                 self.focus()
             }
+        } else if let buffer, buffer.attachments.count == 1, buffer.attachments.first?.viewtype == "Voice" {
+            onSend?()
+            buffer.sendAttachments(caption: "")
         } else if buffer?.attachments.isEmpty == false {
             confirmAttachments()
         } else {
@@ -471,7 +591,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     func stage(_ sources: [ChatAttachmentSource]) {
-        guard enabled, !sources.isEmpty, let buffer, !buffer.sending, buffer.edit == nil, alert == nil else { return }
+        guard enabled, !hasVoiceSession, !sources.isEmpty, let buffer, !buffer.sending, buffer.edit == nil, alert == nil else {
+            return
+        }
         pendingSources += sources
         guard incoming == nil else { return }
         incoming = Task { [weak self] in
@@ -537,6 +659,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
         buffer?.leave()
         buffer = nil
+        autocomplete.update(nil)
     }
 
     isolated deinit { incoming?.cancel(); loop?.cancel() }

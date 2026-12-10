@@ -4,6 +4,7 @@ import UIKit
 
 final class HistoryMessageMenu: UIViewController {
     private let message: ChatMessage
+    private lazy var reactions = MessageMenuReactions(owned: message.reactions?.reactions.filter(\.isFromSelf).map(\.emoji) ?? [])
     private let actions: ChatActions
     private let imageView: UIImageView
     private let originalFrame: () -> CGRect
@@ -75,19 +76,13 @@ final class HistoryMessageMenu: UIViewController {
         smallDropContainer.isUserInteractionEnabled = false
         strip.contentView.addSubview(emojiStack)
         emojiStack.distribution = .fillEqually
-        var quick = Array(ReactionUsage.top().prefix(7))
-        if let own = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji,
-            !quick.contains(where: { Self.sameEmoji($0, own) })
-        {
-            quick[quick.count - 1] = own
-        }
-        for emoji in quick {
+        for emoji in reactions.quick {
             let button = UIButton(type: .system)
             button.setTitle(emoji, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: 30)
             button.accessibilityLabel = emoji
             button.accessibilityIdentifier = "reaction-" + emoji
-            if isOwn(emoji) {
+            if reactions.isOwn(emoji) {
                 button.backgroundColor = .tintColor.withAlphaComponent(0.22)
                 button.layer.cornerRadius = 19
                 button.accessibilityTraits.insert(.selected)
@@ -369,16 +364,8 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
-    private static func sameEmoji(_ lhs: String, _ rhs: String) -> Bool {
-        lhs.replacingOccurrences(of: "\u{fe0f}", with: "") == rhs.replacingOccurrences(of: "\u{fe0f}", with: "")
-    }
-
-    private func isOwn(_ emoji: String) -> Bool {
-        message.reactions?.reactions.contains { $0.isFromSelf && Self.sameEmoji($0.emoji, emoji) } == true
-    }
-
     private func choose(_ emoji: String) {
-        let reaction = isOwn(emoji) ? nil : emoji
+        let reaction = reactions.isOwn(emoji) ? nil : emoji
         close(reaction: true) { [actions, message] in actions.react(message, reaction) }
     }
 
@@ -387,7 +374,7 @@ final class HistoryMessageMenu: UIViewController {
         expanded = true
         let panel = UIHostingController(
             rootView: ReactionPanel(
-                top: ReactionUsage.top(), isOwn: { [weak self] in self?.isOwn($0) ?? false },
+                top: ReactionUsage.top(), isOwn: reactions.isOwn,
                 onSelect: { [weak self] in self?.choose($0) }))
         panel.safeAreaRegions = []
         panel.view.backgroundColor = .clear

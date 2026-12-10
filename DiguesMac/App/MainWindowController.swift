@@ -19,6 +19,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
     /// The chats of a ready profile, waiting for their first load before they replace the current content.
     private var pendingWorkspace: MainWorkspaceViewController?
     private var activeWorkspace: MainWorkspaceViewController?
+    private weak var preProfileSettings: SettingsListViewController?
 
     /// Called each time new content is on screen (used by the debug snapshot).
     var onContentReady: (() -> Void)?
@@ -106,9 +107,13 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
             show(MessageViewController(message: message) { [weak self] in self?.model.retryStart() })
         case .ready(let accountId):
             guard let session = model.session else { return }
+            let sidebar = activeWorkspace?.split.sidebar
+            let section = sidebar?.selectedTab == .settings ? sidebar?.settings.selection : preProfileSettings?.selection
+            let shouldRestoreSettings = model.chatToOpen == nil
             let split = MainSplitViewController(session: session, accountId: accountId, model: model)
             let workspace = MainWorkspaceViewController(split: split, session: session, accountId: accountId)
             wireWorkspace(workspace)
+            if let section, shouldRestoreSettings { split.showSettings(section: section) }
             pendingWorkspace = workspace
             // The chats replace the current content only once the list is loaded, so the sidebar never shows empty.
             split.whenLoaded { [weak self, weak workspace] in
@@ -122,6 +127,8 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
 
     private func wireWorkspace(_ workspace: MainWorkspaceViewController) {
         let split = workspace.split
+        split.onShowSettings = { [weak workspace] in workspace?.hidePeerInfo() }
+        split.onBadgeChange = { [weak self] in self?.updateDockBadge() }
         split.onShowInfo = { [weak self] chatId in self?.togglePeerInfo(chatId: chatId) }
         split.list.onComposeAction = { [weak self] action in self?.performComposeAction(action) }
         split.sidebar.onNewContact = { [weak self] in self?.newContact(nil) }
@@ -147,6 +154,38 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         let width = (controller as? MainWorkspaceViewController)?.split.minimumPaneWidth ?? 680
         window?.contentMinSize = NSSize(width: width, height: 480)
         onContentReady?()
+    }
+
+    func showSettings(section: SettingsSection? = nil) {
+        if let workspace = pendingWorkspace ?? activeWorkspace {
+            workspace.split.showSettings(section: section)
+            return
+        }
+        if let preProfileSettings {
+            if let section { preProfileSettings.select(section) }
+            return
+        }
+
+        // Settings and About are also available while the main window shows onboarding.
+        let previous = root.current
+        let list = SettingsListViewController()
+        let pane = SettingsDetailViewController(model: model) { [weak self] in self?.updateDockBadge() }
+        list.onSelect = { [weak pane] in pane?.select($0) }
+        list.onDone = { [weak self] in
+            guard let self, let previous else { return }
+            self.show(previous)
+        }
+        let split = NSSplitViewController()
+        split.splitView.isVertical = true
+        let column = NSSplitViewItem(viewController: list)
+        column.minimumThickness = MacMetrics.sidebarWidth
+        column.preferredThicknessFraction = 0.3
+        split.addSplitViewItem(column)
+        split.addSplitViewItem(NSSplitViewItem(viewController: pane))
+        list.select(section ?? .profile)
+        pane.select(list.selection)
+        preProfileSettings = list
+        show(split)
     }
 
     // MARK: Deep links & Link Prompts
@@ -397,11 +436,20 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
     }
 
     private var currentTargetChatId: Int? {
-        activeWorkspace?.split.currentChatId ?? activeWorkspace?.split.list.selectedChatId
+        guard let split = activeWorkspace?.split, split.sidebar.selectedTab != .settings else { return nil }
+        return split.currentChatId ?? split.list.selectedChatId
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         let ready = readyContext != nil
+        if activeWorkspace?.split.sidebar.selectedTab == .settings,
+            [
+                #selector(toggleReadChat(_:)), #selector(toggleMuteChat(_:)), #selector(togglePinChat(_:)),
+                #selector(toggleArchiveChat(_:)), #selector(deleteChat(_:)),
+            ].contains(menuItem.action)
+        {
+            return false
+        }
         switch menuItem.action {
         case #selector(newMessage(_:)),
             #selector(newGroup(_:)),
@@ -622,7 +670,7 @@ private final class MainWorkspaceViewController: NSViewController {
 /// Holds the current content pinned to the window, so swapping it never resizes the window.
 @MainActor
 private final class RootViewController: NSViewController {
-    private var current: NSViewController?
+    private(set) var current: NSViewController?
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))

@@ -22,6 +22,7 @@ final class QRCodeSheetController: NSViewController {
 
     private let client: any CoreClient
     private let accountId: Int
+    private let embedded: Bool
     private let mode: Mode
     private var state: State = .loading
     private var loadTask: Task<Void, Never>?
@@ -39,11 +40,13 @@ final class QRCodeSheetController: NSViewController {
     private let scanButton = NSButton()
     private let doneButton = NSButton()
 
-    init(client: any CoreClient, accountId: Int, mode: Mode) {
+    init(client: any CoreClient, accountId: Int, mode: Mode, embedded: Bool = false) {
         self.client = client
         self.accountId = accountId
         self.mode = mode
+        self.embedded = embedded
         super.init(nibName: nil, bundle: nil)
+        preferredContentSize = NSSize(width: 380, height: 480)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -54,11 +57,13 @@ final class QRCodeSheetController: NSViewController {
     }
 
     override func loadView() {
-        let root = SheetBackgroundView(frame: NSRect(x: 0, y: 0, width: 380, height: 480))
+        let root = embedded ? NSView() : SheetBackgroundView()
+        root.frame.size = preferredContentSize
 
         titleLabel.font = .systemFont(ofSize: 16, weight: .semibold)
         titleLabel.alignment = .center
-        titleLabel.stringValue = sheetTitle
+        titleLabel.stringValue = pageTitle
+        titleLabel.isHidden = embedded
 
         qrCard.wantsLayer = true
         qrCard.layer?.backgroundColor = NSColor.white.cgColor
@@ -131,6 +136,7 @@ final class QRCodeSheetController: NSViewController {
             scanButton.isHidden = true
         }
 
+        doneButton.isHidden = embedded
         doneButton.title = String(localized: "Done")
         doneButton.bezelStyle = .push
         doneButton.keyEquivalent = "\u{1b}"
@@ -153,7 +159,6 @@ final class QRCodeSheetController: NSViewController {
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
-            stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20),
             qrCard.widthAnchor.constraint(equalToConstant: 240),
             qrCard.heightAnchor.constraint(equalToConstant: 240),
             footerLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -162,6 +167,7 @@ final class QRCodeSheetController: NSViewController {
             doneButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
         ])
 
+        if !embedded { stack.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -20).isActive = true }
         view = root
         applyState()
     }
@@ -189,7 +195,7 @@ final class QRCodeSheetController: NSViewController {
         }
     }
 
-    private var sheetTitle: String {
+    var pageTitle: String {
         switch mode {
         case .profileInvite: String(localized: "Invite QR")
         case .chatInvite(_, let name): String(localized: "Invite to \(name)")
@@ -376,7 +382,7 @@ final class QRCodeSheetController: NSViewController {
 
     @objc private func scanTapped() {
         guard case .profileInvite(let onScan) = mode else { return }
-        closeSheet()
+        if !embedded { closeSheet() }
         onScan?()
     }
 

@@ -31,14 +31,7 @@ struct LocationMapScreen: View {
 
     /// Everyone live, plus the focused session's sender even once it ended (its last point).
     private var people: [Location] {
-        var points = locations.live(sharing: isSharingHere)
-        if let message = focus.message, message.isLiveLocationStart,
-            !points.contains(where: { $0.contactId == message.fromId }),
-            let last = locations.latest(contactId: message.fromId, since: message.timestamp - 60)
-        {
-            points.append(last)
-        }
-        return points
+        locations.people(focusing: focus.message, sharing: isSharingHere)
     }
 
     var body: some View {
@@ -94,7 +87,7 @@ struct LocationMapScreen: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Location").font(DiguesTypography.listRowTitle)
-                        Text(Self.coordinates(place.coordinate))
+                        Text(place.formattedCoordinates)
                             .font(DiguesTypography.contactSubtitle)
                             .foregroundStyle(theme.list.secondaryText)
                     }
@@ -187,8 +180,7 @@ struct LocationMapScreen: View {
 
     /// The focused session's start for its sender, else the last day the store holds.
     private func sessionStart(of contactId: Int) -> Int64 {
-        if let message = focus.message, message.isLiveLocationStart, message.fromId == contactId { return message.timestamp - 60 }
-        return messages.last { $0.isLiveLocationStart && $0.fromId == contactId }.map { $0.timestamp - 60 } ?? 0
+        ChatLocations.sessionStart(of: contactId, focusing: focus.message, messages: messages)
     }
 
     // MARK: - Actions
@@ -216,11 +208,6 @@ struct LocationMapScreen: View {
     private func openInMaps(_ place: Location) {
         let item = MKMapItem(location: CLLocation(latitude: place.latitude, longitude: place.longitude), address: nil)
         item.openInMaps()
-    }
-
-    static func coordinates(_ coordinate: CLLocationCoordinate2D) -> String {
-        coordinate.latitude.formatted(.number.precision(.fractionLength(5))) + ", "
-            + coordinate.longitude.formatted(.number.precision(.fractionLength(5)))
     }
 
     static func updated(_ point: Location, now: Date) -> String {
@@ -301,8 +288,4 @@ struct LiveLocationBar: View {
             : String(localized: "\(minutes) min left")
         return String(localized: "You are sharing · \(left)")
     }
-}
-
-extension Location {
-    var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
 }

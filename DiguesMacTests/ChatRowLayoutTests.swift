@@ -35,8 +35,8 @@ struct ChatRowLayoutTests {
             #expect((part.layout.text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == 13)
         }
         #expect(
-            layout.targets.contains { box, action in
-                if case .quote(15) = action { return box == panel.rect }
+            layout.targets.contains { target in
+                if case .quote(15) = target.action { return target.rect == panel.rect }
                 return false
             })
         let unread = ChatRowLayout(entry: .unread, width: width, style: style, options: ChatRowOptions())
@@ -68,8 +68,8 @@ struct ChatRowLayoutTests {
         #expect(own.rect.minX == first.rect.maxX + 5 && own.rect.minY == first.rect.minY)
         #expect(wrapped.rect.minX == first.rect.minX && wrapped.rect.minY == first.rect.maxY + 5)
         #expect(
-            layout.targets.contains { rect, action in
-                if case .react(nil) = action { return rect == own.rect }
+            layout.targets.contains { target in
+                if case .react(nil) = target.action { return target.rect == own.rect }
                 return false
             })
     }

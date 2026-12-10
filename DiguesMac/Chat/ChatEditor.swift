@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor
 final class ChatEditor: NSTextView {
+    var complete: ((Selector) -> Bool)?
     var send: (() -> Void)?
     var escape: (() -> Bool)?
     var importFiles: (([ChatAttachmentSource]) -> Void)?
@@ -17,9 +18,10 @@ final class ChatEditor: NSTextView {
 
     override func doCommand(by selector: Selector) {
         guard !hasMarkedText(), !interpretingMarkedText else { super.doCommand(by: selector); return }
+        let modifiers = NSApp.currentEvent?.modifierFlags.intersection([.shift, .option, .control, .command]) ?? []
+        if modifiers.isEmpty, complete?(selector) == true { return }
         switch selector {
         case #selector(insertNewline(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
-            let modifiers = NSApp.currentEvent?.modifierFlags ?? []
             if modifiers.contains(.shift) || modifiers.contains(.option) {
                 insertText("\n", replacementRange: selectedRange())
             } else {

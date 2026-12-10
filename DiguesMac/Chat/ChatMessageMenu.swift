@@ -5,10 +5,9 @@ import UniformTypeIdentifiers
 @MainActor
 private final class ChatMenuItem: NSMenuItem {
     private let perform: @MainActor () -> Void
-    init(_ title: String, symbol: String, key: String = "", action: @escaping @MainActor () -> Void) {
+    init(_ title: String, symbol: String, action: @escaping @MainActor () -> Void) {
         perform = action
-        super.init(title: title, action: #selector(invoke), keyEquivalent: key)
-        keyEquivalentModifierMask = .command
+        super.init(title: title, action: #selector(invoke), keyEquivalent: "")
         target = self
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
     }
@@ -18,64 +17,24 @@ private final class ChatMenuItem: NSMenuItem {
 }
 
 @MainActor
-private final class ReactionStrip: NSStackView {
-    private let action: (String) -> Void
-    weak var menuToClose: NSMenu?
-
-    init(selected: String?, action: @escaping (String) -> Void) {
-        self.action = action
-        super.init(frame: CGRect(x: 0, y: 0, width: 222, height: 42))
-        orientation = .horizontal
-        spacing = 0
-        edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 6)
-        distribution = .fillEqually
-        for emoji in ["👍", "❤️", "😂", "😮", "😢", "🎉"] {
-            let button = ChatHistoryButton(title: emoji, target: self, action: #selector(choose(_:)))
-            button.isBordered = false
-            button.font = .systemFont(ofSize: 20)
-            button.setAccessibilityLabel(emoji)
-            button.setAccessibilityValue(emoji == selected ? 1 : 0)
-            addArrangedSubview(button)
-        }
-    }
-
-    required init?(coder: NSCoder) { nil }
-    @objc private func choose(_ button: NSButton) {
-        menuToClose?.cancelTracking()
-        action(button.title)
-    }
-}
-
-@MainActor
 extension ChatViewController {
-    func menu(for message: ChatMessage, link: URL?) -> NSMenu {
-        let menu = NSMenu()
+    func showMessageMenu(for message: ChatMessage, link: URL?, at point: CGPoint) {
+        guard let host = view.window?.contentView else { return }
+        messageMenu?.dismiss(animated: false)
         let canSend = store.chat?.canSend == true
         let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
-        let sent = NSMenuItem(title: String(localized: "Sent at \(stamp)"), action: nil, keyEquivalent: "")
-        sent.isEnabled = false
-        menu.addItem(sent)
-        menu.addItem(.separator())
-        if canSend {
-            let selected = message.reactions?.reactions.first(where: \.isFromSelf)?.emoji
-            let strip = ReactionStrip(selected: selected) { [store] emoji in
-                Task { await store.react(message, selected == emoji ? nil : emoji) }
-            }
-            strip.menuToClose = menu
-            let item = NSMenuItem()
-            item.view = strip
-            menu.addItem(item)
-            menu.addItem(.separator())
-        }
+        var groups: [[MessageMenuAction]] = []
+        var rows: [MessageMenuAction] = []
         func add(_ title: String, _ symbol: String, key: String = "", _ action: @escaping @MainActor () -> Void) {
-            menu.addItem(ChatMenuItem(title, symbol: symbol, key: key, action: action))
+            rows.append(MessageMenuAction(title: title, symbol: symbol, key: key, perform: action))
         }
         if canSend {
             add(String(localized: "Reply"), "arrowshape.turn.up.left", key: "r") { [weak self] in self?.composer.reply(message) }
             if message.isOutgoing && message.viewType == "Text" {
                 add(String(localized: "Edit"), "pencil", key: "e") { [weak self] in self?.composer.edit(message) }
             }
-            menu.addItem(.separator())
+            groups.append(rows)
+            rows = []
         }
         if let row = view.window?.firstResponder as? ChatRowView, row.isDescendant(of: view),
             row.row?.entry.message?.id == message.id, let selected = row.selectedText
@@ -104,12 +63,27 @@ extension ChatViewController {
             }
             add(String(localized: "Show in Finder"), "folder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
-        menu.addItem(.separator())
+        groups.append(rows)
+        rows = []
         add(String(localized: "Delete for me"), "trash") { [weak self] in self?.confirmDelete(message, forAll: false) }
         if message.isOutgoing {
             add(String(localized: "Delete for everyone"), "trash") { [weak self] in self?.confirmDelete(message, forAll: true) }
         }
-        return menu
+        groups.append(rows)
+        let owned = message.reactions?.reactions.filter(\.isFromSelf).map(\.emoji) ?? []
+        let menu = ChatMessageMenuView(
+            stamp: String(localized: "Sent at \(stamp)"), groups: groups,
+            reactions: canSend ? MessageMenuReactions(owned: owned) : nil
+        ) { [weak self] emoji in
+            self?.react(to: message, with: emoji)
+        }
+        messageMenu = menu
+        menu.present(in: host, at: point)
+    }
+
+    func react(to message: ChatMessage, with emoji: String?) {
+        if let emoji { ReactionUsage.noteUsed(emoji) }
+        Task { await store.react(message, emoji) }
     }
 
     private func confirmDelete(_ message: ChatMessage, forAll: Bool) {
@@ -136,6 +110,9 @@ extension ChatViewController {
             ) { [weak self] in self?.performChatChange(.mute(!chat.isMuted)) }
         }
         add(String(localized: "Search in chat"), "magnifyingglass") { [weak self] in self?.findInChat() }
+        if store.chat?.canSend == true || LocationSharing.shared.until(accountId: store.accountId, chatId: store.chatId) != nil {
+            add(String(localized: "Location"), "location") { [weak self] in self?.shareLocation() }
+        }
         if onShowInfo != nil { add(String(localized: "Chat Info"), "info.circle") { [weak self] in self?.onShowInfo?() } }
         guard let chat = store.chat else { return menu }
         menu.addItem(.separator())
@@ -193,35 +170,9 @@ extension ChatViewController {
         recipientTask?.cancel()
         recipientTask = Task { [weak self, store, client = session.client] in
             do {
-                let active = try await client.getChatlistEntries(accountId: store.accountId)
-                let archived = try await client.getChatlistEntries(accountId: store.accountId, listFlags: 1)
-                let ids = (active + archived).filter { $0 > DeepLink.lastSpecialChatId }
-                var chats: [ChatListItem] = []
-                for start in stride(from: 0, to: ids.count, by: 100) {
-                    try Task.checkCancellation()
-                    let page = Array(ids[start..<min(ids.count, start + 100)])
-                    let found = try await client.getChatlistItemsByEntries(accountId: store.accountId, entries: page)
-                    chats += page.compactMap { id in
-                        guard case .chat(let item) = found[id], !item.isDeviceTalk, !item.isContactRequest else { return nil }
-                        return item
-                    }
-                }
-                guard !Task.isCancelled, let self, let window = self.view.window else { return }
-                let options = chats
-                let sheet = NSAlert()
-                sheet.messageText = String(localized: "Forward message")
-                sheet.addButton(withTitle: String(localized: "Forward")).isEnabled = !options.isEmpty
-                sheet.addButton(withTitle: String(localized: "Cancel"))
-                let picker = NSPopUpButton(frame: CGRect(x: 0, y: 0, width: 300, height: 26), pullsDown: false)
-                for chat in options { picker.menu?.addItem(withTitle: chat.name, action: nil, keyEquivalent: "") }
-                picker.selectItem(at: 0)
-                picker.setAccessibilityLabel(String(localized: "Chats"))
-                sheet.accessoryView = picker
-                sheet.beginSheetModal(for: window) { response in
-                    guard response == .alertFirstButtonReturn, options.indices.contains(picker.indexOfSelectedItem) else {
-                        return
-                    }
-                    let to = options[picker.indexOfSelectedItem].id
+                let chats = try await ChatRecipientPicker.choices(client: client, accountId: store.accountId)
+                guard !Task.isCancelled, let window = self?.view.window else { return }
+                ChatRecipientPicker.present(chats, in: window) { to in
                     Task { await store.forward(message, to: to) }
                 }
             } catch {

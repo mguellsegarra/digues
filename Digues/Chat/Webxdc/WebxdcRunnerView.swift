@@ -235,3 +235,9 @@ struct WebxdcCards: View {
         .accessibilityAddTraits(.isModal)
     }
 }
+
+extension WebxdcStore {
+    @concurrent static func decodeIcon(_ data: Data) async -> UIImage? {
+        await UIImage(data: data)?.byPreparingThumbnail(ofSize: CGSize(width: 240, height: 240))
+    }
+}

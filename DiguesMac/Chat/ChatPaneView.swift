@@ -29,6 +29,11 @@ final class ChatPaneView: NSView {
         let height = max(composerHeight, confirmation.height(at: bounds.width))
         composer.isHidden = composerHeight == 0 || !confirmation.isHidden
         composer.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
+        if composer.isHidden {
+            composer.autocomplete.update(nil)
+        } else {
+            composer.layoutAutocomplete(above: composer.frame, availableTop: top)
+        }
         confirmation.frame = composer.frame
         history.frame = bounds
         history.setInsets(top: top, bottom: height)
@@ -51,6 +56,7 @@ final class ChatPaneView: NSView {
             let window, event.window === window, window.attachedSheet == nil, NSApp.modalWindow == nil,
             RunLoop.current.currentMode != .eventTracking, !composer.isHiddenOrHasHiddenAncestor, !composer.editor.hasMarkedText()
         else { return false }
+        if escape, composer.hasVoiceSession { return composer.escape() }
         let responder = window.firstResponder
         guard
             responder === composer.editor || responder === self || responder === window

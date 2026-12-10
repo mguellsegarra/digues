@@ -1311,20 +1311,16 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     to: menu, title: String(localized: "Unmute"), symbol: "speaker.wave.2",
                     action: #selector(contextUnmute))
             } else {
-                let muteParent = NSMenuItem(title: String(localized: "Mute"), action: nil, keyEquivalent: "")
-                muteParent.image = NSImage(systemSymbolName: "speaker.slash", accessibilityDescription: nil)
+                let muteParent = addMenuItem(to: menu, title: String(localized: "Mute"), symbol: "speaker.slash", action: nil)
                 let submenu = NSMenu(title: String(localized: "Mute"))
                 addMuteOption(to: submenu, title: String(localized: "Mute for 1 Hour"), tag: 3600)
                 addMuteOption(to: submenu, title: String(localized: "Mute for 8 Hours"), tag: 8 * 3600)
                 addMuteOption(to: submenu, title: String(localized: "Mute for 3 Days"), tag: 3 * 86400)
                 submenu.addItem(.separator())
-                let until = NSMenuItem(
-                    title: String(localized: "Mute Until…"), action: #selector(contextMuteUntil), keyEquivalent: "")
-                until.target = self
-                submenu.addItem(until)
-                addMuteOption(to: submenu, title: String(localized: "Mute Forever"), tag: -1)
+                addMenuItem(
+                    to: submenu, title: String(localized: "Mute Until…"), symbol: "calendar", action: #selector(contextMuteUntil))
+                addMuteOption(to: submenu, title: String(localized: "Mute Forever"), symbol: "infinity", tag: -1)
                 muteParent.submenu = submenu
-                menu.addItem(muteParent)
             }
             menu.addItem(.separator())
             addMenuItem(
@@ -1334,19 +1330,17 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     @discardableResult
-    private func addMenuItem(to menu: NSMenu, title: String, symbol: String, action: Selector) -> NSMenuItem {
+    private func addMenuItem(to menu: NSMenu, title: String, symbol: String, action: Selector?) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
         menu.addItem(item)
         return item
     }
 
-    private func addMuteOption(to menu: NSMenu, title: String, tag: Int) {
-        let item = NSMenuItem(title: title, action: #selector(contextMuteDuration(_:)), keyEquivalent: "")
-        item.target = self
-        item.tag = tag
-        menu.addItem(item)
+    private func addMuteOption(to menu: NSMenu, title: String, symbol: String = "clock", tag: Int) {
+        addMenuItem(to: menu, title: title, symbol: symbol, action: #selector(contextMuteDuration(_:))).tag = tag
     }
 
     @objc private func contextOpenArchive() { enterArchivedMode() }

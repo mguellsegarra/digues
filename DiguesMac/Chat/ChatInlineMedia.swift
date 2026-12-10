@@ -35,10 +35,12 @@ enum ChatAnimatedImage {
 
 @MainActor
 final class ChatInlineMovie: NSView {
+    let file: String
     private let player = AVQueuePlayer()
     private var looper: AVPlayerLooper?
 
     init(file: String) {
+        self.file = file
         super.init(frame: .zero)
         wantsLayer = true
         player.isMuted = true

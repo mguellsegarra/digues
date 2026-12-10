@@ -747,20 +747,39 @@ def menu_at(d, element, expect):
     return f"menu items: {', '.join(items)} (menu size {menu['bounds']['width']:.0f}×{menu['bounds']['height']:.0f})"
 
 
+def open_message_menu(d, text=""):
+    def rows():
+        return [e for e in d.find(text, pane=True, roles=("AXCell", "AXStaticText", "AXGroup"))
+                if "AXShowMenu" in (e.get("actions") or [])]
+    row = wait_until(rows, "a visible message with a context menu", 8)[-1]
+    # AppKit can report an AX error after opening the panel. Its visible buttons confirm that it opened.
+    cua("click", check=False, **d.target, element_token=row["element_token"], action="show_menu")
+
+
 @flow
 def context_menu(d):
     """Right-click a message: its menu opens."""
     open_chat(d, PEER_NAME)
-    message = wait_until(d.messages, "a visible message with a context menu", 8)[-1]
-    return menu_at(d, message, ("Reply", "Copy"))
+    open_message_menu(d)
+    try:
+        for title in ("Reply", "Copy"):
+            d.wait(title, roles=("AXButton",))
+        more = d.wait("More reactions", roles=("AXButton",))[0]
+        d.shot("menu")
+        d.click(more)
+        d.wait("Smileys & People")
+        d.shot("picker")
+    finally:
+        d.key("escape")
+    return "message actions, quick reactions and the expanded picker opened"
 
 
 def pick(d, row_text, item):
     """Right-click the row with `row_text` and choose a menu item (or a reaction button) by its title."""
-    d.click(d.wait(row_text, pane=True, timeout=8)[0], right=True)
+    open_message_menu(d, row_text)
     try:
-        choice = wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") in ("AXMenuItem", "AXButton")
-                                     and e["text"].strip().startswith(item) and e["y"] != 0], f"“{item}” in the menu", 4)[0]
+        choice = wait_until(lambda: [e for e in d.find(item, roles=("AXButton",))
+                                     if e.get("label") == item or e.get("title") == item], f"“{item}” in the menu", 4)[0]
     except Fail:
         d.key("escape")
         raise
@@ -856,33 +875,23 @@ def search(d):
     return "search filters the sidebar, clears, and opens the matching message when Return is pressed"
 
 
-def close_window(d, window):
-    close = [e for e in d.elements(window) if e.get("subrole") == "AXCloseButton"]
-    if close:
-        cua("click", check=False, pid=d.pid, window_id=window, element_token=close[0]["element_token"])
-        time.sleep(0.5)
-
-
 @flow
 def settings(d):
-    """⌘, opens Settings."""
-    for window in d.popups():  # one left open by an earlier run
-        close_window(d, window["window_id"])
-    before = {w["window_id"] for w in d.popups()}
+    """⌘, shows the settings list and detail. Opening a subpage and going back keeps the list."""
     d.key(",", modifiers=("cmd",))
-    try:
-        opened = wait_until(lambda: [w for w in d.popups() if w["window_id"] not in before] or d.find("Settings", pane=True),
-                            "a Settings window or pane after ⌘,", 5)
-    except Fail:
-        raise Fail("⌘, did nothing: no Settings window, pane or menu item") from None
-    window = opened[0].get("window_id")
-    if window:
-        d.shot("settings", window=window)
-        rows = sorted({str(e.get("label") or e.get("value") or "").strip() for e in d.elements(window)} - {""})[:14]
-        close_window(d, window)
-        return f"Settings opened in its own window: {', '.join(rows)}"
-    d.shot("settings")
-    return "Settings opened in the main window"
+    d.wait("Personalization", pane=False)
+    profile = next(row for row in d.wait("Profile", pane=False, roles=("AXCell",)) if row.get("label") == "Profile")
+    d.click(profile)
+    d.wait("Your Invite QR", pane=True, roles=("AXButton",))
+    d.shot("profile")
+    d.click(d.wait("Your Invite QR", pane=True, roles=("AXButton",))[0])
+    d.wait("Copy Code", pane=True, roles=("AXButton",))
+    d.shot("invite")
+    d.click(d.wait("Back", pane=True, roles=("AXButton",))[0])
+    d.wait("Your Invite QR", pane=True, roles=("AXButton",))
+    d.click(d.wait("Chats", pane=False, roles=("AXButton",))[0])
+    d.wait("Search chats", pane=False)
+    return "Settings opened in the main window, and Back returned to Profile"
 
 
 def run_flows(names, run):

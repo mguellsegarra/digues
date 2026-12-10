@@ -443,6 +443,15 @@ enum ChatHistoryEntry: Equatable {
     }
 
     var messageId: Int? { if case .item(let item) = self { item.messageId } else { nil } }
+    var messageIds: [Int] { if case .item(let item) = self { item.messageIds } else { [] } }
+    var hasInlinePlayback: Bool {
+        guard case .item(.message(let message, _, _, _, _, _, let album)) = self else { return false }
+        return ["Gif", "Video", "Sticker"].contains(message.viewType) || album.contains { $0.viewType == "Video" }
+    }
+    var quote: MessageQuote? {
+        guard case .item(.message(let message, _, _, _, _, _, let album)) = self else { return nil }
+        return (album.first ?? message).quote
+    }
     var message: ChatMessage? { if case .item(.message(let m, _, _, _, _, _, _)) = self { m } else { nil } }
 }
 
@@ -469,13 +478,14 @@ struct ChatRowStyle {
     var plainSelection = NSColor.selectedTextBackgroundColor
     /// Sender name colours, indexed like the avatar gradients.
     var peerNames: [NSColor] = []
+    var voiceTheme = DiguesTheme.classic
     var isDark = false
     var font = MacTypography.body
     var corner: CGFloat = 14
 }
 
 enum ChatRowAction {
-    case url(URL), reveal, quote(Int), react(String?), media, voice, download
+    case url(URL), reveal, quote(Int), react(String?), media, voice, voiceSpeed, transcribe, download, webxdc, location
 }
 
 struct ChatRowOptions: Equatable {
@@ -484,9 +494,11 @@ struct ChatRowOptions: Equatable {
         let isVideo: Bool
     }
 
+    var webxdc: WebxdcBubble?
     var call: CallInfo?
     var preview: URL?
     var quotedMedia: QuotedMedia?
+    var quotedSelfName: String?
     var revealed = false
     var query = ""
     var selected = false
@@ -494,6 +506,7 @@ struct ChatRowOptions: Equatable {
     var largeEmoji = true
     /// The profile's own name for our `/me` actions; core calls the self contact "Me".
     var selfName: String?
+    var voice = ChatBubbleVoice.Options()
 }
 
 @MainActor
@@ -501,6 +514,24 @@ struct ChatRowLayout {
     struct TextPart {
         var layout: ChatTextLayout
         var origin: CGPoint
+    }
+
+    struct MediaTile {
+        let message: ChatMessage
+        let rect: CGRect
+        let edges: MosaicLayout.Edges
+
+        var ready: Bool { message.file != nil && (message.downloadState ?? "Done") == "Done" }
+        var symbol: String? {
+            if !ready { return message.downloadState == "InProgress" ? "ellipsis" : "arrow.down" }
+            return message.viewType == "Video" ? "play.fill" : nil
+        }
+    }
+
+    struct Target {
+        let rect: CGRect
+        let action: ChatRowAction
+        var owner: ChatMessage? = nil
     }
 
     let entry: ChatHistoryEntry
@@ -514,7 +545,7 @@ struct ChatRowLayout {
     var body: TextPart? { bodyPart.map { parts[$0] } }
     var bodyText: String? { body?.layout.text.string }
     var panels: [(rect: CGRect, color: NSColor, radius: CGFloat)] = []
-    var targets: [(CGRect, ChatRowAction)] = []
+    var targets: [Target] = []
     var editColor: NSColor?
     var selectionColor: NSColor?
     /// The reply panel with its stripe colour, and the quoted message's picture inside it.
@@ -523,9 +554,13 @@ struct ChatRowLayout {
     /// The outgoing delivery receipt after the time, drawn with the iPhone's shapes.
     var receipt: (status: MessageDeliveryStatus, rect: CGRect, check: NSColor, clock: NSColor, failed: NSColor)?
     private var mediaInset: CGFloat = 0
-    var imageRect: CGRect?
+    var mediaTiles: [MediaTile] = []
+    var locationCard: ChatLocationCard.Style?
     var previewRect: CGRect?
-    var voiceRect: CGRect?
+    var webxdcKey: WebxdcStore.Key?
+    var webxdcIcon: (rect: CGRect, image: CGImage?)?
+    var voice: ChatBubbleVoice?
+    var voiceRect: CGRect? { voice?.wave }
     var symbol: (name: String, rect: CGRect, color: NSColor)?
     var previewURL: URL?
     var gradient: [NSColor] = []
@@ -593,9 +628,11 @@ struct ChatRowLayout {
                 width: width, at: CGPoint(x: x, y: y))
             size = CGSize(width: max(used, body.size.width) + 28, height: y + body.size.height + 8)
             height = gap + size.height + 2
-        case .item(.message(let message, let position, let name, let avatar, let group, _, _)):
+        case .item(.message(let message, let position, let name, let avatar, let group, _, let album)):
             editColor = options.editing ? style.accent : nil
-            if message.viewType == "Text", message.quote == nil, let action = MessageMarkup.meAction(message.text) {
+            if !message.isLocation, message.viewType == "Text", message.quote == nil,
+                let action = MessageMarkup.meAction(message.text)
+            {
                 actionPill(message, action: action, width: width, style: style, options: options)
                 return
             }
@@ -608,6 +645,13 @@ struct ChatRowLayout {
             let ink = isOutgoing ? style.outgoingText : style.incomingText
             let secondary = isOutgoing ? style.outgoingMeta : style.incomingMeta
             let x: CGFloat = isOutgoing ? 11 : 17
+            let kind = BubbleContentKind(message, showsLargeEmoji: options.largeEmoji)
+            let inset = DiguesMetrics.Bubble.backgroundInset + 2
+            mediaInset = kind == .media ? 11 - inset : 0
+            let mediaWidth = width + 2 * mediaInset
+            let mosaic = album.isEmpty ? [] : MediaSizing.albumTiles(for: album, maxWidth: mediaWidth)
+            let mosaicBounds = mosaic.reduce(CGRect.null) { $0.union($1.frame) }
+            let width = mosaic.isEmpty ? width : max(1, mosaicBounds.width - 2 * mediaInset)
             var y: CGFloat = 8, used: CGFloat = 0
             if name {
                 let author = message.overrideSenderName ?? message.sender.displayName
@@ -625,9 +669,10 @@ struct ChatRowLayout {
                 y += title.size.height + 3
                 used = max(used, title.size.width)
             }
-            if let quote = message.quote {
+            if let quote = entry.quote {
                 let content = MessageMarkup.preview(quote.text).replacingOccurrences(of: "\n", with: " ")
-                let author = quote.overrideSenderName ?? quote.authorDisplayName ?? String(localized: "Reply")
+                let author =
+                    quote.overrideSenderName ?? options.quotedSelfName ?? quote.authorDisplayName ?? String(localized: "Reply")
                 let tint =
                     if isGroupColumn, let color = quote.authorDisplayColor {
                         Self.peerColor(id: 0, coreColor: color, style: style)
@@ -650,53 +695,69 @@ struct ChatRowLayout {
                 y += height + 8
                 used = max(used, box.width)
             }
-            let kind = BubbleContentKind(message, showsLargeEmoji: options.largeEmoji)
             var caption = message.text
             let download = message.downloadState ?? "Done"
             let ready = message.file != nil && download == "Done"
             let icon = download == "InProgress" ? "ellipsis" : "arrow.down"
             switch kind {
             case .media, .sticker:
-                var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
-                if dims.width <= 0 || dims.height <= 0, let file = message.file, let size = BubbleImageCache.pixelSize(file) {
-                    dims = size
-                }
-                let inset = DiguesMetrics.Bubble.backgroundInset + 2
-                mediaInset = kind == .media ? 11 - inset : 0
-                let mediaWidth = width + 2 * mediaInset
                 if kind == .media && parts.isEmpty { y = inset }
-                var dimensions =
-                    kind == .sticker
-                    ? MediaSizing.stickerSize(for: dims)
-                    : MediaSizing.size(for: dims, isVideo: message.viewType == "Video", maxWidth: mediaWidth)
-                if dimensions.width > mediaWidth {
-                    dimensions.height *= mediaWidth / dimensions.width; dimensions.width = mediaWidth
+                let origin = CGPoint(x: x - mediaInset, y: y)
+                if !mosaic.isEmpty {
+                    mediaTiles = zip(album, mosaic).map { owner, tile in
+                        MediaTile(message: owner, rect: tile.frame.offsetBy(dx: origin.x, dy: origin.y), edges: tile.edges)
+                    }
+                } else {
+                    var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+                    if dims.width <= 0 || dims.height <= 0, let file = message.file, let size = BubbleImageCache.pixelSize(file) {
+                        dims = size
+                    }
+                    var dimensions =
+                        kind == .sticker
+                        ? MediaSizing.stickerSize(for: dims)
+                        : MediaSizing.size(for: dims, isVideo: message.viewType == "Video", maxWidth: mediaWidth)
+                    if dimensions.width > mediaWidth {
+                        dimensions.height *= mediaWidth / dimensions.width; dimensions.width = mediaWidth
+                    }
+                    if kind == .media { dimensions.width = max(dimensions.width, used + 2 * mediaInset) }
+                    mediaTiles = [
+                        MediaTile(
+                            message: message, rect: CGRect(origin: origin, size: dimensions),
+                            edges: [.top, .bottom, .left, .right])
+                    ]
                 }
-                if kind == .media { dimensions.width = max(dimensions.width, used + 2 * mediaInset) }
-                let box = CGRect(origin: CGPoint(x: x - mediaInset, y: y), size: dimensions)
-                imageRect = box
                 if kind == .sticker { fill = nil; gradient = [] }
-                if ready || download != "InProgress" { targets.append((box, ready ? .media : .download)) }
-                if !ready || message.viewType == "Video" {
-                    symbol = (
-                        ready ? "play.fill" : icon, CGRect(x: box.midX - 9, y: box.midY - 9, width: 18, height: 18),
-                        .white
-                    )
+                for tile in mediaTiles where tile.ready || tile.message.downloadState != "InProgress" {
+                    targets.append(Target(rect: tile.rect, action: tile.ready ? .media : .download, owner: tile.message))
                 }
+                let box = mediaTiles.reduce(CGRect.null) { $0.union($1.rect) }
                 used = max(used, box.width - 2 * mediaInset)
                 y = box.maxY + 3
-            case .file, .voice, .call:
-                let boxWidth = min(width, kind == .voice ? 204 : 245)
+            case .file where message.viewType == "Webxdc":
+                let card = addWebxdc(
+                    options.webxdc, message: message, at: CGPoint(x: x, y: y), width: width, style: style, ready: ready)
+                used = max(used, card.width)
+                y = card.maxY + 4
+            case .voice:
+                let controls = ChatBubbleVoice(
+                    at: CGPoint(x: x, y: y), width: width, message: message, options: options.voice,
+                    theme: style.voiceTheme, secondary: secondary)
+                voice = controls
+                targets += controls.targets.map { Target(rect: $0.0, action: $0.1) }
+                y = controls.bounds.maxY + 2
+                used = max(used, controls.bounds.width)
+                if let transcript = options.voice.transcript {
+                    let block = add(
+                        transcript.text, font: style.font, color: transcript.failed ? secondary : ink,
+                        width: controls.bounds.width, at: CGPoint(x: x, y: y + 6))
+                    y += block.size.height + 8
+                }
+            case .file, .call:
+                let boxWidth = min(width, 245)
                 let start = y
                 let symbolName: String
                 let title: String, detail: String
                 switch kind {
-                case .voice:
-                    title = String(localized: "Voice message")
-                    let envelope = message.file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) }
-                    detail = BubbleFormat.duration(seconds: envelope?.duration ?? Double(message.duration ?? 0) / 1000)
-                    voiceRect = CGRect(x: x + 38, y: y + 3, width: boxWidth - 46, height: 18)
-                    symbolName = ready ? "play.fill" : icon
                 case .call:
                     title = CallInfo.summary(options.call, isOutgoing: isOutgoing, fallback: message.text).title
                     detail = CallInfo.subtitle(date: message.date, info: options.call)
@@ -711,16 +772,11 @@ struct ChatRowLayout {
                     symbolName = ready ? "doc.fill" : icon
                 }
                 symbol = (symbolName, CGRect(x: x + 4, y: y + 6, width: 25, height: 25), accent)
-                var extent = boxWidth
-                if kind != .voice {
-                    let label = add(
-                        title, font: .systemFont(ofSize: 13, weight: .semibold), color: ink, width: max(1, boxWidth - 38),
-                        at: CGPoint(x: x + 38, y: y))
-                    y += label.size.height + 2
-                    extent = 38 + label.size.width
-                } else {
-                    y += 23
-                }
+                let label = add(
+                    title, font: .systemFont(ofSize: 13, weight: .semibold), color: ink, width: max(1, boxWidth - 38),
+                    at: CGPoint(x: x + 38, y: y))
+                y += label.size.height + 2
+                var extent = 38 + label.size.width
                 let sub = add(
                     detail, font: .systemFont(ofSize: 11), color: secondary, width: max(1, boxWidth - 38),
                     at: CGPoint(x: x + 38, y: y))
@@ -729,20 +785,27 @@ struct ChatRowLayout {
                 used = max(used, extent)
                 if kind != .call, ready || download != "InProgress" {
                     targets.append(
-                        (
-                            CGRect(x: x, y: start, width: extent, height: y - start),
-                            ready ? (kind == .voice ? .voice : .media) : .download
+                        Target(
+                            rect: CGRect(x: x, y: start, width: extent, height: y - start),
+                            action: ready ? .media : .download
                         ))
                 }
             case .emoji:
                 fill = nil
                 gradient = []
-            case .text, .location: break
+            case .location:
+                let rect = CGRect(x: x, y: y, width: min(width, 256), height: ChatLocationCard.height)
+                locationCard = .init(rect: rect, ink: ink, secondary: secondary, dark: style.isDark)
+                targets.append(Target(rect: rect, action: .location))
+                used = max(used, rect.width)
+                y = rect.maxY + 4
+                if message.isLiveLocationStart { caption = "" }
+            case .text: break
             }
             let formatted = ChatMessageText.format(
                 caption, font: kind == .emoji ? .systemFont(ofSize: 40) : style.font,
                 ink: ink, accent: accent, revealed: options.revealed, query: options.query, selected: options.selected)
-            let captionWidth = imageRect.map { max(1, $0.width - 2 * mediaInset) } ?? width
+            let captionWidth = mediaTiles.isEmpty ? width : max(1, used)
             let body = ChatTextLayout(formatted.text, blocks: formatted.blocks, width: captionWidth, ink: ink)
             if !caption.isEmpty {
                 bodyPart = parts.count
@@ -755,11 +818,13 @@ struct ChatRowLayout {
                 previewRect = box
                 previewURL = url
                 panels.append((box, accent.withAlphaComponent(0.1), 5))
-                targets.append((box, .url(url)))
+                targets.append(Target(rect: box, action: .url(url)))
                 used = max(used, box.width)
                 y = box.maxY + 2
             }
-            let reactions = message.reactions?.reactions ?? []
+            let reactions = (album.isEmpty ? [message] : album).flatMap { owner in
+                (owner.reactions?.reactions ?? []).map { (owner, $0) }
+            }
             var lastReaction: CGRect?
             if !reactions.isEmpty {
                 let tint = isOutgoing ? secondary : accent
@@ -767,10 +832,10 @@ struct ChatRowLayout {
                 let inverted = isOutgoing ? (style.outgoingGradient.first ?? style.outgoing) : tint.reactionCountColor
                 var rx: CGFloat = 0
                 y += 7
-                for reaction in reactions {
+                for (owner, reaction) in reactions {
                     let chip = Self.reactionChip(reaction, ink: ink, idle: idle, inverted: inverted)
                     if rx > 0, rx + chip.size.width > captionWidth { y += 31; rx = 0 }
-                    lastReaction = place(chip, reaction, at: CGPoint(x: x + rx, y: y), tint: tint)
+                    lastReaction = place(chip, reaction, at: CGPoint(x: x + rx, y: y), tint: tint, owner: owner)
                     used = max(used, rx + chip.size.width)
                     rx += chip.size.width + 5
                 }
@@ -807,9 +872,8 @@ struct ChatRowLayout {
             if var panel = quote {
                 panel.rect.size.width = used
                 quote = panel
-                if let source = message.quote, let id = source.messageId, source.chatId == nil || source.chatId == message.chatId
-                {
-                    targets.append((panel.rect, .quote(id)))
+                if let source = entry.quote, let id = source.messageId, source.chatId == nil || source.chatId == message.chatId {
+                    targets.append(Target(rect: panel.rect, action: .quote(id)))
                 }
             }
             size = CGSize(width: used + 28, height: y + 8)
@@ -923,7 +987,7 @@ struct ChatRowLayout {
     @discardableResult
     private mutating func place(
         _ chip: (emoji: ChatTextLayout, count: ChatTextLayout, size: CGSize), _ reaction: MessageReactions.Reaction,
-        at origin: CGPoint, tint: NSColor
+        at origin: CGPoint, tint: NSColor, owner: ChatMessage? = nil
     ) -> CGRect {
         let box = CGRect(origin: origin, size: chip.size)
         panels.append((box, reaction.isFromSelf ? tint : tint.withAlphaComponent(0.15), 13))
@@ -934,7 +998,7 @@ struct ChatRowLayout {
                     x: box.minX + 10 + floor((16 - chip.emoji.size.width) / 2), y: box.midY - chip.emoji.size.height / 2)))
         parts.append(
             TextPart(layout: chip.count, origin: CGPoint(x: box.minX + 31, y: box.midY - chip.count.size.height / 2)))
-        targets.append((box, .react(reaction.isFromSelf ? nil : reaction.emoji)))
+        targets.append(Target(rect: box, action: .react(reaction.isFromSelf ? nil : reaction.emoji), owner: owner))
         return box
     }
 
@@ -942,20 +1006,32 @@ struct ChatRowLayout {
     private static let replyFont = NSFont.systemFont(ofSize: 13)
     private static let reactionFont = NSFont.systemFont(ofSize: 16)
 
-    func mediaClip(in rect: CGRect) -> CGPath {
+    func mediaClip(in rect: CGRect, edges: MosaicLayout.Edges) -> CGPath {
         guard mediaInset > 0 else { return CGPath(rect: rect, transform: nil) }
         let radii = BubbleCornerRadii.resolve(
             direction: isOutgoing ? .outgoing : .incoming, position: position, mainRadius: corner)
         let path = CGMutablePath()
         let corners = [
-            (CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY), radii.topRight),
-            (CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY), radii.bottomRight),
-            (CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.minY), radii.bottomLeft),
-            (CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY), radii.topLeft),
+            (
+                CGPoint(x: rect.maxX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.maxY),
+                edges.contains([.top, .right]) ? radii.topRight - 2 : 4
+            ),
+            (
+                CGPoint(x: rect.maxX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.maxY),
+                edges.contains([.bottom, .right]) ? radii.bottomRight - 2 : 4
+            ),
+            (
+                CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.minX, y: rect.minY),
+                edges.contains([.bottom, .left]) ? radii.bottomLeft - 2 : 4
+            ),
+            (
+                CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+                edges.contains([.top, .left]) ? radii.topLeft - 2 : 4
+            ),
         ]
         path.move(to: CGPoint(x: rect.midX, y: rect.minY))
         for (corner, next, radius) in corners {
-            path.addArc(tangent1End: corner, tangent2End: next, radius: min(max(0, radius - 2), rect.width / 2, rect.height / 2))
+            path.addArc(tangent1End: corner, tangent2End: next, radius: min(max(0, radius), rect.width / 2, rect.height / 2))
         }
         path.closeSubpath()
         return path

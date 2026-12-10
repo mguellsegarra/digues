@@ -25,8 +25,7 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
     /// Live points count from a minute before the opening message, for clocks a little apart.
     private var latest: Location? { locations?.latest(contactId: message.fromId, since: message.timestamp - 60) }
     private var coordinate: CLLocationCoordinate2D? {
-        let point = isLive ? latest : locations?.places[message.id]
-        return point.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) }
+        locations?.point(for: message)?.coordinate
     }
 
     var body: some View {

@@ -126,11 +126,8 @@ final class AppModel {
                 self?.reconcileIO()
                 self?.onBackgroundStateChange?()
             }
-            #if os(iOS)
-                // Picks up a live location this device was still sharing when the app last quit.
-                LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
-                await LocationSharing.shared.attach(session.client)
-            #endif
+            LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
+            await LocationSharing.shared.attach(session.client)
             session.events.start()
             if let accountId {
                 // Before the first screen: Settings lists the profiles in its first frame.
@@ -558,11 +555,7 @@ final class AppModel {
     private func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
-            #if os(iOS)
-                let sharing = !LocationSharing.shared.sessions.isEmpty
-            #else
-                let sharing = false
-            #endif
+            let sharing = !LocationSharing.shared.sessions.isEmpty
             guard case .ready = phase,
                 let runsIO = Self.runsIO(
                     in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing, paused: SyncPause.shared.isOn)

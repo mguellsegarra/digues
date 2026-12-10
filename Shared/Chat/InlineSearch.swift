@@ -1,5 +1,4 @@
 import Foundation
-import UIKit
 
 /// `@gif query` or `@pic query` at the start of the composer text: the query runs as you type and a tapped result is
 /// sent in place of the text.
@@ -31,6 +30,19 @@ struct InlineQuery: Equatable, Sendable {
         guard text.hasPrefix("@"), !text.contains(where: \.isWhitespace) else { return [] }
         let typed = text.dropFirst().lowercased()
         return Kind.allCases.filter { $0.rawValue.hasPrefix(typed) }
+    }
+}
+
+/// What `@` offers: an inline search, or a group member to mention.
+enum ComposerSuggestion: Hashable, Identifiable {
+    case search(InlineQuery.Kind)
+    case member(MentionRoster.Member)
+
+    var id: String {
+        switch self {
+        case .search(let kind): "search-\(kind.rawValue)"
+        case .member(let member): "member-\(member.id)"
+        }
     }
 }
 

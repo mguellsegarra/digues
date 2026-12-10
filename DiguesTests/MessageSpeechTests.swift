@@ -14,6 +14,6 @@ struct MessageSpeechTests {
 
     @Test(arguments: [(1.0, 1.5), (1.5, 2.0), (2.0, 1.0), (1.25, 1.5)])
     func speedCyclesBackToNormal(speed: Double, next: Double) {
-        #expect(VoicePlayback.next(after: speed) == next)
+        #expect(VoicePlaybackRate.next(after: speed) == next)
     }
 }

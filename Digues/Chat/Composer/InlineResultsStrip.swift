@@ -222,19 +222,6 @@ struct InlineSuggestionPanel: View {
     }
 }
 
-/// What `@` offers: an inline search, or a group member to mention.
-enum ComposerSuggestion: Hashable, Identifiable {
-    case search(InlineQuery.Kind)
-    case member(MentionRoster.Member)
-
-    var id: String {
-        switch self {
-        case .search(let kind): "search-\(kind.rawValue)"
-        case .member(let member): "member-\(member.id)"
-        }
-    }
-}
-
 /// The suggestions after `@`, in the composer card above the field: 42pt rows, a 30pt badge or avatar and the name.
 struct InlineSuggestionList: View {
     static let rowHeight: CGFloat = 42

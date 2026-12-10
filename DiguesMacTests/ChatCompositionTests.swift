@@ -1,7 +1,8 @@
-import AVFAudio
+import AppKit
 import Chatmail
 import CoreGraphics
 import Foundation
+import Observation
 import Testing
 
 @testable import Digues
@@ -59,6 +60,36 @@ struct ChatCompositionTests {
             })
         #expect(core.calls("misc_set_draft") == (keepEdits ? 1 : 0))
         #expect(chat.draft == (keepEdits ? "local edits" : "saved in core"))
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
+    @Test func inlineSendQuotesOnceAndKeepsANewerDraft() async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        let quote = try #require(chat.messages.last)
+        buffer.setReply(quote)
+        buffer.setInput("@gif cat")
+        let fixture = try stagedFile(filename: "cat.gif")
+        defer { try? FileManager.default.removeItem(at: fixture.url.deletingLastPathComponent()) }
+        let result = InlineResult(id: "cat", preview: fixture.url, file: fixture.url, size: .zero)
+        core.hold("send_msg#1")
+        buffer.sendInline(result, kind: .gif) { _ in fixture.url }
+        buffer.sendInline(result, kind: .gif) { _ in
+            Issue.record("Double submission"); return fixture.url
+        }
+        try await core.waitUntilHeld("send_msg#1")
+        buffer.setInput("another draft")
+        core.release("send_msg#1")
+        await buffer.save()?.value
+        let sent = try #require(core.sent.first)
+        #expect(core.sent.count == 1 && sent.viewtype == "Gif" && sent.quotedMessageId == quote.id && sent.text == nil)
+        #expect(buffer.input == "another draft" && !FileManager.default.fileExists(atPath: fixture.url.path))
         buffer.leave()
         await buffer.save()?.value
     }
@@ -122,26 +153,43 @@ struct ChatCompositionTests {
         #expect(!ChatComposition.hasUnsentItems)
     }
 
-    @Test func aSystemStoppedRecordingIsOfferedWithItsOriginalFile() async throws {
+    @Test func releasingTheComposerMicrophoneSubmitsOneVoiceMessageWithoutASheet() async throws {
         let file = try stagedFile(filename: "Voice.m4a")
-        defer { try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent()) }
-        let voice = ChatVoiceRecorder {
-            let input = try AVAudioRecorder(
-                url: file.url,
-                settings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
-                ])
-            return (input, file)
+        defer {
+            try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: drafts)
+            defaults.removePersistentDomain(forName: suite)
         }
-        let finished = AsyncStream<OutgoingAttachment>.makeStream()
-        voice.start {
-            finished.continuation.yield($0); finished.continuation.finish()
+        let input = FixtureVoiceInput(file: file, seconds: 3)
+        let core = FakeChatCore(), store = store(core)
+        await store.loadNow()
+        let voice = ChatVoiceRecorder(authorize: { true }, openInput: { input })
+        let composer = ChatComposerView(store: store, voice: voice)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 500, height: 52), styleMask: [], backing: .buffered, defer: false)
+        window.contentView = composer
+        composer.bind()
+        _ = composer.height(for: 500, paneHeight: 500)
+        composer.layoutSubtreeIfNeeded()
+        let mic = try #require(composer.subviews.flatMap(\.subviews).compactMap { $0 as? ChatMicrophoneButton }.first)
+        let location = mic.convert(CGPoint(x: mic.bounds.midX, y: mic.bounds.midY), to: nil)
+        func mouse(_ type: NSEvent.EventType, at time: TimeInterval) throws -> NSEvent {
+            try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: location, modifierFlags: [], timestamp: time,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         }
-        var result = finished.stream.makeAsyncIterator()
-        let recording = try #require(await result.next())
-        #expect(voice.phase == .idle && recording.id == file.id)
-        #expect(FileManager.default.fileExists(atPath: recording.url.path))
-        #expect(voice.finish() == nil)
+        try #require(mic.isEnabled)
+        mic.mouseDown(with: try mouse(.leftMouseDown, at: 1))
+        for await phase in Observations({ voice.phase }) where phase == .holding { break }
+        mic.mouseUp(with: try mouse(.leftMouseUp, at: 4))
+        for await phase in Observations({ voice.phase }) where phase == .idle { break }
+        let buffer = try #require(composer.buffer)
+        for await pending in Observations({ buffer.sending }) where !pending { break }
+        #expect(core.calls("send_msg") == 1 && buffer.attachments.isEmpty)
+        #expect(window.attachedSheet == nil)
+        composer.leave()
+        await buffer.save()?.value
     }
 
     @Test func aPreparedAspectRatioSurvivesTheAbsenceOfDecodedPixels() throws {

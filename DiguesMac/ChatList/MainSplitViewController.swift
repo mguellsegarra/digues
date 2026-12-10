@@ -14,6 +14,9 @@ final class MainSplitViewController: NSSplitViewController {
     private let accountId: Int
     private let model: AppModel
     private let detailHost = DetailHostController()
+    private lazy var settingsPane = SettingsDetailViewController(model: model) { [weak self] in self?.onBadgeChange?() }
+    var onBadgeChange: (() -> Void)?
+    var onShowSettings: (() -> Void)?
     private var routeLoop: ObservationLoop?
     private var eventToken: UUID?
     private var opening: Task<Void, Never>?
@@ -48,6 +51,8 @@ final class MainSplitViewController: NSSplitViewController {
         list.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
         list.onOpenChat = { [weak self] item in self?.open(item) }
         list.onRequestOpenChat = { [weak self] in self?.open(chatId: $0, messageId: $1) }
+        sidebar.onTabChange = { [weak self] tab in self?.tabChanged(tab) }
+        sidebar.settings.onSelect = { [weak self] section in self?.settingsPane.select(section) }
         sidebar.onOpenChat = { [weak self] in self?.open(chatId: $0) }
         // The sidebar drags between 300 and the window width minus the chat's minimum; the autosave keeps the width.
         ConnectionStatus.shared.refresh(client: session.client, accountId: accountId)
@@ -66,9 +71,25 @@ final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    private func tabChanged(_ tab: SidebarTabBar.Tab) {
+        if tab == .settings {
+            onShowSettings?()
+            if settingsPane.section == nil { settingsPane.select(sidebar.settings.selection) }
+            detailHost.show(settingsPane)
+        } else {
+            detailHost.showChatPane()
+        }
+    }
+
+    func showSettings(section: SettingsSection?) {
+        if let section { sidebar.settings.select(section) }
+        sidebar.show(.settings)
+    }
+
     func open(_ item: ChatListItem) { open(chatId: item.id, item: item, messageId: nil) }
 
     func open(chatId: Int, messageId: Int? = nil) {
+        if sidebar.selectedTab == .settings { sidebar.show(.chats) }
         list.selectChat(id: chatId, notify: false)
         open(chatId: chatId, item: nil, messageId: messageId)
     }
@@ -104,7 +125,7 @@ final class MainSplitViewController: NSSplitViewController {
             requestedId = nil
             requestedMessage = nil
             list.clearSelection(ifChat: id)
-            detailHost.show(EmptyChatViewController())
+            detailHost.setChat(nil)
         }
         loadingChat = next
         opening = Task { [weak self, detailHost] in
@@ -116,7 +137,7 @@ final class MainSplitViewController: NSSplitViewController {
                 return
             }
             self.loadingChat = nil
-            detailHost.show(next)
+            detailHost.setChat(next)
         }
     }
 
@@ -153,14 +174,29 @@ private final class CardSplitView: NSSplitView {
 @MainActor
 private final class DetailHostController: NSViewController {
     private var current: NSViewController?
+    private var chatPane: NSViewController = EmptyChatViewController()
     var currentChat: ChatViewController? { current as? ChatViewController }
 
     override func loadView() {
         view = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 700))
-        show(EmptyChatViewController())
+        showChatPane()
     }
 
+    func setChat(_ chat: ChatViewController?) {
+        chatPane = chat ?? EmptyChatViewController()
+        if current is SettingsDetailViewController {
+            // A preload can finish after the user has left Chats. Bind it again when Chats is visible.
+            chat?.abandonPreload()
+        } else {
+            showChatPane()
+        }
+    }
+
+    func showChatPane() { show(chatPane) }
+
     func show(_ next: NSViewController) {
+        _ = view
+        guard current !== next else { return }
         addChild(next)
         next.view.frame = view.bounds
         next.view.autoresizingMask = [.width, .height]

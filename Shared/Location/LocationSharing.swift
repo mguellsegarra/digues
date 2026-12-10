@@ -6,7 +6,14 @@ import Foundation
 /// One for the app: core keeps a single position for every profile (`set_location` takes no account).
 @MainActor @Observable
 final class LocationSharing {
-    static let shared = LocationSharing()
+    static let shared: LocationSharing = {
+        #if DEBUG
+            if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
+                return LocationSharing(defaults: nil)
+            }
+        #endif
+        return LocationSharing()
+    }()
 
     struct ChatKey: Hashable, Codable {
         let accountId: Int
@@ -22,16 +29,18 @@ final class LocationSharing {
     private var updates: Task<Void, Never>?
     /// Ends the loop when the last chosen time runs out, even if the phone doesn't move.
     private var expiry: Task<Void, Never>?
-    private var background: CLBackgroundActivitySession?
-    private let defaults: UserDefaults
+    #if os(iOS)
+        private var background: CLBackgroundActivitySession?
+    #endif
+    private let defaults: UserDefaults?
     /// Off in hosted tests: the real GPS would leave a permission alert over the next launch.
     private let followsGPS: Bool
     private static let defaultsKey = "liveLocationSessions"
 
-    init(defaults: UserDefaults = .standard, followsGPS: Bool = true) {
+    init(defaults: UserDefaults? = .standard, followsGPS: Bool = true) {
         self.defaults = defaults
         self.followsGPS = followsGPS
-        let saved = (defaults.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }
+        let saved = (defaults?.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }
         sessions = Dictionary((saved ?? []).map { ($0.key, $0.until) }, uniquingKeysWith: max)
     }
 
@@ -83,8 +92,10 @@ final class LocationSharing {
     private func startUpdates() {
         scheduleExpiry()
         guard followsGPS, updates == nil else { return }
-        // Keeps updates coming with the app in the background (blue status bar pill).
-        background = CLBackgroundActivitySession()
+        #if os(iOS)
+            // Keeps updates coming with the app in the background (blue status bar pill).
+            background = CLBackgroundActivitySession()
+        #endif
         updates = Task { [weak self] in
             while !Task.isCancelled {
                 do {
@@ -126,12 +137,12 @@ final class LocationSharing {
 
     private func scheduleExpiry() {
         expiry?.cancel()
-        guard let end = sessions.values.max() else { return }
+        guard let end = sessions.values.min() else { return }
         expiry = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(max(0, end.timeIntervalSinceNow))) } catch { return }
             guard let self else { return }
             self.pruneExpired()
-            if self.sessions.isEmpty { self.stopUpdates() }
+            if self.sessions.isEmpty { self.stopUpdates() } else { self.scheduleExpiry() }
         }
     }
 
@@ -144,8 +155,10 @@ final class LocationSharing {
 
     private func updatesEnded() {
         updates = nil
-        background?.invalidate()
-        background = nil
+        #if os(iOS)
+            background?.invalidate()
+            background = nil
+        #endif
     }
 
     private func pruneExpired(now: Date = .now) {
@@ -163,6 +176,6 @@ final class LocationSharing {
 
     private func save() {
         let entries = sessions.map { Entry(key: $0.key, until: $0.value) }
-        defaults.set(try? JSONEncoder().encode(entries), forKey: Self.defaultsKey)
+        defaults?.set(try? JSONEncoder().encode(entries), forKey: Self.defaultsKey)
     }
 }

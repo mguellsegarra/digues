@@ -62,12 +62,12 @@ enum HistoryItem: Identifiable, Equatable {
 
     static func build(
         _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
-        albums: Bool = drawsAlbums, calendar: Calendar = .current
+        calendar: Calendar = .current
     ) -> [HistoryItem] {
         // Runs of photos and videos sent together become one album row.
         var groups: [[ChatMessage]] = []
         for message in messages {
-            if albums, let last = groups.last?.last, groups[groups.count - 1].count < maxAlbumCount, joinsAlbum(last, message) {
+            if let last = groups.last?.last, groups[groups.count - 1].count < maxAlbumCount, joinsAlbum(last, message) {
                 groups[groups.count - 1].append(message)
             } else {
                 groups.append([message])
@@ -97,13 +97,6 @@ enum HistoryItem: Identifiable, Equatable {
     }
 
     static let maxAlbumCount = 10
-
-    #if os(iOS)
-        static let drawsAlbums = true
-    #else
-        // shortcut: the Mac draws each picture on its own row, until it gets the mosaic.
-        static let drawsAlbums = false
-    #endif
 
     /// Sent one after the other by the same sender: core has no albums, and the app sends each picture as its own
     /// message with the caption on the last one, so only the last may carry text and only the first a quote.

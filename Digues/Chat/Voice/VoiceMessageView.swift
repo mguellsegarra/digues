@@ -29,11 +29,11 @@ struct VoiceMessageView: View {
         VStack(alignment: .trailing, spacing: 0) {
             VoicePlayerRow(
                 file: url, messageID: message.id, sender: message.voiceSenderName, envelope: envelope, duration: duration,
-                tint: activeColor,
+                tint: theme.voiceActive(outgoing: message.isOutgoing),
                 glyph: theme.preset == .night || (message.isOutgoing && theme.preset == .day)
                     ? (message.isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill) : .white,
                 secondary: message.isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.bubbles.incomingSecondaryText,
-                inactive: inactiveColor,
+                inactive: theme.voiceInactive(outgoing: message.isOutgoing),
                 waveformTrailing: canTranscribe ? 34 : 0,
                 requestDownload: { actions.download(message) }
             )
@@ -116,19 +116,6 @@ struct VoiceMessageView: View {
         }
     }
 
-    private var activeColor: Color {
-        if theme.preset == .night { return .white }
-        return message.isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText
-    }
-
-    private var inactiveColor: Color {
-        switch theme.preset {
-        case .classic: Color(hex: message.isOutgoing ? 0x93D987 : 0xCACACA)
-        case .day: message.isOutgoing ? .white.opacity(0.65) : Color(hex: 0xCACACA)
-        case .night: .white.opacity(message.isOutgoing ? 0.5 : 0.4)
-        case .nightBlue: message.isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.accent.opacity(0.5)
-        }
-    }
 }
 
 struct VoicePlayerRow: View {

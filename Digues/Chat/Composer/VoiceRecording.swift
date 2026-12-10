@@ -5,28 +5,7 @@ import Observation
 final class VoiceRecording {
     enum Phase { case idle, arming, holding, locked, preview, sending }
 
-    enum Gesture {
-        case cancel, lock
-
-        static let cancelDistance: CGFloat = 150
-        static let lockDistance: CGFloat = 110
-
-        static func action(distance: CGSize, releaseVelocity: CGPoint? = nil) -> Self? {
-            let left = max(0, -distance.width)
-            let up = max(0, -distance.height)
-            if let velocity = releaseVelocity {
-                let flickLeft = max(0, -velocity.x)
-                let flickUp = max(0, -velocity.y)
-                if max(flickLeft, flickUp) > 400 { return flickUp >= flickLeft ? .lock : .cancel }
-                if left > up && left > 100 { return .cancel }
-                if up >= left && up > 60 { return .lock }
-            } else {
-                if left > cancelDistance && left > up { return .cancel }
-                if up >= left && up > lockDistance { return .lock }
-            }
-            return nil
-        }
-    }
+    typealias Gesture = VoiceRecordingGesture
 
     private(set) var phase = Phase.idle
     private(set) var elapsed = 0.0
@@ -200,7 +179,9 @@ final class VoiceRecording {
             DiguesHaptics.error()
             return false
         }
-        trim = VoiceRecordingTrim(source: file, duration: elapsed)
+        trim = VoiceRecordingTrim(source: file, duration: elapsed) { url in
+            if VoicePlayback.shared.url == url { VoicePlayback.shared.stop() }
+        }
         phase = .preview
         return true
     }

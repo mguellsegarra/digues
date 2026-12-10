@@ -11,7 +11,10 @@ final class VoiceRecordingTrim {
     private var exported: URL?
     @ObservationIgnored private var preparation: Task<URL, Error>?
 
-    init(source: URL, duration: Double) {
+    private let stop: (URL) -> Void
+
+    init(source: URL, duration: Double, stop: @escaping (URL) -> Void = { _ in }) {
+        self.stop = stop
         self.source = source
         self.duration = duration
         selection = 0...duration
@@ -32,7 +35,7 @@ final class VoiceRecordingTrim {
     }
 
     func stopPlayback() {
-        if let playbackFile, VoicePlayback.shared.url == playbackFile { VoicePlayback.shared.stop() }
+        if let playbackFile { stop(playbackFile) }
     }
 
     func cancelPreparation() {
@@ -83,8 +86,11 @@ final class VoiceRecordingTrim {
                     AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: format.sampleRate,
                     AVNumberOfChannelsKey: format.channelCount, AVEncoderBitRateKey: 48000,
                 ])
-            try FileManager.default.setAttributes(
-                [.posixPermissions: 0o600, .protectionKey: FileProtectionType.complete], ofItemAtPath: url.path)
+            var attributes: [FileAttributeKey: Any] = [.posixPermissions: 0o600]
+            #if os(iOS)
+                attributes[.protectionKey] = FileProtectionType.complete
+            #endif
+            try FileManager.default.setAttributes(attributes, ofItemAtPath: url.path)
             input.framePosition = first
             var remaining = last - first
             while remaining > 0 {
