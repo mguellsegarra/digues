@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -49,5 +50,25 @@ struct ChatAttachmentSourceTests {
         #expect(item.filename == "IMG_3263.jpg")
         let source = try #require(CGImageSourceCreateWithURL(item.url as CFURL, nil))
         #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
+    }
+}
+
+@MainActor struct ChatEditorPasteTests {
+    @Test func pasteIsEnabledForACopiedImage() throws {
+        let pasteboard = NSPasteboard(name: .init(UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setData(Data([0x89, 0x50, 0x4E, 0x47]), forType: .png)
+        let editor = ChatEditor()
+        editor.isRichText = false
+        editor.importsGraphics = false
+        editor.pasteboard = pasteboard
+        var imported: [ChatAttachmentSource] = []
+        editor.importFiles = { imported = $0 }
+        let item = NSMenuItem(title: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+
+        #expect(editor.validateUserInterfaceItem(item))
+        editor.paste(nil)
+        #expect(imported.count == 1)
     }
 }

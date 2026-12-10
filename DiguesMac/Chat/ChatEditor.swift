@@ -5,6 +5,7 @@ final class ChatEditor: NSTextView {
     var send: (() -> Void)?
     var escape: (() -> Bool)?
     var importFiles: (([ChatAttachmentSource]) -> Void)?
+    var pasteboard = NSPasteboard.general
     private var interpretingMarkedText = false
     private let hint = String(localized: "Write a message…")
 
@@ -40,12 +41,22 @@ final class ChatEditor: NSTextView {
     }
 
     override func paste(_ sender: Any?) {
-        if !acceptAttachments(from: .general) { pasteAsPlainText(sender) }
+        if !acceptAttachments(from: pasteboard) { pasteAsPlainText(sender) }
+    }
+
+    // A plain-text view disables Paste when the pasteboard holds only an image or a file.
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), isEditable, importFiles != nil,
+            pasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil
+        {
+            return true
+        }
+        return super.validateUserInterfaceItem(item)
     }
 
     override func pasteAsPlainText(_ sender: Any?) {
         guard isEditable, UserDefaults.standard.bool(forKey: PastedLinkCleaner.preferenceKey),
-            let text = NSPasteboard.general.string(forType: .string) ?? NSPasteboard.general.string(forType: .URL)
+            let text = pasteboard.string(forType: .string) ?? pasteboard.string(forType: .URL)
         else { return super.pasteAsPlainText(sender) }
         let cleaned = PastedLinkCleaner.clean(text, filter: TrackingFilterStore.shared.filter)
         if cleaned == text { return super.pasteAsPlainText(sender) }
