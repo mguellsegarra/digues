@@ -41,6 +41,65 @@ struct MessageRow: View {
     @Environment(\.historySearchQuery) private var searchQuery
 
     var body: some View {
+        if let action { actionRow(action) } else { bubbleRow }
+    }
+
+    /// `/me waves` as "Name waves" in a service-style pill: the name in the sender's colour, the time at the end.
+    private func actionRow(_ action: String) -> some View {
+        let nameColor = theme.bubbles.groupAuthorColor(for: message.sender.id).mix(with: .white, by: 0.55)
+        let name = Text(actionName).fontWeight(.semibold).foregroundStyle(nameColor)
+        let line = Text("\(name)\(Text(Self.actionBody(action)))")
+        return VStack(spacing: 4) {
+            HStack(alignment: .lastTextBaseline, spacing: 6) {
+                line.italic()
+                    .font(DiguesTypography.servicePill)
+                    .foregroundStyle(theme.bubbles.pillText)
+                    .multilineTextAlignment(.leading)
+                HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
+                    Text(BubbleTimestampView.formatTime(message.date))
+                        .font(DiguesTypography.bubbleTimestamp())
+                        .foregroundStyle(theme.bubbles.pillText.opacity(0.7))
+                    if message.isOutgoing, let status { CheckmarksView(status: status, context: .mediaOverlay) }
+                }
+                .fixedSize()
+            }
+            .padding(.horizontal, DiguesMetrics.Pills.servicePillHorizontalPadding + 3)
+            .padding(.vertical, DiguesMetrics.Pills.servicePillVerticalPadding)
+            .background {
+                RoundedRectangle(cornerRadius: DiguesMetrics.Pills.datePillHeight * 0.5, style: .continuous)
+                    .fill(theme.bubbles.servicePillBackground)
+            }
+            .background(HistoryBubbleMarker())
+            if !reactions.isEmpty { HStack(spacing: 4) { reactionChips } }
+        }
+        .frame(maxWidth: maxBubbleWidth)
+        .overlay(alignment: .trailing) { if isFailed { DeliveryFailedMarker().offset(x: 26) } }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, DiguesMetrics.Bubble.edgeInset)
+        .padding(.vertical, 4)
+    }
+
+    /// The action's own markup (bold, strike, code, links) on top of the pill's italics; spoilers stay hidden.
+    private static func actionBody(_ action: String) -> AttributedString {
+        let inline = MessageMarkup.inline(action, lineSyntax: false)
+        let source = inline.text as NSString
+        var body = AttributedString(" ")
+        for run in inline.runs {
+            let text = source.substring(with: run.range)
+            var part = AttributedString(
+                run.style.contains(.spoiler) ? String(repeating: "⠿", count: min(run.range.length, 12)) : text)
+            var intent: InlinePresentationIntent = []
+            if run.style.contains(.bold) { intent.insert(.stronglyEmphasized) }
+            if run.style.contains(.strike) { intent.insert(.strikethrough) }
+            if run.style.contains(.code) { intent.insert(.code) }
+            part.inlinePresentationIntent = intent
+            part.link = run.link
+            body += part
+        }
+        return body
+    }
+
+    private var bubbleRow: some View {
         HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if showsAvatar {
@@ -88,6 +147,14 @@ struct MessageRow: View {
     }
 
     private var senderName: String { message.overrideSenderName ?? message.sender.displayName }
+
+    /// What follows `/me ` in a plain text message; such a message is drawn as a centred action pill.
+    private var action: String? {
+        message.viewType == "Text" && quote == nil ? MessageMarkup.meAction(message.text) : nil
+    }
+
+    /// Core calls the self contact "Me"; an action reads with the profile's own name.
+    private var actionName: String { message.sender.id == 1 ? actions.selfName() ?? senderName : senderName }
 
     // MARK: Bubble kinds
 

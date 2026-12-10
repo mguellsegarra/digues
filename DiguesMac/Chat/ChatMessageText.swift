@@ -79,7 +79,7 @@ enum ChatMessageText {
         return (result, blocks)
     }
 
-    private static func inlineText(
+    static func inlineText(
         _ inline: MessageMarkup.Inline, font: NSFont, weight: NSFont.Weight, ink: NSColor, accent: NSColor, revealed: Bool
     ) -> NSAttributedString {
         let base = weight == .regular ? font : NSFont.systemFont(ofSize: font.pointSize, weight: weight)

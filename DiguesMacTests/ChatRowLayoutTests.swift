@@ -73,4 +73,29 @@ struct ChatRowLayoutTests {
                 return false
             })
     }
+
+    @Test(arguments: [false, true])
+    func meActionIsACentredPillNamedAfterTheSenderWithReactionsBelow(outgoing: Bool) throws {
+        var style = ChatRowStyle()
+        style.pill = .black
+        style.pillText = .white
+        let reactions: [[String: Any]] = [["emoji": "👍", "count": 1, "isFromSelf": false]]
+        let message = try ChatHistoryFixture.message(
+            10, text: "/me waves from the **Pyrenees**", from: outgoing ? 1 : 12,
+            fields: ["reactions": ["reactions": reactions]])
+        let item = HistoryItem.message(
+            message, position: .standalone, showsName: true, showsAvatar: true, groupColumn: true, key: 10)
+        var options = ChatRowOptions()
+        options.selfName = "Marta"
+        let layout = ChatRowLayout(entry: .item(item), width: 450, style: style, options: options)
+        #expect(layout.isPill && layout.fill == nil && layout.avatar == nil)
+        #expect(layout.bodyText == (outgoing ? "Marta" : "Guest") + " waves from the Pyrenees")
+        #expect((layout.receipt != nil) == outgoing)
+        let pill = try #require(layout.panels.first)
+        let chip = try #require(layout.panels.last)
+        #expect(pill.color == .black && pill.rect.minY == 0)
+        #expect(chip.rect.minY == pill.rect.maxY + 4 && abs(chip.rect.midX - pill.rect.midX) <= 1)
+        #expect(layout.height == layout.gap + layout.size.height + 4 && layout.size.height == chip.rect.maxY)
+        #expect(layout.origin(in: 900).x == floor((900 - layout.size.width) / 2))
+    }
 }

@@ -67,6 +67,7 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
     private let pin = NSImageView()
     var menuForCell: ((ChatListCellView) -> NSMenu?)?
     private var item: ChatListItem?
+    private var selfName: String?
     var colors = SidebarColors.initial {
         didSet {
             deliveryStatus.colors = colors
@@ -136,8 +137,9 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         return image
     }()
 
-    func configure(_ item: ChatListItem) {
+    func configure(_ item: ChatListItem, selfName: String? = nil) {
         self.item = item
+        self.selfName = selfName
         avatar.show(item)
         title.stringValue = item.name
         deviceBadge.isHidden = !item.isDeviceTalk
@@ -199,13 +201,25 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
 
     /// Groups name the sender on a line of its own, above a one-line message.
     private var senderOnOwnLine: Bool {
-        guard let item, !isDraft, !item.summaryText1.isEmpty else { return false }
+        guard let item, !isDraft, !item.summaryText1.isEmpty, actionPreview == nil else { return false }
         return item.chatType != "Single"
+    }
+
+    /// `/me waves` reads "Name waves". Core's prefix is "Me" for our own messages and empty for the peer's in a 1:1 chat.
+    private var actionPreview: String? {
+        guard let item, !isDraft else { return nil }
+        let isOutgoing = (20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
+        let name = isOutgoing ? selfName ?? item.summaryText1 : item.summaryText1.isEmpty ? item.name : item.summaryText1
+        return MessageMarkup.actionPreview(item.summaryText2, by: name)
     }
 
     private var previewText: NSAttributedString {
         let body = isSelected ? colors.selectedText : colors.rowText
         guard let item else { return NSAttributedString() }
+        if let actionPreview {
+            let font = NSFontManager.shared.convert(MacTypography.chatListPreview, toHaveTrait: .italicFontMask)
+            return NSAttributedString(string: actionPreview, attributes: [.font: font, .foregroundColor: body])
+        }
         let text = NSMutableAttributedString()
         // Only a draft keeps an inline prefix: a group's sender has its own line, a one-to-one chat shows the text bare.
         if isDraft, !item.summaryText1.isEmpty {

@@ -28,6 +28,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     var onAccent: ((NSColor) -> Void)?
     var onAction: ((ChatMessage, ChatRowAction) -> Void)?
     var contextMenu: ((ChatMessage, URL?) -> NSMenu?)?
+    /// The profile's own name, for our `/me` actions.
+    var selfName: () -> String? = { nil }
     let player = ChatVoicePlayer()
     private let store: ChatStore
     private let table = ChatMessageTable()
@@ -411,6 +413,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                 options.query = !searchQuery.isEmpty && message.text.localizedStandardContains(searchQuery) ? searchQuery : ""
                 options.selected = selectedHit == message.id
                 options.largeEmoji = largeEmoji
+                if message.sender.id == 1 { options.selfName = selfName() }
                 if let quote = message.quote, quote.image == nil, let id = quote.messageId,
                     quote.chatId == nil || quote.chatId == message.chatId
                 {

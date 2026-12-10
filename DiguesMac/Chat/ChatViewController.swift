@@ -24,6 +24,10 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     let composer: ChatComposerView
     private let search: ChatSearchBar
     var onShowInfo: (() -> Void)? { didSet { header.onShowInfo = onShowInfo } }
+    var selfName: () -> String? {
+        get { history.selfName }
+        set { history.selfName = newValue }
+    }
 
     init(session: CoreSession, accountId: Int, chatId: Int, item: ChatListItem?, messageId: Int?) {
         self.session = session

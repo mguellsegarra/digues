@@ -380,6 +380,7 @@ private struct ChatScreenContent: View {
             quickLook.wrappedValue = message.file.map(URL.init(fileURLWithPath:))
         }
         actions.accountId = store.accountId
+        actions.selfName = { [profiles = model.profiles, accountId = store.accountId] in profiles.name(of: accountId) }
         if let session = model.session, let client = model.client {
             WebxdcStore.shared.attach(client: client, events: session.events)
         }

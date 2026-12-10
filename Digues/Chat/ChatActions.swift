@@ -20,6 +20,8 @@ import SwiftUI
     var openFile: (ChatMessage) -> Void = { _ in }
     /// The profile the chat belongs to, for what a row looks up by message id.
     var accountId = 0
+    /// The profile's own name; core calls the self contact "Me".
+    var selfName: () -> String? = { nil }
     /// Opens a webxdc app message in its runner.
     var openWebxdc: (ChatMessage) -> Void = { _ in }
     /// Scrolls the history to a message (tap on a reply quote).

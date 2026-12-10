@@ -97,6 +97,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Called when the user selects a chat row; the split view opens it in the chat pane.
     var onOpenChat: ((ChatListItem) -> Void)?
+    /// The profile's own name, for our `/me` previews.
+    var selfName: () -> String? = { nil }
     /// Called when opening a chat by id (search message hit, contact, deep link, or shortcut).
     var onRequestOpenChat: ((Int, Int?) -> Void)?
     /// Called whenever the selected chat id changes (keeps inspector and menus synced).
@@ -545,7 +547,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func configure(_ cell: NSView?, _ row: ChatListStore.Row) {
         switch row {
-        case .chat(let item): (cell as? ChatListCellView)?.configure(item)
+        case .chat(let item): (cell as? ChatListCellView)?.configure(item, selfName: selfName())
         case .archive(let unread, _):
             (cell as? ArchiveLinkCellView)?.configure(unread: unread)
             (cell as? ArchiveRowCellView)?.configure(unread: unread, top: store.archivedTop)

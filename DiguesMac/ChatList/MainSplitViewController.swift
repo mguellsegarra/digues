@@ -45,6 +45,7 @@ final class MainSplitViewController: NSSplitViewController {
         addSplitViewItem(column)
         addSplitViewItem(detail)
         splitView.autosaveName = "DiguesSidebar"
+        list.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
         list.onOpenChat = { [weak self] item in self?.open(item) }
         list.onRequestOpenChat = { [weak self] in self?.open(chatId: $0, messageId: $1) }
         sidebar.onOpenChat = { [weak self] in self?.open(chatId: $0) }
@@ -97,6 +98,7 @@ final class MainSplitViewController: NSSplitViewController {
         }
         let next = ChatViewController(session: session, accountId: accountId, chatId: chatId, item: item, messageId: messageId)
         installInfo(in: next)
+        next.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
         next.onDeleted = { [weak self] id in
             guard let self, requestedId == id else { return }
             requestedId = nil

@@ -139,6 +139,18 @@ enum MessageMarkup {
         return formatted
     }
 
+    /// What follows `/me ` in an action message ("/me waves" → "waves"); nil for any other text.
+    static func meAction(_ text: String) -> String? {
+        guard text.hasPrefix("/me ") else { return nil }
+        let action = text.dropFirst(4).trimmingCharacters(in: .whitespacesAndNewlines)
+        return action.isEmpty ? nil : action
+    }
+
+    /// One-line preview of an action message, "name waves"; nil when the text isn't one.
+    static func actionPreview(_ text: String, by name: String) -> String? {
+        meAction(text).map { "\(name) \(preview($0))" }
+    }
+
     /// Plain text for one-line previews (chat list, replies, notifications): markers removed, spoilers hidden.
     static func preview(_ text: String) -> String {
         guard mightContainMarkup(text) else { return text }

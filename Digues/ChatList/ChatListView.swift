@@ -38,7 +38,7 @@ struct ChatListView: View {
     var body: some View {
         ChatListContent(
             store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-            searchActive: $searchActive, search: search, open: open
+            searchActive: $searchActive, search: search, selfName: model.profiles.name(of: store.accountId), open: open
         )
         .environment(\.editMode, $editMode)
         .navigationTitle("Chats")
@@ -301,6 +301,8 @@ struct ChatListContent: View {
     /// Non-nil shows the search band above the rows.
     var searchActive: Binding<Bool>? = nil
     var search: ChatListSearch? = nil
+    /// The profile's own name for `/me` previews; core calls the self contact "Me".
+    var selfName: String? = nil
     let open: (ChatListRoute) -> Void
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
@@ -438,6 +440,7 @@ struct ChatListContent: View {
 
     private var rowActions: ChatListRowActions {
         ChatListRowActions(
+            selfName: selfName,
             open: { row in
                 switch row {
                 case .chat(let item): open(.chat(item.id))
@@ -708,6 +711,7 @@ struct ChatPreviewCard: View {
 
 struct ChatListRow: View {
     let item: ChatListItem
+    var selfName: String? = nil
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -761,12 +765,20 @@ struct ChatListRow: View {
         let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
         let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
         let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
-        return Text(
-            "\(Text(prefix).foregroundStyle(prefixColor))\(Text(previewText).foregroundStyle(theme.chatList.previewText))"
-        )
-        .font(DiguesTypography.chatListPreview)
-        .lineSpacing(2)
-        .lineLimit(2)
+        // Core's prefix is "Me" for our own messages and empty for the peer's in a 1:1 chat.
+        let isOutgoing = (20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
+        let name = isOutgoing ? selfName ?? item.summaryText1 : item.summaryText1.isEmpty ? item.name : item.summaryText1
+        let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: name)
+        let label =
+            action.map { Text($0).italic().foregroundStyle(theme.chatList.previewText) }
+            ?? Text(
+                "\(Text(prefix).foregroundStyle(prefixColor))\(Text(previewText).foregroundStyle(theme.chatList.previewText))"
+            )
+        return
+            label
+            .font(DiguesTypography.chatListPreview)
+            .lineSpacing(2)
+            .lineLimit(2)
     }
 }
 

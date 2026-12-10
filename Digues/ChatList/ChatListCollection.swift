@@ -11,6 +11,7 @@ struct RowSwipeAction {
 
 /// What the chat list rows do, supplied by `ChatListContent` on every update.
 struct ChatListRowActions {
+    var selfName: String?
     var open: (ChatListStore.Row) -> Void = { _ in }
     var leading: (ChatListStore.Row) -> [RowSwipeAction] = { _ in [] }
     var trailing: (ChatListStore.Row) -> [RowSwipeAction] = { _ in [] }
@@ -104,11 +105,11 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
-        let theme = theme, archiveHidden = archiveHidden
+        let theme = theme, archiveHidden = archiveHidden, selfName = actions.selfName
         cell.contentConfiguration = UIHostingConfiguration {
             Group {
                 switch row {
-                case .chat(let item): ChatListRow(item: item)
+                case .chat(let item): ChatListRow(item: item, selfName: selfName)
                 case .archive(let unread, let names): ArchivedChatsRow(unread: unread, names: names, isHidden: archiveHidden)
                 }
             }

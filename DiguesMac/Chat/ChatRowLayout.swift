@@ -492,6 +492,8 @@ struct ChatRowOptions: Equatable {
     var selected = false
     var editing = false
     var largeEmoji = true
+    /// The profile's own name for our `/me` actions; core calls the self contact "Me".
+    var selfName: String?
 }
 
 @MainActor
@@ -593,6 +595,10 @@ struct ChatRowLayout {
             height = gap + size.height + 2
         case .item(.message(let message, let position, let name, let avatar, let group, _, _)):
             editColor = options.editing ? style.accent : nil
+            if message.viewType == "Text", message.quote == nil, let action = MessageMarkup.meAction(message.text) {
+                actionPill(message, action: action, width: width, style: style, options: options)
+                return
+            }
             self.position = position
             isGroupColumn = group
             self.avatar = avatar ? message.sender : nil
@@ -762,27 +768,11 @@ struct ChatRowLayout {
                 var rx: CGFloat = 0
                 y += 7
                 for reaction in reactions {
-                    let emoji = ChatTextLayout(Self.string(reaction.emoji, Self.reactionFont, ink), width: 100)
-                    let count = ChatTextLayout(
-                        Self.string(
-                            BubbleFormat.compactCount(reaction.count), MacTypography.body,
-                            reaction.isFromSelf ? inverted : idle), width: 100)
-                    let size = CGSize(width: max(34, 10 + 16 + 5 + count.size.width + 10), height: 26)
-                    if rx > 0, rx + size.width > captionWidth { y += 31; rx = 0 }
-                    let box = CGRect(origin: CGPoint(x: x + rx, y: y), size: size)
-                    lastReaction = box
-                    panels.append((box, reaction.isFromSelf ? tint : tint.withAlphaComponent(0.15), 13))
-                    parts.append(
-                        TextPart(
-                            layout: emoji,
-                            origin: CGPoint(
-                                x: box.minX + 10 + floor((16 - emoji.size.width) / 2),
-                                y: box.midY - emoji.size.height / 2)))
-                    parts.append(
-                        TextPart(layout: count, origin: CGPoint(x: box.minX + 31, y: box.midY - count.size.height / 2)))
-                    targets.append((box, .react(reaction.isFromSelf ? nil : reaction.emoji)))
-                    used = max(used, rx + size.width)
-                    rx += size.width + 5
+                    let chip = Self.reactionChip(reaction, ink: ink, idle: idle, inverted: inverted)
+                    if rx > 0, rx + chip.size.width > captionWidth { y += 31; rx = 0 }
+                    lastReaction = place(chip, reaction, at: CGPoint(x: x + rx, y: y), tint: tint)
+                    used = max(used, rx + chip.size.width)
+                    rx += chip.size.width + 5
                 }
                 y += 26
             }
@@ -825,6 +815,127 @@ struct ChatRowLayout {
             size = CGSize(width: used + 28, height: y + 8)
             height = max(gap + size.height + 2, self.avatar == nil ? 0 : Self.avatarSize + gap + 2)
         }
+    }
+
+    /// `/me waves` as "Name waves" in a service-style pill with the time (and receipt) after the last line; reactions
+    /// are centred below it.
+    private mutating func actionPill(
+        _ message: ChatMessage, action: String, width: CGFloat, style: ChatRowStyle, options: ChatRowOptions
+    ) {
+        isPill = true
+        isOutgoing = message.isOutgoing
+        fill = nil
+        border = nil
+        gap = 4
+        selectionColor = style.plainSelection
+        let inset = CGSize(width: 11, height: 4)
+        // The pill is at most as wide as a bubble.
+        let textWidth = max(1, width + 28 - 2 * inset.width)
+        let italic = { NSFontManager.shared.convert($0, toHaveTrait: .italicFontMask) }
+        let author =
+            message.sender.id == 1
+            ? options.selfName ?? message.sender.displayName : message.overrideSenderName ?? message.sender.displayName
+        let peer = Self.peerColor(id: message.sender.id, coreColor: message.sender.color, style: style)
+        let text = NSMutableAttributedString(
+            string: author + " ",
+            attributes: [
+                .font: italic(.systemFont(ofSize: 13, weight: .semibold)),
+                .foregroundColor: peer.blended(withFraction: 0.55, of: style.pillText) ?? peer,
+            ])
+        let body = ChatMessageText.inlineText(
+            MessageMarkup.inline(action, lineSyntax: false), font: MacTypography.datePill, weight: .regular,
+            ink: style.pillText, accent: style.pillText, revealed: options.revealed)
+        let start = text.length
+        text.append(body)
+        text.enumerateAttribute(.font, in: NSRange(location: start, length: body.length)) { font, range, _ in
+            if let font = font as? NSFont { text.addAttribute(.font, value: italic(font), range: range) }
+        }
+        let line = ChatTextLayout(text, width: textWidth)
+        let secondary = style.pillText.withAlphaComponent(0.7)
+        let status = isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
+        let receiptSize = MacTypography.bubbleTime.pointSize
+        let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
+        let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
+        let stamp = edited + message.date.formatted(date: .omitted, time: .shortened)
+        let meta = ChatTextLayout(Self.string(stamp, MacTypography.bubbleTime, secondary), width: textWidth)
+        let metaWidth = meta.size.width + receiptWidth
+        let lineEnd = line.lastLineEnd ?? line.size.width
+        let inline = lineEnd + 6 + metaWidth <= textWidth
+        let used = ceil(max(line.size.width, inline ? lineEnd + 6 + metaWidth : metaWidth))
+        let textHeight = line.size.height + (inline ? 0 : meta.size.height)
+        let pill = CGSize(width: used + 2 * inset.width, height: textHeight + 2 * inset.height)
+        let reactions = message.reactions?.reactions ?? []
+        let ink = style.incomingText
+        let idle = style.isDark ? ink : style.accent
+        let chips = reactions.map { Self.reactionChip($0, ink: ink, idle: idle, inverted: style.accent.reactionCountColor) }
+        // Chips wrap at the pill's widest and each row is centred.
+        var rows: [[Int]] = []
+        var rowWidth: CGFloat = 0
+        for (index, chip) in chips.enumerated() {
+            if let last = rows.indices.last, rowWidth + 5 + chip.size.width <= width + 28 {
+                rows[last].append(index)
+                rowWidth += 5 + chip.size.width
+            } else {
+                rows.append([index])
+                rowWidth = chip.size.width
+            }
+        }
+        let rowWidths = rows.map { row in row.map { chips[$0].size.width }.reduce(-5, +) + 5 * CGFloat(row.count) }
+        size = CGSize(
+            width: max(pill.width, rowWidths.max() ?? 0),
+            height: pill.height + (rows.isEmpty ? 0 : 4 + CGFloat(rows.count) * 31 - 5))
+        let box = CGRect(origin: CGPoint(x: floor((size.width - pill.width) / 2), y: 0), size: pill)
+        panels.append((box, style.pill, min(pill.height / 2, 11)))
+        bodyPart = parts.count
+        parts.append(TextPart(layout: line, origin: CGPoint(x: box.minX + inset.width, y: inset.height)))
+        let metaOrigin = CGPoint(x: box.minX + inset.width + used - metaWidth, y: inset.height + textHeight - meta.size.height)
+        parts.append(TextPart(layout: meta, origin: metaOrigin))
+        if let status {
+            receipt = (
+                status,
+                CGRect(x: metaOrigin.x + meta.size.width + 3, y: metaOrigin.y, width: receiptWidth - 3, height: meta.size.height),
+                style.pillText, secondary, style.failed
+            )
+        }
+        for (number, row) in rows.enumerated() {
+            var x = floor((size.width - rowWidths[number]) / 2)
+            let y = pill.height + 4 + CGFloat(number) * 31
+            for index in row {
+                place(chips[index], reactions[index], at: CGPoint(x: x, y: y), tint: style.accent)
+                x += chips[index].size.width + 5
+            }
+        }
+        height = gap + size.height + 4
+    }
+
+    /// A reaction capsule's emoji and count, and its size.
+    private static func reactionChip(_ reaction: MessageReactions.Reaction, ink: NSColor, idle: NSColor, inverted: NSColor)
+        -> (emoji: ChatTextLayout, count: ChatTextLayout, size: CGSize)
+    {
+        let emoji = ChatTextLayout(string(reaction.emoji, reactionFont, ink), width: 100)
+        let count = ChatTextLayout(
+            string(BubbleFormat.compactCount(reaction.count), MacTypography.body, reaction.isFromSelf ? inverted : idle),
+            width: 100)
+        return (emoji, count, CGSize(width: max(34, 10 + 16 + 5 + count.size.width + 10), height: 26))
+    }
+
+    /// Adds a reaction capsule at `origin`: its fill, emoji, count and tap target.
+    @discardableResult
+    private mutating func place(
+        _ chip: (emoji: ChatTextLayout, count: ChatTextLayout, size: CGSize), _ reaction: MessageReactions.Reaction,
+        at origin: CGPoint, tint: NSColor
+    ) -> CGRect {
+        let box = CGRect(origin: origin, size: chip.size)
+        panels.append((box, reaction.isFromSelf ? tint : tint.withAlphaComponent(0.15), 13))
+        parts.append(
+            TextPart(
+                layout: chip.emoji,
+                origin: CGPoint(
+                    x: box.minX + 10 + floor((16 - chip.emoji.size.width) / 2), y: box.midY - chip.emoji.size.height / 2)))
+        parts.append(
+            TextPart(layout: chip.count, origin: CGPoint(x: box.minX + 31, y: box.midY - chip.count.size.height / 2)))
+        targets.append((box, .react(reaction.isFromSelf ? nil : reaction.emoji)))
+        return box
     }
 
     private static let nameFont = NSFont.systemFont(ofSize: 13, weight: .medium)

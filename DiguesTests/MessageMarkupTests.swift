@@ -37,6 +37,18 @@ struct MessageMarkupTests {
         #expect(styles("`**x**`").map(\.1) == [.code])
     }
 
+    @Test(arguments: [
+        ("/me waves", "waves"), ("/me  is a **minairon** ", "is a **minairon**"), ("/me", nil), ("/meow", nil), ("a /me b", nil),
+    ])
+    func meActionNeedsTheLeadingCommand(text: String, action: String?) {
+        #expect(MessageMarkup.meAction(text) == action)
+    }
+
+    @Test func actionPreviewReadsAsTheSender() {
+        #expect(MessageMarkup.actionPreview("/me waves from the **Pyrenees**", by: "Marc") == "Marc waves from the Pyrenees")
+        #expect(MessageMarkup.actionPreview("hello", by: "Marc") == nil)
+    }
+
     @Test func plainTextStaysPlain() {
         for text in ["2 * 3 * 4", "snake_case_name", "a ** b", "price: 5*", "un*closed", "x__y__z"] {
             #expect(MessageMarkup.inline(text).text == text, "\(text)")

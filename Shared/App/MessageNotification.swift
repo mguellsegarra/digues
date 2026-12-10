@@ -27,8 +27,9 @@ enum MessageNotification {
         if preview {
             content.title = info.chatName
             if let profile { content.subtitle = profile }
-            content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)].compactMap { $0 }
-                .joined(separator: ": ")
+            content.body =
+                MessageMarkup.actionPreview(info.summaryText, by: info.summaryPrefix ?? info.chatName)
+                ?? [info.summaryPrefix, MessageMarkup.preview(info.summaryText)].compactMap { $0 }.joined(separator: ": ")
         } else {
             content.body = String(localized: "New message", bundle: bundle)
         }

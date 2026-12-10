@@ -384,7 +384,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 receipt.status, context: .bubble, size: MacTypography.bubbleTime.pointSize, in: receipt.rect,
                 color: receipt.check, clockColor: receipt.clock, failedColor: receipt.failed, in: context)
         }
-        if let color = row.editColor {
+        if let color = row.editColor, !row.isPill {
             let shape = BubbleShape(
                 direction: row.isOutgoing ? .outgoing : .incoming, position: row.position, mainRadius: row.corner)
             context.addPath(shape.path(in: rect).cgPath)
