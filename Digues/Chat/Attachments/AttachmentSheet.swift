@@ -499,14 +499,14 @@ struct AttachmentSheet: View {
             send(keepingUnsent: true) { unsent }
         } else if usesPhotoKit {
             let assets = selectedAssets
-            send(keepingUnsent: true, reviewImages: !asFile) {
+            send(keepingUnsent: true) {
                 var items: [OutgoingAttachment] = []
                 for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
                 return items
             }
         } else {
             let items = pickerItems
-            send(keepingUnsent: true, reviewImages: !asFile) { try await load(items, asFile: asFile) }
+            send(keepingUnsent: true) { try await load(items, asFile: asFile) }
         }
     }
 
