@@ -2,9 +2,9 @@ import CryptoKit
 import Foundation
 
 /// Web Push token for the core: notifications.delta.chat posts to our bridge, which forwards the push to APNs.
-/// The APNs token travels encrypted in the bridge URL, so the bridge keeps no list of devices.
+/// The APNs token travels sealed in the bridge URL; the bridge only keeps it if the device registers for heartbeats.
 enum PushToken {
-    static let bridgeURL = "https://digues-push.marc-7a1.workers.dev/"
+    static let bridgeURL = "https://push.ondori.dev/"
     // Public half of BRIDGE_PRIVATE_JWK ("Digues push bridge key" in 1Password).
     static let bridgePublicKey = "BLuzCjWgstNnB0DbvJmqmLd-ReXYEAP5VY15HPaGqmT5tEmCnrC8ZJG7yOH1SNsCr0bMxKGU35VJNfu0DW3OZXk"
 
@@ -14,13 +14,17 @@ enum PushToken {
         static let environmentPrefix = ""
     #endif
 
-    /// Same token for the same APNs token, so the core doesn't register a new one with the relay on every launch.
+    /// Same token while the APNs token, bridge and environment stay the same, so the core doesn't register a new one
+    /// with the relay on every launch; a new bridge key or URL in an update seals it again.
     static func webPush(apnsToken: Data, defaults: UserDefaults = .standard) throws -> String {
         let hex = apnsToken.map { String(format: "%02x", $0) }.joined()
-        let key = "pushToken." + hex
-        if let cached = defaults.string(forKey: key) { return cached }
+        let source = [environmentPrefix + hex, bridgeURL, bridgePublicKey].joined(separator: "|")
+        if defaults.string(forKey: "pushTokenSource") == source, let cached = defaults.string(forKey: "pushToken") {
+            return cached
+        }
         let token = try make(plaintext: environmentPrefix + hex, bridgeKey: bridgePublicKey)
-        defaults.set(token, forKey: key)
+        defaults.set(source, forKey: "pushTokenSource")
+        defaults.set(token, forKey: "pushToken")
         return token
     }
 

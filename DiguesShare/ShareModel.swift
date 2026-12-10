@@ -209,6 +209,9 @@ final class ShareModel {
     /// rest queued: the app sends it the next time its network runs.
     private static func deliver(_ client: RPCClient) async {
         if await ShareHandoff.appIsSending() { return }
+        // A notification fetch runs core's network for a few seconds at most.
+        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return }
+        defer { CoreIOLock.release(lock) }
         do { try await client.startIOForAllAccounts() } catch { return }
         let deadline = ContinuousClock.now + .seconds(20)
         while ContinuousClock.now < deadline {

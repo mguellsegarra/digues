@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { b64urlEncode, BUCKETS, checkVapid, decryptToken, heartbeat } from "../src/index.js";
+import { b64urlEncode, BUCKETS, checkVapid, decryptToken, heartbeat, limiterKey, register } from "../src/index.js";
 
 const te = new TextEncoder();
 const ecdh = { name: "ECDH", namedCurve: "P-256" };
@@ -46,6 +46,9 @@ test("accepts only a valid VAPID header from the expected key", async () => {
     assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, "https://evil.example", 1000), false);
     assert.equal(await checkVapid(`vapid t=${good}, k=${k}`, k, origin, 3000), false);
     assert.equal(await checkVapid(null, k, origin, 1000), false);
+    assert.equal(await checkVapid(`vapid t=a.b.!!!, k=${k}`, k, origin, 1000), false);
+    const tooLong = await jwt({ aud: origin, exp: 1000 + 2 * 86400 });
+    assert.equal(await checkVapid(`vapid t=${tooLong}, k=${k}`, k, origin, 1000), false);
 });
 
 test("heartbeat wakes this minute's bucket and forgets dead tokens", async () => {
@@ -70,7 +73,7 @@ test("heartbeat wakes this minute's bucket and forgets dead tokens", async () =>
         return url.endsWith("/bb") ? new Response('{"reason":"Unregistered"}', { status: 410 }) : new Response(null, { status: 200 });
     };
     try {
-        await heartbeat({ DB: db, APNS_KEY: pem, APNS_KEY_ID: "K", APNS_TEAM_ID: "T", APNS_TOPIC: "dev.ondori.Digues" }, 7 * 60000);
+        await heartbeat({ DB: db, APNS_KEY: pem, APNS_KEY_ID: "K", APNS_SANDBOX_KEY: pem, APNS_SANDBOX_KEY_ID: "S", APNS_TEAM_ID: "T", APNS_TOPIC: "dev.ondori.Digues" }, 7 * 60000);
     } finally {
         globalThis.fetch = realFetch;
     }
@@ -78,5 +81,52 @@ test("heartbeat wakes this minute's bucket and forgets dead tokens", async () =>
     assert.deepEqual(sent.map(([url]) => url).sort(), [
         "https://api.push.apple.com/3/device/bb", "https://api.sandbox.push.apple.com/3/device/aa"]);
     assert.ok(sent.every(([, type, body]) => type === "background" && body === '{"aps":{"content-available":1}}'));
-    assert.deepEqual(queries.slice(1), [["DELETE FROM devices WHERE token = ?", ["bb"]]]);
+    assert.deepEqual(queries.slice(1), [["DELETE FROM devices WHERE token IN (?)", ["bb"]]]);
+});
+
+test("limits IPv6 clients per /64", () => {
+    assert.equal(limiterKey("2001:db8:1:2:aaaa::1"), limiterKey("2001:0db8:0001:0002:ffff:1:2:3"));
+    assert.notEqual(limiterKey("2001:db8:1:2::1"), limiterKey("2001:db8:1:3::1"));
+    assert.equal(limiterKey("1.2.3.4"), "1.2.3.4");
+});
+
+test("register stores only tokens APNs accepts, once", async () => {
+    const bridge = await crypto.subtle.generateKey(ecdh, true, ["deriveBits"]);
+    const jwk = JSON.stringify(await crypto.subtle.exportKey("jwk", bridge.privateKey));
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+    const pem = Buffer.from(await crypto.subtle.exportKey("pkcs8", pair.privateKey)).toString("base64");
+    const sealed = await encryptToken("AB".repeat(32), bridge.publicKey);
+    const run = async ({ allowed = true, exists = false, apns = 200, body = sealed } = {}) => {
+        const inserts = [];
+        let pushes = 0;
+        const env = {
+            REGISTER_LIMITER: { limit: async () => ({ success: allowed }) },
+            DB: { prepare: (sql) => ({ bind: (...args) => ({
+                first: async () => (exists ? { 1: 1 } : null),
+                run: async () => inserts.push([sql, args]),
+            }) }) },
+            BRIDGE_PRIVATE_JWK: jwk, APNS_KEY: pem, APNS_KEY_ID: "K", APNS_SANDBOX_KEY: pem, APNS_SANDBOX_KEY_ID: "S", APNS_TEAM_ID: "T", APNS_TOPIC: "dev.ondori.Digues",
+        };
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = async () => {
+            pushes++;
+            return apns === 200 ? new Response(null, { status: 200 }) : new Response('{"reason":"DeviceTokenNotForTopic"}', { status: apns });
+        };
+        try {
+            const res = await register(new Request("https://bridge/register", { method: "POST", body }), env);
+            return { status: res.status, inserts, pushes };
+        } finally {
+            globalThis.fetch = realFetch;
+        }
+    };
+    assert.equal((await run({ allowed: false })).status, 429);
+    assert.equal((await run({ body: "x".repeat(2000) })).status, 413);
+    assert.equal((await run({ body: "garbage" })).status, 400);
+    const foreign = await run({ apns: 400 });
+    assert.deepEqual([foreign.status, foreign.inserts.length], [422, 0]);
+    const known = await run({ exists: true });
+    assert.deepEqual([known.status, known.pushes, known.inserts.length], [204, 0, 0]);
+    const fresh = await run();
+    assert.equal(fresh.status, 204);
+    assert.equal(fresh.inserts[0][1][0], "ab".repeat(32));
 });

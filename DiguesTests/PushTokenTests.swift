@@ -38,7 +38,8 @@ struct PushTokenTests {
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let apns = Data(repeating: 7, count: 32)
-        #expect(
-            try PushToken.webPush(apnsToken: apns, defaults: defaults) == PushToken.webPush(apnsToken: apns, defaults: defaults))
+        let first = try PushToken.webPush(apnsToken: apns, defaults: defaults)
+        #expect(try PushToken.webPush(apnsToken: apns, defaults: defaults) == first)
+        #expect(try PushToken.webPush(apnsToken: Data(repeating: 8, count: 32), defaults: defaults) != first)
     }
 }

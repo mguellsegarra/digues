@@ -84,35 +84,45 @@ nonisolated enum NotificationPreferences {
     static let playSoundKey = "notificationsPlaySound"
     static let showBadgeKey = "notificationsShowBadge"
 
-    static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
+    /// On iOS the app group's defaults, which the notification service extension reads too. No iOS screen sets these
+    /// yet, so nothing needs moving from the standard defaults.
+    static var store: UserDefaults {
+        #if os(iOS)
+            UserDefaults(suiteName: "group.dev.ondori.Digues") ?? .standard
+        #else
+            .standard
+        #endif
+    }
+
+    static func isEnabled(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: enabledKey) as? Bool ?? true
     }
 
-    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = store) {
         defaults.set(enabled, forKey: enabledKey)
     }
 
-    static func showsPreview(in defaults: UserDefaults = .standard) -> Bool {
+    static func showsPreview(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: showPreviewKey) as? Bool ?? true
     }
 
-    static func setShowsPreview(_ show: Bool, in defaults: UserDefaults = .standard) {
+    static func setShowsPreview(_ show: Bool, in defaults: UserDefaults = store) {
         defaults.set(show, forKey: showPreviewKey)
     }
 
-    static func playsSound(in defaults: UserDefaults = .standard) -> Bool {
+    static func playsSound(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: playSoundKey) as? Bool ?? true
     }
 
-    static func setPlaysSound(_ play: Bool, in defaults: UserDefaults = .standard) {
+    static func setPlaysSound(_ play: Bool, in defaults: UserDefaults = store) {
         defaults.set(play, forKey: playSoundKey)
     }
 
-    static func showsBadge(in defaults: UserDefaults = .standard) -> Bool {
+    static func showsBadge(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: showBadgeKey) as? Bool ?? true
     }
 
-    static func setShowsBadge(_ show: Bool, in defaults: UserDefaults = .standard) {
+    static func setShowsBadge(_ show: Bool, in defaults: UserDefaults = store) {
         defaults.set(show, forKey: showBadgeKey)
     }
 }

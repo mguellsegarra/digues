@@ -23,7 +23,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     func applyPushToken() {
         guard let pushToken, let session = model?.session else { return }
         session.setPushDeviceToken(pushToken)
-        guard !registeredForHeartbeats else { return }
+        // Heartbeats only help a profile that may fetch in the background; the bridge then keeps the token and sees the IP.
+        guard !registeredForHeartbeats, case .ready? = model?.phase, PowerSaving.shared.allows(.backgroundUpdates) else { return }
         registeredForHeartbeats = true
         Task { await PushToken.registerForHeartbeats(pushToken) }
     }

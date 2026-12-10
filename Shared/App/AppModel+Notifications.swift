@@ -85,28 +85,20 @@ extension AppModel {
             // Read on another device while this one fetched: the chat has nothing fresh left.
             let fresh = try await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
             guard fresh > 0, profiles.profiles.contains(where: { $0.id == accountId }) else { return }
-            let content = UNMutableNotificationContent()
             let preview = NotificationPreferences.showsPreview()
-            if preview {
-                content.title = info.chatName
-                // With one profile the banner stays as it was; with more it names the one that got the message.
-                if profiles.profiles.count > 1, let profile = profiles.name(of: accountId) { content.subtitle = profile }
-                content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)]
-                    .compactMap { $0 }.joined(separator: ": ")
-            } else {
-                content.body = String(localized: "New message")
-            }
+            // With one profile the banner stays as it was; with more it names the one that got the message.
+            let content = MessageNotification.content(
+                info, accountId: accountId, chatId: chatId, msgId: msgId,
+                profile: profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil, preview: preview)
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(), Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true {
                 content.sound = .default
                 Self.lastSoundAt = now
             }
-            content.threadIdentifier = "\(accountId)-\(chatId)"
-            content.userInfo = ["accountId": accountId, "chatId": chatId]
             #if os(macOS)
                 content.categoryIdentifier = Self.replyCategoryId
             #endif
-            let id = "\(accountId)-\(msgId)"
+            let id = MessageNotification.identifier(accountId: accountId, msgId: msgId)
             // Without previews the banner names no one, so it shows no picture either.
             let shown =
                 preview
@@ -128,11 +120,9 @@ extension AppModel {
     private func withdrawDeletedNotifications(accountId: Int) async {
         guard let client else { return }
         let center = UNUserNotificationCenter.current()
-        let prefix = "\(accountId)-"
         let shown = await center.deliveredNotifications().compactMap { note -> (id: String, msgId: Int)? in
-            let id = note.request.identifier
-            guard id.hasPrefix(prefix), let msgId = Int(id.dropFirst(prefix.count)) else { return nil }
-            return (id, msgId)
+            guard let message = MessageNotification.message(of: note.request), message.accountId == accountId else { return nil }
+            return (note.request.identifier, message.msgId)
         }
         guard !shown.isEmpty,
             let existing = try? await client.request(
@@ -269,12 +259,6 @@ extension AppModel {
         onActivateForNotification?()
         handle(.chat(accountId: accountId, chatId: chatId))
     }
-}
-
-private struct MessageNotificationInfo: Decodable, Sendable {
-    let chatName: String
-    let summaryPrefix: String?
-    let summaryText: String
 }
 
 /// Opens the chat of a tapped notification, through the same path as a chat link.

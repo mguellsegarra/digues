@@ -500,6 +500,9 @@ final class AppModel {
                     in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing, paused: SyncPause.shared.isOn)
             else { return }
             if runsIO {
+                #if os(iOS)
+                    await CoreIOLock.waitUntilFree(within: .seconds(25))
+                #endif
                 try? await client.startIOForAllAccounts()
                 requestNotificationPermission()
             } else {
