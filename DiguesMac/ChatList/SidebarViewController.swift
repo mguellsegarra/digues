@@ -35,7 +35,7 @@ final class SidebarViewController: NSViewController {
         chats.onReveal = { [weak self] in self?.show(.chats) }
         chats.onChatsBadge = { [weak tabBar] count in tabBar?.chatsBadge = count }
         chats.onColors = { [weak self] colors in
-            self?.content.layer?.backgroundColor = colors.card?.cgColor
+            self?.content.layer?.backgroundColor = colors.card.cgColor
             self?.tabBar.tint = colors.tint
             self?.settings.colors = colors
         }
@@ -127,6 +127,9 @@ final class SidebarTabBar: NSView {
             needsLayout = true
         }
     }
+    static let showsContactsKey = "showsContactsTab"
+    static var showsContacts: Bool { UserDefaults.standard.object(forKey: showsContactsKey) as? Bool ?? true }
+
     var chatsBadge = 0 {
         didSet {
             badge.count = chatsBadge
@@ -158,11 +161,22 @@ final class SidebarTabBar: NSView {
             content.addSubview(button)
             buttons.append(button)
         }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(syncContacts), name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        syncContacts()
         badge.setAccessibilityElement(false)
         content.addSubview(badge)
     }
 
     required init?(coder: NSCoder) { nil }
+
+    @objc private func syncContacts() {
+        let hidden = !Self.showsContacts
+        guard buttons[Tab.contacts.rawValue].isHidden != hidden else { return }
+        buttons[Tab.contacts.rawValue].isHidden = hidden
+        if hidden, selected == .contacts { onSelect?(.chats) }
+        needsLayout = true
+    }
 
     @objc private func choose(_ sender: NSButton) {
         if let tab = Tab(rawValue: sender.tag) { onSelect?(tab) }
@@ -174,16 +188,17 @@ final class SidebarTabBar: NSView {
         // Items share the width inside a 4 pt inset; the selected one sits on a capsule of the text colour.
         let inner: CGFloat = 4
         let width = bounds.width - 2 * inner
-        for (index, button) in buttons.enumerated() {
-            let left = floor(inner + width * CGFloat(index) / CGFloat(buttons.count))
-            let right = floor(inner + width * CGFloat(index + 1) / CGFloat(buttons.count))
+        let visible = buttons.filter { !$0.isHidden }
+        for (index, button) in visible.enumerated() {
+            let left = floor(inner + width * CGFloat(index) / CGFloat(visible.count))
+            let right = floor(inner + width * CGFloat(index + 1) / CGFloat(visible.count))
             button.frame = CGRect(x: left, y: inner, width: right - left, height: bounds.height - 2 * inner)
             let isSelected = button.tag == selected.rawValue
             button.contentTintColor = isSelected ? tint : .secondaryLabelColor
             if isSelected {
                 let animate =
                     slidesSelection && window != nil && !selection.frame.isEmpty
-                    && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                    && !PowerSaving.reducesMotion
                 selection.slideHorizontally(to: button.frame, duration: animate ? 0.22 : 0)
             }
             if button.tag == Tab.chats.rawValue, !badge.isHidden, let icon = button.cell?.imageRect(forBounds: button.bounds) {

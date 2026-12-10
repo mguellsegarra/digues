@@ -121,11 +121,8 @@ final class AppModel {
             events.register { [weak self] in self?.notifyIfInactive($0) }
             profiles.attach(session.client)
             events.register { [profiles] in profiles.handle($0) }
-            calls.attach(session)
-            #if os(iOS)
-                // A call names its profile only when there is more than one to tell apart.
-                calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
-            #endif
+            calls.attach(session.client, events: events)
+            calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             SyncPause.shared.onChange = { [weak self] in
                 self?.reconcileIO()
@@ -249,9 +246,20 @@ final class AppModel {
         await show(accountId, client: client)
     }
 
+    /// Keep a link offer exclusive with imports, exports and profile changes until core finishes or the user leaves.
+    func withDeviceLink(accountId: Int, _ offer: () async throws -> Void) async throws {
+        guard activeAccountId == accountId else { throw CancellationError() }
+        guard calls.call == nil else { throw OnboardingError(String(localized: "Finish the call before changing profiles.")) }
+        try beginProfileChange()
+        defer { isSettingUp = false }
+        try await offer()
+    }
+
     /// Exports `accountId` into `directory` and returns the created backup file.
     func exportBackup(accountId: Int, to directory: URL, passphrase: String? = nil) async throws -> URL {
         guard let client else { throw CoreError.invalidResponse }
+        try beginProfileChange()
+        defer { isSettingUp = false }
         let secret = passphrase?.isEmpty == true ? nil : passphrase
         _ = try await client.request("export_backup", [accountId, directory.path, secret], as: CoreNull.self)
         guard let file = await Self.firstFile(in: directory) else {

@@ -126,9 +126,19 @@ final class CallConnection: NSObject {
 
     private static let noConstraints = RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
 
+    #if os(macOS)
+        static var macCamera: AVCaptureDevice? {
+            AVCaptureDevice.systemPreferredCamera ?? RTCCameraVideoCapturer.captureDevices().first
+        }
+    #endif
+
     private func startCapture() {
-        guard let capturer,
-            let device = RTCCameraVideoCapturer.captureDevices().first(where: { $0.position == facing }),
+        #if os(macOS)
+            let camera = Self.macCamera
+        #else
+            let camera = RTCCameraVideoCapturer.captureDevices().first { $0.position == facing }
+        #endif
+        guard let capturer, let device = camera,
             let format = Self.format(for: device)
         else { return }
         let fps = Int(format.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 30)

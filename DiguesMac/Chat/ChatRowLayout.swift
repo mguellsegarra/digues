@@ -532,6 +532,7 @@ struct ChatRowLayout {
         let rect: CGRect
         let action: ChatRowAction
         var owner: ChatMessage? = nil
+        var ownReaction: String?
     }
 
     let entry: ChatHistoryEntry
@@ -998,7 +999,10 @@ struct ChatRowLayout {
                     x: box.minX + 10 + floor((16 - chip.emoji.size.width) / 2), y: box.midY - chip.emoji.size.height / 2)))
         parts.append(
             TextPart(layout: chip.count, origin: CGPoint(x: box.minX + 31, y: box.midY - chip.count.size.height / 2)))
-        targets.append(Target(rect: box, action: .react(reaction.isFromSelf ? nil : reaction.emoji), owner: owner))
+        targets.append(
+            Target(
+                rect: box, action: .react(reaction.isFromSelf ? nil : reaction.emoji), owner: owner,
+                ownReaction: reaction.isFromSelf ? reaction.emoji : nil))
         return box
     }
 

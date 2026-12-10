@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		A10000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000011 /* Chatmail */; };
 		A10000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* WebRTC */; };
+		A20000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000014 /* WebRTC */; };
 		BD0000000000000000000013 /* PhotoCrop in Frameworks */ = {isa = PBXBuildFile; productRef = BD0000000000000000000014 /* PhotoCrop */; };
 		A20000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000011 /* Chatmail */; };
 		A20000000000000000000111 /* FakeChatCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000121 /* FakeChatCore.swift */; };
@@ -116,6 +117,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A20000000000000000000010 /* Chatmail in Frameworks */,
+				A20000000000000000000013 /* WebRTC in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -258,6 +260,7 @@
 			name = "Digues Mac";
 			packageProductDependencies = (
 				A20000000000000000000011 /* Chatmail */,
+				A20000000000000000000014 /* WebRTC */,
 			);
 			productName = "Digues Mac";
 			productReference = A20000000000000000000020 /* Digues.app */;
@@ -737,8 +740,6 @@
 				INFOPLIST_FILE = "DiguesMac-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to scan QR codes.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Digues uses the local network to link your other device.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -776,8 +777,6 @@
 				INFOPLIST_FILE = "DiguesMac-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = Digues;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Digues uses the camera to scan QR codes.";
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Digues uses the microphone to record voice messages.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Digues uses the local network to link your other device.";
 				INFOPLIST_KEY_NSPrincipalClass = NSApplication;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1006,6 +1005,11 @@
 			productName = Chatmail;
 		};
 		A10000000000000000000014 /* WebRTC */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */;
+			productName = WebRTC;
+		};
+		A20000000000000000000014 /* WebRTC */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */;
 			productName = WebRTC;

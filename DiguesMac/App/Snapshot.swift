@@ -130,17 +130,19 @@ enum Snapshot {
             }
         }
 
-        static func render(_ candidate: NSWindow) throws -> CGImage {
+        static func render(_ candidate: NSWindow, opaque: Bool = true) throws -> CGImage {
             // WindowServer lists the glass decoration of a menu; its parent owns the menu item views.
             let hasMenuBackdrop = candidate.level == .popUpMenu && candidate.contentView is NSGlassEffectView
             let window = (hasMenuBackdrop ? candidate.parent : nil) ?? candidate
             guard let frame = window.contentView?.superview else { throw CaptureError.render }
             frame.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
-            let sheet = try window.attachedSheet.map { sheet in
-                let rect = sheet.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
-                return (try render(sheet), rect)
-            }
+            // Child windows (floating panels) keep their transparent corners.
+            let windows = (window.attachedSheet.map { [($0, true)] } ?? []) + (window.childWindows ?? []).map { ($0, false) }
+            let overlays = try windows.filter { $0.0.isVisible }
+                .map { overlay, opaque in
+                    (try render(overlay, opaque: opaque), overlay.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))
+                }
             var result: CGImage?
             window.effectiveAppearance.performAsCurrentDrawingAppearance {
                 let bounds = frame.bounds
@@ -149,17 +151,18 @@ enum Snapshot {
                 guard let image = bitmap.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
                     let canvas = CGContext(
                         data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
-                        space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+                        space: space,
+                        bitmapInfo: (opaque ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast).rawValue)
                 else { return }
                 let pixels = CGRect(x: 0, y: 0, width: image.width, height: image.height)
                 let background = window.backgroundColor ?? .windowBackgroundColor
-                canvas.setFillColor((background.alphaComponent < 1 ? NSColor.windowBackgroundColor : background).cgColor)
-                canvas.fill(pixels)
-                canvas.draw(image, in: pixels)
-                if let (image, rect) = sheet {
-                    canvas.scaleBy(x: pixels.width / bounds.width, y: pixels.height / bounds.height)
-                    canvas.draw(image, in: rect)
+                if opaque {
+                    canvas.setFillColor((background.alphaComponent < 1 ? NSColor.windowBackgroundColor : background).cgColor)
+                    canvas.fill(pixels)
                 }
+                canvas.draw(image, in: pixels)
+                canvas.scaleBy(x: pixels.width / bounds.width, y: pixels.height / bounds.height)
+                for (image, rect) in overlays { canvas.draw(image, in: rect) }
                 result = canvas.makeImage()
             }
             guard let result else { throw CaptureError.render }

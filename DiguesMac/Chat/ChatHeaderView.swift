@@ -15,6 +15,9 @@ final class ChatHeaderView: NSView {
     private let title = NSTextField(labelWithString: "")
     private let subtitle = NSTextField(labelWithString: "")
     private let info = NSButton()
+    private lazy var audio = chatButton("phone", String(localized: "Audio call"), target: self, action: #selector(startAudio))
+    private lazy var video = chatButton("video", String(localized: "Video call"), target: self, action: #selector(startVideo))
+    var onCall: ((Bool) -> Void)?
     private lazy var search = chatButton(
         "magnifyingglass", String(localized: "Search in chat"), target: self, action: #selector(find))
     private lazy var more = chatButton(
@@ -43,7 +46,8 @@ final class ChatHeaderView: NSView {
         info.action = #selector(showInfo)
         info.isHidden = true
         let infoLabel = String(localized: "Chat Info")
-        info.toolTip = infoLabel
+        info.toolTip = shortcutTip(infoLabel, "⌘I")
+        search.toolTip = shortcutTip(String(localized: "Search in chat"), "⌘F")
         info.setAccessibilityLabel(infoLabel)
         for glass in [titleGlass, actionsGlass] {
             glass.cornerRadius = Self.capsule / 2
@@ -51,7 +55,9 @@ final class ChatHeaderView: NSView {
             addSubview(glass)
         }
         for child in [avatar, title, subtitle, info] { titleGlass.contentView?.addSubview(child) }
-        for button in [search, more] {
+        audio.isHidden = true
+        video.isHidden = true
+        for button in [audio, video, search, more] {
             button.symbolConfiguration = .init(pointSize: 15, weight: .medium)
             button.contentTintColor = .labelColor
             actionsGlass.contentView?.addSubview(button)
@@ -71,10 +77,12 @@ final class ChatHeaderView: NSView {
     override func layout() {
         super.layout()
         let inset = Self.inset, side = Self.capsule
-        let actionsWidth = 2 * side + 8
+        let buttons = [audio, video, search, more].filter { !$0.isHidden }
+        let actionsWidth = CGFloat(buttons.count) * side + 8
         actionsGlass.frame = CGRect(x: bounds.width - inset - actionsWidth, y: inset, width: actionsWidth, height: side)
-        search.frame = CGRect(x: 4, y: 0, width: side, height: side)
-        more.frame = CGRect(x: 4 + side, y: 0, width: side, height: side)
+        for (index, button) in buttons.enumerated() {
+            button.frame = CGRect(x: 4 + CGFloat(index) * side, y: 0, width: side, height: side)
+        }
         // Avatar 32 with 4 around it, 8 to the text, 14 after it; the text gets at least 160.
         let text = max(160, ceil(max(title.intrinsicContentSize.width, subtitle.intrinsicContentSize.width)))
         let available = actionsGlass.frame.minX - 10 - inset
@@ -95,6 +103,8 @@ final class ChatHeaderView: NSView {
     }
 
     func show(chat: ChatInfo?, peer: PeerContact?, item: ChatListItem?) {
+        audio.isHidden = onCall == nil || !CallManager.canCall(chat, peer: peer)
+        video.isHidden = audio.isHidden
         title.stringValue = chat?.name ?? item?.name ?? ""
         peerStatus = chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } ?? ""
         applyStatus()
@@ -110,6 +120,8 @@ final class ChatHeaderView: NSView {
         needsLayout = true
     }
 
+    @objc private func startAudio() { onCall?(false) }
+    @objc private func startVideo() { onCall?(true) }
     @objc private func find() { onFind?() }
     @objc private func showInfo() { onShowInfo?() }
 }

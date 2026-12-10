@@ -45,6 +45,12 @@ extension ChatViewController {
         } else if !message.text.isEmpty {
             add(String(localized: "Copy"), "doc.on.doc", key: "c") { SystemActions.copy(MessageMarkup.plainText(message.text)) }
         }
+        if message.viewType == "Text" {
+            let text = MessageSpeech.spokenText(message.text)
+            if !text.isEmpty {
+                add(String(localized: "Read Aloud"), "speaker.wave.2") { MessageSpeech.shared.read(text) }
+            }
+        }
         if let link {
             let original: URL? =
                 switch MessageTextAction(link) {
@@ -60,6 +66,15 @@ extension ChatViewController {
             Task { await store.setPinned(message, !pinned) }
         }
         if let file = message.file, message.downloadState ?? "Done" == "Done" {
+            if message.viewType == "Sticker" {
+                add(String(localized: "Add to Stickers"), "plus.square.on.square") { [weak self] in
+                    Task {
+                        do { _ = try await StickerLibrary.shared.add(file: file, to: String(localized: "My Stickers")) } catch {
+                            self?.showError(error)
+                        }
+                    }
+                }
+            }
             let url = URL(fileURLWithPath: file)
             add(String(localized: "Save As…"), "square.and.arrow.down") { [weak self] in self?.export(url, name: message.fileName)
             }

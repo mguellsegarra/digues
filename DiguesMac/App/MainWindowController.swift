@@ -162,7 +162,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         let previous = root.current
         let list = SettingsListViewController()
         let pane = SettingsDetailViewController(model: model) { [weak self] in self?.updateDockBadge() }
-        list.onSelect = { [weak pane] in pane?.select($0) }
+        list.onSelect = { [weak pane] in pane?.select($0, option: $1) }
         list.onDone = { [weak self] in
             guard let self, let previous else { return }
             self.show(previous)
@@ -584,6 +584,7 @@ private final class MainWorkspaceViewController: NSViewController {
         if profile?.chatId == chatId { hidePeerInfo(); return }
         hidePeerInfo()
         let next = PeerInfoViewController(session: session, accountId: accountId, chatId: chatId)
+        next.onCall = { [weak split] chat, video in split?.startCall(in: chat, video: video) }
         profile = next
         next.onClose = { [weak self] in
             self?.hidePeerInfo(); _ = self?.split.focusComposer()

@@ -10,7 +10,7 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
     var onRemove: ((UUID) -> Void)?
     var onCaption: ((String) -> Void)?
 
-    init(items: [OutgoingAttachment], caption text: String) {
+    init(items: [OutgoingAttachment], caption text: String, theme: DiguesTheme, accent: NSColor) {
         self.items = items
         let height = min(5, items.count) * 52
         super.init(
@@ -20,10 +20,19 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         isReleasedWhenClosed = false
+        backgroundColor = NSColor(theme.list.blocksBackground)
         let content = NSView()
         contentView = content
         let titleLabel = NSTextField(labelWithString: title)
         titleLabel.font = MacTypography.header
+        titleLabel.textColor = NSColor(theme.list.primaryText)
+        let card = NSBox()
+        card.boxType = .custom
+        card.borderWidth = 0
+        card.titlePosition = .noTitle
+        card.cornerRadius = 14
+        card.fillColor = NSColor(theme.list.blockCardBackground)
+        card.contentViewMargins = .zero
         let column = NSTableColumn(identifier: .init("attachment"))
         column.resizingMask = .autoresizingMask
         table.addTableColumn(column)
@@ -46,6 +55,9 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
         caption.isBezeled = true
         caption.bezelStyle = .roundedBezel
         caption.drawsBackground = true
+        caption.backgroundColor = NSColor(theme.list.blocksBackground)
+        caption.textColor = NSColor(theme.list.primaryText)
+        caption.font = MacTypography.body
         caption.placeholderString = String(localized: "Caption")
         caption.setAccessibilityLabel(String(localized: "Caption"))
         caption.stringValue = text
@@ -53,27 +65,38 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
         caption.delegate = self
         let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelSheet))
         let send = NSButton(title: String(localized: "Send"), target: self, action: #selector(submit))
+        send.bezelColor = accent
+        send.tintProminence = .primary
+        for button in [cancel, send] {
+            button.bezelStyle = .push
+            button.borderShape = .capsule
+            button.controlSize = .large
+        }
         cancel.keyEquivalent = "\u{1b}"
         send.keyEquivalent = "\r"
         let buttons = NSStackView(views: [cancel, send])
         buttons.spacing = 8
-        for child in [titleLabel, scroll, caption, buttons] as [NSView] {
+        for child in [card, titleLabel, scroll, caption, buttons] as [NSView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(child)
         }
         NSLayoutConstraint.activate([
+            card.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            card.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            card.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 12),
+            card.bottomAnchor.constraint(equalTo: caption.bottomAnchor, constant: 10),
             titleLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
             titleLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
-            scroll.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
-            scroll.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            scroll.topAnchor.constraint(equalTo: card.topAnchor, constant: 8),
+            scroll.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 10),
+            scroll.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -10),
             caption.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
             caption.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
             caption.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
             caption.heightAnchor.constraint(greaterThanOrEqualToConstant: 26),
             caption.heightAnchor.constraint(lessThanOrEqualToConstant: 54),
-            buttons.topAnchor.constraint(equalTo: caption.bottomAnchor, constant: 12),
-            buttons.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            buttons.topAnchor.constraint(equalTo: card.bottomAnchor, constant: 12),
+            buttons.trailingAnchor.constraint(equalTo: card.trailingAnchor),
             buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
         ])
         let listHeight = scroll.heightAnchor.constraint(equalToConstant: CGFloat(height))
@@ -126,7 +149,8 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
             super.init(frame: frame)
             identifier = Self.identifier
             thumbnail.wantsLayer = true
-            thumbnail.layer?.cornerRadius = 6
+            thumbnail.layer?.cornerRadius = 10
+            thumbnail.layer?.cornerCurve = .continuous
             thumbnail.layer?.masksToBounds = true
             thumbnail.layer?.contentsGravity = .resizeAspectFill
             name.lineBreakMode = .byTruncatingMiddle
@@ -140,6 +164,7 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
             name.stringValue = item.filename
             let type = UTType(filenameExtension: item.url.pathExtension) ?? .data
             let path = item.url.path
+            thumbnail.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
             icon.image = NSWorkspace.shared.icon(for: type)
             let media = type.conforms(to: .image) || type.conforms(to: .movie)
             thumbnail.layer?.contents = media ? ChatThumbnails.cached(path) : nil

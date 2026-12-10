@@ -45,7 +45,7 @@ final class ChatComposerSendCapsule: NSButton {
     func show(symbol next: String, label: String, accent: NSColor) {
         fill = accent
         layer?.backgroundColor = accent.cgColor
-        toolTip = label
+        toolTip = next == "xmark" ? label : shortcutTip(label, String(localized: "Return", comment: "Keyboard key"))
         setAccessibilityLabel(label)
         icon.alphaValue = isEnabled ? 1 : 0.5
         guard next != symbol else { return }

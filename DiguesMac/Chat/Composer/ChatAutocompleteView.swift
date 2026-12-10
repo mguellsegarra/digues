@@ -7,10 +7,20 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     enum Content: Equatable {
         case suggestions(MentionRoster.Query, [ComposerSuggestion])
         case inline(InlineQuery)
+        case emoji(NSRange, [String])
+
+        private static var emojiToken: Regex<(Substring, Substring, Substring)> { /(?:^|\s)(:([\p{L}]{2,}))$/ }
 
         static func forInput(_ text: String, selection: NSRange, roster: MentionRoster, allowsSearch: Bool) -> Self? {
             guard selection.length == 0 else { return nil }
             if allowsSearch, let query = InlineQuery.parse(text) { return .inline(query) }
+            if let caret = Range(selection, in: text)?.lowerBound,
+                caret == text.endIndex || !text[caret].isLetter,
+                let token = text[..<caret].firstMatch(of: emojiToken)
+            {
+                let hits = Array(EmojiCatalog.search(String(token.2)).prefix(8))
+                return hits.isEmpty ? nil : .emoji(NSRange(token.1.startIndex..<caret, in: text), hits)
+            }
             guard let query = MentionRoster.query(in: text, caret: selection.location) else { return nil }
             let bots = allowsSearch && NSMaxRange(query.range) == text.utf16.count ? InlineQuery.suggestions(for: text) : []
             let choices = bots.map(ComposerSuggestion.search) + roster.suggestions(for: query.text).map(ComposerSuggestion.member)
@@ -19,6 +29,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     }
 
     var onSuggestion: ((MentionRoster.Query, ComposerSuggestion) -> Void)?
+    var onEmoji: ((NSRange, String) -> Void)?
     var onResult: ((InlineQuery, InlineResult) -> Void)?
     var onResize: (() -> Void)?
     private let search: @Sendable (InlineQuery, Int) async throws -> InlinePage
@@ -28,6 +39,11 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     private let table = SuggestionTable()
     private let column = NSTableColumn(identifier: .init("suggestion"))
     private let strip = FlippedView()
+    private let emojiStrip = EmojiSegments()
+    private final class EmojiSegments: NSSegmentedControl {
+        override var acceptsFirstResponder: Bool { false }
+    }
+    private static let emojiWidth: CGFloat = 40
     private let status = NSTextField(labelWithString: "")
     private let attribution = NSTextField(labelWithString: "Powered by GIPHY")
     private var content: Content?
@@ -66,6 +82,11 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         scroll.drawsBackground = false
         scroll.autohidesScrollers = true
         background.contentView?.addSubview(scroll)
+        emojiStrip.target = self
+        emojiStrip.action = #selector(clickEmoji)
+        emojiStrip.setAccessibilityLabel(String(localized: "Emoji"))
+        emojiStrip.segmentStyle = .rounded
+        emojiStrip.font = .systemFont(ofSize: 20)
         table.headerView = nil
         table.style = .plain
         table.rowSizeStyle = .custom
@@ -81,7 +102,8 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         status.alignment = .center
         status.font = MacTypography.body
         status.textColor = .secondaryLabelColor
-        status.lineBreakMode = .byTruncatingTail
+        status.maximumNumberOfLines = 3
+        status.lineBreakMode = .byWordWrapping
         background.contentView?.addSubview(status)
         attribution.font = MacTypography.chatHeaderStatus
         attribution.alignment = .right
@@ -110,6 +132,20 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         options = []
         isHidden = next == nil
         switch next {
+        case .emoji(_, let items):
+            clearTiles()
+            scroll.hasHorizontalScroller = true
+            scroll.hasVerticalScroller = false
+            emojiStrip.segmentCount = items.count
+            for (index, item) in items.enumerated() {
+                emojiStrip.setLabel(item, forSegment: index)
+                emojiStrip.setWidth(Self.emojiWidth, forSegment: index)
+            }
+            emojiStrip.sizeToFit()
+            scroll.documentView = emojiStrip
+            scroll.contentView.scroll(to: .zero)
+            select(0)
+            status.isHidden = true
         case .suggestions(_, let items):
             clearTiles()
             options = items
@@ -156,6 +192,9 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         let inset = Self.inset
         let width: CGFloat, height: CGFloat
         switch content {
+        case .emoji:
+            width = min(field.width, emojiStrip.frame.width + 2 * inset)
+            height = emojiStrip.frame.height + 2 * inset
         case .suggestions:
             width = min(field.width, 420)
             height = CGFloat(min(5, options.count)) * Self.rowHeight + 2 * inset
@@ -174,7 +213,8 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         let area = background.bounds.insetBy(dx: Self.inset, dy: Self.inset)
         let credit: CGFloat = attribution.isHidden ? 0 : 18
         attribution.frame = CGRect(x: area.minX, y: area.minY, width: area.width, height: credit)
-        status.frame = CGRect(x: area.minX, y: floor(area.midY - 9), width: area.width, height: 18)
+        let lines = status.cell?.cellSize(forBounds: area).height ?? 18
+        status.frame = CGRect(x: area.minX, y: floor(area.midY - lines / 2), width: area.width, height: lines)
         scroll.frame = CGRect(x: area.minX, y: area.minY + credit, width: area.width, height: max(0, area.height - credit))
         if scroll.documentView === table {
             column.width = scroll.contentSize.width
@@ -183,12 +223,12 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     }
 
     func handle(_ command: Selector) -> Bool {
-        guard let content else { return false }
+        guard content != nil else { return false }
         switch command {
         case #selector(NSResponder.moveUp(_:)): select(selection - 1)
         case #selector(NSResponder.moveDown(_:)): select(selection + 1)
         case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveRight(_:)):
-            guard case .inline = content, !tiles.isEmpty else { return false }
+            guard scroll.documentView === emojiStrip || !tiles.isEmpty else { return false }
             select(selection + (command == #selector(NSResponder.moveLeft(_:)) ? -1 : 1))
         case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertNewline(_:)),
             #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
@@ -200,6 +240,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
 
     private func pick(_ index: Int) {
         switch content {
+        case .emoji(let range, let items) where items.indices.contains(index): onEmoji?(range, items[index])
         case .suggestions(let query, let items) where items.indices.contains(index): onSuggestion?(query, items[index])
         case .inline(let query) where loadedQuery == query && results.indices.contains(index): onResult?(query, results[index])
         default: break
@@ -207,6 +248,13 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     }
 
     private func select(_ index: Int) {
+        if case .emoji(_, let items) = content {
+            selection = min(max(0, index), items.count - 1)
+            emojiStrip.selectedSegment = selection
+            emojiStrip.scrollToVisible(
+                CGRect(x: CGFloat(selection) * Self.emojiWidth, y: 0, width: Self.emojiWidth, height: emojiStrip.bounds.height))
+            return
+        }
         let count = options.isEmpty ? tiles.count : options.count
         guard count > 0 else { return }
         selection = min(max(0, index), count - 1)
@@ -236,6 +284,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         return view
     }
 
+    @objc private func clickEmoji() { pick(emojiStrip.selectedSegment) }
     @objc private func clickSuggestion() { pick(table.clickedRow) }
     @objc private func clickResult(_ sender: NSButton) { pick(sender.tag) }
 

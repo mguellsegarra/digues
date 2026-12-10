@@ -218,6 +218,7 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
     }
 
     private func observePhase() {
+        linkDeviceButton.isEnabled = model.calls.call == nil
         let id = activeAccountId
         let hasProfile = id != nil && model.client != nil
         contentContainer.isHidden = !hasProfile
@@ -390,7 +391,10 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
             }))
     }
 
-    @objc private func showLinkDevice() { showQR(.linkDevice) }
+    @objc private func showLinkDevice() {
+        guard model.calls.call == nil else { return }
+        showQR(.linkDevice(model))
+    }
 
     private func showQR(_ mode: QRCodeSheetController.Mode) {
         guard let accountId = activeAccountId, let client = model.client, let pane = parent as? SettingsDetailViewController

@@ -121,6 +121,29 @@ struct ChatComposerViewTests {
         }
     }
 
+    @Test(arguments: [":s", "https://sm", "time:sm"])
+    func shortOrEmbeddedColonsLeaveAutocompleteHidden(_ text: String) {
+        let selection = NSRange(location: text.utf16.count, length: 0)
+        #expect(
+            ChatAutocompleteView.Content.forInput(text, selection: selection, roster: MentionRoster(), allowsSearch: true) == nil)
+    }
+
+    @Test func emojiCompletionReplacesOnlyTheColonTokenAtTheCaret() async throws {
+        try await withChat { chat in
+            chat.composer.focus()
+            let editor = chat.composer.editor
+            chat.type("👋 :sm tomorrow")
+            editor.setSelectedRange(NSRange(location: "👋 :sm".utf16.count, length: 0))
+            try #require(!chat.composer.autocomplete.isHidden)
+            editor.doCommand(by: #selector(NSResponder.moveRight(_:)))
+            editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+            let choices = EmojiCatalog.search("sm")
+            try #require(choices.count > 1)
+            #expect(editor.string == "👋 \(choices[1]) tomorrow")
+            #expect(chat.composer.buffer?.input == editor.string && chat.composer.autocomplete.isHidden)
+        }
+    }
+
     @Test func mentionCompletionUsesTheCaretAndEscapeKeepsTheDraft() async throws {
         try await withChat { chat in
             let composer = chat.composer

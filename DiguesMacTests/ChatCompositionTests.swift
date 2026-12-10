@@ -173,6 +173,35 @@ struct ChatCompositionTests {
         await buffer.save()?.value
     }
 
+    @Test(arguments: [true, false])
+    func sendingFromTheMediaPickerKeepsTheDraftAndConsumesTheReply(sticker: Bool) async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        let quote = try #require(chat.messages.last)
+        buffer.setReply(quote)
+        buffer.setInput("Unfinished draft")
+        let fixture = try stagedFile(filename: "wave.gif")
+        defer { try? FileManager.default.removeItem(at: fixture.url.deletingLastPathComponent()) }
+        if sticker {
+            buffer.sendSticker(OutgoingAttachment(url: fixture.url, viewtype: "Sticker", filename: "wave.gif"))
+        } else {
+            let result = InlineResult(id: "wave", preview: fixture.url, file: fixture.url, size: .zero)
+            buffer.sendInline(result, kind: .gif, clearsQuery: false) { _ in fixture.url }
+        }
+        await buffer.save()?.value
+        let sent = try #require(core.sent.first)
+        #expect(sent.viewtype == (sticker ? "Sticker" : "Gif") && sent.text == nil && sent.quotedMessageId == quote.id)
+        #expect(buffer.reply == nil && buffer.input == "Unfinished draft")
+        #expect(FileManager.default.fileExists(atPath: fixture.url.path) == sticker)
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
     @Test func inlineSendQuotesOnceAndKeepsANewerDraft() async throws {
         defer {
             defaults.removePersistentDomain(forName: suite)

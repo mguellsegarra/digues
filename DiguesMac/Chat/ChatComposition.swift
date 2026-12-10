@@ -187,7 +187,7 @@ final class ChatComposition {
     }
 
     func sendInline(
-        _ result: InlineResult, kind: InlineQuery.Kind,
+        _ result: InlineResult, kind: InlineQuery.Kind, clearsQuery: Bool = true,
         download: @escaping @Sendable (InlineResult) async throws -> URL = InlineSearch.download
     ) {
         guard canSend, edit == nil, attachments.isEmpty else { return }
@@ -203,10 +203,31 @@ final class ChatComposition {
                 let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
                 await Self.discardInlineFile(file)
                 if !remaining.isEmpty { error = destination.error; return }
-                if revision == version { text = ""; reply = nil; changed() }
+                if revision == version {
+                    if clearsQuery { text = "" }
+                    reply = nil
+                    changed()
+                }
             } catch {
                 self.error = error.localizedDescription
             }
+        }
+    }
+
+    func sendSticker(_ item: OutgoingAttachment) {
+        guard canSend, edit == nil, attachments.isEmpty else { return }
+        let destination = store, quote = reply, fragment = replyFragment
+        sending = true
+        error = nil
+        _ = enqueue { [self] in
+            let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
+            if !remaining.isEmpty {
+                error = destination.error
+            } else if reply == quote && replyFragment == fragment {
+                reply = nil; changed()
+            }
+            sending = false
+            _ = save()
         }
     }
 

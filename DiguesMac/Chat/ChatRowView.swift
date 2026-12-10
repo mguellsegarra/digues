@@ -27,6 +27,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     private var webxdcKey: WebxdcStore.Key?
     private var quoteTask: Task<Void, Never>?
     private weak var flashLayer: CALayer?
+    private weak var reactionLayer: CALayer?
     private var resourceTask: Task<Void, Never>?
     private struct PictureFile: Equatable {
         let path: String
@@ -89,6 +90,16 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             layer?.removeAnimation(forKey: "arrivalFade")
             layer?.removeAnimation(forKey: "displacement")
             flashLayer?.removeFromSuperlayer()
+            reactionLayer?.removeFromSuperlayer()
+        } else if let previous, window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            let added = row.targets.first(where: { target in
+                target.ownReaction != nil
+                    && !previous.targets.contains {
+                        $0.ownReaction == target.ownReaction && $0.owner?.id == target.owner?.id
+                    }
+            })
+        {
+            popReaction(added.rect, in: row)
         }
         let media = row.quoteImage?.media
         if media != previous?.quoteImage?.media {
@@ -758,7 +769,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     func animateArrival() {
-        guard let row, let layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        guard let row, let layer, !PowerSaving.reducesMotion else { return }
         let x = (row.isOutgoing ? bounds.width - 20 : row.origin(in: bounds.width).x) - layer.anchorPoint.x * bounds.width
         let y = bounds.height / 2 - layer.anchorPoint.y * bounds.height
         var start = CATransform3DMakeTranslation(x, y, 0)
@@ -775,6 +786,38 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         layer.add(fade, forKey: "arrivalFade")
     }
 
+    private func popReaction(_ chip: CGRect, in row: ChatRowLayout) {
+        let origin = row.origin(in: bounds.width)
+        let rect = chip.offsetBy(dx: origin.x, dy: origin.y)
+        guard let layer, let fill = row.panels.first(where: { $0.rect == chip })?.color else { return }
+        let parts = row.parts.filter { chip.contains($0.origin) }
+        let image = NSImage(size: chip.size, flipped: true) { bounds in
+            guard let context = NSGraphicsContext.current?.cgContext else { return false }
+            fill.setFill()
+            NSBezierPath(roundedRect: bounds, xRadius: bounds.midY, yRadius: bounds.midY).fill()
+            context.translateBy(x: -chip.minX, y: -chip.minY)
+            for part in parts { part.layout.draw(at: part.origin, in: context) }
+            return true
+        }
+        reactionLayer?.removeFromSuperlayer()
+        let overlay = CALayer()
+        overlay.frame = rect
+        overlay.contentsScale = window?.backingScaleFactor ?? 1
+        overlay.contents = image.layerContents(forContentsScale: overlay.contentsScale)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock { [weak overlay] in overlay?.removeFromSuperlayer() }
+        layer.addSublayer(overlay)
+        reactionLayer = overlay
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [1, 1.24, 1.0]
+        pop.keyTimes = [0, 0.34, 1]
+        pop.timingFunctions = [.init(name: .easeOut), .init(name: .easeInEaseOut)]
+        pop.duration = 0.32
+        overlay.add(pop, forKey: "reactionPop")
+        CATransaction.commit()
+    }
+
     /// A tint over the whole row that springs to half opacity and back, marking where a jump landed.
     func flash(_ color: NSColor) {
         guard let layer else { return }
@@ -789,7 +832,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         overlay.backgroundColor = color.cgColor
         layer.addSublayer(overlay)
         flashLayer = overlay
-        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduced = PowerSaving.reducesMotion
         let pulse = reduced ? CABasicAnimation(keyPath: "opacity") : spring("opacity")
         pulse.duration = 0.5
         pulse.fromValue = reduced ? 0.5 : 0

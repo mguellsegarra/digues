@@ -8,7 +8,7 @@ final class QRCodeSheetController: NSViewController {
     enum Mode {
         case profileInvite(onScan: (() -> Void)?)
         case chatInvite(chatId: Int, chatName: String)
-        case linkDevice
+        case linkDevice(AppModel)
     }
 
     private enum State: Equatable {
@@ -25,6 +25,7 @@ final class QRCodeSheetController: NSViewController {
     private let embedded: Bool
     private let mode: Mode
     private var state: State = .loading
+    private var offeringBackup = false
     private var loadTask: Task<Void, Never>?
     private var copyFeedbackTask: Task<Void, Never>?
 
@@ -188,7 +189,8 @@ final class QRCodeSheetController: NSViewController {
     override func viewWillDisappear() {
         super.viewWillDisappear()
         loadTask?.cancel()
-        if case .linkDevice = mode, state != .finished {
+        if offeringBackup {
+            offeringBackup = false
             let client = client
             let accountId = accountId
             Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
@@ -230,48 +232,42 @@ final class QRCodeSheetController: NSViewController {
                     state = .failed(error.localizedDescription)
                 }
                 applyState()
-            case .linkDevice:
+            case .linkDevice(let model):
                 do {
                     try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
-                    // Closed during the prompt: no transfer may start after its cleanup ran.
                     try Task.checkCancellation()
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    state = .failed(error.localizedDescription)
-                    applyState()
-                    return
-                }
-                // provide_backup blocks until transfer finishes; get_backup_qr returns once the QR is ready.
-                async let qrFetch: Void = { @MainActor [weak self] in
-                    guard let self else { return }
-                    do {
-                        let code = try await self.client.request("get_backup_qr", [self.accountId], as: String.self)
-                        guard !Task.isCancelled else { return }
-                        if self.state == .loading {
-                            self.state = .code(code)
-                            self.applyState()
-                        }
-                    } catch {
-                        guard !Task.isCancelled else { return }
-                        if self.state == .loading {
-                            self.state = .failed(error.localizedDescription)
-                            self.applyState()
-                        }
-                    }
-                }()
-                do {
-                    _ = try await client.request("provide_backup", [accountId], as: String?.self)
-                    guard !Task.isCancelled else { return }
-                    state = .finished
-                    applyState()
+                    try await model.withDeviceLink(accountId: accountId) { try await self.offerBackup() }
                 } catch {
                     guard !Task.isCancelled else { return }
                     state = .failed(error.localizedDescription)
                     applyState()
                 }
-                await qrFetch
             }
         }
+    }
+
+    private func offerBackup() async throws {
+        offeringBackup = true
+        defer { offeringBackup = false }
+        // The provider blocks until the other device has received its backup.
+        async let qr: Void = readBackupCode()
+        _ = try await client.request("provide_backup", [accountId], as: String?.self)
+        try Task.checkCancellation()
+        state = .finished
+        applyState()
+        await qr
+    }
+
+    private func readBackupCode() async {
+        do {
+            let code = try await client.request("get_backup_qr", [accountId], as: String.self)
+            guard !Task.isCancelled, state == .loading else { return }
+            state = .code(code)
+        } catch {
+            guard !Task.isCancelled, state == .loading else { return }
+            state = .failed(error.localizedDescription)
+        }
+        applyState()
     }
 
     private func applyState() {

@@ -42,7 +42,6 @@ final class MainSplitViewController: NSSplitViewController {
         list = ChatListViewController(session: session, accountId: accountId)
         sidebar = SidebarViewController(chats: list, session: session, accountId: accountId)
         super.init(nibName: nil, bundle: nil)
-        MacChatAppearance.shared.start()
         splitView = CardSplitView()
         splitView.isVertical = true
         splitView.dividerStyle = .thin
@@ -76,7 +75,7 @@ final class MainSplitViewController: NSSplitViewController {
         }
         list.onRequestOpenChat = { [weak self] in self?.open(chatId: $0, messageId: $1) }
         sidebar.onTabChange = { [weak self] tab in self?.tabChanged(tab) }
-        sidebar.settings.onSelect = { [weak self] section in self?.settingsPane.select(section) }
+        sidebar.settings.onSelect = { [weak self] in self?.settingsPane.select($0, option: $1) }
         sidebar.onOpenChat = { [weak self] in self?.open(chatId: $0) }
         ConnectionStatus.shared.refresh(client: session.client, accountId: accountId)
         eventToken = session.macEvents.register { [weak self] event in
@@ -140,7 +139,7 @@ final class MainSplitViewController: NSSplitViewController {
             guard !Task.isCancelled, let self, case .ready(accountId) = model.phase, let window = view.window,
                 window.attachedSheet == nil
             else { return }
-            presentAsSheet(switcher)
+            switcher.present(in: window)
         }
     }
 
@@ -170,6 +169,12 @@ final class MainSplitViewController: NSSplitViewController {
     var currentChatId: Int? { detailHost.currentChat?.store.chatId }
     func findInChat() { detailHost.currentChat?.findInChat() }
 
+    func startCall(in chat: ChatInfo, video: Bool) {
+        guard model.phase == .ready(accountId: accountId) else { return }
+        if model.calls.call != nil { model.calls.showCurrentCall(); return }
+        model.calls.start(accountId: accountId, chat: chat, video: video)
+    }
+
     private func installInfo(in chat: ChatViewController) {
         let chatId = chat.store.chatId
         chat.onShowInfo = onShowInfo.map { callback in { callback(chatId) } }
@@ -192,6 +197,12 @@ final class MainSplitViewController: NSSplitViewController {
             return
         }
         let next = ChatViewController(session: session, accountId: accountId, chatId: chatId, item: item, messageId: messageId)
+        next.onCall = { [weak self, weak next] video in
+            guard let store = next?.store, CallManager.canCall(store.chat, peer: store.peer), let chat = store.chat else {
+                return
+            }
+            self?.startCall(in: chat, video: video)
+        }
         installInfo(in: next)
         next.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
         next.onDeleted = { [weak self] in self?.chatWasDeleted($0) }

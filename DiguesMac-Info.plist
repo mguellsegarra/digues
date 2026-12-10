@@ -4,6 +4,10 @@
 <dict>
 	<!-- Merged with the generated Info.plist (INFOPLIST_KEY_* build settings). Kept outside DiguesMac/ so the
 	     synchronized group doesn't copy it as a resource. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Digues uses the camera to take photos and videos, scan QR codes, and make video calls.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Digues uses the microphone to record voice messages and make calls.</string>
 	<key>NSLocationUsageDescription</key>
 	<string>Digues uses your location when you send it or share it live in a chat.</string>
 	<key>CFBundleURLTypes</key>

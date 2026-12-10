@@ -96,6 +96,10 @@ final class FakeChatCore: CoreClient {
         let call = await checkpoint(method)
         let json: String
         switch method {
+        case "place_outgoing_call":
+            try Task.checkCancellation()
+            json = "42"
+        case "end_call": json = "null"
         case "get_full_chat_by_id":
             let type = singleContactId == nil ? "Group" : "Single"
             let contacts = singleContactId.map(String.init) ?? ""

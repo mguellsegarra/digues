@@ -25,21 +25,6 @@ extension WallpaperImage {
     }
 }
 
-extension PowerSaving {
-    func update() {
-        if batteryObserver == nil {
-            batteryObserver = NotificationCenter.default.addObserver(
-                forName: .NSProcessInfoPowerStateDidChange, object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.update() }
-            }
-        }
-        let active = threshold >= 100 || (threshold > 0 && ProcessInfo.processInfo.isLowPowerModeEnabled)
-        if active != isActive { isActive = active }
-    }
-}
-
 @MainActor
 final class ChatWallpaperView: NSView {
     private static let blurredPhotos = NSCache<CGImage, CGImage>()

@@ -11,9 +11,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.applicationIconImage = MacAppIcon.image(for: MacAppIcon.selected())
         NSApp.mainMenu = MainMenu.make()
         let controller = MainWindowController(model: model)
         windowController = controller
+        MacChatAppearance.shared.start()
 
         model.onActivateForNotification = { [weak self] in
             guard let self, !Snapshot.isEnabled else { return }
@@ -28,7 +30,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             Snapshot.run(controller)
         } else {
             // AppModel leaves the network alone until a phase is known, so report the first one here.
-            model.scenePhaseChanged(NSApp.isActive ? .active : .inactive)
+            PowerSaving.shared.onBackgroundUpdatesChange = { [weak self] in self?.syncActivity(active: NSApp.isActive) }
+            syncActivity(active: NSApp.isActive)
             controller.showWindow(nil)
         }
         Task { await model.start() }
@@ -36,12 +39,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     func applicationDidBecomeActive(_ notification: Notification) {
         guard !Snapshot.isEnabled else { return }
+        MacPrivacyCover.hide()
         model.scenePhaseChanged(.active)
     }
 
     func applicationDidResignActive(_ notification: Notification) {
         guard !Snapshot.isEnabled else { return }
-        model.scenePhaseChanged(.inactive)
+        MacPrivacyCover.show()
+        syncActivity(active: false)
+    }
+
+    private func syncActivity(active: Bool) {
+        model.scenePhaseChanged(active ? .active : PowerSaving.shared.allows(.backgroundUpdates) ? .inactive : .background)
     }
 
     /// Closing the window keeps the network and notifications running; the Dock icon brings it back.
@@ -66,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         guard !Snapshot.isEnabled else { return .terminateNow }
         Task { @MainActor in
             let canQuit = await Self.canQuit(confirmDiscard: confirmDiscardOnQuit)
+            if canQuit { await model.calls.endBeforeQuitting() }
             sender.reply(toApplicationShouldTerminate: canQuit)
         }
         return .terminateLater

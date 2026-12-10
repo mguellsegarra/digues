@@ -7,6 +7,7 @@ final class AppearanceSettingsViewController: NSViewController {
     private let power = PowerSaving.shared
     private let grid = NSGridView()
     private let themes = NSSegmentedControl()
+    private let icons = NSPopUpButton()
     private let accent = NSPopUpButton()
     private let night = NSPopUpButton()
     private var modes: [AutoNightMode] = []
@@ -31,7 +32,6 @@ final class AppearanceSettingsViewController: NSViewController {
     private var importing: Task<Void, Never>?
 
     override func loadView() {
-        MacChatAppearance.shared.start()
         preferredContentSize = NSSize(width: 580, height: 400)
         let root = AppearanceSettingsView(frame: CGRect(origin: .zero, size: preferredContentSize))
         root.changed = { [weak self] in if self?.isViewLoaded == true { self?.sync() } }
@@ -48,6 +48,14 @@ final class AppearanceSettingsViewController: NSViewController {
         themes.target = self
         themes.action = #selector(pickTheme)
         addRow(String(localized: "Theme"), themes)
+        for icon in AppIconChoice.allCases {
+            icons.addItem(withTitle: String(localized: icon.title))
+            let image = MacAppIcon.image(for: icon) ?? NSImage(named: NSImage.applicationIconName)?.copy() as? NSImage
+            image?.size = NSSize(width: 24, height: 24)
+            icons.lastItem?.image = image
+        }
+        addPopup(icons, #selector(pickIcon))
+        addRow(String(localized: "App Icon"), icons)
         accent.addItem(withTitle: String(localized: "Default"))
         accent.target = self
         accent.action = #selector(pickAccent)
@@ -103,6 +111,11 @@ final class AppearanceSettingsViewController: NSViewController {
         let mediaRow = addRow(String(localized: "Media"), media)
         mediaRow.topPadding = 8
         mediaRow.yPlacement = .top
+        addRow(
+            String(localized: "Tab Bar"),
+            SettingsToggle(String(localized: "Contacts Tab"), on: SidebarTabBar.showsContacts) {
+                UserDefaults.standard.set($0, forKey: SidebarTabBar.showsContactsKey)
+            })
         grid.column(at: 0).xPlacement = .trailing
         grid.column(at: 1).xPlacement = .leading
         NSLayoutConstraint.activate([
@@ -147,8 +160,13 @@ final class AppearanceSettingsViewController: NSViewController {
     override func viewDidAppear() { super.viewDidAppear(); sync() }
 
     private func sync() {
+        icons.selectItem(at: AppIconChoice.allCases.firstIndex(of: MacAppIcon.selected()) ?? 0)
         let selected = preset
         let key = store.settings.themeKey(selected)
+        let tint = store.macPalette(isDark: isDark)?.accent ?? NSColor(store.theme(selected).accent)
+        themes.selectedSegmentBezelColor = tint
+        for slider in [size, radius, threshold] { slider.trackFillColor = tint }
+        for check in [emoji, edges, blur, dim] + features.map(\.1) { check.contentTintColor = tint }
         themes.selectedSegment = DiguesThemePreset.allCases.firstIndex(of: selected) ?? 0
         while accent.numberOfItems > 1 { accent.removeItem(at: accent.numberOfItems - 1) }
         for choice in AccentChoice.all {
@@ -190,9 +208,14 @@ final class AppearanceSettingsViewController: NSViewController {
     @objc private func pickTheme() {
         let all = DiguesThemePreset.allCases
         if all.indices.contains(themes.selectedSegment) {
-            store.settings.select(all[themes.selectedSegment], currentlyDark: isDark)
+            store.selectMacPreset(all[themes.selectedSegment], currentlyDark: isDark)
         }
     }
+    @objc private func pickIcon() {
+        let choices = AppIconChoice.allCases
+        if choices.indices.contains(icons.indexOfSelectedItem) { MacAppIcon.select(choices[icons.indexOfSelectedItem]) }
+    }
+
     @objc private func pickAccent() {
         let index = accent.indexOfSelectedItem - 1
         let selected = preset

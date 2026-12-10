@@ -46,6 +46,37 @@ struct ChatRowLayoutTests {
                 == CGRect(x: 10, y: 6, width: pane - 20, height: 20))
     }
 
+    @Test func addingMyReactionPopsItsChipOnlyWhenMotionIsEnabled() throws {
+        func layout(own: Bool) throws -> ChatRowLayout {
+            let reaction: [String: Any] = ["emoji": "👍", "count": own ? 2 : 1, "isFromSelf": own]
+            let message = try ChatHistoryFixture.message(10, fields: ["reactions": ["reactions": [reaction]]])
+            let item = HistoryItem.message(
+                message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: 10)
+            return ChatRowLayout(entry: .item(item), width: 300, style: ChatRowStyle(), options: ChatRowOptions())
+        }
+        let rect = CGRect(x: 0, y: 0, width: 420, height: 100)
+        let window = NSWindow(contentRect: rect, styleMask: [], backing: .buffered, defer: true)
+        let cell = ChatRowView(frame: rect)
+        window.contentView = cell
+        cell.show(try layout(own: false))
+        func poppingChip() -> CALayer? {
+            cell.layer?.sublayers?.first { $0.animation(forKey: "reactionPop") != nil }
+        }
+        #expect(poppingChip() == nil)
+        let selected = try layout(own: true)
+        cell.show(selected)
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(poppingChip() == nil)
+        } else {
+            let chip = try #require(poppingChip())
+            let target = try #require(selected.targets.first { $0.ownReaction == "👍" })
+            let origin = selected.origin(in: rect.width)
+            #expect(chip.frame == target.rect.offsetBy(dx: origin.x, dy: origin.y))
+            cell.show(selected)
+            #expect(poppingChip() === chip)
+        }
+    }
+
     @Test(arguments: [false, true])
     func reactionCapsulesWrapAndOnlyTheOwnReactionUsesTheFilledColor(outgoing: Bool) throws {
         let palette = MacPalette.reference(isDark: true)

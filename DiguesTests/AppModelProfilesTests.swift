@@ -145,6 +145,17 @@ import UIKit
         #expect(model.profiles.profiles.first?.avatarPath == savedPath)
     }
 
+    @Test func aDeviceOfferReservesItsProfileAndReleasesItOnFailure() async throws {
+        let (model, ids, _) = try await makeModel(["anna", "work"])
+        func offer() async throws {
+            await #expect(throws: OnboardingError.self) { try await model.switchAccount(to: ids[1]) }
+            throw CancellationError()
+        }
+        await #expect(throws: CancellationError.self) { try await model.withDeviceLink(accountId: ids[0], offer) }
+        try await model.switchAccount(to: ids[1])
+        #expect(shown(model) == ids[1])
+    }
+
     @Test func exportingAndImportingABackupRestoresTheProfile() async throws {
         let (model, ids, _) = try await makeModel(["anna"])
         let exportDir = root.appending(path: "backup-export")

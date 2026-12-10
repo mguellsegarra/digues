@@ -126,19 +126,6 @@ final class MessageSpeech {
     nonisolated static func rate(_ speed: Double) -> Float {
         Float(Double(AVSpeechUtteranceDefaultSpeechRate) + 0.18 * (speed - 1))
     }
-
-    /// Markers removed and spoilers left out, as the bubble shows them; empty when nothing is left to read.
-    /// shortcut: also drops "⠿" the sender typed, accepted since nobody writes it.
-    nonisolated static func spokenText(_ text: String) -> String {
-        MessageMarkup.preview(text).replacing(#/⠿+/#, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// nil (the system voice) when the guess is weak: short replies like "ok" read as Polish.
-    nonisolated static func language(of text: String) -> NLLanguage? {
-        let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(text.prefix(500)))
-        return recognizer.languageHypotheses(withMaximum: 1).first { $0.value >= 0.6 }?.key
-    }
 }
 
 /// Forwards one utterance's callbacks, tagged with the generation it was started in.

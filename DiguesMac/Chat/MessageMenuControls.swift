@@ -12,6 +12,8 @@ struct MessageMenuAction {
 final class MessageMenuSurface: NSView {
     override var isFlipped: Bool { true }
 
+    static let menuRadius: CGFloat = 14
+
     init(radius: CGFloat) {
         super.init(frame: .zero)
         wantsLayer = true

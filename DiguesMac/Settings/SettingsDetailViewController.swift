@@ -38,7 +38,8 @@ final class SettingsDetailViewController: NSViewController {
         view = root
     }
 
-    func select(_ section: SettingsSection) {
+    func select(_ section: SettingsSection, option: String? = nil) {
+        defer { if let option { reveal(option) } }
         if self.section == section {
             guard stack.count > 1, let root = stack.first else { return }
             stack = [root]
@@ -47,6 +48,26 @@ final class SettingsDetailViewController: NSViewController {
         }
         let page: NSViewController
         switch section {
+        case .linkDevice:
+            if let client = model.client, case .ready(let id) = model.phase, model.calls.call == nil {
+                page = QRCodeSheetController(client: client, accountId: id, mode: .linkDevice(model), embedded: true)
+            } else {
+                let info = NSViewController()
+                let form = SettingsForm()
+                form.note(
+                    model.calls.call != nil
+                        ? String(localized: "Finish the call before changing profiles.")
+                        : String(localized: "Create or sign in to a profile first."))
+                info.view = form.page()
+                page = info
+            }
+        case .backup: page = BackupSettingsViewController(model: model)
+        case .media: page = GeneralSettingsViewController(.media, model: model)
+        case .storage: page = GeneralSettingsViewController(.storage, model: model)
+        case .advanced: page = GeneralSettingsViewController(.advanced, model: model)
+        case .power: page = GeneralSettingsViewController(.power, model: model)
+        case .language: page = GeneralSettingsViewController(.language, model: model)
+        case .stickers: page = StickerSettingsViewController()
         case .profile: page = ProfileSettingsViewController(model: model)
         case .profiles: page = ProfilesSettingsViewController(model: model)
         case .relays: page = RelaysSettingsViewController(model: model)
@@ -59,6 +80,29 @@ final class SettingsDetailViewController: NSViewController {
         page.title = section.title
         stack = [page]
         display(page)
+    }
+
+    private func reveal(_ option: String) {
+        guard let page = stack.last else { return }
+        func find(_ candidate: NSView) -> NSView? {
+            guard !candidate.isHidden else { return nil }
+            if candidate.accessibilityLabel() == option || candidate.toolTip == option { return candidate }
+            if let button = candidate as? NSButton, button.title == option { return button }
+            if let field = candidate as? NSTextField,
+                field.placeholderString == option || (!field.isEditable && field.stringValue == option)
+            {
+                return field
+            }
+            for child in candidate.subviews {
+                if let match = find(child) { return match }
+            }
+            return nil
+        }
+        page.view.layoutSubtreeIfNeeded()
+        guard let target = find(page.view) else { return }
+        target.scrollToVisible(target.bounds.insetBy(dx: -8, dy: -12))
+        if target.acceptsFirstResponder { view.window?.makeFirstResponder(target) }
+        NSAccessibility.post(element: target, notification: .focusedUIElementChanged)
     }
 
     func push(_ page: NSViewController, title: String) {
@@ -76,7 +120,7 @@ final class SettingsDetailViewController: NSViewController {
     private func display(_ page: NSViewController, slideFrom direction: CATransitionSubtype? = nil) {
         _ = view
         scroll.layer?.removeAnimation(forKey: "settingsPage")
-        if let direction, view.window != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if let direction, view.window != nil, !PowerSaving.reducesMotion {
             let transition = CATransition()
             transition.type = .push
             transition.subtype = direction

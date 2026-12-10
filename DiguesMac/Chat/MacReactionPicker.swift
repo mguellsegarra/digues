@@ -11,7 +11,7 @@ final class MacReactionPicker: NSView, NSCollectionViewDataSource, NSSearchField
     private let scroll = NSScrollView()
     private let grid = NSCollectionView()
     private let flow = NSCollectionViewFlowLayout()
-    private let reactions: MessageMenuReactions
+    private let reactions: MessageMenuReactions?
     private let choose: (String) -> Void
     private var emoji: [String] = []
     private var cursor: Int? {
@@ -23,7 +23,7 @@ final class MacReactionPicker: NSView, NSCollectionViewDataSource, NSSearchField
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
 
-    init(reactions: MessageMenuReactions, choose: @escaping (String) -> Void) {
+    init(reactions: MessageMenuReactions? = nil, choose: @escaping (String) -> Void) {
         self.reactions = reactions
         self.choose = choose
         super.init(frame: .zero)
@@ -111,7 +111,7 @@ final class MacReactionPicker: NSView, NSCollectionViewDataSource, NSSearchField
         guard let cell = item as? ReactionItem else { return item }
         let value = emoji[path.item]
         cell.button.title = value
-        cell.button.isMarked = reactions.isOwn(value)
+        cell.button.isMarked = reactions?.isOwn(value) == true
         cell.button.isCurrent = cursor == path.item
         cell.button.setAccessibilityLabel(value)
         cell.button.setAccessibilityValue(cell.button.isMarked ? 1 : 0)

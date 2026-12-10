@@ -1,6 +1,108 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSCameraUsageDescription" : {
+      "comment" : "Shown when macOS asks for permission",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir la càmera per fer fotos, gravar vídeos, escanejar codis QR i fer videotrucades."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet die Kamera, um Fotos und Videos aufzunehmen, QR-Codes zu scannen und Videoanrufe zu führen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses the camera to take photos and videos, scan QR codes, and make video calls."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la cámara para hacer fotos, grabar vídeos, escanear códigos QR y hacer videollamadas."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek kamera erabiltzen du argazkiak ateratzeko, bideoak grabatzeko, QR kodeak eskaneatzeko eta bideo-deiak egiteko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise la caméra pour prendre des photos, filmer, scanner des codes QR et passer des appels vidéo."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a cámara para facer fotos, gravar vídeos, escanear códigos QR e facer videochamadas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la fotocamera per scattare foto, registrare video, scansionare codici QR e fare videochiamate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは写真やビデオの撮影、QRコードのスキャン、ビデオ通話にカメラを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 사진과 동영상 촬영, QR 코드 스캔, 영상 통화에 카메라를 사용합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues use era camèra entà hèr fòtos, enregistrar vidèos, escanejar còdis QR e hèr telefonades de vidèo."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a câmara para tirar fotografias, gravar vídeos, ler códigos QR e fazer videochamadas."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește camera pentru a face fotografii, a filma, a scana coduri QR și a efectua apeluri video."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует камеру для съёмки фото и видео, сканирования QR-кодов и видеозвонков."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує камеру, щоб робити фото, записувати відео, сканувати QR-коди й здійснювати відеодзвінки."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 使用相机拍照、录像、扫描二维码和进行视频通话。"
+          }
+        }
+      }
+    },
     "NSLocationUsageDescription" : {
       "comment" : "Shown when macOS asks for location access",
       "extractionState" : "manual",
@@ -99,6 +201,108 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你在聊天中发送位置或共享实时位置时，Digues 会使用你的位置信息。"
+          }
+        }
+      }
+    },
+    "NSMicrophoneUsageDescription" : {
+      "comment" : "Shown when macOS asks for permission",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir el micròfon per gravar missatges de veu i fer trucades."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet das Mikrofon, um Sprachnachrichten aufzunehmen und zu telefonieren."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses the microphone to record voice messages and for calls."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa el micrófono para grabar mensajes de voz y para las llamadas."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek mikrofonoa erabiltzen du ahots-mezuak grabatzeko eta deietarako."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise le micro pour enregistrer les messages vocaux et pour les appels."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa o micrófono para gravar mensaxes de voz e para as chamadas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa il microfono per registrare messaggi vocali e per le chiamate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesはボイスメッセージの録音と通話にマイクを使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 음성 메시지를 녹음하거나 통화할 때 마이크를 사용합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues use eth microfòn entà enregistrar messatges de votz e entàs telefonades."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa o microfone para gravar mensagens de voz e para as chamadas."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește microfonul pentru a înregistra mesaje vocale și pentru apeluri."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует микрофон для записи голосовых сообщений и для звонков."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує мікрофон для запису голосових повідомлень і для дзвінків."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 使用麦克风录制语音消息和进行通话。"
           }
         }
       }

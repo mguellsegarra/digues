@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 enum ChatAttachmentSource: Sendable {
     case file(URL)
+    case capturedMovie(CapturedMovie)
     case image(Data, extension: String)
 
     enum Mode: Sendable { case media, file }
@@ -14,7 +15,7 @@ enum ChatAttachmentSource: Sendable {
         case .file(let url):
             guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
             return type.conforms(to: .image) || type.conforms(to: .movie)
-        case .image: return true
+        case .image, .capturedMovie: return true
         }
     }
 
@@ -47,38 +48,10 @@ enum ChatAttachmentSource: Sendable {
                     let url: URL, kind: String
                     switch source {
                     case .file(let picked):
-                        let scoped = picked.startAccessingSecurityScopedResource()
-                        defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
-                        let original = picked.resolvingSymlinksInPath()
-                        guard !isOwn(original, blobDirectory: blobDirectory) else { throw CocoaError(.fileReadNoPermission) }
-                        guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                            throw CocoaError(.fileReadUnsupportedScheme)
-                        }
-                        let type = UTType(filenameExtension: picked.pathExtension)
-                        let target = directory.appending(path: picked.lastPathComponent)
-                        if mode == .media, type?.conforms(to: .movie) == true {
-                            url = target.deletingPathExtension().appendingPathExtension("mp4")
-                            try await VideoCompressor.compress(AVURLAsset(url: original), to: url)
-                            kind = "Video"
-                        } else if mode == .media, type?.conforms(to: .image) == true, type != .gif, type != .jpeg {
-                            let image = CGImageSourceCreateWithURL(original as CFURL, nil)
-                            url = try writePhoto(image, to: target)
-                            kind = "Image"
-                        } else {
-                            try FileManager.default.copyItem(at: original, to: target)
-                            url = target
-                            if mode == .file {
-                                kind = "File"
-                            } else if type == .gif {
-                                kind = "Gif"
-                            } else if type == .jpeg {
-                                kind = "Image"
-                            } else if type?.conforms(to: .audio) == true {
-                                kind = "Audio"
-                            } else {
-                                kind = "File"
-                            }
-                        }
+                        (url, kind) = try await stageFile(picked, mode: mode, directory: directory, blobDirectory: blobDirectory)
+                    case .capturedMovie(let recording):
+                        defer { withExtendedLifetime(recording) {} }
+                        (url, kind) = try await stageFile(recording.url, mode: mode, directory: directory, blobDirectory: nil)
                     case .image(let data, let ext):
                         let target = directory.appending(path: "Image." + ext)
                         if mode == .media {
@@ -102,6 +75,45 @@ enum ChatAttachmentSource: Sendable {
             await discard(items)
             throw error
         }
+    }
+
+    @concurrent private static func stageFile(_ picked: URL, mode: Mode, directory: URL, blobDirectory: URL?) async throws -> (
+        URL, String
+    ) {
+        let url: URL, kind: String
+        let scoped = picked.startAccessingSecurityScopedResource()
+        defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
+        let original = picked.resolvingSymlinksInPath()
+        guard !isOwn(original, blobDirectory: blobDirectory) else { throw CocoaError(.fileReadNoPermission) }
+        guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+            throw CocoaError(.fileReadUnsupportedScheme)
+        }
+        let type = UTType(filenameExtension: picked.pathExtension)
+        let target = directory.appending(path: picked.lastPathComponent)
+        if mode == .media, type?.conforms(to: .movie) == true {
+            url = target.deletingPathExtension().appendingPathExtension("mp4")
+            try await VideoCompressor.compress(AVURLAsset(url: original), to: url)
+            kind = "Video"
+        } else if mode == .media, type?.conforms(to: .image) == true, type != .gif, type != .jpeg {
+            let image = CGImageSourceCreateWithURL(original as CFURL, nil)
+            url = try writePhoto(image, to: target)
+            kind = "Image"
+        } else {
+            try FileManager.default.copyItem(at: original, to: target)
+            url = target
+            if mode == .file {
+                kind = "File"
+            } else if type == .gif {
+                kind = "Gif"
+            } else if type == .jpeg {
+                kind = "Image"
+            } else if type?.conforms(to: .audio) == true {
+                kind = "Audio"
+            } else {
+                kind = "File"
+            }
+        }
+        return (url, kind)
     }
 
     /// A file inside Digues' own container (profiles, keys) is refused, so a pasted path can't make the user send their

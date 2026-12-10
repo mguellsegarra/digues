@@ -77,7 +77,7 @@ final class ChatComposerAccessoryView: NSView {
             (fragment ?? (message.text.isEmpty ? Self.kind(of: message) : MessageMarkup.preview(message.text)))
             .replacingOccurrences(of: "\n", with: " ")
         let label = editing ? String(localized: "Cancel editing") : String(localized: "Cancel reply")
-        dismiss.toolTip = label
+        dismiss.toolTip = editing ? shortcutTip(label, "⎋") : label
         dismiss.setAccessibilityLabel(label)
         let context = editing ? header.stringValue : String(localized: "Reply to \(name)")
         jump.setAccessibilityValue([context, body.stringValue].joined(separator: "\n"))

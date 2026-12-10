@@ -12,6 +12,9 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
     private var store: RelaysStore?
     private var boundAccountId: Int?
 
+    private var events: EventDispatcher?
+    private var eventToken: UUID?
+
     private let activeTable = NSTableView()
     private let removeButton = NSButton()
     private let customField = NSTextField()
@@ -31,6 +34,7 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
     isolated deinit {
         phaseLoop?.cancel()
         storeLoop?.cancel()
+        if let eventToken { events?.unregister(eventToken) }
     }
 
     override func loadView() {
@@ -39,7 +43,7 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
         let currentHeading = NSTextField(labelWithString: String(localized: "Active Relays"))
         currentHeading.font = .systemFont(ofSize: 13, weight: .semibold)
 
-        configureTable(activeTable, identifier: "activeRelay", rowHeight: 30)
+        configureTable(activeTable, identifier: "activeRelay", rowHeight: 44)
         let activeScroll = OverlayScrollView()
         activeScroll.documentView = activeTable
         activeScroll.hasVerticalScroller = true
@@ -153,6 +157,9 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
         guard id != boundAccountId else { return }
         storeLoop?.cancel()
         storeLoop = nil
+        if let eventToken { events?.unregister(eventToken) }
+        events = model.session?.macEvents
+        eventToken = nil
         boundAccountId = id
         guard let id, let client = model.client else {
             store = nil
@@ -160,13 +167,18 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
             return
         }
         let next = RelaysStore(client: client, accountId: id)
+        eventToken = events?.register { [weak next] event in
+            if (event.contextId == id && event.kind == .connectivityChanged) || event.kind == .overflow {
+                Task { await next?.reload() }
+            }
+        }
         store = next
         storeLoop = ObservationLoop { [weak self] in self?.applyStore() }
         Task { await next.reload() }
     }
 
     private func applyStore() {
-        _ = (store?.transports, store?.discovered, store?.discovery, store?.busyDomain, store?.error)
+        _ = (store?.transports, store?.statuses, store?.discovered, store?.discovery, store?.busyDomain, store?.error)
         activeTable.reloadData()
         candidatesTable.reloadData()
         discoverButton.title = store?.discovery.title ?? String(localized: "Discover from Contacts")
@@ -207,12 +219,21 @@ final class RelaysSettingsViewController: NSViewController, NSTableViewDataSourc
             let label = NSTextField(labelWithString: addresses[row])
             label.font = MacTypography.body
             label.lineBreakMode = .byTruncatingMiddle
-            label.translatesAutoresizingMaskIntoConstraints = false
-            cell.addSubview(label)
+            let status = store?.statuses[addresses[row]]
+            let detail = NSTextField(labelWithString: status?.detail ?? "")
+            detail.font = .preferredFont(forTextStyle: .caption1)
+            detail.textColor = .secondaryLabelColor
+            detail.isHidden = detail.stringValue.isEmpty
+            let labels = NSStackView(views: [label, detail])
+            labels.orientation = .vertical
+            labels.alignment = .leading
+            labels.spacing = 2
+            labels.translatesAutoresizingMaskIntoConstraints = false
+            cell.addSubview(labels)
             NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
-                label.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
-                label.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
+                labels.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 8),
+                labels.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -8),
+                labels.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
             ])
             return cell
         }

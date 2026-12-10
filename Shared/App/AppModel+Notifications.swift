@@ -21,7 +21,8 @@ extension AppModel {
                 identifier: Self.replyActionId, title: String(localized: "Reply"), options: [],
                 textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
             UNUserNotificationCenter.current().setNotificationCategories([
-                UNNotificationCategory(identifier: Self.replyCategoryId, actions: [reply], intentIdentifiers: [])
+                UNNotificationCategory(identifier: Self.replyCategoryId, actions: [reply], intentIdentifiers: []),
+                CallManager.category,
             ])
         #endif
         // Asks once; later calls return the stored answer.
@@ -240,6 +241,17 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping @Sendable () -> Void
     ) {
+        #if os(macOS)
+            if response.notification.request.content.categoryIdentifier == CallManager.categoryID {
+                let id = response.notification.request.identifier
+                let action = response.actionIdentifier
+                Task { @MainActor in
+                    model?.calls.respond(to: id, action: action)
+                    completionHandler()
+                }
+                return
+            }
+        #endif
         let info = response.notification.request.content.userInfo
         let accountId = info["accountId"] as? Int
         let chatId = info["chatId"] as? Int

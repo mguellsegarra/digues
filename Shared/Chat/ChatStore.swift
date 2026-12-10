@@ -441,8 +441,8 @@ final class ChatStore {
 
     /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.
     /// Stickers received or sent in any chat of this profile, newest first, one per file; empty when core can't say.
-    func stickersInChats(limit: Int = 60) async -> [String] {
-        let params: [any Encodable & Sendable] = [accountId, nil as Int?, "Sticker", nil as String?, nil as String?]
+    func stickersInChats(chatId: Int? = nil, limit: Int = 60) async -> [String] {
+        let params: [any Encodable & Sendable] = [accountId, chatId, "Sticker", nil as String?, nil as String?]
         guard let ids = try? await client.request("get_chat_media", params, as: [Int].self), !ids.isEmpty else { return [] }
         // Core keeps one blob per content, so repeats of a sticker share a file.
         let newest = Array(ids.suffix(limit * 2).reversed())

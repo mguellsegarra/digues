@@ -34,6 +34,13 @@ final class MacChatAppearance: NSObject {
         if store.settings != next { store.settings = next }
         let name: NSAppearance.Name? = next.followsSystem ? nil : next.fixedTheme.isDark ? .darkAqua : .aqua
         if NSApp.appearance?.name != name { NSApp.appearance = name.flatMap(NSAppearance.init(named:)) }
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let background: NSColor =
+            store.macPalette(isDark: dark) == nil
+            ? NSColor(store.theme(isDark: dark).list.blocksBackground) : .windowBackgroundColor
+        for window in NSApp.windows where window is DiguesWindow && window.backgroundColor != background {
+            window.backgroundColor = background
+        }
         let seconds: TimeInterval?
         switch next.nightRule?.trigger {
         case .schedule:

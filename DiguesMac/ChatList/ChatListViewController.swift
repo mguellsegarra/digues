@@ -698,7 +698,9 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     "get_contacts_by_ids", [accountId, Array(missing)],
                     as: [Int: PeerContact].self)) ?? [:]
         }
-        return QuickSwitcher(home: store, archive: archive, contacts: contactsStore, directPeers: peers, select: select)
+        let switcher = QuickSwitcher(home: store, archive: archive, contacts: contactsStore, directPeers: peers, select: select)
+        switcher.colors = tableView.colors
+        return switcher
     }
 
     private func prepareArchive() -> ChatListStore {

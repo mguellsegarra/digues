@@ -16,6 +16,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
 
     private let codeField = NSTextField()
     private let linkButton = NSButton()
+    private lazy var backup = Self.link(String(localized: "Choose Backup File"), target: self, action: #selector(restoreBackup))
     private let linkProgress = NSProgressIndicator()
     private let linkError = NSTextField(wrappingLabelWithString: "")
 
@@ -131,7 +132,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         Self.primary(linkButton, String(localized: "Link This Device"), target: self, action: #selector(link))
         let back = Self.link(String(localized: "Back"), target: self, action: #selector(showCreate))
 
-        for view in [title, list, codeField, sources, footer, linkButton, linkProgress, linkError, back] {
+        for view in [title, list, codeField, sources, footer, linkButton, linkProgress, linkError, backup, back] {
             linkPane.addArrangedSubview(view)
         }
         linkPane.setCustomSpacing(20, after: title)
@@ -142,6 +143,13 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
     }
 
     // MARK: Actions
+
+    @objc private func restoreBackup() {
+        guard task == nil, let window = view.window else { return }
+        run(progress: linkProgress, error: linkError) { model in
+            try await BackupSettingsViewController.chooseBackup(in: window, model: model)
+        }
+    }
 
     @objc private func showLink() { show(link: true) }
     @objc private func showCreate() { show(link: false) }
@@ -161,6 +169,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         let idle = task == nil && !model.isSettingUp
         createButton.isEnabled = idle && !name.isEmpty
         linkButton.isEnabled = idle && !code.isEmpty
+        backup.isEnabled = idle
         linkButton.title =
             task != nil && !linkPane.isHidden ? String(localized: "Transferring…") : String(localized: "Link This Device")
     }

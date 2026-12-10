@@ -62,6 +62,7 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
     private var loop: ObservationLoop?
     private var opening: Task<Void, Never>?
     private var rows: [SwitchCandidate] = []
+    var colors = SidebarColors.initial
     private var chats: [Int: ChatListItem] = [:]
     private var people: [Int: PeerContact] = [:]
 
@@ -79,14 +80,40 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
 
     required init?(coder: NSCoder) { nil }
 
+    func present(in parent: NSWindow) {
+        // A sheet gets the system's square sheet background; a borderless child window shows only the rounded surface.
+        guard parent.childWindows?.contains(where: { $0 is SwitcherPanel }) != true else { return }
+        let panel = SwitcherPanel(contentRect: view.bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.appearance = parent.effectiveAppearance
+        panel.contentViewController = self
+        panel.onResign = { [weak self] in self?.close() }
+        let frame = parent.frame
+        panel.setFrameOrigin(
+            NSPoint(x: frame.midX - panel.frame.width / 2, y: frame.maxY - frame.height / 4 - panel.frame.height))
+        parent.addChildWindow(panel, ordered: .above)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    private func close() {
+        guard let panel = view.window else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+    }
+
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 348))
-        field.frame = NSRect(x: 16, y: 300, width: 408, height: 32)
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 472, height: 380))
+        let surface = MessageMenuSurface(radius: MessageMenuSurface.menuRadius)
+        surface.frame = root.bounds.insetBy(dx: 16, dy: 16)
+        root.addSubview(surface)
+        field.frame = NSRect(x: 16, y: 16, width: 408, height: 32)
         field.controlSize = .large
         field.placeholderString = String(localized: "Chats and Contacts")
         field.setAccessibilityLabel(String(localized: "Jump to Chat"))
         field.delegate = self
-        let scroll = NSScrollView(frame: NSRect(x: 8, y: 8, width: 424, height: 284))
+        let scroll = NSScrollView(frame: NSRect(x: 8, y: 56, width: 424, height: 284))
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
@@ -109,7 +136,7 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
         empty.alignment = .center
         empty.textColor = .secondaryLabelColor
         empty.frame = CGRect(x: 16, y: scroll.frame.midY - 10, width: 408, height: 20)
-        for child in [field, scroll, empty] { root.addSubview(child) }
+        for child in [field, scroll, empty] { surface.addSubview(child) }
         view = root
         loop = ObservationLoop { [weak self] in self?.reload() }
     }
@@ -157,13 +184,13 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
         case #selector(moveUp(_:)): highlight(table.selectedRow - 1)
         case #selector(moveDown(_:)): highlight(table.selectedRow + 1)
         case #selector(insertNewline(_:)): choose()
-        case #selector(cancelOperation(_:)): dismiss(nil)
+        case #selector(cancelOperation(_:)): close()
         default: return false
         }
         return true
     }
 
-    override func cancelOperation(_ sender: Any?) { dismiss(nil) }
+    override func cancelOperation(_ sender: Any?) { close() }
 
     private func highlight(_ index: Int) {
         guard !rows.isEmpty else { return }
@@ -177,7 +204,7 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
         opening?.cancel()
         switch rows[table.selectedRow].destination {
         case .chat(let id):
-            dismiss(nil)
+            close()
             select(id)
         case .contact(let id):
             guard let peer = people[id] else { return }
@@ -185,7 +212,7 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
                 do {
                     let chat = try await contacts.chatId(for: peer)
                     guard !Task.isCancelled, let self else { return }
-                    dismiss(nil)
+                    close()
                     select(chat)
                 } catch {
                     if !Task.isCancelled { self?.presentError(error) }
@@ -201,6 +228,7 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
         let cell =
             tableView.makeView(withIdentifier: SearchPeerCellView.identifier, owner: self) as? SearchPeerCellView
             ?? SearchPeerCellView()
+        cell.colors = colors
         switch row.destination {
         case .chat(let id):
             if let chat = chats[id] { cell.configure(chat: chat, subtitle: row.address) }
@@ -208,5 +236,17 @@ final class QuickSwitcher: NSViewController, NSSearchFieldDelegate, NSTableViewD
             if let peer = people[id] { cell.configure(contact: peer) }
         }
         return cell
+    }
+}
+
+@MainActor
+private final class SwitcherPanel: NSPanel {
+    var onResign: (() -> Void)?
+    override var canBecomeKey: Bool { true }
+
+    override func resignKey() {
+        super.resignKey()
+        // Clicking elsewhere in the app closes it; an inactive app (offscreen snapshot) never keeps a key window.
+        if NSApp.isActive { onResign?() }
     }
 }

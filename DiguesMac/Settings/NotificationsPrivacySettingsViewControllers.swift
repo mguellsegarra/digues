@@ -156,7 +156,7 @@ final class NotificationsSettingsViewController: NSViewController {
 // MARK: - Privacy Settings Tab
 
 @MainActor
-final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate {
+final class PrivacySettingsViewController: NSViewController {
     private let model: AppModel
     private var phaseLoop: ObservationLoop?
     private var loadTask: Task<Void, Never>?
@@ -164,8 +164,6 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     private var loadedAccountId: Int?
     /// Last successfully read core value; nil until read so a failed read is never saved back.
     private var loadedReadReceipts: Bool?
-    private var originalKlipyKey = ""
-    private var originalGiphyKey = ""
 
     private var filterDownload: Task<Void, Never>?
     private lazy var filterButton = NSButton(
@@ -176,20 +174,13 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     private let readReceiptsCheck = NSButton(checkboxWithTitle: String(localized: "Send read receipts"), target: nil, action: nil)
     private let readReceiptsNote = NSTextField(
         wrappingLabelWithString: String(localized: "Let contacts know when you have read their messages."))
-    private let linkPreviewsCheck = NSButton(checkboxWithTitle: String(localized: "Link Previews"), target: nil, action: nil)
+    private let linkPreviewsCheck = NSButton(
+        checkboxWithTitle: String(localized: "Load Missing Previews"), target: nil, action: nil)
     private let linkPreviewsNote = NSTextField(
         wrappingLabelWithString: String(
             localized:
                 "Previews are generated on this device. To build one, Digues contacts the linked website, which can see your IP address."
         ))
-    private let klipyField = NSSecureTextField()
-    private let giphyField = NSSecureTextField()
-    private let gifNote = NSTextField(
-        wrappingLabelWithString: String(
-            localized:
-                "Type @gif or @pic and a search in a chat. GIF searches go from this device to KLIPY or GIPHY, using the key you add here instead of the built-in one; picture searches go to Openverse."
-        ))
-    private let saveKeysButton = NSButton()
     private let statusLabel = NSTextField(labelWithString: "")
 
     init(model: AppModel) {
@@ -220,54 +211,43 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
         linkPreviewsNote.font = .systemFont(ofSize: 11)
         linkPreviewsNote.textColor = .secondaryLabelColor
 
-        let divider = NSBox()
-        divider.boxType = .separator
-
-        let gifHeading = NSTextField(labelWithString: String(localized: "GIF Search"))
-        gifHeading.font = .systemFont(ofSize: 13, weight: .semibold)
-
-        klipyField.placeholderString = String(localized: "Optional")
-        klipyField.delegate = self
-        giphyField.placeholderString = String(localized: "Optional")
-        giphyField.delegate = self
-
-        let grid = NSGridView(views: [
-            [formLabel(String(localized: "KLIPY API Key:")), klipyField],
-            [formLabel(String(localized: "GIPHY API Key:")), giphyField],
-        ])
-        grid.rowSpacing = 10
-        grid.columnSpacing = 12
-        grid.column(at: 0).xPlacement = .trailing
-        grid.column(at: 0).width = 110
-
-        gifNote.font = .systemFont(ofSize: 11)
-        gifNote.textColor = .secondaryLabelColor
-
-        statusLabel.font = .systemFont(ofSize: 12)
-        statusLabel.textColor = .secondaryLabelColor
-
-        saveKeysButton.title = String(localized: "Save Keys")
-        saveKeysButton.bezelStyle = .push
-        saveKeysButton.target = self
-        saveKeysButton.action = #selector(saveKeys)
-
-        let footerRow = NSStackView(views: [statusLabel, NSView(), saveKeysButton])
-        footerRow.orientation = .horizontal
-        footerRow.alignment = .centerY
-
+        let sends = SettingsToggle(
+            String(localized: "Send Link Previews"),
+            on: UserDefaults.standard.object(forKey: LinkPreviewStore.sendEnabledKey) as? Bool ?? true
+        ) { on in
+            UserDefaults.standard.set(on, forKey: LinkPreviewStore.sendEnabledKey)
+            if !on { LinkPreviewStore.cancelAll() }
+        }
+        let hidden = SettingsToggle(
+            String(localized: "Hide in App Switcher"), on: UserDefaults.standard.bool(forKey: MacPrivacyCover.key)
+        ) { on in
+            UserDefaults.standard.set(on, forKey: MacPrivacyCover.key)
+        }
+        let relay = SettingsToggle(
+            String(localized: "Always Relay Calls"), on: UserDefaults.standard.bool(forKey: "callsRelayOnly")
+        ) { on in
+            UserDefaults.standard.set(on, forKey: "callsRelayOnly")
+        }
+        let appLinks = SettingsToggle(String(localized: "Open in Apps"), on: SystemActions.opensAppLinks) {
+            UserDefaults.standard.set($0, forKey: SystemActions.appLinksKey)
+        }
+        let browser = SettingsToggle(String(localized: "In-App Browser"), on: SystemActions.opensWebLinksInApp) {
+            UserDefaults.standard.set($0, forKey: SystemActions.inAppBrowserKey)
+            appLinks.isEnabled = $0
+        }
+        appLinks.isEnabled = SystemActions.opensWebLinksInApp
         let cleanRow = NSStackView(views: [cleanLinksCheck, filterButton])
         cleanRow.spacing = 8
         let stack = NSStackView(views: [
-            readReceiptsCheck, readReceiptsNote, cleanRow, linkPreviewsCheck, linkPreviewsNote,
-            divider, gifHeading, grid, gifNote, footerRow,
+            hidden, relay, readReceiptsCheck, readReceiptsNote, sends, linkPreviewsCheck, linkPreviewsNote, cleanRow, browser,
+            appLinks, statusLabel,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
         stack.setCustomSpacing(14, after: readReceiptsNote)
         stack.setCustomSpacing(16, after: linkPreviewsNote)
-        stack.setCustomSpacing(14, after: divider)
-        stack.setCustomSpacing(12, after: gifNote)
+        stack.setCustomSpacing(16, after: cleanRow)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
 
@@ -277,10 +257,7 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -28),
             readReceiptsNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
             linkPreviewsNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            divider.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            grid.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            gifNote.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            footerRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
+
         ])
 
         view = root
@@ -291,12 +268,6 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     override func viewWillAppear() {
         super.viewWillAppear()
         reloadValues()
-    }
-
-    private func formLabel(_ text: String) -> NSTextField {
-        let label = NSTextField(labelWithString: text)
-        label.font = MacTypography.body
-        return label
     }
 
     private var activeAccountId: Int? {
@@ -313,13 +284,6 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
         cleanLinksCheck.state = UserDefaults.standard.bool(forKey: PastedLinkCleaner.preferenceKey) ? .on : .off
         filterButton.isEnabled = cleanLinksCheck.state == .on && filterDownload == nil
         linkPreviewsCheck.state = PrivacyPreferences.linkPreviewsEnabled() ? .on : .off
-        originalKlipyKey = PrivacyPreferences.klipyKey()
-        originalGiphyKey = PrivacyPreferences.giphyKey()
-        klipyField.stringValue = originalKlipyKey
-        giphyField.stringValue = originalGiphyKey
-        statusLabel.stringValue = ""
-        updateSaveKeysButton()
-
         loadTask?.cancel()
         loadedReadReceipts = nil
         readReceiptsCheck.isEnabled = false
@@ -402,38 +366,4 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
         if !on { LinkPreviewStore.cancelAll() }
     }
 
-    func controlTextDidChange(_ obj: Notification) {
-        statusLabel.stringValue = ""
-        updateSaveKeysButton()
-    }
-
-    private func updateSaveKeysButton() {
-        let changed = klipyField.stringValue != originalKlipyKey || giphyField.stringValue != originalGiphyKey
-        saveKeysButton.isEnabled = changed
-    }
-
-    @objc private func saveKeys() {
-        let newKlipy = klipyField.stringValue.trimmingCharacters(in: .whitespaces)
-        let newGiphy = giphyField.stringValue.trimmingCharacters(in: .whitespaces)
-        var saved = true
-        if klipyField.stringValue != originalKlipyKey {
-            if PrivacyPreferences.setKlipyKey(newKlipy) {
-                originalKlipyKey = newKlipy
-                klipyField.stringValue = newKlipy
-            } else {
-                saved = false
-            }
-        }
-        if giphyField.stringValue != originalGiphyKey {
-            if PrivacyPreferences.setGiphyKey(newGiphy) {
-                originalGiphyKey = newGiphy
-                giphyField.stringValue = newGiphy
-            } else {
-                saved = false
-            }
-        }
-        statusLabel.textColor = saved ? .secondaryLabelColor : .systemRed
-        statusLabel.stringValue = saved ? String(localized: "Saved") : String(localized: "Couldn't save the key to Keychain")
-        updateSaveKeysButton()
-    }
 }

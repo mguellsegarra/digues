@@ -145,7 +145,7 @@ final class SidebarHeader: NSView {
         }
         idleIcon.isHidden = search.isHidden || loading
         idleText.isHidden = search.isHidden || !search.stringValue.isEmpty
-        let animate = animated && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let animate = animated && window != nil && !PowerSaving.reducesMotion
         let alpha: CGFloat = focused && !search.isHidden ? 0 : 1
         if divider.alphaValue != alpha {
             let from = divider.layer?.presentation()?.opacity ?? Float(divider.alphaValue)

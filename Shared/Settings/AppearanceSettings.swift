@@ -30,6 +30,8 @@ struct AppearanceSettings: Codable, Hashable {
     var wallpaperGallery: [String: [ChatBackground]]?
     var messageColors: [String: [UInt32]]?
     var nightRule: NightRule?
+    /// An explicit preset replaces the desktop's initial system palette, even when its name is the default.
+    var selectedMacPresets: Set<DiguesThemePreset>?
 
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 

@@ -33,6 +33,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     var onDeleted: ((Int) -> Void)?
     let composer: ChatComposerView
     private let search: ChatSearchBar
+    var onCall: ((Bool) -> Void)? { didSet { header.onCall = onCall } }
     var onShowInfo: (() -> Void)? { didSet { header.onShowInfo = onShowInfo } }
     var selfName: () -> String? {
         get { history.selfName }

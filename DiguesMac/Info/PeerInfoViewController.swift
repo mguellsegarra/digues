@@ -18,6 +18,7 @@ final class PeerInfoViewController: NSViewController {
     private var selectedPane: PeerInfoPane?
 
     var onReady: (() -> Void)?
+    var onCall: ((ChatInfo, Bool) -> Void)?
     var onSearch: (() -> Void)?
     var onDeleted: (() -> Void)?
     var onClose: (() -> Void)?
@@ -354,6 +355,12 @@ final class PeerInfoViewController: NSViewController {
         actionsRow.addArrangedSubview(
             makeActionCard(
                 title: String(localized: "Search"), symbol: "magnifyingglass", action: #selector(searchConversation)))
+        if onCall != nil, CallManager.canCall(chat, peer: peer) {
+            actionsRow.addArrangedSubview(
+                makeActionCard(title: String(localized: "Audio"), symbol: "phone", action: #selector(startAudio)))
+            actionsRow.addArrangedSubview(
+                makeActionCard(title: String(localized: "Video"), symbol: "video", action: #selector(startVideo)))
+        }
         if !chat.isSelfTalk, !chat.isDeviceChat {
             let muteBtn = makeActionCard(
                 title: chat.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
@@ -370,6 +377,8 @@ final class PeerInfoViewController: NSViewController {
         }
     }
 
+    @objc private func startAudio() { if let chat { onCall?(chat, false) } }
+    @objc private func startVideo() { if let chat { onCall?(chat, true) } }
     @objc private func openConversation() { onOpenChat?(chatId, nil) }
     @objc private func searchConversation() { onSearch?() }
 

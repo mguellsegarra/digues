@@ -12,14 +12,36 @@ final class ChatEditor: NSTextView {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let standard = super.menu(for: event)
-        guard canFormat else { return standard }
+        guard isEditable else { return standard }
         let menu = standard?.copy() as? NSMenu ?? NSMenu()
+        if let command = dictationCommand, !menu.items.contains(where: { $0.action == command.action }) {
+            menu.addItem(.separator())
+            let item = menu.addItem(withTitle: command.title, action: #selector(dictate), keyEquivalent: "")
+            item.target = self
+        }
+        guard canFormat else { return menu }
         let format = formatMenu()
         let item = NSMenuItem(title: format.title, action: nil, keyEquivalent: "")
         item.submenu = format
         menu.insertItem(item, at: 0)
         menu.insertItem(.separator(), at: 1)
         return menu
+    }
+
+    // AppKit inserts its localized dictation command in Edit when the system supports it.
+    private var dictationCommand: NSMenuItem? {
+        NSApp.mainMenu?.item(withTitle: String(localized: "Edit"))?.submenu?.items.first {
+            $0.action.map(NSStringFromSelector)?.localizedCaseInsensitiveContains("dictation") == true
+        }
+    }
+
+    @objc private func dictate() {
+        guard isEditable, window?.makeFirstResponder(self) == true, let item = dictationCommand, let menu = item.menu else {
+            return
+        }
+        menu.update()
+        let index = menu.index(of: item)
+        if item.isEnabled, index >= 0 { menu.performActionForItem(at: index) }
     }
 
     override func keyDown(with event: NSEvent) {

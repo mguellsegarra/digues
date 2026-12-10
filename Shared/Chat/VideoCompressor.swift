@@ -3,21 +3,21 @@ import AVFoundation
 /// Default video preset (medium compression): H.264, longest side 848pt, 1600 kbps, AAC 64 kbps.
 /// AVAssetExportSession presets can't cap the bitrate, so this re-encodes with a reader and a writer.
 enum VideoCompressor {
-    static let maxSide: CGFloat = 848
-    static let videoBitrate = 1_600_000
     static let audioBitrate = 64_000
 
     enum Failure: Error { case noVideoTrack, failed }
 
     /// Fits inside `maxSide` keeping the aspect ratio, never upscaling; even sides for H.264.
-    static func outputSize(for natural: CGSize) -> CGSize {
+    static func outputSize(for natural: CGSize, quality: MediaPreferences.VideoQuality = .standard) -> CGSize {
         let longest = max(natural.width, natural.height)
-        let scale = longest > 0 ? min(1, maxSide / longest) : 1
+        let scale = longest > 0 ? min(1, quality.maxSide / longest) : 1
         func even(_ value: CGFloat) -> CGFloat { max(2, (value * scale / 2).rounded() * 2) }
         return CGSize(width: even(natural.width), height: even(natural.height))
     }
 
-    static func compress(_ asset: AVAsset, to url: URL) async throws {
+    static func compress(_ asset: AVAsset, to url: URL, quality: MediaPreferences.VideoQuality = MediaPreferences.videoQuality)
+        async throws
+    {
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { throw Failure.noVideoTrack }
         let (natural, transform, sourceRate) = try await videoTrack.load(.naturalSize, .preferredTransform, .estimatedDataRate)
         let audioTrack = try await asset.loadTracks(withMediaType: .audio).first
@@ -26,7 +26,7 @@ enum VideoCompressor {
         let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true
 
-        let size = outputSize(for: natural)
+        let size = outputSize(for: natural, quality: quality)
         let videoOutput = AVAssetReaderTrackOutput(
             track: videoTrack,
             outputSettings: [
@@ -35,7 +35,7 @@ enum VideoCompressor {
         videoOutput.alwaysCopiesSampleData = false
         reader.add(videoOutput)
         // A source already below the target keeps its own rate, so small clips don't grow.
-        let bitrate = sourceRate > 0 ? min(videoBitrate, Int(sourceRate)) : videoBitrate
+        let bitrate = sourceRate > 0 ? min(quality.bitrate, Int(sourceRate)) : quality.bitrate
         let videoInput = AVAssetWriterInput(
             mediaType: .video,
             outputSettings: [

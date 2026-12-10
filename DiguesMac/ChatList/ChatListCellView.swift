@@ -18,8 +18,7 @@ struct SidebarColors: Equatable {
     let mutedBadgeText: NSColor
     /// Selected tab and toolbar symbols.
     let tint: NSColor
-    /// An opaque sidebar card; nil keeps the glass.
-    let card: NSColor?
+    let card: NSColor
 
     init(_ theme: DiguesTheme, palette: MacPalette? = nil) {
         let accent = palette?.accent ?? NSColor(theme.accent)
@@ -27,19 +26,19 @@ struct SidebarColors: Equatable {
         self.accent = accent
         self.selectedText = selectedText
         selection = palette?.selection ?? accent
-        title = palette?.text ?? .labelColor
-        secondary = palette?.secondary ?? .secondaryLabelColor
-        icon = palette?.icon ?? .tertiaryLabelColor
-        rowText = palette?.rowText ?? secondary
-        pin = palette?.pin ?? .secondaryLabelColor
-        separator = palette?.separator ?? .separatorColor
+        title = palette?.text ?? NSColor(theme.chatList.titleText)
+        secondary = palette?.secondary ?? NSColor(theme.chatList.timestampText)
+        icon = palette?.icon ?? NSColor(theme.chatList.mutedIcon)
+        rowText = palette?.rowText ?? NSColor(theme.chatList.previewText)
+        pin = palette?.pin ?? NSColor(theme.chatList.pinnedIcon)
+        separator = palette?.separator ?? NSColor(theme.list.separator)
         badge = palette?.badge ?? accent
         badgeText = palette?.list ?? selectedText
         mutedBadge = palette?.mutedBadge ?? NSColor(theme.chatList.unreadBadgeMutedBackground)
         mutedBadgeText =
             palette?.list ?? NSColor(DiguesTheme.textColor(over: [theme.chatList.unreadBadgeMutedBackground]))
-        tint = palette?.accent ?? .controlAccentColor
-        card = palette?.list
+        tint = accent
+        card = palette?.list ?? NSColor(theme.chatList.background)
     }
 
     static let initial = SidebarColors(DiguesThemePreset.classic.theme)

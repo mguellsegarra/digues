@@ -3,7 +3,7 @@ import AppKit
 @MainActor
 final class ChatMessageMenuView: NSView {
     var accent = SidebarColors.initial.accent
-    private let actions = MessageMenuSurface(radius: 14)
+    private let actions = MessageMenuSurface(radius: MessageMenuSurface.menuRadius)
     private let pill = MessageMenuSurface(radius: 22)
     private let stamp: NSTextField
     private let rows: [[MessageMenuButton]]
@@ -220,7 +220,7 @@ final class ChatMessageMenuView: NSView {
 
     private func animate(opening: Bool) {
         let duration = opening ? 0.42 : 0.2
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduceMotion = PowerSaving.reducesMotion
         for surface in [actions, pill] where !surface.isHidden && surface.superview != nil {
             if !reduceMotion {
                 let scale: CABasicAnimation
