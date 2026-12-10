@@ -52,6 +52,8 @@ final class AppModel {
     @ObservationIgnored var notificationQueue: Task<Void, Never>?
     /// The Add Profile sheet of the iPhone, shown over whatever is open.
     var addProfile: AddProfileRequest?
+    /// The iPhone's last onboarding step, over the new profile's chats; the notification prompt waits until it closes.
+    var showsWelcome = false
     /// Link that arrived before the profile was known.
     var queuedLink: DeepLink?
 
@@ -173,7 +175,7 @@ final class AppModel {
     #endif
 
     /// Creates a chatmail profile on `relay`, like Parla GTK's onboarding.
-    func createChatmailProfile(name: String, relay: ChatmailRelay) async throws {
+    func createChatmailProfile(name: String, relay: ChatmailRelay, avatarPath: String? = nil) async throws {
         guard let client, case .onboarding = phase, !isSettingUp else { return }
         isSettingUp = true
         defer { isSettingUp = false }
@@ -181,12 +183,20 @@ final class AppModel {
         // Configuration can finish even if saving the selection fails.
         if try await !client.isConfigured(accountId: accountId) {
             try await client.setConfig(accountId: accountId, key: "displayname", value: name)
+            // Core copies the file into its blob dir and scales it.
+            if let avatarPath { try await client.setConfig(accountId: accountId, key: "selfavatar", value: avatarPath) }
             try await client.addTransportFromQR(accountId: accountId, qr: relay.accountQR)
         }
         try await client.selectAccount(accountId: accountId)
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         await show(accountId, client: client)
+    }
+
+    /// Closes the welcome over the chats and asks for notifications, which it held back.
+    func finishWelcome() {
+        showsWelcome = false
+        requestNotificationPermission()
     }
 
     /// Joins an existing Delta Chat profile as a second device, from the QR the other device shows.
@@ -209,6 +219,39 @@ final class AppModel {
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         await show(accountId, client: client)
+    }
+
+    /// Restores a profile from a Delta Chat backup file (.tar) on first run.
+    func importBackup(from filePath: String, passphrase: String? = nil) async throws {
+        guard let client, case .onboarding = phase, !isSettingUp else { return }
+        isSettingUp = true
+        defer { isSettingUp = false }
+        let accountId = try await accountForSetup(client)
+        if try await !client.isConfigured(accountId: accountId) {
+            let secret = passphrase?.isEmpty == true ? nil : passphrase
+            _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
+        }
+        try await client.selectAccount(accountId: accountId)
+        AccountsLocation.rememberConfiguredProfile()
+        pendingAccountId = nil
+        await show(accountId, client: client)
+    }
+
+    /// Exports `accountId` into `directory` and returns the created backup file.
+    func exportBackup(accountId: Int, to directory: URL, passphrase: String? = nil) async throws -> URL {
+        guard let client else { throw CoreError.invalidResponse }
+        let secret = passphrase?.isEmpty == true ? nil : passphrase
+        _ = try await client.request("export_backup", [accountId, directory.path, secret], as: CoreNull.self)
+        guard let file = await Self.firstFile(in: directory) else {
+            throw OnboardingError(String(localized: "The backup file couldn't be created."))
+        }
+        return file
+    }
+
+    @concurrent private static func firstFile(in directory: URL) async -> URL? {
+        let items = try? FileManager.default.contentsOfDirectory(
+            at: directory, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+        return items?.first { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
     }
 
     /// Selects another configured profile; its screens replace the current ones.
@@ -378,6 +421,18 @@ final class AppModel {
         await show(accountId, client: client)
     }
 
+    /// Restores a profile from a Delta Chat backup file (.tar) alongside existing profiles and switches to it.
+    func addBackupProfile(from filePath: String, passphrase: String? = nil) async throws {
+        guard let client else { return }
+        try beginProfileChange()
+        defer { isSettingUp = false }
+        let secret = passphrase?.isEmpty == true ? nil : passphrase
+        let accountId = try await add(in: client) { accountId in
+            _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
+        }
+        await show(accountId, client: client)
+    }
+
     /// Deletes a profile. If it was active, switches to another configured profile or returns to onboarding.
     func deleteAccount(_ accountId: Int) async throws {
         guard let client else { return }
@@ -501,7 +556,7 @@ final class AppModel {
             else { return }
             if runsIO {
                 try? await client.startIOForAllAccounts()
-                requestNotificationPermission()
+                if !showsWelcome { requestNotificationPermission() }
             } else {
                 try? await client.stopIOForAllAccounts()
             }

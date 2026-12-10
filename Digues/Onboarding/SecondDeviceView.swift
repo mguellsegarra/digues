@@ -1,12 +1,17 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
-/// "I already have a profile": copies an existing Delta Chat profile from another device.
+/// "I already have a profile": copies an existing Delta Chat profile from another device or a backup file.
 struct SecondDeviceView: View {
     @Environment(AppModel.self) private var model
     @State private var code: String
     @State private var photo: PhotosPickerItem?
     @State private var scanning = false
+    @State private var pickingBackup = false
+    @State private var pendingBackupFile: URL?
+    @State private var backupPassphrase = ""
+    @State private var askingPassphrase = false
     @State private var working = false
     @State private var error: String?
     @FocusState private var codeFocused: Bool
@@ -66,8 +71,41 @@ struct SecondDeviceView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }
+
+            Section {
+                Button("Choose Backup File", systemImage: "externaldrive") { pickingBackup = true }
+                    .disabled(working || model.isSettingUp)
+            } header: {
+                Text("Or restore from a backup")
+            } footer: {
+                Text("Import a Delta Chat backup file (.tar) to restore your chats, contacts and keys.")
+            }
         }
         .fullScreenCover(isPresented: $scanning) { QRScannerView { code = $0 } }
+        .fileImporter(isPresented: $pickingBackup, allowedContentTypes: [.item]) { result in
+            switch result {
+            case .success(let url):
+                Task { await startBackupImport(from: url) }
+            case .failure(let failure):
+                error = failure.localizedDescription
+            }
+        }
+        .alert("Backup Passphrase", isPresented: $askingPassphrase) {
+            SecureField("Passphrase", text: $backupPassphrase)
+            Button("Restore") {
+                if let file = pendingBackupFile {
+                    let secret = backupPassphrase
+                    backupPassphrase = ""
+                    Task { await runBackupImport(file: file, passphrase: secret) }
+                }
+            }
+            Button("Cancel", role: .cancel) {
+                backupPassphrase = ""
+                clearPendingBackup()
+            }
+        } message: {
+            Text("Enter the passphrase used to encrypt this backup file.")
+        }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Existing Profile")
         .navigationBarTitleDisplayMode(.inline)
@@ -75,6 +113,7 @@ struct SecondDeviceView: View {
             guard let item else { return }
             Task { await readQR(from: item) }
         }
+        .onDisappear { clearPendingBackup() }
     }
 
     private var trimmedCode: String { code.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -107,5 +146,68 @@ struct SecondDeviceView: View {
             }
             working = false
         }
+    }
+
+    private func startBackupImport(from pickedURL: URL) async {
+        working = true
+        error = nil
+        clearPendingBackup()
+        guard let localCopy = await Self.copySecurityScopedFile(pickedURL) else {
+            error = String(localized: "Couldn't read the selected backup file.")
+            working = false
+            return
+        }
+        pendingBackupFile = localCopy
+        await runBackupImport(file: localCopy, passphrase: nil)
+    }
+
+    private func runBackupImport(file: URL, passphrase: String?) async {
+        working = true
+        error = nil
+        do {
+            if case .ready = model.phase {
+                try await model.addBackupProfile(from: file.path, passphrase: passphrase)
+            } else {
+                try await model.importBackup(from: file.path, passphrase: passphrase)
+            }
+            clearPendingBackup()
+        } catch {
+            let message = error.localizedDescription
+            if passphrase == nil,
+                message.localizedCaseInsensitiveContains("passphrase")
+                    || message.localizedCaseInsensitiveContains("decrypt")
+            {
+                askingPassphrase = true
+            } else {
+                self.error = message
+                clearPendingBackup()
+            }
+        }
+        working = false
+    }
+
+    private func clearPendingBackup() {
+        if let file = pendingBackupFile {
+            pendingBackupFile = nil
+            Task { await Self.remove(file) }
+        }
+    }
+
+    @concurrent private static func copySecurityScopedFile(_ url: URL) async -> URL? {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let ext = url.pathExtension.isEmpty ? "tar" : url.pathExtension
+        let copy = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Digues-import-\(UUID().uuidString).\(ext)")
+        do {
+            try FileManager.default.copyItem(at: url, to: copy)
+            return copy
+        } catch {
+            return nil
+        }
+    }
+
+    @concurrent private static func remove(_ url: URL) async {
+        try? FileManager.default.removeItem(at: url)
     }
 }

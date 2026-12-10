@@ -54,6 +54,7 @@ struct SettingsView: View {
             presenting: removal
         ) { profile in
             Button("Remove Profile", role: .destructive) {
+                editing = false
                 model.run(
                     LinkPrompt.Action(title: "") { [model] in
                         try await model.deleteAccount(profile.id)
@@ -153,6 +154,11 @@ struct SettingsView: View {
             // Offering the profile to another device stops its network, and with it the call.
             .disabled(model.calls.call?.accountId == accountId)
             TabNavigationLink {
+                BackupView(accountId: accountId)
+            } label: {
+                SettingsRow(title: "Backup", icon: "externaldrive.fill", color: .orange)
+            }
+            TabNavigationLink {
                 RelaysView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(
@@ -224,6 +230,18 @@ struct SettingsView: View {
             Text("A few words about you. Delta Chat apps show it in your profile")
         }
         if let saveError { Section { Text(saveError).foregroundStyle(theme.list.destructive) } }
+        Section {
+            Button("Remove Profile", role: .destructive) {
+                if let current = model.profiles.profiles.first(where: { $0.id == accountId }) {
+                    removal = current
+                }
+            }
+            .disabled(isSaving || model.isSettingUp)
+        } footer: {
+            Text(
+                "Deletes this profile from this iPhone. Without a backup or another device, you can't get it back."
+            )
+        }
     }
 
     private var powerSavingValue: String {
@@ -314,14 +332,14 @@ struct SettingsView: View {
         profile.avatar = saved.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }
     }
 
-    @concurrent private static func writeAvatar(_ data: Data) async -> URL? {
+    @concurrent static func writeAvatar(_ data: Data) async -> URL? {
         guard let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")
         do { try jpeg.write(to: url, options: .completeFileProtection) } catch { return nil }
         return url
     }
 
-    @concurrent private static func remove(_ url: URL) async { try? FileManager.default.removeItem(at: url) }
+    @concurrent static func remove(_ url: URL) async { try? FileManager.default.removeItem(at: url) }
 }
 
 /// One settings row: 30pt squircle icon, 17pt title, optional detail value.

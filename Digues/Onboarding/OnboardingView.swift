@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Chatmail onboarding: pick a name and a relay, get an address. Same flow as Parla GTK.
+/// Add Profile: pick a name and a relay for another profile, in a sheet over the one in use. Same flow as Parla GTK.
+/// The first profile gets `WelcomeFlowView` instead.
 struct OnboardingView: View {
-    /// Add Profile: the same form in a sheet over a profile already in use, without the welcome.
-    var isSheet = false
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @State private var name = ""
@@ -14,10 +13,6 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                if !isSheet {
-                    welcome
-                }
-
                 Section("Your name") {
                     TextField("Name", text: $name)
                         .textContentType(.name)
@@ -53,47 +48,17 @@ struct OnboardingView: View {
 
                 Section {
                     NavigationLink("I Already Have a Profile") { SecondDeviceView() }
-                    if isSheet {
-                        NavigationLink("Use Invite Code") { InviteCodeView() }
-                    }
+                    NavigationLink("Use Invite Code") { InviteCodeView() }
                 }
                 .foregroundStyle(theme.accent)
                 .disabled(model.isSettingUp)
             }
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(isSheet ? Text("Add Profile") : Text(verbatim: ""))
+            .navigationTitle("Add Profile")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if isSheet {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.cancelAddProfile() } }
-                }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { model.cancelAddProfile() } }
             }
-        }
-    }
-
-    private var welcome: some View {
-        Section {
-            VStack(spacing: 12) {
-                // The app icon's glyph, in its plum-to-violet gradient.
-                Image("DeltaGlyph")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 84)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
-                            startPoint: .bottomLeading, endPoint: .topTrailing)
-                    )
-                    .accessibilityHidden(true)
-                Text("Welcome to Digues")
-                    .font(DiguesTypography.onboardingTitle)
-                Text("Private chat over email. Pick a name and a relay to get your address.")
-                    .font(DiguesTypography.onboardingSubtitle)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .listRowBackground(Color.clear)
         }
     }
 
@@ -107,11 +72,7 @@ struct OnboardingView: View {
         Task {
             do {
                 let name = name.trimmingCharacters(in: .whitespaces)
-                if isSheet {
-                    try await model.createAdditionalProfile(name: name, relay: relay)
-                } else {
-                    try await model.createChatmailProfile(name: name, relay: relay)
-                }
+                try await model.createAdditionalProfile(name: name, relay: relay)
             } catch {
                 self.error = error.localizedDescription
             }
@@ -121,7 +82,7 @@ struct OnboardingView: View {
 }
 
 /// Single-choice list: checkmark on the selected row, pops on pick.
-private struct RelayPickerView: View {
+struct RelayPickerView: View {
     @Binding var selection: ChatmailRelay
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme

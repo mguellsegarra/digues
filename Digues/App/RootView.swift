@@ -55,11 +55,16 @@ struct RootView: View {
         case .starting:
             StartingView()
         case .onboarding:
-            OnboardingView()
+            WelcomeFlowView()
         case .ready(let accountId):
             if let session = model.session {
                 MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
                     .id(accountId)  // another profile gets its own tabs and stores
+                    .overlay {
+                        if model.showsWelcome, let client = model.client {
+                            WelcomeDoneView(client: client, accountId: accountId).transition(.move(edge: .bottom))
+                        }
+                    }
             }
         case .failed(let message):
             ContentUnavailableView(

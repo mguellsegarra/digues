@@ -1,6 +1,7 @@
 import Chatmail
 import Foundation
 import Testing
+import UIKit
 
 @testable import Digues
 
@@ -112,5 +113,58 @@ import Testing
         #expect(model.profiles.profiles.isEmpty)
         #expect(!UserDefaults.standard.bool(forKey: flag))
         #expect(appearance.settings.chats.isEmpty)
+    }
+
+    @Test func settingSelfAvatarBeforeTransportPersistsInCore() async throws {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let client = try CoreSession(directory: root.appending(path: "accounts")).client
+        let id = try await client.addAccount()
+
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: 64, height: 64))
+        let image = renderer.image { ctx in
+            UIColor.systemPurple.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 64, height: 64))
+        }
+        let data = try #require(image.jpegData(compressionQuality: 0.9))
+        let tempAvatar = try #require(await SettingsView.writeAvatar(data))
+
+        // Exact order used by AppModel.createChatmailProfile: displayname and selfavatar before transport.
+        try await client.setConfig(accountId: id, key: "displayname", value: "Marc")
+        try await client.setConfig(accountId: id, key: "selfavatar", value: tempAvatar.path)
+        _ = try await client.request("add_pseudo_transport", [id, "marc@example.invalid"], as: CoreNull.self)
+        await SettingsView.remove(tempAvatar)
+
+        let contact = try await client.getContact(accountId: id, contactId: 1)
+        let savedPath = try #require(contact.profileImage)
+        #expect(savedPath != tempAvatar.path)
+        #expect(FileManager.default.fileExists(atPath: savedPath))
+
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let model = AppModel(client: client, defaults: defaults)
+        await model.profiles.reload().value
+        #expect(model.profiles.profiles.first?.avatarPath == savedPath)
+    }
+
+    @Test func exportingAndImportingABackupRestoresTheProfile() async throws {
+        let (model, ids, _) = try await makeModel(["anna"])
+        let exportDir = root.appending(path: "backup-export")
+        let backupFile = try await model.exportBackup(accountId: ids[0], to: exportDir)
+        #expect(FileManager.default.fileExists(atPath: backupFile.path))
+
+        // Delete the only profile -> returns to onboarding, then restore from the exported archive.
+        let flag = "DiguesHasConfiguredProfile"
+        let hostFlag = UserDefaults.standard.object(forKey: flag)
+        defer { UserDefaults.standard.set(hostFlag, forKey: flag) }
+        try await model.deleteAccount(ids[0])
+        guard case .onboarding = model.phase else {
+            Issue.record("expected onboarding after removing the only profile")
+            return
+        }
+
+        try await model.importBackup(from: backupFile.path)
+        let restoredId = try #require(shown(model))
+        let restored = try #require(model.profiles.profiles.first { $0.id == restoredId })
+        #expect(restored.name == "anna")
+        #expect(restored.address == "anna@example.invalid")
     }
 }

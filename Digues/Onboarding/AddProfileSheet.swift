@@ -16,7 +16,7 @@ struct AddProfileSheet: View {
                         }
                 }
             } else {
-                OnboardingView(isSheet: true)
+                OnboardingView()
             }
         }
         // A swipe would leave the setup running with no way back to it; Cancel stops it.
