@@ -305,8 +305,12 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             // Skip a previously seeded pack that the user removed or renamed; still top up one they kept.
             if seededPacks.contains(pack) && !existingPacks.contains(pack) { continue }
             var allCopied = true
-            for (source, sticker) in items where !seededFiles.contains(sticker.fileName) {
+            for (source, sticker) in items {
                 let destination = directory.appending(path: sticker.fileName)
+                if seededFiles.contains(sticker.fileName) {
+                    refreshArtwork(at: destination, from: source)
+                    continue
+                }
                 if files.fileExists(atPath: destination.path) {
                     copiedFiles.insert(sticker.fileName)
                     continue
@@ -322,6 +326,20 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             if allCopied && !seededPacks.contains(pack) { completedPacks.insert(pack) }
         }
         return (completedPacks, copiedFiles)
+    }
+
+    /// Swaps a kept bundled sticker for the artwork shipped with this build; a removed one stays removed.
+    nonisolated private static func refreshArtwork(at destination: URL, from source: URL) {
+        let files = FileManager.default
+        func size(_ url: URL) -> Int? { (try? files.attributesOfItem(atPath: url.path))?[.size] as? Int }
+        guard let current = size(destination), current != size(source) else { return }
+        let staged = destination.deletingLastPathComponent().appending(path: ".\(UUID().uuidString)")
+        do {
+            try files.copyItem(at: source, to: staged)
+            _ = try files.replaceItemAt(destination, withItemAt: staged)
+        } catch {
+            try? files.removeItem(at: staged)  // the user keeps the previous artwork; retried on the next reload
+        }
     }
 
     @concurrent private static func delete(_ url: URL) async {

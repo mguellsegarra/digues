@@ -171,6 +171,30 @@ struct StickerLibraryTests {
         #expect(reopened.packs.isEmpty)
     }
 
+    @Test func bundledArtworkUpdatesKeptStickersWithoutRestoringRemovedOnes() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "Stickers")
+        let defaults = try Self.defaults()
+        let bundled = try #require(Bundle.main.resourceURL)
+
+        let library = StickerLibrary(directory: directory, defaults: defaults, bundledDirectory: bundled)
+        await library.reload().value
+        let minai = try #require(library.packs.first { $0.name == "Minai" })
+        let kept = try #require(minai.stickers.first)
+        let removed = try #require(minai.stickers.last)
+        try Data("old artwork".utf8).write(to: URL(filePath: library.path(kept)))
+        await library.remove(removed)
+
+        let reopened = StickerLibrary(directory: directory, defaults: defaults, bundledDirectory: bundled)
+        await reopened.reload().value
+        let stickers = try #require(reopened.packs.first { $0.name == "Minai" }).stickers
+        #expect(stickers.count == 14)
+        #expect(!stickers.contains(removed))
+        let shipped = try Data(contentsOf: bundled.appending(path: kept.fileName))
+        #expect(try Data(contentsOf: URL(filePath: reopened.path(kept))) == shipped)
+    }
+
     @Test(arguments: [("😂", "happy", true), ("❤️", "love", true), ("👍", "approve", true), ("🍕", "love", false)])
     func moodsMatchEmojiByUnicodeName(_ emoji: String, _ mood: String, _ matches: Bool) throws {
         let mood = try #require(EmojiCatalog.moods.first { $0.id == mood })
