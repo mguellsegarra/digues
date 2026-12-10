@@ -52,3 +52,63 @@ enum ShareHandoff {
         CFNotificationCenterPostNotification(center, CFNotificationName(name), nil, nil, true)
     }
 }
+
+/// Core skips its inventory lock on iOS, so only the process holding this file lock runs core's network on the shared
+/// profiles. The kernel drops an flock when its holder exits, so a crash never leaves it held.
+@MainActor
+final class CoreIOLock {
+    private enum Attempt: Sendable {
+        case held(Int32), busy, unavailable
+    }
+
+    private let path: String?
+    private var descriptor: Int32 = -1
+    private var holders = 0
+
+    init(path: String?) { self.path = path }
+
+    /// The lock both the app and the share extension take.
+    static func shared() -> CoreIOLock {
+        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        return CoreIOLock(path: group?.appending(path: "core-io.lock").path)
+    }
+
+    /// Waits until this process holds the lock, or `deadline` passes. Every true needs one `release()`.
+    func acquire(until deadline: ContinuousClock.Instant? = nil) async -> Bool {
+        while holders == 0 {
+            switch await Self.attempt(path) {
+            case .held(let fd):
+                // A second caller of this process may have taken it while this attempt ran.
+                if holders == 0 { descriptor = fd } else { close(fd) }
+            case .unavailable:
+                // No shared container: no other process can reach these profiles either.
+                break
+            case .busy:
+                if let deadline, ContinuousClock.now >= deadline { return false }
+                do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
+                continue
+            }
+            break
+        }
+        holders += 1
+        return true
+    }
+
+    func release() {
+        guard holders > 0 else { return }
+        holders -= 1
+        guard holders == 0, descriptor >= 0 else { return }
+        close(descriptor)
+        descriptor = -1
+    }
+
+    @concurrent nonisolated private static func attempt(_ path: String?) async -> Attempt {
+        guard let path else { return .unavailable }
+        let fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { return .unavailable }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 { return .held(fd) }
+        let failure = errno
+        close(fd)
+        return failure == EWOULDBLOCK ? .busy : .unavailable
+    }
+}

@@ -27,6 +27,11 @@ final class AppModel {
     /// Shared by the UI launch and a background refresh launch, so core opens once.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
+    #if os(iOS)
+        /// Held only around a background fetch: running IO answers the share extension's ping instead, and a lock
+        /// kept while iOS suspends the app in a shared container gets it killed.
+        let ioLock = CoreIOLock.shared()
+    #endif
     /// Account being onboarded, kept so a retry resumes it instead of creating another profile.
     private var pendingAccountId: Int?
     /// Confirmation for an opened link or scanned QR (AppModel+Links), shown by RootView.

@@ -5,6 +5,7 @@ import UIKit
 /// The share extension's entry point (NSExtensionPrincipalClass).
 final class ShareViewController: UIViewController {
     private let model = ShareModel()
+    private var cover: UIView?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -24,5 +25,27 @@ final class ShareViewController: UIViewController {
         // Set when the user picked a chat the share sheet suggested.
         let intent = extensionContext?.intent as? INSendMessageIntent
         model.start(providers: items.flatMap { $0.attachments ?? [] }, conversation: intent?.conversationIdentifier)
+
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(hostWillResignActive), name: .NSExtensionHostWillResignActive, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(hostDidBecomeActive), name: .NSExtensionHostDidBecomeActive, object: nil)
+    }
+
+    /// The app switcher would show the chat names: the app's "hide in app switcher" choice covers them here too.
+    @objc private func hostWillResignActive() {
+        // The app mirrors its PrivacyCover.key setting into the shared defaults.
+        guard cover == nil, UserDefaults(suiteName: "group.dev.ondori.Digues")?.bool(forKey: "hidesInAppSwitcher") == true
+        else { return }
+        let cover = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        cover.frame = view.bounds
+        cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.addSubview(cover)
+        self.cover = cover
+    }
+
+    @objc private func hostDidBecomeActive() {
+        cover?.removeFromSuperview()
+        cover = nil
     }
 }
