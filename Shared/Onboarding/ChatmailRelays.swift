@@ -12,7 +12,7 @@ struct ChatmailRelay: Identifiable, Hashable {
 
     static let all: [ChatmailRelay] = [
         .init(domain: "nine.testrun.org", location: String(localized: "Default", comment: "Where a relay server is")),
-        .init(domain: "mehl.cloud", location: String(localized: "German", comment: "Where a relay server is")),
+        .init(domain: "mehl.cloud", location: String(localized: "Germany", comment: "Where a relay server is")),
         .init(domain: "mailchat.pl", location: String(localized: "Poland", comment: "Where a relay server is")),
         .init(domain: "chatmail.woodpeckersnest.space", location: String(localized: "Italy", comment: "Where a relay server is")),
         .init(domain: "chatmail.culturanerd.it", location: String(localized: "Italy", comment: "Where a relay server is")),

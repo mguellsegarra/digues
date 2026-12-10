@@ -38,11 +38,11 @@ struct LanguageSettingsView: View {
         List {
             Section {
                 row(nil, name: String(localized: "System", comment: "Language choice: follow the iPhone's language"))
-            } footer: {
-                Text("A new language applies after you close Digues and open it again.")
-            }
-            Section {
                 ForEach(AppLanguage.all, id: \.code) { row($0.code, name: $0.name) }
+            } header: {
+                Text("App Language")
+            } footer: {
+                Text("Changes apply after you close and reopen Digues")
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

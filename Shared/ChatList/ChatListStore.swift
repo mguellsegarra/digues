@@ -215,9 +215,53 @@ final class ChatListStore {
         return (newRows, top)
     }
 
+    /// Shows a flag change at once instead of after the core call and a full reload; that reload confirms it.
+    private func show(_ newRows: [Row]?) {
+        guard let newRows, newRows != rows else { return }
+        edits += 1
+        withAnimation(DiguesMotion.standardSpring) { rows = newRows }
+        unread = Self.unread(newRows)
+    }
+
+    /// `rows` with `fields` set on the chats in `chatIds`.
+    nonisolated static func patching(_ chatIds: Set<Int>, in rows: [Row], _ fields: [String: Any]) -> [Row] {
+        rows.map { row in
+            guard let chat = row.chat, chatIds.contains(chat.id), let changed = patched(chat, fields) else { return row }
+            return .chat(changed)
+        }
+    }
+
+    /// `rows` with the chat pinned or unpinned and moved where core lists it: pinned first, each group newest first.
+    nonisolated static func pinning(_ chatId: Int, _ pinned: Bool, in rows: [Row]) -> [Row]? {
+        guard let chat = rows.lazy.compactMap(\.chat).first(where: { $0.id == chatId }),
+            let changed = patched(chat, ["isPinned": pinned])
+        else { return nil }
+        var newRows = rows.filter { $0.chat?.id != chatId }
+        let updated = changed.lastUpdated ?? 0
+        let index =
+            newRows.firstIndex { row in
+                guard let other = row.chat else { return false }  // the archive row stays on top
+                if other.isPinned != pinned { return !other.isPinned }
+                return (other.lastUpdated ?? 0) < updated
+            } ?? newRows.endIndex
+        newRows.insert(.chat(changed), at: index)
+        return newRows
+    }
+
+    /// ChatListItem has no public init, so fields are changed through its JSON form.
+    nonisolated private static func patched(_ chat: ChatListItem, _ fields: [String: Any]) -> ChatListItem? {
+        guard let data = try? JSONEncoder().encode(chat),
+            var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+        object.merge(fields) { $1 }
+        guard let patched = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(ChatListItem.self, from: patched)
+    }
+
     // MARK: Actions (core JSON-RPC; chatmail-swift has no typed wrappers for these yet)
 
     func setPinned(_ chat: ChatListItem, _ pinned: Bool) {
+        show(Self.pinning(chat.id, pinned, in: rows))
         run("set_chat_visibility", [[accountId, chat.id, pinned ? "Pinned" : "Normal"]])
     }
 
@@ -245,6 +289,7 @@ final class ChatListStore {
             case .some(0): MuteDuration(kind: "NotMuted")
             case .some(let value): MuteDuration(kind: "Until", duration: value)
             }
+        show(Self.patching([chat.id], in: rows, ["isMuted": seconds != 0]))
         run("set_chat_mute_duration", [[accountId, chat.id, payload]])
     }
 
@@ -275,11 +320,14 @@ final class ChatListStore {
         if chat.freshMessageCounter > 0 {
             markRead([chat.id])
         } else {
+            // Core marks the last message fresh again.
+            show(Self.patching([chat.id], in: rows, ["freshMessageCounter": 1]))
             run("markfresh_chat", [[accountId, chat.id]])
         }
     }
 
     func markRead(_ chatIds: [Int]) {
+        show(Self.patching(Set(chatIds), in: rows, ["freshMessageCounter": 0]))
         run("marknoticed_chat", chatIds.map { [accountId, $0] })
     }
 
@@ -287,6 +335,7 @@ final class ChatListStore {
         if archived {
             markRead(rows.compactMap(\.chat?.id))
         } else {
+            show(Self.patching(Set(rows.compactMap(\.chat?.id)), in: rows, ["freshMessageCounter": 0]))
             run("marknoticed_all_chats", [[accountId]])
         }
     }

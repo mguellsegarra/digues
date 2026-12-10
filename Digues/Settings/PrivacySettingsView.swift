@@ -22,21 +22,22 @@ struct PrivacySettingsView: View {
         List {
             Section {
                 Toggle(isOn: $hidesInAppSwitcher) {
-                    row("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
+                    SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")
                 }
                 .tint(theme.list.switchOn)
                 Toggle(isOn: $relayCalls) {
-                    row("Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
+                    SettingsRowText(
+                        "Always Relay Calls", detail: "The other person won't see your IP address. Calls may sound worse")
                 }
                 .tint(theme.list.switchOn)
             }
             Section {
                 Toggle(isOn: $sendsLinkPreviews) {
-                    row("Send Link Previews", detail: "Attach a preview to links you send")
+                    SettingsRowText("Send Link Previews", detail: "Attach a preview to links you send")
                 }
                 .tint(theme.list.switchOn)
                 Toggle(isOn: $linkPreviewsEnabled) {
-                    row("Load Missing Previews", detail: "For links that arrive without one")
+                    SettingsRowText("Load Missing Previews", detail: "For links that arrive without one")
                 }
                 .tint(theme.list.switchOn)
             } header: {
@@ -51,7 +52,7 @@ struct PrivacySettingsView: View {
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             Section {
                 Toggle(isOn: $cleanPastedLinks.animation()) {
-                    row("Remove Tracking", detail: "Cleans links when you paste them")
+                    SettingsRowText("Remove Tracking", detail: "Cleans links when you paste them")
                 }
                 .tint(theme.list.switchOn)
                 if cleanPastedLinks {
@@ -69,13 +70,13 @@ struct PrivacySettingsView: View {
             }
             Section {
                 Toggle(isOn: $opensLinksInApp.animation()) {
-                    row("In-App Browser", detail: "Turn off to use your default browser")
+                    SettingsRowText("In-App Browser", detail: "Turn off to use your default browser")
                 }
                 .tint(theme.list.switchOn)
                 // The default browser hands links to their apps itself, so the choice only applies inside Digues.
                 if opensLinksInApp {
                     Toggle(isOn: $opensLinksInApps) {
-                        row("Open in Apps", detail: "Use the site's app")
+                        SettingsRowText("Open in Apps", detail: "Use the site's app")
                     }
                     .tint(theme.list.switchOn)
                 }
@@ -119,14 +120,6 @@ struct PrivacySettingsView: View {
                     .font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
             }
             Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-        }
-    }
-
-    /// A switch's title with a line on what it does, as in Power Saving.
-    private func row(_ title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-            Text(detail).font(DiguesTypography.contactSubtitle).foregroundStyle(theme.list.secondaryText)
         }
     }
 }

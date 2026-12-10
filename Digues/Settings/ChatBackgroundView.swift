@@ -35,33 +35,34 @@ struct ChatBackgroundView: View {
                 Button {
                     preview(Self.solids(preset)[0])
                 } label: {
-                    Text("Set a Color").foregroundStyle(theme.accent)
+                    Text("Set a Color").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
                 }
                 PhotosPicker("Choose from Photos", selection: $photoItem, matching: .images)
+                    .font(DiguesTypography.listRowTitle)
                     .foregroundStyle(theme.accent)
             } footer: {
                 Text(
                     chat == nil
-                        ? "To change just one chat, open its profile and tap Wallpaper."
-                        : "This wallpaper applies only to this chat on this device."
+                        ? "To change just one chat, open its profile and tap Wallpaper"
+                        : "This wallpaper applies only to this chat on this device"
                 )
                 .font(DiguesTypography.listSectionFooter)
             }
-            .listRowInsets(.horizontal, 16)
             gallerySection(gallery)
             resetSection(hasCustom: !gallery.custom.isEmpty || !appearance.settings.savedWallpapers(preset, chat: chat).isEmpty)
         }
-        .appearanceList(topInset: 30, sectionSpacing: 10)
+        .appearanceList(topInset: 30)
         .navigationTitle("Chat Wallpaper")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button {
-                    withAnimation(DiguesMotion.standardSpring) { setEditing(!editing) }
-                } label: {
-                    Text(editing ? "Done" : "Edit")
+            if editing || !gallery.custom.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(DiguesMotion.standardSpring) { setEditing(!editing) }
+                    } label: {
+                        Text(editing ? "Done" : "Edit")
+                    }
                 }
-                .disabled(!editing && gallery.custom.isEmpty)
             }
         }
         .safeAreaBar(edge: .bottom) {
@@ -421,7 +422,7 @@ struct ChatBackgroundPreview: View {
             AppearancePreviewCard()
                 .frame(maxHeight: .infinity, alignment: .top)
                 .safeAreaInset(edge: .bottom, spacing: 0) { controls(theme: theme) }
-                .navigationTitle("Background Preview")
+                .navigationTitle("Wallpaper Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }

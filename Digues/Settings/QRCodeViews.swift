@@ -37,8 +37,10 @@ private struct QRCodeScreen: View {
     let state: QRCodeState
     /// Adds a "Scan QR Code" row when set.
     var onScan: (() -> Void)?
-    /// A code that unlocks the whole profile: no Share, and a copy that stays on this device for two minutes.
+    /// A code that unlocks the whole profile: no Share, a warning under Copy, and a copy that stays on this device for
+    /// two minutes.
     var isSecret = false
+    @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         List {
@@ -63,7 +65,7 @@ private struct QRCodeScreen: View {
             }
             // Always laid out (disabled while loading) so the rows don't pop in when the code arrives.
             Section {
-                Button("Copy Code", systemImage: "doc.on.doc") {
+                Button {
                     guard let code = state.code else { return }
                     if isSecret {
                         UIPasteboard.general.setItems(
@@ -72,19 +74,38 @@ private struct QRCodeScreen: View {
                     } else {
                         UIPasteboard.general.string = code
                     }
+                } label: {
+                    Label {
+                        if isSecret {
+                            SettingsRowText(
+                                "Copy Code", detail: "Anyone with this code gets your profile, chats and keys",
+                                titleColor: actionColor)
+                        } else {
+                            Text("Copy Code")
+                        }
+                    } icon: {
+                        Image(systemName: "doc.on.doc")
+                    }
                 }
                 if !isSecret {
                     ShareLink(item: state.code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
                 }
             }
+            // Icon and title dim together while there is nothing to copy.
+            .foregroundStyle(actionColor)
             .disabled(state.code == nil)
             if let onScan {
                 Section { Button("Scan QR Code", systemImage: "qrcode.viewfinder", action: onScan) }
             }
         }
+        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(theme.list.blocksBackground)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
+
+    private var actionColor: Color { state.code == nil ? theme.list.secondaryText : theme.accent }
 }
 
 /// Securejoin invite: whoever scans it gets a verified chat with this profile.
@@ -98,7 +119,7 @@ struct InviteQRView: View {
     var body: some View {
         QRCodeScreen(
             title: "Invite QR",
-            footer: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you.",
+            footer: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you",
             state: state, onScan: { scanning = true }
         )
         .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
@@ -120,8 +141,8 @@ struct AddSecondDeviceView: View {
         QRCodeScreen(
             title: "Link a Device",
             footer: state == .finished
-                ? "Transfer finished. The new device is ready."
-                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends. Anyone with this code gets your profile, chats and keys.",
+                ? "Transfer finished. The new device is ready"
+                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends",
             state: state, isSecret: true
         )
         .task {

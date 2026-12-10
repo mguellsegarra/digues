@@ -23,13 +23,14 @@ struct StickerSettingsView: View {
     var body: some View {
         List(selection: $selection) {
             Section {
-                Toggle("Large Emoji", isOn: $largeEmoji)
-                    .tint(theme.list.switchOn)
-                Toggle("Dynamic Pack Order", isOn: $dynamicOrder)
-                    .tint(theme.list.switchOn)
-            } footer: {
-                Text("Recently used sticker sets will be displayed above the older ones.")
-                    .font(DiguesTypography.listSectionFooter)
+                Toggle(isOn: $largeEmoji) {
+                    SettingsRowText("Large Emoji", detail: "Show emoji-only messages bigger")
+                }
+                .tint(theme.list.switchOn)
+                Toggle(isOn: $dynamicOrder) {
+                    SettingsRowText("Recent Packs First", detail: "Packs you use move to the top")
+                }
+                .tint(theme.list.switchOn)
             }
             Section {
                 ForEach(library.packs) { pack in
@@ -59,27 +60,21 @@ struct StickerSettingsView: View {
                 Text("My Stickers")
             } footer: {
                 Text(
-                    "To keep a sticker, touch and hold it in a chat and choose Add to Stickers. To import a download, unzip it in Files and pick its folder."
+                    "To keep a sticker, touch and hold it in a chat and choose Add to Stickers. To import a download, unzip it in Files and pick its folder"
                 )
                 .font(DiguesTypography.listSectionFooter)
             }
             if !editMode.isEditing {
                 Section {
-                    SecureField("KLIPY API Key", text: $klipyKey)
-                        .font(DiguesTypography.listRowTitle)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    keyField("KLIPY", text: $klipyKey, label: "KLIPY API Key")
                         .onChange(of: klipyKey) { _, key in PrivacyPreferences.setKlipyKey(key) }
-                    SecureField("GIPHY API Key", text: $giphyKey)
-                        .font(DiguesTypography.listRowTitle)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    keyField("GIPHY", text: $giphyKey, label: "GIPHY API Key")
                         .onChange(of: giphyKey) { _, key in PrivacyPreferences.setGiphyKey(key) }
                 } header: {
                     Text("GIF Search")
                 } footer: {
                     Text(
-                        "Type @gif or @pic and a search in a chat. GIF searches go from this device to KLIPY or GIPHY, using the key you add here instead of the built-in one; picture searches go to Openverse."
+                        "Type @gif or @pic and a search in a chat. GIFs come from KLIPY or GIPHY, pictures from Openverse. Searches go straight from this iPhone to them"
                     )
                     .font(DiguesTypography.listSectionFooter)
                 }
@@ -151,6 +146,25 @@ struct StickerSettingsView: View {
         .disabled(selection.isEmpty)
         .padding(.horizontal, 16)
         .padding(.bottom, 8)
+    }
+
+    /// A key for a GIF service; empty uses the built-in one.
+    private func keyField(_ service: String, text: Binding<String>, label: LocalizedStringKey) -> some View {
+        HStack(spacing: 16) {
+            // Both names are laid out so the two fields start at the same place at any text size.
+            ZStack(alignment: .leading) {
+                ForEach(["KLIPY", "GIPHY"], id: \.self) { name in
+                    Text(verbatim: name).opacity(name == service ? 1 : 0)
+                }
+            }
+            .foregroundStyle(theme.list.primaryText)
+            .accessibilityHidden(true)
+            SecureField("Built-In", text: text)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel(Text(label))
+        }
+        .font(DiguesTypography.listRowTitle)
     }
 
     private func row(_ pack: StickerPack) -> some View {

@@ -5,49 +5,47 @@ struct AppearanceSettingsView: View {
     @Environment(AppearanceStore.self) private var appearance
 
     var body: some View {
+        let messages = MessageAppearanceStore.shared
         List {
             Section {
                 VStack(spacing: 0) {
                     AppearancePreviewCard(author: profile.name)
                     ChatThemeStrip(selected: appearance.settings.currentStyleID)
                 }
+                // The wallpaper reaches the row's edges; follow the card's rounded top corners.
+                .clipShape(ConcentricRectangle())
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
 
                 TabNavigationLink {
                     ChatThemesView()
                 } label: {
-                    Text("Chat Themes")
+                    Text("Chat Themes").font(DiguesTypography.listRowTitle)
                 }
-                .listRowInsets(.horizontal, 16)
                 TabNavigationLink {
                     ChatBackgroundView()
                 } label: {
-                    Text("Chat Wallpaper")
+                    Text("Chat Wallpaper").font(DiguesTypography.listRowTitle)
                 }
-                .listRowInsets(.horizontal, 16)
             } header: {
-                AppearanceHeading(
-                    title: appearance.settings.autoNightMode == .disabled ? "Color Theme" : "Color Theme — Auto-Night Mode")
+                Text("Chat Theme")
             }
             NightModeSection()
             Section {
                 TabNavigationLink {
                     MessageAppearanceEditor(kind: .textSize)
                 } label: {
-                    Text("Text Size")
-                    Spacer(minLength: 8)
-                    Text(MessageAppearanceStore.shared.textSizeLabel).foregroundStyle(.secondary)
+                    SettingsValueRow(title: "Text Size", value: messages.textSizeLabel)
                 }
                 TabNavigationLink {
                     MessageAppearanceEditor(kind: .corners)
                 } label: {
-                    Text("Message Corners")
+                    SettingsValueRow(
+                        title: "Message Corners", value: String(localized: "\(Int(messages.appearance.cornerRadius)) pt"))
                 }
             } header: {
-                AppearanceHeading(title: "Messages")
+                Text("Messages")
             }
-            .listRowInsets(.horizontal, 16)
             AppearanceExtrasSections()
         }
         .appearanceList(topInset: 22)
@@ -57,37 +55,21 @@ struct AppearanceSettingsView: View {
 }
 
 extension View {
-    func appearanceList(topInset: CGFloat? = nil, sectionSpacing: CGFloat = 36) -> some View {
-        modifier(AppearanceListStyle(topInset: topInset, sectionSpacing: sectionSpacing))
-    }
-}
-
-struct AppearanceHeading: View {
-    let title: LocalizedStringKey
-    @Environment(\.diguesTheme) private var theme
-    var body: some View {
-        Text(title)
-            .textCase(.uppercase)
-            .font(DiguesTypography.listSectionHeader)
-            .foregroundStyle(theme.list.sectionHeaderText)
-            .accessibilityAddTraits(.isHeader)
-            .listRowInsets(.horizontal, 16)
+    func appearanceList(topInset: CGFloat? = nil) -> some View {
+        modifier(AppearanceListStyle(topInset: topInset))
     }
 }
 
 private struct AppearanceListStyle: ViewModifier {
     let topInset: CGFloat?
-    let sectionSpacing: CGFloat
     @Environment(\.diguesTheme) private var theme
 
     func body(content: Content) -> some View {
         content
             .listStyle(.insetGrouped)
-            .contentMargins(.horizontal, 16, for: .scrollContent)
             .contentMargins(.top, topInset, for: .scrollContent)
-            .listSectionSpacing(sectionSpacing)
+            .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
             .environment(\.defaultMinListRowHeight, 53.5)
-            .font(DiguesTypography.listRowTitle)
             .scrollContentBackground(.hidden)
             .background(theme.list.blocksBackground)
             .tint(theme.accent)
