@@ -188,7 +188,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard let self, let item = itemsById[id] else { return }
             cell.item = item
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
-            let query = item.messageId.map(matchedIds.contains) == true ? searchQuery ?? "" : ""
+            let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
             cell.contentConfiguration = UIHostingConfiguration {
                 HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
                     .fixedSize(horizontal: false, vertical: true)
@@ -480,8 +480,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let motion = searchJump.flatMap { $0.id == target && collectionView.window != nil ? $0 : nil }
         let changesPage =
             motion.map { jump in
-                !existing.isEmpty && !itemsById.values.contains { $0.messageId == jump.id }
-                    && items.contains { $0.messageId == jump.id }
+                !existing.isEmpty && !itemsById.values.contains { $0.messageIds.contains(jump.id) }
+                    && items.contains { $0.messageIds.contains(jump.id) }
             } ?? false
         if changesPage, let motion { animatePageChange(towardOlder: motion.towardOlder) }
         let leftPage = self.hasNewer || hasNewer
@@ -591,11 +591,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .reduce(0, +)
         }()
         let sent = inserted.compactMap { itemsById[$0] }.contains { item in
-            if case let .message(message, _, _, _, _, _) = item { return message.isOutgoing }
+            if case let .message(message, _, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
         let sentSticker = inserted.contains { id in
-            if case let .message(message, _, _, _, _, _)? = itemsById[id] {
+            if case let .message(message, _, _, _, _, _, _)? = itemsById[id] {
                 return message.isOutgoing && message.viewType == "Sticker"
             }
             return false
@@ -870,7 +870,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     @discardableResult private func jump(to id: Int, motion: ChatHistoryView.SearchJump?) -> Bool {
         // A sent message keeps its pending row's key, so look the row up by message id.
-        guard let key = itemsById.first(where: { $0.value.messageId == id })?.key,
+        guard let key = itemsById.first(where: { $0.value.messageIds.contains(id) })?.key,
             let index = dataSource.indexPath(for: key)
         else { return false }
         readingAnchor = nil
@@ -957,10 +957,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             return
         }
-        guard let cell = bubble(at: press.location(in: collectionView)), let message = cell.message,
+        guard let cell = bubble(at: press.location(in: collectionView)), let rowMessage = cell.message,
             var rect = cell.bubbleFrame, let window = view.window
         else { return }
         let inCell = cell.contentView.convert(press.location(in: collectionView), from: collectionView)
+        let message = cell.albumMessage(at: inCell) ?? rowMessage
         if let url = cell.link(at: inCell) {
             showLinkSheet(url, from: cell, at: inCell)
             return
@@ -976,11 +977,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let menu = HistoryMessageMenu(
             message: message, actions: actions, snapshot: snapshot,
             originalFrame: { [weak cell] in
-                guard let cell, cell.message?.id == message.id else { return source }
+                guard let cell, cell.message?.id == rowMessage.id else { return source }
                 return cell.contentView.convert(rect, to: window)
             },
             setExtracted: { [weak cell] extracted in
-                guard let cell, cell.message?.id == message.id else { return }
+                guard let cell, cell.message?.id == rowMessage.id else { return }
                 cell.setExtracted(extracted ? cell.bubbleFrame : nil)
             })
         DiguesHaptics.impact(.light)
@@ -1123,10 +1124,10 @@ struct HistoryRow: View {
             .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-        case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _):
+        case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album):
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
-                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth)
+                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album)
         }
     }
 }
@@ -1146,8 +1147,8 @@ private final class HistoryCollectionView: UICollectionView {
 private extension HistoryItem {
     func matches(_ other: HistoryItem) -> Bool {
         switch (self, other) {
-        case let (.message(l, lp, ln, la, lg, _), .message(r, rp, rn, ra, rg, _)):
-            l == r && lp == rp && ln == rn && la == ra && lg == rg
+        case let (.message(l, lp, ln, la, lg, _, lm), .message(r, rp, rn, ra, rg, _, rm)):
+            l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm
         case let (.day(lhs, _), .day(rhs, _)): lhs == rhs
         case let (.service(_, lhs), .service(_, rhs)): lhs == rhs
         default: false

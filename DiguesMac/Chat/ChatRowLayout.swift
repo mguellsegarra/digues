@@ -443,7 +443,7 @@ enum ChatHistoryEntry: Equatable {
     }
 
     var messageId: Int? { if case .item(let item) = self { item.messageId } else { nil } }
-    var message: ChatMessage? { if case .item(.message(let m, _, _, _, _, _)) = self { m } else { nil } }
+    var message: ChatMessage? { if case .item(.message(let m, _, _, _, _, _, _)) = self { m } else { nil } }
 }
 
 @MainActor
@@ -591,7 +591,7 @@ struct ChatRowLayout {
                 width: width, at: CGPoint(x: x, y: y))
             size = CGSize(width: max(used, body.size.width) + 28, height: y + body.size.height + 8)
             height = gap + size.height + 2
-        case .item(.message(let message, let position, let name, let avatar, let group, _)):
+        case .item(.message(let message, let position, let name, let avatar, let group, _, _)):
             editColor = options.editing ? style.accent : nil
             self.position = position
             isGroupColumn = group

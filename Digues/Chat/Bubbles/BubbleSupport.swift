@@ -5,9 +5,10 @@ import SwiftUI
 import UIKit
 
 extension ChatMessage {
-    /// A captionless photo, GIF or video draws its reactions under the bubble instead of inside it.
-    var reactionsOutsideBubble: Bool {
-        BubbleContentKind(self) == .media && text.isEmpty && !(reactions?.reactions.isEmpty ?? true)
+    /// A captionless photo, GIF, video or album draws its reactions under the bubble instead of inside it.
+    func reactionsOutsideBubble(album: [ChatMessage] = []) -> Bool {
+        BubbleContentKind(self) == .media && text.isEmpty
+            && (album.isEmpty ? [self] : album).contains { $0.reactions?.reactions.isEmpty == false }
     }
 }
 

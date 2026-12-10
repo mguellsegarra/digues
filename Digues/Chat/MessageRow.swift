@@ -11,6 +11,8 @@ struct MessageRow: View {
     var reservesAvatarColumn = false
     var containerWidth: CGFloat = 390
     var regularWidth = false
+    /// Photos and videos drawn as one mosaic; `message` is the last of them.
+    var album: [ChatMessage] = []
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -22,9 +24,17 @@ struct MessageRow: View {
     private var direction: BubbleDirection { message.isOutgoing ? .outgoing : .incoming }
     private var kind: BubbleContentKind { BubbleContentKind(message) }
     private var isFailed: Bool { message.isOutgoing && message.state == 24 }
-    private var reactions: [MessageReactions.Reaction] { message.reactions?.reactions ?? [] }
+    /// An album shows every picture's reactions; each chip reacts to its own picture.
+    private var reactions: [OwnedReaction] {
+        (album.isEmpty ? [message] : album).flatMap { owner in
+            (owner.reactions?.reactions ?? []).map { OwnedReaction(owner: owner, reaction: $0) }
+        }
+    }
+    private var reactionsOutsideBubble: Bool { message.reactionsOutsideBubble(album: album) }
     private var isForwarded: Bool { message.isForwarded ?? false }
-    private var hasHeader: Bool { showsName || isForwarded || message.quote != nil }
+    /// An album's reply sits on its first picture.
+    private var quote: MessageQuote? { (album.first ?? message).quote }
+    private var hasHeader: Bool { showsName || isForwarded || quote != nil }
     /// A failed message drops the check from its date and shows the red marker instead.
     private var status: MessageDeliveryStatus? { isFailed ? nil : MessageDeliveryStatus(coreState: message.state) }
 
@@ -45,7 +55,7 @@ struct MessageRow: View {
             }
             OutsideReactionsLayout(isOutgoing: message.isOutgoing) {
                 bubble.background(HistoryBubbleMarker())
-                if message.reactionsOutsideBubble { reactionChips }
+                if reactionsOutsideBubble { reactionChips }
             }
             .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
             if isFailed {
@@ -96,13 +106,29 @@ struct MessageRow: View {
             }
             // Lines up with the bubble bodies, past the tail gutter.
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+        case .media where album.count > 1:
+            AlbumBubbleContent(
+                messages: album,
+                maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
+                clip: mediaClip,
+                showsHeader: hasHeader,
+                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
+                status: status
+            ) {
+                header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
+            } footer: {
+                bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
+            }
+            .padding(DiguesMetrics.Bubble.mediaInset)
+            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+            .background(BubbleBackground(direction: direction, position: mediaPosition))
         case .media:
             MediaBubbleContent(
                 message: message,
                 maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
                 clip: mediaClip,
                 showsHeader: hasHeader,
-                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !message.reactionsOutsideBubble),
+                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
                 status: status
             ) {
                 header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
@@ -121,7 +147,7 @@ struct MessageRow: View {
                         .padding(.leading, textSideInset - 9)
                         .padding(.trailing, textSideInset - 12)
                         .padding(.top, headerTop - 15)
-                        .padding(.bottom, message.quote != nil ? 15 : 10)
+                        .padding(.bottom, quote != nil ? 15 : 10)
                         .fillsBubbleColumn()
                 }
                 if message.viewType == "Webxdc" {
@@ -154,7 +180,7 @@ struct MessageRow: View {
                 clip: mediaClip,
                 showsHeader: hasHeader,
                 showsFooter: message.isLiveLocationStart || caption != nil
-                    || (!reactions.isEmpty && !message.reactionsOutsideBubble),
+                    || (!reactions.isEmpty && !reactionsOutsideBubble),
                 status: status
             ) {
                 header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
@@ -171,7 +197,7 @@ struct MessageRow: View {
             BubbleColumnLayout {
                 if hasHeader {
                     // The header keeps a 15pt top inset: 15pt below a reply, 10pt below a name.
-                    header.padding(.top, headerTop - 15).padding(.bottom, message.quote != nil ? 15 : 10).fillsBubbleColumn()
+                    header.padding(.top, headerTop - 15).padding(.bottom, quote != nil ? 15 : 10).fillsBubbleColumn()
                 }
                 VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
                 if !message.text.isEmpty || !reactions.isEmpty {
@@ -222,7 +248,7 @@ struct MessageRow: View {
         return BubbleColumnLayout {
             if hasHeader { header.padding(.top, headerTop).padding(.bottom, headerBottomGap).fillsBubbleColumn() }
             content()
-                .padding(.top, hasHeader ? (message.quote != nil ? bodyTop : 1 + hairline) : 0)
+                .padding(.top, hasHeader ? (quote != nil ? bodyTop : 1 + hairline) : 0)
                 .fillsBubbleColumn(hasHeader && shownPreview == nil)
         }
         .padding(insets)
@@ -244,7 +270,7 @@ struct MessageRow: View {
                     .padding(.trailing, 8)
             }
             if isForwarded { ForwardedHeaderView(isOutgoing: message.isOutgoing) }
-            if let quote = message.quote {
+            if let quote {
                 ReplyQuoteView(quote: quote, isOutgoing: message.isOutgoing).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -253,7 +279,7 @@ struct MessageRow: View {
     /// Bubble header: a name or forward line starts 7pt down, a reply alone 11pt.
     private var headerTop: CGFloat { showsName || isForwarded ? 7 : 11 }
     /// Media starts 4pt under a name or forward line, 9pt under a reply.
-    private var headerBottomGap: CGFloat { kind == .media || kind == .location ? (message.quote != nil ? 9 : 4) : 0 }
+    private var headerBottomGap: CGFloat { kind == .media || kind == .location ? (quote != nil ? 9 : 4) : 0 }
 
     // MARK: Body + footer
 
@@ -291,9 +317,9 @@ struct MessageRow: View {
     }
 
     private var reactionChips: some View {
-        ForEach(reactions, id: \.emoji) { reaction in
-            ReactionChip(reaction: reaction, isOutgoing: message.isOutgoing) {
-                actions.react(message, reaction.isFromSelf ? nil : reaction.emoji)
+        ForEach(reactions) { item in
+            ReactionChip(reaction: item.reaction, isOutgoing: message.isOutgoing) {
+                actions.react(item.owner, item.reaction.isFromSelf ? nil : item.reaction.emoji)
             }
         }
     }
@@ -337,7 +363,7 @@ struct MessageRow: View {
         let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition, mainRadius: cornerRadius)
         func corner(_ radius: CGFloat) -> CGFloat { radius - 1 }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
-        let bottomOpen = message.text.isEmpty && (reactions.isEmpty || message.reactionsOutsideBubble)
+        let bottomOpen = message.text.isEmpty && (reactions.isEmpty || reactionsOutsideBubble)
         let radii = RectangleCornerRadii(
             topLeading: top(r.topLeft),
             bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
@@ -347,5 +373,11 @@ struct MessageRow: View {
         return MediaClipShape(radii: radii, tail: tail)
     }
 
-    private var mediaPosition: BubbleMergePosition { message.reactionsOutsideBubble ? position.mergedBelow : position }
+    private var mediaPosition: BubbleMergePosition { reactionsOutsideBubble ? position.mergedBelow : position }
+}
+
+private struct OwnedReaction: Identifiable {
+    let owner: ChatMessage
+    let reaction: MessageReactions.Reaction
+    var id: String { "\(owner.id)-\(reaction.emoji)" }
 }

@@ -9,6 +9,10 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     let showsHeader: Bool
     let showsFooter: Bool
     let status: MessageDeliveryStatus?
+    /// An album tile's frame from the mosaic, instead of the picture's own size.
+    var tileSize: CGSize?
+    /// Album tiles leave the date pill to the last one.
+    var showsTimestamp = true
     @ViewBuilder let header: Header
     @ViewBuilder let footer: Footer
 
@@ -21,9 +25,12 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
 
     init(
         message: ChatMessage, maxWidth: CGFloat, clip: MediaClipShape, showsHeader: Bool, showsFooter: Bool,
-        status: MessageDeliveryStatus?, @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer
+        status: MessageDeliveryStatus?, tileSize: CGSize? = nil, showsTimestamp: Bool = true,
+        @ViewBuilder header: () -> Header, @ViewBuilder footer: () -> Footer
     ) {
         self.message = message
+        self.tileSize = tileSize
+        self.showsTimestamp = showsTimestamp
         self.maxWidth = maxWidth
         self.clip = clip
         self.showsHeader = showsHeader
@@ -40,6 +47,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
 
     private var size: CGSize {
+        if let tileSize { return tileSize }
         var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
         if dims.width <= 0 || dims.height <= 0, let image = picture?.image { dims = image.size }
         if dims.width <= 0 || dims.height <= 0, !isVideo, let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
@@ -121,7 +129,7 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
             }
         }
         .overlay(alignment: .bottomTrailing) {
-            if !showsFooter {
+            if !showsFooter && showsTimestamp {
                 MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status)
                     .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
             }

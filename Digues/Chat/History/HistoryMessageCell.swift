@@ -8,8 +8,17 @@ final class HistoryMessageCell: UICollectionViewCell {
     private weak var marker: HistoryBubbleMarker.Marker?
 
     var message: ChatMessage? {
-        guard case let .message(message, _, _, _, _, _) = item else { return nil }
+        guard case let .message(message, _, _, _, _, _, _) = item else { return nil }
         return message
+    }
+
+    /// The album picture under `point` (content view coordinates); nil outside an album.
+    func albumMessage(at point: CGPoint) -> ChatMessage? {
+        guard case let .message(_, _, _, _, _, _, album) = item, !album.isEmpty else { return nil }
+        let tile = (markers(in: contentView) as [AlbumTileMarker.Marker]).first {
+            $0.convert($0.bounds, to: contentView).contains(point)
+        }
+        return album.first { $0.id == tile?.messageId }
     }
 
     var bubbleFrame: CGRect? {
@@ -67,11 +76,11 @@ final class HistoryMessageCell: UICollectionViewCell {
         let shape = CAShapeLayer()
         let fill: Color
         switch item {
-        case .message(let message, let position, _, _, _, _):
+        case .message(let message, let position, _, _, _, _, let album):
             shape.path =
                 BubbleShape(
                     direction: message.isOutgoing ? .outgoing : .incoming,
-                    position: message.reactionsOutsideBubble ? position.mergedBelow : position,
+                    position: message.reactionsOutsideBubble(album: album) ? position.mergedBelow : position,
                     mainRadius: cornerRadius
                 ).path(in: overlay.bounds).cgPath
             fill = message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill

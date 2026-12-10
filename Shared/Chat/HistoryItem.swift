@@ -15,7 +15,10 @@ enum HistoryItem: Identifiable, Equatable {
     case service(id: Int, text: String)
     case recovered(RecoveredMessage)
     /// `key` is the id the row was first shown with: a sent message keeps its pending row's id, so its cell stays.
-    case message(ChatMessage, position: BubbleMergePosition, showsName: Bool, showsAvatar: Bool, groupColumn: Bool, key: Int)
+    /// `album`: photos and videos sent together, drawn as one mosaic; the row's message is the last one (caption, date).
+    case message(
+        ChatMessage, position: BubbleMergePosition, showsName: Bool, showsAvatar: Bool, groupColumn: Bool, key: Int,
+        album: [ChatMessage] = [])
 
     var id: String {
         switch self {
@@ -23,7 +26,7 @@ enum HistoryItem: Identifiable, Equatable {
         case .day(_, let firstMessageId): "day-\(firstMessageId)"
         case .service(let id, _): "msg-\(id)"
         case .recovered(let message): "msg-\(message.id)"
-        case .message(_, _, _, _, _, let key): "msg-\(key)"
+        case .message(_, _, _, _, _, let key, _): "msg-\(key)"
         }
     }
 
@@ -32,8 +35,14 @@ enum HistoryItem: Identifiable, Equatable {
         case .day: nil
         case .service(let id, _): id
         case .recovered(let message): message.id
-        case .message(let message, _, _, _, _, _): message.id
+        case .message(let message, _, _, _, _, _, _): message.id
         }
+    }
+
+    /// Every message the row draws: all of an album, or its one message.
+    var messageIds: [Int] {
+        if case .message(_, _, _, _, _, _, let album) = self, !album.isEmpty { return album.map(\.id) }
+        return messageId.map { [$0] } ?? []
     }
 
     static func dateLabel(_ date: Date, now: Date = .now, calendar: Calendar = .current) -> String {
@@ -53,29 +62,61 @@ enum HistoryItem: Identifiable, Equatable {
 
     static func build(
         _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
-        calendar: Calendar = .current
+        albums: Bool = drawsAlbums, calendar: Calendar = .current
     ) -> [HistoryItem] {
+        // Runs of photos and videos sent together become one album row.
+        var groups: [[ChatMessage]] = []
+        for message in messages {
+            if albums, let last = groups.last?.last, groups[groups.count - 1].count < maxAlbumCount, joinsAlbum(last, message) {
+                groups[groups.count - 1].append(message)
+            } else {
+                groups.append([message])
+            }
+        }
         var items: [HistoryItem] = []
-        for (index, message) in messages.enumerated() {
-            let day = message.sortDate
-            if index == 0 || !calendar.isDate(messages[index - 1].sortDate, inSameDayAs: day) {
-                items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[message.id] ?? message.id))
+        for (index, group) in groups.enumerated() {
+            guard let first = group.first, let message = group.last else { continue }
+            let day = first.sortDate
+            if index == 0 || groups[index - 1].last.map({ !calendar.isDate($0.sortDate, inSameDayAs: day) }) == true {
+                items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[first.id] ?? first.id))
             }
             if message.isInfo && !message.isLiveLocationStart {
                 items.append(.service(id: message.id, text: message.text))
                 continue
             }
-            let above = index > 0 && merges(messages[index - 1], message, calendar)
-            let below = index + 1 < messages.count && merges(message, messages[index + 1], calendar)
+            let above = index > 0 && groups[index - 1].last.map { merges($0, first, calendar) } == true
+            let below = index + 1 < groups.count && groups[index + 1].first.map { merges(message, $0, calendar) } == true
             let incomingGroup = isGroup && !message.isOutgoing
             items.append(
                 .message(
                     message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
                     showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
-                    groupColumn: incomingGroup, key: rowKeys[message.id] ?? message.id))
+                    groupColumn: incomingGroup, key: rowKeys[first.id] ?? first.id, album: group.count > 1 ? group : []))
         }
         return items
     }
+
+    static let maxAlbumCount = 10
+
+    #if os(iOS)
+        static let drawsAlbums = true
+    #else
+        // shortcut: the Mac draws each picture on its own row, until it gets the mosaic.
+        static let drawsAlbums = false
+    #endif
+
+    /// Sent one after the other by the same sender: core has no albums, and the app sends each picture as its own
+    /// message with the caption on the last one, so only the last may carry text and only the first a quote.
+    private static func joinsAlbum(_ a: ChatMessage, _ b: ChatMessage) -> Bool {
+        let kinds = ["Image", "Video"]
+        return kinds.contains(a.viewType) && kinds.contains(b.viewType) && !a.isInfo && !b.isInfo
+            && a.fromId == b.fromId && a.text.isEmpty && b.quote == nil
+            && (a.isForwarded ?? false) == (b.isForwarded ?? false)
+            && abs(b.timestamp - a.timestamp) <= albumTimeWindow
+    }
+
+    /// Seconds between two pictures of one album.
+    private static let albumTimeWindow: Int64 = 10
 
     /// Same sender, same day, both regular messages, and within a 10-minute window.
     private static func merges(_ a: ChatMessage, _ b: ChatMessage, _ calendar: Calendar) -> Bool {
