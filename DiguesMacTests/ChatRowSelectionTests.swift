@@ -125,6 +125,12 @@ struct ChatRowSelectionTests {
             let item = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == command })
             #expect(item.keyEquivalent == key && item.keyEquivalentModifierMask == .command)
         }
+        let reply = try #require(controls.compactMap { $0 as? NSButton }.first { $0.title == String(localized: "Reply") })
+        reply.performClick(nil)
+        #expect(controller.composer.buffer?.reply?.id == first)
+        #expect(controller.composer.buffer?.replyFragment == "Saturday")
+        controller.composer.buffer?.setReply(nil)
+
         let otherLayout = try #require(other.row), link = try #require(otherLayout.body)
         let linkBox = try #require(link.layout.rects(for: NSRange(location: 0, length: 1)).first)
         let linkOrigin = otherLayout.origin(in: other.bounds.width)

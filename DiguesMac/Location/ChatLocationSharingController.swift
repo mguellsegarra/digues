@@ -7,8 +7,12 @@ extension ChatViewController {
         let sheet = ChatLocationSharingController(store: store) { [weak self] coordinate in
             guard let self, store.chat?.canSend == true else { return false }
             let reply = composer.buffer?.reply
-            let sent = await store.sendLocation(latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: reply)
-            if sent, let reply, composer.buffer?.reply?.id == reply.id { composer.buffer?.setReply(nil) }
+            let fragment = composer.buffer?.replyFragment
+            let sent = await store.sendLocation(
+                latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: reply, fragment: fragment)
+            if sent, let reply, composer.buffer?.reply?.id == reply.id, composer.buffer?.replyFragment == fragment {
+                composer.buffer?.setReply(nil)
+            }
             if sent { composer.onSend?() }
             return sent
         }

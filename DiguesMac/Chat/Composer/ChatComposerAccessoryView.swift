@@ -22,6 +22,7 @@ final class ChatComposerAccessoryView: NSView {
     private var path: String?
     private var message: ChatMessage?
     private var editing = false
+    private var fragment: String?
     var onDismiss: (() -> Void)?
     var onOpen: (() -> Void)?
     override var isFlipped: Bool { true }
@@ -62,33 +63,52 @@ final class ChatComposerAccessoryView: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    func show(_ message: ChatMessage, editing: Bool, accent: NSColor) {
+    func show(_ message: ChatMessage, editing: Bool, accent: NSColor, fragment: String? = nil) {
         bar.layer?.backgroundColor = accent.cgColor
         header.textColor = accent
-        guard self.message != message || self.editing != editing else { return }
+        guard self.message != message || self.editing != editing || self.fragment != fragment else { return }
+        self.fragment = fragment
         self.message = message
         self.editing = editing
         let sender = message.overrideSenderName ?? message.sender.displayName
         let name = sender.isEmpty ? (message.isOutgoing ? String(localized: "You") : message.sender.address) : sender
         header.stringValue = editing ? String(localized: "Edit Message") : name
         body.stringValue =
-            message.text.isEmpty
-            ? Self.kind(of: message) : MessageMarkup.preview(message.text).replacingOccurrences(of: "\n", with: " ")
+            (fragment ?? (message.text.isEmpty ? Self.kind(of: message) : MessageMarkup.preview(message.text)))
+            .replacingOccurrences(of: "\n", with: " ")
         let label = editing ? String(localized: "Cancel editing") : String(localized: "Cancel reply")
         dismiss.toolTip = label
         dismiss.setAccessibilityLabel(label)
         let context = editing ? header.stringValue : String(localized: "Reply to \(name)")
         jump.setAccessibilityValue([context, body.stringValue].joined(separator: "\n"))
-        thumb.isHidden = !["Image", "Gif", "Video", "Sticker"].contains(message.viewType)
+        thumb.isHidden = fragment != nil || !["Image", "Gif", "Video", "Sticker"].contains(message.viewType)
         needsLayout = true
         let media = thumb.isHidden ? nil : message.file
+        showThumbnail(media, video: message.viewType == "Video")
+    }
+
+    func show(url: URL, preview: LinkPreview?, imagePath: String?, accent: NSColor) {
+        bar.layer?.backgroundColor = accent.cgColor
+        header.textColor = accent
+        header.stringValue = preview?.site ?? url.host() ?? url.absoluteString
+        body.stringValue = preview?.title ?? preview?.description ?? url.absoluteString
+        jump.isHidden = true
+        for label in [header, body] { label.setAccessibilityElement(true) }
+        let label = String(localized: "Remove link preview")
+        dismiss.toolTip = label
+        dismiss.setAccessibilityLabel(label)
+        placeholder.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        thumb.isHidden = false
+        showThumbnail(imagePath, video: false)
+    }
+
+    private func showThumbnail(_ media: String?, video: Bool) {
         guard media != path else { return }
         path = media
         loading?.cancel()
         imageLayer.contents = media.flatMap(ChatThumbnails.cached)
         placeholder.isHidden = imageLayer.contents != nil
         guard let media, imageLayer.contents == nil else { return }
-        let video = message.viewType == "Video"
         loading = Task { [weak self] in
             let image = await ChatThumbnails.load(media, video: video)
             guard let self, !Task.isCancelled, self.path == media else { return }

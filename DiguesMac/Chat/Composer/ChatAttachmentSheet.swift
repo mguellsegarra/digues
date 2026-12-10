@@ -1,0 +1,168 @@
+import AppKit
+import UniformTypeIdentifiers
+
+@MainActor
+final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+    private let table = NSTableView()
+    private var listHeight: NSLayoutConstraint?
+    private let caption = NSTextField(wrappingLabelWithString: "")
+    private var items: [OutgoingAttachment]
+    var onRemove: ((UUID) -> Void)?
+    var onCaption: ((String) -> Void)?
+
+    init(items: [OutgoingAttachment], caption text: String) {
+        self.items = items
+        let height = min(5, items.count) * 52
+        super.init(
+            contentRect: CGRect(x: 0, y: 0, width: 420, height: height + 140), styleMask: [.titled, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        title = String(localized: "Send attachments?")
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        isReleasedWhenClosed = false
+        let content = NSView()
+        contentView = content
+        let titleLabel = NSTextField(labelWithString: title)
+        titleLabel.font = MacTypography.header
+        let column = NSTableColumn(identifier: .init("attachment"))
+        column.resizingMask = .autoresizingMask
+        table.addTableColumn(column)
+        table.headerView = nil
+        table.style = .plain
+        table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
+        table.rowHeight = 52
+        table.intercellSpacing = .zero
+        table.delegate = self
+        table.dataSource = self
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        scroll.documentView = table
+        caption.isEditable = true
+        caption.isSelectable = true
+        caption.isBezeled = true
+        caption.bezelStyle = .roundedBezel
+        caption.drawsBackground = true
+        caption.placeholderString = String(localized: "Caption")
+        caption.setAccessibilityLabel(String(localized: "Caption"))
+        caption.stringValue = text
+        caption.maximumNumberOfLines = 3
+        caption.delegate = self
+        let cancel = NSButton(title: String(localized: "Cancel"), target: self, action: #selector(cancelSheet))
+        let send = NSButton(title: String(localized: "Send"), target: self, action: #selector(submit))
+        cancel.keyEquivalent = "\u{1b}"
+        send.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [cancel, send])
+        buttons.spacing = 8
+        for child in [titleLabel, scroll, caption, buttons] as [NSView] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(child)
+        }
+        NSLayoutConstraint.activate([
+            titleLabel.topAnchor.constraint(equalTo: content.topAnchor, constant: 16),
+            titleLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            scroll.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 8),
+            scroll.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            caption.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            caption.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            caption.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 12),
+            caption.heightAnchor.constraint(greaterThanOrEqualToConstant: 26),
+            caption.heightAnchor.constraint(lessThanOrEqualToConstant: 54),
+            buttons.topAnchor.constraint(equalTo: caption.bottomAnchor, constant: 12),
+            buttons.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+            buttons.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+        ])
+        let listHeight = scroll.heightAnchor.constraint(equalToConstant: CGFloat(height))
+        listHeight.isActive = true
+        self.listHeight = listHeight
+        setContentSize(NSSize(width: 420, height: content.fittingSize.height))
+        defaultButtonCell = send.cell as? NSButtonCell
+        initialFirstResponder = caption
+    }
+
+    func controlTextDidChange(_ obj: Notification) { onCaption?(caption.stringValue) }
+    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+    func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool { false }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let item = items[row]
+        let cell = tableView.makeView(withIdentifier: AttachmentRow.identifier, owner: self) as? AttachmentRow ?? AttachmentRow()
+        cell.show(item)
+        cell.onRemove = { [weak self] in self?.remove(item.id) }
+        return cell
+    }
+
+    private func remove(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items.remove(at: index)
+        onRemove?(id)
+        guard !items.isEmpty else { cancelSheet(); return }
+        table.reloadData()
+        listHeight?.constant = CGFloat(min(5, items.count) * 52)
+        if let contentView { setContentSize(NSSize(width: contentView.bounds.width, height: contentView.fittingSize.height)) }
+    }
+
+    @objc private func submit() {
+        onCaption?(caption.stringValue)
+        sheetParent?.endSheet(self, returnCode: .OK)
+    }
+    @objc private func cancelSheet() { sheetParent?.endSheet(self, returnCode: .cancel) }
+
+    private final class AttachmentRow: NSView {
+        static let identifier = NSUserInterfaceItemIdentifier("attachmentRow")
+        private let thumbnail = NSView()
+        private let icon = NSImageView()
+        private let name = NSTextField(labelWithString: "")
+        private lazy var remove = chatButton(
+            "xmark.circle", String(localized: "Remove"), target: self, action: #selector(removeItem))
+        private var loading: Task<Void, Never>?
+        var onRemove: (() -> Void)?
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            identifier = Self.identifier
+            thumbnail.wantsLayer = true
+            thumbnail.layer?.cornerRadius = 6
+            thumbnail.layer?.masksToBounds = true
+            thumbnail.layer?.contentsGravity = .resizeAspectFill
+            name.lineBreakMode = .byTruncatingMiddle
+            remove.contentTintColor = .secondaryLabelColor
+            for child in [thumbnail, icon, name, remove] { addSubview(child) }
+        }
+        required init?(coder: NSCoder) { nil }
+
+        func show(_ item: OutgoingAttachment) {
+            loading?.cancel()
+            name.stringValue = item.filename
+            let type = UTType(filenameExtension: item.url.pathExtension) ?? .data
+            let path = item.url.path
+            icon.image = NSWorkspace.shared.icon(for: type)
+            let media = type.conforms(to: .image) || type.conforms(to: .movie)
+            thumbnail.layer?.contents = media ? ChatThumbnails.cached(path) : nil
+            icon.isHidden = thumbnail.layer?.contents != nil
+            guard media, !icon.isHidden else { return }
+            loading = Task { [weak self] in
+                let pixels = await ChatThumbnails.load(path, video: type.conforms(to: .movie))
+                guard !Task.isCancelled, let self else { return }
+                thumbnail.layer?.contents = pixels
+                icon.isHidden = pixels != nil
+            }
+        }
+
+        override func layout() {
+            super.layout()
+            thumbnail.frame = CGRect(x: 0, y: 4, width: 44, height: 44)
+            icon.frame = thumbnail.frame.insetBy(dx: 4, dy: 4)
+            let h = ceil(name.intrinsicContentSize.height)
+            name.frame = CGRect(x: 56, y: floor((bounds.height - h) / 2), width: max(1, bounds.width - 92), height: h)
+            remove.frame = CGRect(x: bounds.width - 32, y: (bounds.height - 32) / 2, width: 32, height: 32)
+        }
+
+        @objc private func removeItem() { onRemove?() }
+        isolated deinit { loading?.cancel() }
+    }
+}

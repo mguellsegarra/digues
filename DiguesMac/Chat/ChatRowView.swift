@@ -327,6 +327,10 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         let origin = row.origin(in: bounds.width)
         context.saveGState()
         defer { context.restoreGState() }
+        if !selectedIds.isEmpty {
+            NSColor.controlAccentColor.withAlphaComponent(0.20).setFill()
+            bounds.fill()
+        }
         if let color = row.editColor {
             color.withAlphaComponent(0.14).setFill()
             bounds.fill()
@@ -395,6 +399,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 NSColor.secondaryLabelColor.withAlphaComponent(0.18).setFill()
                 context.addPath(clip)
                 context.fillPath()
+            }
+            if row.mediaTiles.count > 1, selectedIds.contains(tile.message.id) {
+                let badge = CGRect(x: box.maxX - 24, y: box.minY + 4, width: 20, height: 20)
+                NSColor.controlAccentColor.setFill()
+                NSBezierPath(ovalIn: badge).fill()
+                drawSymbol("checkmark", in: badge.insetBy(dx: 4, dy: 4), color: .white)
             }
             if let symbol = tile.symbol {
                 let rect = CGRect(x: box.midX - 9, y: box.midY - 9, width: 18, height: 18)
@@ -532,6 +542,23 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     override var acceptsFirstResponder: Bool { true }
 
     var preservesMenuSelection = false
+    var selectMessage: ((ChatMessage, NSEvent.ModifierFlags) -> Void)?
+    private var selectionMode = false
+    private var selectedIds: Set<Int> = []
+    private var handledSelectionClick = false
+
+    func showSelection(_ ids: Set<Int>) {
+        selectionMode = !ids.isEmpty
+        selectedIds = ids.intersection(row?.entry.messageIds ?? [])
+        setAccessibilitySelected(!selectedIds.isEmpty)
+        needsDisplay = true
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        if selectionMode || !NSEvent.modifierFlags.intersection([.command, .shift]).isEmpty { return self }
+        return hit
+    }
 
     override func resignFirstResponder() -> Bool {
         if preservesMenuSelection { return true }
@@ -594,7 +621,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
 
     @objc private func replyOnDoubleClick(_ gesture: NSClickGestureRecognizer) {
         let point = gesture.location(in: self)
-        guard let row, let message = row.entry.message, message.id > 0,
+        guard !selectionMode, !handledSelectionClick, let row, let message = row.entry.message, message.id > 0,
+            bodyBoundary(at: point, clamped: false) == nil,
             CGRect(origin: row.origin(in: bounds.width), size: row.size).contains(point), action(at: point) == nil
         else { return }
         onReply?(message)
@@ -606,6 +634,16 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         dragStart = nil
         isSelecting = false
         let extends = event.modifierFlags.contains(.shift) && event.clickCount == 1 && selectionAnchor != nil
+        handledSelectionClick = false
+        if let selectMessage, let message = message(at: start), message.id > 0,
+            selectionMode || event.modifierFlags.contains(.command)
+                || (event.modifierFlags.contains(.shift) && (!extends || selectedText == nil))
+        {
+            handledSelectionClick = true
+            window?.makeFirstResponder(self)
+            selectMessage(message, event.modifierFlags)
+            return
+        }
         granularity = event.clickCount == 1 ? .character : event.clickCount == 2 ? .word : .paragraph
         if let action = action(at: start), !extends && event.clickCount == 1 || bodyBoundary(at: start, clamped: false) == nil {
             if case .media = action { dragStart = start }
@@ -626,6 +664,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if handledSelectionClick { return }
         if isSelecting {
             if let index = bodyBoundary(at: convert(event.locationInWindow, from: nil), clamped: true) {
                 extendSelection(to: index)
@@ -648,7 +687,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     }
 
     override func mouseUp(with event: NSEvent) {
-        if event.modifierFlags.contains(.control) { return }
+        if event.modifierFlags.contains(.control) || handledSelectionClick { return }
         dragStart = nil
         if isSelecting {
             isSelecting = false

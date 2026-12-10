@@ -47,7 +47,7 @@ final class NewMessageSheetController: NSViewController, NSTableViewDataSource, 
         self.accountId = accountId
         store = ContactsStore(client: session.client, accountId: accountId)
         super.init(nibName: nil, bundle: nil)
-        eventToken = session.events.register { [weak self] in self?.store.handle($0) }
+        eventToken = session.macEvents.register { [weak self] in self?.store.handle($0) }
         loop = ObservationLoop { [weak self] in self?.apply() }
         store.reload()
     }
@@ -55,7 +55,7 @@ final class NewMessageSheetController: NSViewController, NSTableViewDataSource, 
     required init?(coder: NSCoder) { nil }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         openTask?.cancel()
     }
@@ -283,7 +283,7 @@ final class NewGroupSheetController: NSViewController, NSTableViewDataSource, NS
         self.accountId = accountId
         store = ContactsStore(client: session.client, accountId: accountId)
         super.init(nibName: nil, bundle: nil)
-        eventToken = session.events.register { [weak self] in self?.store.handle($0) }
+        eventToken = session.macEvents.register { [weak self] in self?.store.handle($0) }
         loop = ObservationLoop { [weak self] in self?.apply() }
         store.reload()
     }
@@ -291,7 +291,7 @@ final class NewGroupSheetController: NSViewController, NSTableViewDataSource, NS
     required init?(coder: NSCoder) { nil }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         createTask?.cancel()
     }

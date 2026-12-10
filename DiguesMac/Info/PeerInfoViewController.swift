@@ -1,7 +1,7 @@
 import AppKit
 import Chatmail
 
-/// Trailing inspector pane showing chat/contact details, actions, members, and shared media/files/links.
+/// The profile page shares its member and resource lists with the iPhone profile.
 @MainActor
 final class PeerInfoViewController: NSViewController {
     let accountId: Int
@@ -17,6 +17,9 @@ final class PeerInfoViewController: NSViewController {
     private var peer: PeerContact?
     private var selectedPane: PeerInfoPane?
 
+    var onReady: (() -> Void)?
+    var onSearch: (() -> Void)?
+    var onDeleted: (() -> Void)?
     var onClose: (() -> Void)?
     var onOpenChat: ((Int, Int?) -> Void)?
     var onChatLeft: (() -> Void)?
@@ -32,12 +35,14 @@ final class PeerInfoViewController: NSViewController {
     private let scrollView = OverlayScrollView()
     private let documentView = FlippedContentView()
     private let contentStack = NSStackView()
+    private lazy var contentWidth = contentStack.widthAnchor.constraint(equalToConstant: 480)
 
     // Profile header
     private let avatarView = AvatarView()
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
     private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
     private let actionsRow = NSStackView()
+    private let management = PeerInfoActionsView()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
 
     // Info card
@@ -57,7 +62,7 @@ final class PeerInfoViewController: NSViewController {
         self.chatId = chatId
         self.store = PeerInfoStore(client: session.client, accountId: accountId, chatId: chatId)
         super.init(nibName: nil, bundle: nil)
-        eventToken = session.events.register { [weak self] event in
+        eventToken = session.macEvents.register { [weak self] event in
             guard let self else { return }
             self.store.handle(event)
             guard event.contextId == self.accountId else { return }
@@ -75,14 +80,14 @@ final class PeerInfoViewController: NSViewController {
     required init?(coder: NSCoder) { nil }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         storeLoop?.cancel()
         loadTask?.cancel()
         for task in mediaTasks { task.cancel() }
     }
 
     override func loadView() {
-        let root = NSView(frame: NSRect(x: 0, y: 0, width: 310, height: 700))
+        let root = NSView(frame: NSRect(x: 0, y: 0, width: 660, height: 700))
 
         buildHeader()
         buildScrollBody()
@@ -116,6 +121,8 @@ final class PeerInfoViewController: NSViewController {
 
     override func viewDidLayout() {
         super.viewDidLayout()
+        let width = min(480, max(0, scrollView.contentSize.width - 32))
+        if width > 0, contentWidth.constant != width { contentWidth.constant = width }
         infoCard.layer?.backgroundColor = NSColor.controlBackgroundColor.cgColor
         infoCard.layer?.borderColor = NSColor.separatorColor.cgColor
     }
@@ -132,10 +139,11 @@ final class PeerInfoViewController: NSViewController {
         editButton.action = #selector(editName)
         editButton.isHidden = true
 
-        closeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Close"))
+        closeButton.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: String(localized: "Back"))
         closeButton.symbolConfiguration = .init(pointSize: 13, weight: .semibold)
         closeButton.isBordered = false
-        closeButton.toolTip = String(localized: "Close Info")
+        closeButton.toolTip = String(localized: "Back")
+        closeButton.setAccessibilityLabel(String(localized: "Back"))
         closeButton.target = self
         closeButton.action = #selector(closeTapped)
 
@@ -146,16 +154,16 @@ final class PeerInfoViewController: NSViewController {
             headerView.addSubview(subview)
         }
         NSLayoutConstraint.activate([
-            headerTitle.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 16),
+            headerTitle.centerXAnchor.constraint(equalTo: headerView.centerXAnchor),
             headerTitle.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             headerTitle.trailingAnchor.constraint(lessThanOrEqualTo: editButton.leadingAnchor, constant: -8),
 
-            editButton.trailingAnchor.constraint(equalTo: closeButton.leadingAnchor, constant: -4),
+            editButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -12),
             editButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             editButton.widthAnchor.constraint(equalToConstant: 26),
             editButton.heightAnchor.constraint(equalToConstant: 26),
 
-            closeButton.trailingAnchor.constraint(equalTo: headerView.trailingAnchor, constant: -12),
+            closeButton.leadingAnchor.constraint(equalTo: headerView.leadingAnchor, constant: 12),
             closeButton.centerYAnchor.constraint(equalTo: headerView.centerYAnchor),
             closeButton.widthAnchor.constraint(equalToConstant: 26),
             closeButton.heightAnchor.constraint(equalToConstant: 26),
@@ -170,33 +178,33 @@ final class PeerInfoViewController: NSViewController {
         documentView.translatesAutoresizingMaskIntoConstraints = false
         contentStack.orientation = .vertical
         contentStack.alignment = .centerX
-        contentStack.spacing = 14
+        contentStack.spacing = 16
         contentStack.translatesAutoresizingMaskIntoConstraints = false
         documentView.addSubview(contentStack)
 
         NSLayoutConstraint.activate([
+            contentWidth,
             documentView.topAnchor.constraint(equalTo: scrollView.contentView.topAnchor),
             documentView.leadingAnchor.constraint(equalTo: scrollView.contentView.leadingAnchor),
             documentView.trailingAnchor.constraint(equalTo: scrollView.contentView.trailingAnchor),
             documentView.widthAnchor.constraint(equalTo: scrollView.contentView.widthAnchor),
 
-            contentStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 20),
-            contentStack.leadingAnchor.constraint(equalTo: documentView.leadingAnchor, constant: 16),
-            contentStack.trailingAnchor.constraint(equalTo: documentView.trailingAnchor, constant: -16),
+            contentStack.topAnchor.constraint(equalTo: documentView.topAnchor, constant: 24),
+            contentStack.centerXAnchor.constraint(equalTo: documentView.centerXAnchor),
             contentStack.bottomAnchor.constraint(equalTo: documentView.bottomAnchor, constant: -20),
         ])
 
         avatarView.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([
-            avatarView.widthAnchor.constraint(equalToConstant: 80),
-            avatarView.heightAnchor.constraint(equalToConstant: 80),
+            avatarView.widthAnchor.constraint(equalToConstant: 96),
+            avatarView.heightAnchor.constraint(equalToConstant: 96),
         ])
 
-        nameLabel.font = .systemFont(ofSize: 17, weight: .semibold)
+        nameLabel.font = MacTypography.welcomeTitle
         nameLabel.alignment = .center
         nameLabel.isSelectable = true
 
-        subtitleLabel.font = .systemFont(ofSize: 12)
+        subtitleLabel.font = MacTypography.body
         subtitleLabel.textColor = .secondaryLabelColor
         subtitleLabel.alignment = .center
 
@@ -255,10 +263,11 @@ final class PeerInfoViewController: NSViewController {
         paneStack.alignment = .leading
         paneStack.spacing = 0
 
-        for view in [avatarView, titleBlock, actionsRow, errorLabel, infoCard, tabsContainer, paneStack] as [NSView] {
+        for view in [avatarView, titleBlock, actionsRow, errorLabel, infoCard, tabsContainer, paneStack, management] as [NSView] {
             contentStack.addArrangedSubview(view)
         }
         NSLayoutConstraint.activate([
+            management.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             titleBlock.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             actionsRow.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             errorLabel.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
@@ -292,12 +301,22 @@ final class PeerInfoViewController: NSViewController {
                 await self.store.loadNow(isGroup: loadedChat.chatType == "Group")
                 guard !Task.isCancelled else { return }
                 self.applyHeaderAndActions()
+                self.finishLoading()
             } catch {
                 guard !Task.isCancelled else { return }
                 self.showError(error.localizedDescription)
+                self.finishLoading()
             }
         }
     }
+
+    private func finishLoading() {
+        let ready = onReady
+        onReady = nil
+        ready?()
+    }
+
+    func focusBack() { view.window?.makeFirstResponder(closeButton) }
 
     private func applyHeaderAndActions() {
         guard let chat else { return }
@@ -319,6 +338,7 @@ final class PeerInfoViewController: NSViewController {
         subtitleLabel.isHidden = sub.isEmpty
 
         rebuildActionButtons(for: chat)
+        rebuildManagementActions(for: chat)
         rebuildInfoCard(for: chat)
         applyStore()
     }
@@ -328,6 +348,12 @@ final class PeerInfoViewController: NSViewController {
             actionsRow.removeArrangedSubview(view)
             view.removeFromSuperview()
         }
+        actionsRow.addArrangedSubview(
+            makeActionCard(
+                title: String(localized: "Message"), symbol: "bubble.left", action: #selector(openConversation)))
+        actionsRow.addArrangedSubview(
+            makeActionCard(
+                title: String(localized: "Search"), symbol: "magnifyingglass", action: #selector(searchConversation)))
         if !chat.isSelfTalk, !chat.isDeviceChat {
             let muteBtn = makeActionCard(
                 title: chat.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
@@ -342,15 +368,10 @@ final class PeerInfoViewController: NSViewController {
                 action: #selector(showInviteQR))
             actionsRow.addArrangedSubview(inviteBtn)
         }
-        if !chat.isSelfTalk, !chat.isDeviceChat {
-            let moreBtn = makeActionCard(
-                title: String(localized: "More"),
-                symbol: "ellipsis",
-                action: #selector(showMoreMenu(_:)))
-            actionsRow.addArrangedSubview(moreBtn)
-        }
-        actionsRow.isHidden = actionsRow.arrangedSubviews.isEmpty
     }
+
+    @objc private func openConversation() { onOpenChat?(chatId, nil) }
+    @objc private func searchConversation() { onSearch?() }
 
     private func makeActionCard(title: String, symbol: String, action: Selector) -> NSView {
         InspectorActionCard(title: title, symbol: symbol, target: self, action: action)
@@ -471,6 +492,7 @@ final class PeerInfoViewController: NSViewController {
         if isGroup, !panes.contains(.members) {
             panes.insert(.members, at: 0)
         }
+        paneStack.isHidden = panes.isEmpty
         displayedPanes = panes
         if panes.isEmpty {
             tabsContainer.isHidden = true
@@ -514,7 +536,7 @@ final class PeerInfoViewController: NSViewController {
         switch active {
         case .members: buildMembersPane()
         case .media: buildMediaPane()
-        case .files, .music, .voice: buildFilesPane(store.media[active] ?? [])
+        case .files, .music, .voice, .apps: buildFilesPane(store.media[active] ?? [])
         case .links: buildLinksPane()
         }
     }
@@ -526,6 +548,7 @@ final class PeerInfoViewController: NSViewController {
                 title: String(localized: "Add Member…"), target: self, action: #selector(addMemberTapped))
             addButton.image = NSImage(systemSymbolName: "person.badge.plus", accessibilityDescription: nil)
             addButton.imagePosition = .imageLeading
+            addButton.imageHugsTitle = true
             addButton.bezelStyle = .push
             addButton.translatesAutoresizingMaskIntoConstraints = false
             paneStack.addArrangedSubview(addButton)
@@ -651,7 +674,12 @@ final class PeerInfoViewController: NSViewController {
             let detail = fileDetail(for: message)
             let row = makeResourceRow(icon: icon, letter: nil, title: title, detail: detail, accentDetail: false) {
                 [weak self] in
-                self?.openFileMessage(message)
+                guard let self else { return }
+                if message.viewType == "Webxdc" {
+                    WebxdcWindow.open(session: session, accountId: accountId, message: message)
+                } else {
+                    openFileMessage(message)
+                }
             }
             paneStack.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: paneStack.widthAnchor).isActive = true
@@ -793,39 +821,41 @@ final class PeerInfoViewController: NSViewController {
         }
     }
 
-    @objc private func showMoreMenu(_ sender: NSView) {
-        guard let chat else { return }
-        let menu = NSMenu()
-        let clear = NSMenuItem(
-            title: String(localized: "Clear Messages…"), action: #selector(confirmClearHistory), keyEquivalent: "")
-        clear.target = self
-        clear.image = NSImage(systemSymbolName: "eraser", accessibilityDescription: nil)
-        menu.addItem(clear)
+    private func rebuildManagementActions(for chat: ChatInfo) {
+        management.clear()
+        if let peer, !chat.isSelfTalk, !chat.isDeviceChat {
+            management.add(
+                peer.isBlocked ? String(localized: "Unblock User") : String(localized: "Block User"),
+                symbol: peer.isBlocked ? "hand.raised.slash" : "hand.raised", target: self,
+                action: peer.isBlocked ? #selector(unblockPeer) : #selector(confirmBlockPeer))
+        }
+        if isGroup, chat.canSend == true {
+            management.add(
+                String(localized: "Leave Group"), symbol: "rectangle.portrait.and.arrow.right",
+                target: self, action: #selector(confirmLeaveGroup))
+        }
+        management.add(
+            String(localized: "Clear Messages"), symbol: "eraser", target: self, action: #selector(confirmClearHistory))
+        management.add(String(localized: "Delete Chat"), symbol: "trash", target: self, action: #selector(confirmDeleteChat))
+    }
 
-        if isGroup {
-            menu.addItem(.separator())
-            let leave = NSMenuItem(
-                title: String(localized: "Leave Group…"), action: #selector(confirmLeaveGroup), keyEquivalent: "")
-            leave.target = self
-            leave.image = NSImage(systemSymbolName: "rectangle.portrait.and.arrow.right", accessibilityDescription: nil)
-            menu.addItem(leave)
-        } else if let peer, !chat.isSelfTalk, !chat.isDeviceChat {
-            menu.addItem(.separator())
-            if peer.isBlocked {
-                let unblock = NSMenuItem(
-                    title: String(localized: "Unblock User"), action: #selector(unblockPeer), keyEquivalent: "")
-                unblock.target = self
-                unblock.image = NSImage(systemSymbolName: "hand.raised.slash", accessibilityDescription: nil)
-                menu.addItem(unblock)
-            } else {
-                let block = NSMenuItem(
-                    title: String(localized: "Block User…"), action: #selector(confirmBlockPeer), keyEquivalent: "")
-                block.target = self
-                block.image = NSImage(systemSymbolName: "hand.raised", accessibilityDescription: nil)
-                menu.addItem(block)
+    @objc private func confirmDeleteChat() {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Delete this chat and its messages from all your devices?")
+        alert.addButton(withTitle: String(localized: "Delete Chat")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            Task {
+                do {
+                    _ = try await session.client.request("delete_chat", [accountId, chatId], as: CoreNull.self)
+                    if view.window === window { onDeleted?() }
+                } catch {
+                    showError(error.localizedDescription)
+                }
             }
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
     }
 
     @objc private func showInviteQR() {

@@ -10,6 +10,7 @@ extension ChatQuickLookView {
             let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
             item.target = self
             item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
         }
         add(String(localized: "Save As…"), "square.and.arrow.down", #selector(saveMedia))
         add(String(localized: "Copy"), "doc.on.doc", #selector(copyMedia))

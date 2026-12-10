@@ -199,7 +199,7 @@ private struct ChatScreenContent: View {
         }
         .sheet(item: $forwarding) { message in
             ChatPicker(client: session.client, accountId: store.accountId) { chatId in
-                Task { await store.forward(message, to: chatId) }
+                Task { await store.forward([message.id], to: chatId) }
             }
         }
         .quickLookPreview($quickLookURL)
@@ -371,8 +371,8 @@ private struct ChatScreenContent: View {
             UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
         }
         actions.copy = { MessageMarkup.copy($0.text) }
-        actions.deleteForMe = { [weak store] message in Task { await store?.delete(message, forAll: false) } }
-        actions.deleteForAll = { [weak store] message in Task { await store?.delete(message, forAll: true) } }
+        actions.deleteForMe = { [weak store] message in Task { await store?.delete([message.id], forAll: false) } }
+        actions.deleteForAll = { [weak store] message in Task { await store?.delete([message.id], forAll: true) } }
         // The viewer grows out of the bubble itself, so the cover must not slide up.
         actions.openMedia = { [weak store, theme] message in
             guard let store else { return }

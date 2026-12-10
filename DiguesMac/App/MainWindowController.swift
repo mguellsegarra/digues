@@ -3,7 +3,7 @@ import Chatmail
 import UniformTypeIdentifiers
 
 /// The one main window. Its content follows the app phase: starting, onboarding, the chats, or a failure.
-/// Owns link-prompt sheets, compose/contact sheets, the trailing Peer Info inspector, and responder menu validation.
+/// Owns link-prompt sheets, compose/contact sheets, the chat profile page, and responder menu validation.
 @MainActor
 final class MainWindowController: NSWindowController, NSMenuItemValidation, DiguesMenuActions {
     private let model: AppModel
@@ -58,19 +58,11 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         routeLoop?.cancel()
     }
 
-    // MARK: Peer Info Inspector Hook
+    // MARK: Chat profile
 
-    /// Shows or toggles the trailing Peer Info inspector for `chatId` (wired to `MainSplitViewController.onShowInfo`).
+    /// Shows or toggles the chat profile page for `chatId` (wired to `MainSplitViewController.onShowInfo`).
     func togglePeerInfo(chatId: Int) {
         activeWorkspace?.togglePeerInfo(chatId: chatId)
-    }
-
-    func showPeerInfo(chatId: Int) {
-        activeWorkspace?.showPeerInfo(chatId: chatId)
-    }
-
-    func hidePeerInfo() {
-        activeWorkspace?.hidePeerInfo()
     }
 
     func updateDockBadge() {
@@ -127,7 +119,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
 
     private func wireWorkspace(_ workspace: MainWorkspaceViewController) {
         let split = workspace.split
-        split.onShowSettings = { [weak workspace] in workspace?.hidePeerInfo() }
+        split.onNavigate = { [weak workspace] in workspace?.hidePeerInfo() }
         split.onBadgeChange = { [weak self] in self?.updateDockBadge() }
         split.onShowInfo = { [weak self] chatId in self?.togglePeerInfo(chatId: chatId) }
         split.list.onComposeAction = { [weak self] action in self?.performComposeAction(action) }
@@ -142,7 +134,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
             guard let self, let workspace else { return }
             if let chatId {
                 self.model.clearDeliveredNotifications(accountId: workspace.accountId, chatId: chatId)
-                workspace.chatSelectionChanged(to: chatId)
+                if workspace.profile?.chatId != chatId { workspace.hidePeerInfo() }
             } else {
                 workspace.hidePeerInfo()
             }
@@ -337,7 +329,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
         guard let workspace = activeWorkspace else { return false }
         switch shortcut {
         case .searchAllChats:
-            workspace.split.list.focusSearch()
+            workspace.split.list.focusSearch(messages: true)
             return true
         case .nextChat:
             workspace.split.list.selectAdjacentChat(delta: 1)
@@ -346,16 +338,21 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
             workspace.split.list.selectAdjacentChat(delta: -1)
             return true
         case .focusComposer:
-            return workspace.split.focusComposer()
+            return workspace.profile == nil && workspace.split.focusComposer()
         }
     }
 
+    @objc func quickSwitch(_ sender: Any?) { activeWorkspace?.split.quickSwitch() }
+
+    @objc func toggleSidebarWidth(_ sender: Any?) { activeWorkspace?.split.toggleSidebarWidth() }
+
     @objc func findInChat(_ sender: Any?) {
+        activeWorkspace?.hidePeerInfo()
         activeWorkspace?.split.findInChat()
     }
 
     @objc func searchAllChats(_ sender: Any?) {
-        activeWorkspace?.split.list.focusSearch()
+        activeWorkspace?.split.list.focusSearch(messages: true)
     }
 
     @objc func selectNextChat(_ sender: Any?) {
@@ -463,6 +460,13 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
             #selector(showShortcuts(_:)),
             #selector(searchAllChats(_:)):
             return ready
+        case #selector(quickSwitch(_:)):
+            return ready && window?.attachedSheet == nil
+        case #selector(toggleSidebarWidth(_:)):
+            menuItem.title =
+                activeWorkspace?.split.sidebar.isCompact == true
+                ? String(localized: "Expand Sidebar") : String(localized: "Collapse Sidebar")
+            return ready
         case #selector(findInChat(_:)):
             return activeWorkspace?.split.currentChatId != nil
         case #selector(selectNextChat(_:)), #selector(selectPreviousChat(_:)):
@@ -480,7 +484,7 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
                 menuItem.title = String(localized: "Chat Info")
                 return false
             }
-            let showing = activeWorkspace?.inspectorChatId == chatId
+            let showing = activeWorkspace?.profile?.chatId == chatId
             menuItem.title = showing ? String(localized: "Hide Chat Info") : String(localized: "Show Chat Info")
             return true
         case #selector(toggleReadChat(_:)):
@@ -550,23 +554,13 @@ private final class MainWindow: DiguesWindow {
     }
 }
 
-// MARK: - Workspace Container (MainSplitViewController + Trailing Peer Info Inspector)
-
-/// Hosts `MainSplitViewController` alongside an optional trailing `PeerInfoViewController` inspector pane
-/// without disturbing the split view's two-item autosave or minimum-width constraints.
+/// The profile covers the detail pane while the conversation keeps its size and scroll anchor.
 @MainActor
 private final class MainWorkspaceViewController: NSViewController {
     let split: MainSplitViewController
     let session: CoreSession
     let accountId: Int
-
-    private var inspector: PeerInfoViewController?
-    private let inspectorDivider = NSBox()
-    private let inspectorContainer = NSView()
-    private static let inspectorWidth: CGFloat = 310
-    private static let inspectorDividerWidth: CGFloat = 1
-
-    var inspectorChatId: Int? { inspector?.chatId }
+    private(set) var profile: PeerInfoViewController?
 
     init(split: MainSplitViewController, session: CoreSession, accountId: Int) {
         self.split = split
@@ -579,91 +573,53 @@ private final class MainWorkspaceViewController: NSViewController {
 
     override func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 1000, height: 700))
-
         addChild(split)
+        split.view.frame = root.bounds
+        split.view.autoresizingMask = [.width, .height]
         root.addSubview(split.view)
-        inspectorDivider.boxType = .separator
-        inspectorDivider.isHidden = true
-        inspectorContainer.wantsLayer = true
-        inspectorContainer.isHidden = true
-        root.addSubview(inspectorDivider)
-        root.addSubview(inspectorContainer)
         view = root
     }
 
-    override func viewDidLayout() {
-        super.viewDidLayout()
-        inspectorContainer.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        updateInspectorLayout()
-    }
-
     func togglePeerInfo(chatId: Int) {
-        if inspector?.chatId == chatId {
-            hidePeerInfo()
-        } else {
-            showPeerInfo(chatId: chatId)
-        }
-    }
-
-    func showPeerInfo(chatId: Int) {
-        if inspector?.chatId == chatId { return }
-        removeInspectorController()
+        if profile?.chatId == chatId { hidePeerInfo(); return }
+        hidePeerInfo()
         let next = PeerInfoViewController(session: session, accountId: accountId, chatId: chatId)
-        next.onClose = { [weak self] in self?.hidePeerInfo() }
-        next.onOpenChat = { [weak self] id, msgId in
-            self?.split.open(chatId: id, messageId: msgId)
+        profile = next
+        next.onClose = { [weak self] in
+            self?.hidePeerInfo(); _ = self?.split.focusComposer()
+        }
+        next.onOpenChat = { [weak self, weak next] id, message in
+            guard let self, profile === next else { return }
+            split.open(chatId: id, messageId: message)
+            if message == nil, split.currentChatId == id { _ = split.focusComposer() }
+        }
+        next.onSearch = { [weak self] in
+            self?.split.open(chatId: chatId)
+            self?.split.findInChat()
         }
         next.onChatLeft = { [weak self] in self?.hidePeerInfo() }
-
-        addChild(next)
-        next.view.translatesAutoresizingMaskIntoConstraints = false
-        inspectorContainer.addSubview(next.view)
-        NSLayoutConstraint.activate([
-            next.view.topAnchor.constraint(equalTo: inspectorContainer.topAnchor),
-            next.view.bottomAnchor.constraint(equalTo: inspectorContainer.bottomAnchor),
-            next.view.leadingAnchor.constraint(equalTo: inspectorContainer.leadingAnchor),
-            next.view.trailingAnchor.constraint(equalTo: inspectorContainer.trailingAnchor),
-        ])
-        inspector = next
-        inspectorDivider.isHidden = false
-        inspectorContainer.isHidden = false
-        updateInspectorLayout()
+        next.onDeleted = { [weak self] in
+            self?.hidePeerInfo(); self?.split.chatWasDeleted(chatId)
+        }
+        next.onReady = { [weak self, weak next] in
+            guard let self, let next, profile === next, let detail = split.splitViewItems.last?.viewController else { return }
+            detail.addChild(next)
+            next.view.frame = detail.view.bounds
+            next.view.autoresizingMask = [.width, .height]
+            detail.view.addSubview(next.view)
+            split.coverChat(true)
+            next.focusBack()
+        }
+        _ = next.view
     }
 
     func hidePeerInfo() {
-        removeInspectorController()
-        inspectorDivider.isHidden = true
-        inspectorContainer.isHidden = true
-        updateInspectorLayout()
-    }
-
-    func chatSelectionChanged(to chatId: Int) {
-        // Keep an open inspector synchronized with the newly selected chat.
-        if inspector != nil, inspector?.chatId != chatId {
-            showPeerInfo(chatId: chatId)
-        }
-    }
-
-    private func removeInspectorController() {
-        inspector?.view.removeFromSuperview()
-        inspector?.removeFromParent()
-        inspector = nil
-    }
-
-    private func updateInspectorLayout() {
-        let isOpen = inspector != nil
-        let required = split.minimumPaneWidth + Self.inspectorDividerWidth + Self.inspectorWidth
-        let sideBySide = isOpen && view.bounds.width >= required
-        let bounds = view.bounds
-        let inspector = NSRect(x: bounds.maxX - Self.inspectorWidth, y: 0, width: Self.inspectorWidth, height: bounds.height)
-        let divider = NSRect(
-            x: inspector.minX - Self.inspectorDividerWidth, y: 0, width: Self.inspectorDividerWidth, height: bounds.height)
-        split.view.frame = NSRect(x: 0, y: 0, width: sideBySide ? divider.minX : bounds.width, height: bounds.height)
-        inspectorContainer.frame = inspector
-        inspectorDivider.frame = divider
-        inspectorContainer.layer?.shadowOpacity = (isOpen && !sideBySide) ? 0.22 : 0
-        inspectorContainer.layer?.shadowRadius = 10
-        inspectorContainer.layer?.shadowOffset = CGSize(width: -2, height: 0)
+        guard let profile else { return }
+        self.profile = nil
+        profile.onReady = nil
+        split.coverChat(false)
+        profile.view.removeFromSuperview()
+        profile.removeFromParent()
     }
 }
 

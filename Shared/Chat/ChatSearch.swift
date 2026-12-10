@@ -163,6 +163,18 @@ final class ChatSearch {
         if destination.filter == filter, selected == id { showsList = false }
     }
 
+    static func firstMessage(
+        _ client: any CoreClient, accountId: Int, chatId: Int, onDay date: Date,
+        calendar: Calendar = .current
+    ) async throws -> Int? {
+        guard
+            let id = try await firstMessage(
+                client, accountId: accountId, chatId: chatId, onOrAfter: calendar.startOfDay(for: date))
+        else { return nil }
+        let message = try await client.getMessage(accountId: accountId, messageId: id)
+        return calendar.isDate(message.sortDate, inSameDayAs: date) ? id : nil
+    }
+
     /// Core orders chat ids by sort timestamp, so a date jump only needs one message from each half of the interval.
     static func firstMessage(_ client: any CoreClient, accountId: Int, chatId: Int, onOrAfter date: Date) async throws -> Int? {
         let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)

@@ -19,6 +19,8 @@ import AppKit
     @objc optional func addContactFromQRImage(_ sender: Any?)
 
     @objc optional func findInChat(_ sender: Any?)
+    @objc optional func quickSwitch(_ sender: Any?)
+    @objc optional func toggleSidebarWidth(_ sender: Any?)
     @objc optional func searchAllChats(_ sender: Any?)
 
     @objc optional func selectNextChat(_ sender: Any?)
@@ -148,7 +150,8 @@ enum MainMenu {
             action: #selector(DiguesMenuActions.findInChat(_:)), keyEquivalent: "f")
         menu.addItem(
             withTitle: String(localized: "Search All Chats"),
-            action: #selector(DiguesMenuActions.searchAllChats(_:)), keyEquivalent: "k")
+            action: #selector(DiguesMenuActions.searchAllChats(_:)), keyEquivalent: "f"
+        ).keyEquivalentModifierMask = [.command, .shift]
         return menu
     }
 
@@ -222,6 +225,13 @@ enum MainMenu {
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "View"))
+        menu.addItem(
+            withTitle: String(localized: "Jump to Chat"), action: #selector(DiguesMenuActions.quickSwitch(_:)), keyEquivalent: "k"
+        )
+        menu.addItem(
+            withTitle: String(localized: "Collapse Sidebar"), action: #selector(DiguesMenuActions.toggleSidebarWidth(_:)),
+            keyEquivalent: "")
+        menu.addItem(.separator())
         let fullScreen = menu.addItem(
             withTitle: String(localized: "Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)),
             keyEquivalent: "f")

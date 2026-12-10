@@ -34,7 +34,7 @@ import WebKit
         self.key = key
         self.session = session
         page = WebxdcPage(
-            client: session.client, events: session.events, accountId: key.accountId, messageId: key.messageId,
+            client: session.client, events: session.macEvents, accountId: key.accountId, messageId: key.messageId,
             dataStore: dataStore)
         let window = DiguesWindow(
             contentRect: CGRect(x: 0, y: 0, width: 580, height: 480),

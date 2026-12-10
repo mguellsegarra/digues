@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor
 final class ChatMessageMenuView: NSView {
+    var accent = SidebarColors.initial.accent
     private let actions = MessageMenuSurface(radius: 14)
     private let pill = MessageMenuSurface(radius: 22)
     private let stamp: NSTextField

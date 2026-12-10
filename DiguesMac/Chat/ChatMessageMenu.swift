@@ -21,25 +21,27 @@ extension ChatViewController {
     func showMessageMenu(for message: ChatMessage, link: URL?, at point: CGPoint) {
         guard let host = view.window?.contentView else { return }
         messageMenu?.dismiss(animated: false)
-        let canSend = store.chat?.canSend == true
+        let canSend = store.chat?.canSend == true && !history.isSelectingMessages
         let stamp = message.date.formatted(date: .abbreviated, time: .shortened)
         var groups: [[MessageMenuAction]] = []
         var rows: [MessageMenuAction] = []
         func add(_ title: String, _ symbol: String, key: String = "", _ action: @escaping @MainActor () -> Void) {
             rows.append(MessageMenuAction(title: title, symbol: symbol, key: key, perform: action))
         }
+        let row = view.window?.firstResponder as? ChatRowView
+        let fragment = row?.isDescendant(of: view) == true && row?.row?.entry.message?.id == message.id ? row?.selectedText : nil
         if canSend {
-            add(String(localized: "Reply"), "arrowshape.turn.up.left", key: "r") { [weak self] in self?.composer.reply(message) }
+            add(String(localized: "Reply"), "arrowshape.turn.up.left", key: "r") { [weak self] in
+                self?.composer.reply(message, fragment: fragment)
+            }
             if message.isOutgoing && message.viewType == "Text" {
                 add(String(localized: "Edit"), "pencil", key: "e") { [weak self] in self?.composer.edit(message) }
             }
             groups.append(rows)
             rows = []
         }
-        if let row = view.window?.firstResponder as? ChatRowView, row.isDescendant(of: view),
-            row.row?.entry.message?.id == message.id, let selected = row.selectedText
-        {
-            add(String(localized: "Copy Selected Text"), "doc.on.doc", key: "c") { SystemActions.copy(selected) }
+        if let fragment {
+            add(String(localized: "Copy Selected Text"), "doc.on.doc", key: "c") { SystemActions.copy(fragment) }
         } else if !message.text.isEmpty {
             add(String(localized: "Copy"), "doc.on.doc", key: "c") { SystemActions.copy(MessageMarkup.plainText(message.text)) }
         }
@@ -52,7 +54,7 @@ extension ChatViewController {
                 }
             if let original { add(String(localized: "Copy Link"), "link") { SystemActions.copy(original.absoluteString) } }
         }
-        add(String(localized: "Forward…"), "arrowshape.turn.up.right") { [weak self] in self?.chooseRecipient(for: message) }
+        add(String(localized: "Forward…"), "arrowshape.turn.up.right") { [weak self] in self?.chooseRecipient(for: [message]) }
         let pinned = store.pinned.contains { $0.id == message.id }
         add(pinned ? String(localized: "Unpin") : String(localized: "Pin"), pinned ? "pin.slash" : "pin") { [store] in
             Task { await store.setPinned(message, !pinned) }
@@ -65,10 +67,8 @@ extension ChatViewController {
         }
         groups.append(rows)
         rows = []
-        add(String(localized: "Delete for me"), "trash") { [weak self] in self?.confirmDelete(message, forAll: false) }
-        if message.isOutgoing {
-            add(String(localized: "Delete for everyone"), "trash") { [weak self] in self?.confirmDelete(message, forAll: true) }
-        }
+        add(String(localized: "Select"), "checkmark.circle") { [weak self] in self?.history.select(message) }
+        add(String(localized: "Delete"), "trash") { [weak self] in self?.confirmDelete([message]) }
         groups.append(rows)
         let owned = message.reactions?.reactions.filter(\.isFromSelf).map(\.emoji) ?? []
         let menu = ChatMessageMenuView(
@@ -77,6 +77,7 @@ extension ChatViewController {
         ) { [weak self] emoji in
             self?.react(to: message, with: emoji)
         }
+        menu.accent = composer.accent
         messageMenu = menu
         menu.present(in: host, at: point)
     }
@@ -86,15 +87,46 @@ extension ChatViewController {
         Task { await store.react(message, emoji) }
     }
 
-    private func confirmDelete(_ message: ChatMessage, forAll: Bool) {
-        let title = forAll ? String(localized: "Delete for everyone") : String(localized: "Delete for me")
-        let text = MessageMarkup.preview(message.text).trimmingCharacters(in: .whitespacesAndNewlines)
-        let content = text.isEmpty ? message.fileName ?? "" : text
-        let singleLine = content.split(whereSeparator: \.isNewline).joined(separator: " ")
-        let preview = singleLine.count > 60 ? String(singleLine.prefix(59)) + "…" : singleLine
-        let question = preview.isEmpty ? String(localized: "Delete message?") : String(localized: "Delete “\(preview)”?")
-        confirmation.show(question, action: title) { [store] in
-            Task { await store.delete(message, forAll: forAll) }
+    func confirmDelete(_ messages: [ChatMessage]) {
+        guard !messages.isEmpty, let window = view.window else { return }
+        let ids = messages.map(\.id)
+        deleteOptionsTask?.cancel()
+        deleteOptionsTask = Task { [weak self, store, client = session.client] in
+            var everyone = false
+            if messages.allSatisfy(\.isOutgoing),
+                let records = try? await client.request(
+                    "get_messages", [store.accountId, ids], as: [Int: ChatDeletePermission].self)
+            {
+                everyone = ChatDeletePermission.allowsEveryone(ids, chatId: store.chatId, records: records)
+            }
+            guard !Task.isCancelled, let self, view.window === window, !view.isHiddenOrHasHiddenAncestor,
+                window.attachedSheet == nil
+            else { return }
+            let alert = NSAlert()
+            alert.messageText =
+                ids.count == 1 ? String(localized: "Delete message?") : String(localized: "Delete selected messages?")
+            alert.addButton(withTitle: String(localized: "Delete for me")).hasDestructiveAction = true
+            if everyone { alert.addButton(withTitle: String(localized: "Delete for everyone")).hasDestructiveAction = true }
+            let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
+            alert.window.defaultButtonCell = cancel.cell as? NSButtonCell
+            alert.beginSheetModal(for: window) { [weak self] response in
+                let forAll = everyone && response == .alertSecondButtonReturn
+                guard response == .alertFirstButtonReturn || forAll else { return }
+                Task {
+                    let done = await store.delete(ids, forAll: forAll)
+                    self?.finishMessageAction(done, ids: ids)
+                }
+            }
+        }
+    }
+
+    private func finishMessageAction(_ success: Bool, ids: [Int]) {
+        if success {
+            history.deselectMessages(ids)
+        } else if let error = store.error, let window = view.window {
+            let alert = NSAlert()
+            alert.messageText = error
+            alert.beginSheetModal(for: window)
         }
     }
 
@@ -138,6 +170,7 @@ extension ChatViewController {
     private enum ChatChange { case clear, leave, delete, mute(Bool) }
 
     private func confirmChatChange(_ change: ChatChange, question: String, action: String) {
+        history.cancelSelection()
         confirmation.show(question, action: action) { [weak self] in self?.performChatChange(change) }
     }
 
@@ -166,14 +199,19 @@ extension ChatViewController {
         }
     }
 
-    private func chooseRecipient(for message: ChatMessage) {
+    func chooseRecipient(for messages: [ChatMessage]) {
+        guard !messages.isEmpty else { return }
+        let ids = messages.map(\.id)
         recipientTask?.cancel()
         recipientTask = Task { [weak self, store, client = session.client] in
             do {
                 let chats = try await ChatRecipientPicker.choices(client: client, accountId: store.accountId)
                 guard !Task.isCancelled, let window = self?.view.window else { return }
-                ChatRecipientPicker.present(chats, in: window) { to in
-                    Task { await store.forward(message, to: to) }
+                ChatRecipientPicker.present(chats, in: window) { [weak self] to in
+                    Task {
+                        let done = await store.forward(ids, to: to)
+                        self?.finishMessageAction(done, ids: ids)
+                    }
                 }
             } catch {
                 guard !Task.isCancelled else { return }

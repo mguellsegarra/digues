@@ -13,14 +13,18 @@ final class ChatComposition {
     private let key: Key
     private var store: ChatStore
     private(set) var text = ""
-    private(set) var reply: ChatMessage?
+    private(set) var reply: ChatMessage? { didSet { replyFragment = nil } }
+    private(set) var replyFragment: String?
     private(set) var edit: ChatMessage?
     private var editText = ""
     private(set) var sending = false
     private(set) var attachments: [OutgoingAttachment] = []
     private(set) var caption = ""
+    private var attachmentRevision = 0
     private var attachmentQuote: ChatMessage?
-    private(set) var failedText: (text: String, mode: ComposerMode?)?
+    let link = ComposerLinkPreview()
+    private var attachmentFragment: String?
+    private(set) var failedText: (text: String, mode: ComposerMode?, fragment: String?, dismissed: URL?, preview: LinkPreview?)?
     private(set) var error: String?
     private var awaitsInitialDraft = false
     private var draftVersion: ChatStore.DraftVersion?
@@ -57,13 +61,14 @@ final class ChatComposition {
         awaitsInitialDraft = false
         if dirty {
             if version != draftVersion, version.text != nil || version.quoteId != nil,
-                version.text != (text.isEmpty ? nil : text) || version.quoteId != reply?.id
+                version.text != (text.isEmpty ? nil : text) || version.quoteId != reply?.id || version.fragment != replyFragment
             {
                 needsDraftReview = true
             }
         } else {
             text = store.draft ?? ""
             reply = store.draftReply
+            replyFragment = store.draftFragment
         }
         draftVersion = version
     }
@@ -77,6 +82,7 @@ final class ChatComposition {
         } else {
             text = store.draft ?? ""
             reply = store.draftReply
+            replyFragment = store.draftFragment
             dirty = false
             revision += 1
         }
@@ -89,9 +95,10 @@ final class ChatComposition {
         changed()
     }
 
-    func setReply(_ message: ChatMessage?) {
+    func setReply(_ message: ChatMessage?, fragment: String? = nil) {
         edit = nil
         reply = message
+        replyFragment = fragment
         changed()
     }
 
@@ -102,6 +109,7 @@ final class ChatComposition {
 
     func leave() {
         active = false
+        link.update(nil)
         edit(nil)
         _ = save()
     }
@@ -125,7 +133,7 @@ final class ChatComposition {
             if dirty {
                 guard !awaitsInitialDraft, !needsDraftReview else { return }
                 let version = revision, destination = store
-                let saved = await destination.saveDraft(text, replyingTo: reply)
+                let saved = await destination.saveDraft(text, replyingTo: reply, fragment: replyFragment)
                 guard destination === store else { return }
                 if saved {
                     draftVersion = destination.draftVersion
@@ -156,12 +164,26 @@ final class ChatComposition {
         return task
     }
 
+    private var sendsLinkPreviews: Bool {
+        store.linkPreviewDefaults.object(forKey: LinkPreviewStore.sendEnabledKey) as? Bool ?? true
+    }
+
+    var typedURL: URL? {
+        guard sendsLinkPreviews, edit == nil, !MessageLinks.isBotCommand(text) else { return nil }
+        return MessageLinks.firstWebURL(in: text)
+    }
+
     func sendText() {
         guard canSend, !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         let mode = edit.map(ComposerMode.edit) ?? reply.map(ComposerMode.reply)
+        let fragment = edit == nil ? replyFragment : nil
         let submitted = input
+        let url = typedURL
+        let dismissed = url == link.dismissedURL ? url : nil
+        let preview = dismissed == nil && url == link.preview?.url ? link.preview : nil
+        if edit == nil { link.reset() }
         if edit != nil { edit(nil) } else { text = ""; reply = nil; changed() }
-        submit(submitted, mode: mode)
+        submit(submitted, mode: mode, fragment: fragment, dismissed: dismissed, preview: preview)
     }
 
     func sendInline(
@@ -169,7 +191,7 @@ final class ChatComposition {
         download: @escaping @Sendable (InlineResult) async throws -> URL = InlineSearch.download
     ) {
         guard canSend, edit == nil, attachments.isEmpty else { return }
-        let destination = store, version = revision, quote = reply
+        let destination = store, version = revision, quote = reply, fragment = replyFragment
         sending = true
         error = nil
         _ = enqueue { [self] in
@@ -178,7 +200,7 @@ final class ChatComposition {
                 let file = try await download(result)
                 let item = OutgoingAttachment(
                     url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
-                let remaining = await destination.send([item], caption: nil, quoting: quote)
+                let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
                 await Self.discardInlineFile(file)
                 if !remaining.isEmpty { error = destination.error; return }
                 if revision == version { text = ""; reply = nil; changed() }
@@ -197,26 +219,30 @@ final class ChatComposition {
     func retryText() {
         guard canSend, let failedText else { return }
         self.failedText = nil
-        submit(failedText.text, mode: failedText.mode)
+        submit(
+            failedText.text, mode: failedText.mode, fragment: failedText.fragment, dismissed: failedText.dismissed,
+            preview: sendsLinkPreviews ? failedText.preview : nil)
     }
 
-    private func submit(_ submitted: String, mode: ComposerMode?) {
+    private func submit(_ submitted: String, mode: ComposerMode?, fragment: String?, dismissed: URL?, preview: LinkPreview?) {
         sending = true
         error = nil
         let version = revision, destination = store
         _ = enqueue { [self] in
-            let success = await destination.send(submitted, mode: mode)
+            let success = await destination.send(
+                submitted, mode: mode, fragment: fragment, hidesLinkPreview: dismissed != nil, linkPreview: preview)
             sending = false
             if !success {
                 error = destination.error
                 if case .edit(let message) = mode, edit == nil {
                     edit = message; editText = submitted
                 } else if version == revision, text.isEmpty, edit == nil {
+                    link.reset(dismissed: dismissed)
                     text = submitted
-                    if case .reply(let original) = mode { reply = original }
+                    if case .reply(let original) = mode { reply = original; replyFragment = fragment }
                     changed()
                 } else {
-                    failedText = (submitted, mode)
+                    failedText = (submitted, mode, fragment, dismissed, preview)
                 }
             }
             _ = save()
@@ -228,8 +254,19 @@ final class ChatComposition {
             Task { await ChatAttachmentSource.discard(items) }
             return
         }
-        if attachments.isEmpty { caption = text; attachmentQuote = reply }
+        if attachments.isEmpty {
+            caption = text; attachmentQuote = reply; attachmentFragment = replyFragment; attachmentRevision = revision
+        }
         attachments.append(contentsOf: items)
+    }
+
+    func setCaption(_ value: String) { caption = value }
+
+    func removeAttachment(_ id: UUID) {
+        guard !sending, let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        let removed = attachments.remove(at: index)
+        Task { await ChatAttachmentSource.discard([removed]) }
+        if attachments.isEmpty { discardAttachments() }
     }
 
     func discardAttachments() {
@@ -238,6 +275,7 @@ final class ChatComposition {
         attachments = []
         caption = ""
         attachmentQuote = nil
+        attachmentFragment = nil
         Task { await ChatAttachmentSource.discard(discarded) }
         releaseIfClean()
     }
@@ -247,12 +285,14 @@ final class ChatComposition {
         self.caption = caption
         sending = true
         error = nil
-        let batch = attachments, quote = attachmentQuote, version = revision, destination = store
+        let batch = attachments, quote = attachmentQuote, fragment = attachmentFragment, version = attachmentRevision
+        let destination = store
         _ = enqueue { [self] in
-            let remaining = await destination.send(batch, caption: caption.isEmpty ? nil : caption, quoting: quote)
+            let remaining = await destination.send(
+                batch, caption: caption.isEmpty ? nil : caption, quoting: quote, fragment: fragment)
             let sent = batch.count - remaining.count
             attachments = remaining
-            if sent > 0 { attachmentQuote = nil }
+            if sent > 0 { attachmentQuote = nil; attachmentFragment = nil }
             if remaining.isEmpty {
                 self.caption = ""
                 if revision == version { text = ""; reply = nil; changed() }

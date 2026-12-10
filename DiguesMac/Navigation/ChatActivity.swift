@@ -1,0 +1,121 @@
+import AppKit
+import Chatmail
+import Observation
+
+@MainActor @Observable
+final class ChatActivity {
+    struct Chat: Hashable, Sendable {
+        let account: Int
+        let id: Int
+    }
+
+    enum Kind { case mention, reaction }
+
+    private struct Targets {
+        var mentions: [Int] = []
+        var reactions: [Int] = []
+    }
+
+    private var targets: [Chat: Targets] = [:]
+
+    func ids(_ kind: Kind, in chat: Chat) -> [Int] {
+        let targets = targets[chat]
+        return kind == .mention ? targets?.mentions ?? [] : targets?.reactions ?? []
+    }
+
+    func add(_ ids: [Int], kind: Kind, in chat: Chat) {
+        let existing = self.ids(kind, in: chat)
+        var known = Set(existing)
+        let new = ids.filter { known.insert($0).inserted }
+        guard !new.isEmpty else { return }
+        switch kind {
+        case .mention: targets[chat, default: Targets()].mentions += new
+        case .reaction: targets[chat, default: Targets()].reactions += new
+        }
+    }
+
+    func take(_ kind: Kind, in chat: Chat) -> Int? {
+        guard let id = ids(kind, in: chat).first else { return nil }
+        switch kind {
+        case .mention: targets[chat]?.mentions.removeFirst()
+        case .reaction: targets[chat]?.reactions.removeFirst()
+        }
+        if targets[chat]?.mentions.isEmpty == true, targets[chat]?.reactions.isEmpty == true {
+            targets.removeValue(forKey: chat)
+        }
+        return id
+    }
+}
+
+/// Keep the address of IncomingReaction before Chatmail decodes it as an unknown event without IDs.
+/// The normal dispatcher reads the same batch once and continues delivering every event to its observers.
+struct ReactionEventClient: CoreClient {
+    let client: RPCClient
+    let activity: ChatActivity
+
+    struct Batch<R: Decodable & Sendable>: Decodable, Sendable {
+        struct Envelope: Decodable {
+            struct Event: Decodable {
+                let kind: String
+                let chatId: Int?
+                let msgId: Int?
+            }
+            let contextId: Int
+            let event: Event
+        }
+        let value: R
+        var reactions: [(ChatActivity.Chat, Int)] = []
+        init(from decoder: Decoder) throws {
+            value = try R(from: decoder)
+            var list = try decoder.unkeyedContainer()
+            while !list.isAtEnd {
+                let element = try list.superDecoder()
+                if let row = try? Envelope(from: element), row.event.kind == "IncomingReaction",
+                    let chat = row.event.chatId, let id = row.event.msgId
+                {
+                    reactions.append((.init(account: row.contextId, id: chat), id))
+                }
+            }
+        }
+    }
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as type: R.Type) async throws
+        -> R
+    {
+        let batch = try await client.request(method, params, as: Batch<R>.self)
+        if !batch.reactions.isEmpty {
+            await MainActor.run {
+                for (chat, id) in batch.reactions { activity.add([id], kind: .reaction, in: chat) }
+            }
+        }
+        return batch.value
+    }
+}
+
+@MainActor
+final class MacNavigationEvents {
+    private static var installed: MacNavigationEvents?
+    let activity = ChatActivity()
+    let events: EventDispatcher
+    private let client: RPCClient
+
+    private init(_ client: RPCClient) {
+        self.client = client
+        events = EventDispatcher(client: ReactionEventClient(client: client, activity: activity))
+    }
+
+    static func install(_ session: CoreSession) -> EventDispatcher {
+        if let current = current(session) { return current.events }
+        let next = MacNavigationEvents(session.client)
+        installed = next
+        return next.events
+    }
+
+    static func current(_ session: CoreSession) -> MacNavigationEvents? {
+        installed?.client === session.client ? installed : nil
+    }
+}
+
+extension CoreSession {
+    @MainActor var macEvents: EventDispatcher { MacNavigationEvents.current(self)?.events ?? events }
+}

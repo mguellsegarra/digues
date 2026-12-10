@@ -7,6 +7,10 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
     private let store: ChatStore
     private let search = ChatSearch()
     private var work: Task<Void, Never>?
+    private let popover = NSPopover()
+    private let datePicker = NSDatePicker()
+    private lazy var calendar = chatButton(
+        "calendar", String(localized: "Jump to Date"), target: self, action: #selector(pickDate))
     private let field = NSSearchField()
     private let glass = NSGlassEffectView.chatChrome()
     private let count = NSTextField(labelWithString: "")
@@ -30,8 +34,9 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         count.font = MacTypography.chatListDate
         count.textColor = .secondaryLabelColor
         count.alignment = .right
+        count.lineBreakMode = .byTruncatingTail
         glass.cornerRadius = 20
-        for child in [glass, field, count, older, newer, close] { addSubview(child) }
+        for child in [glass, field, count, calendar, older, newer, close] { addSubview(child) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -40,12 +45,12 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         super.layout()
         // A floating glass bar 12 from the sides, under the header capsules.
         glass.frame = CGRect(x: 12, y: (bounds.height - 40) / 2, width: bounds.width - 24, height: 40)
-        let buttons = CGFloat(3 * 28) + 22
-        let reserved = min(count.intrinsicContentSize.width + 12, bounds.width / 2)
+        let buttons = CGFloat(4 * 28) + 22
+        let reserved = min(count.intrinsicContentSize.width + 12, max(0, bounds.width - buttons - 118))
         field.frame = CGRect(
             x: 22, y: (bounds.height - 24) / 2, width: max(80, bounds.width - buttons - reserved - 38), height: 24)
         count.frame = CGRect(x: field.frame.maxX + 4, y: (bounds.height - 16) / 2, width: reserved, height: 16)
-        for (i, button) in [older, newer, close].enumerated() {
+        for (i, button) in [calendar, older, newer, close].enumerated() {
             button.frame = CGRect(x: bounds.width - buttons + CGFloat(i * 28), y: (bounds.height - 28) / 2, width: 28, height: 28)
         }
     }
@@ -63,6 +68,7 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
     func closeSearch(restoresFocus: Bool) {
         guard !isHidden else { return }
         work?.cancel()
+        popover.performClose(nil)
         selectedFilter = nil
         selectedId = nil
         search.query = ""
@@ -93,6 +99,50 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         let before = search.revision
         search.handle(event, accountId: store.accountId, chatId: store.chatId)
         if search.revision != before { resolve() }
+    }
+
+    @objc private func pickDate() {
+        if popover.isShown { popover.performClose(nil); return }
+        let picker = datePicker
+        picker.datePickerStyle = .clockAndCalendar
+        picker.datePickerElements = .yearMonthDay
+        picker.dateValue = .now
+        picker.setAccessibilityLabel(String(localized: "Jump to Date"))
+        let go = NSButton(title: String(localized: "Go"), target: self, action: #selector(jumpToDay(_:)))
+        go.keyEquivalent = "\r"
+        let stack = NSStackView(views: [picker, go])
+        stack.orientation = .vertical
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 12, left: 12, bottom: 12, right: 12)
+        let controller = NSViewController()
+        controller.view = stack
+        controller.preferredContentSize = stack.fittingSize
+        popover.contentViewController = controller
+        popover.behavior = .transient
+        popover.show(relativeTo: calendar.bounds, of: calendar, preferredEdge: .minY)
+    }
+
+    @objc private func jumpToDay(_ sender: NSButton) {
+        let date = datePicker.dateValue
+        popover.performClose(nil)
+        work?.cancel()
+        work = Task { [weak self, client, store] in
+            do {
+                let id = try await ChatSearch.firstMessage(client, accountId: store.accountId, chatId: store.chatId, onDay: date)
+                guard !Task.isCancelled, let self, !isHidden else { return }
+                if let id {
+                    hide()
+                    onJump?(id)
+                } else {
+                    count.stringValue = String(localized: "No results")
+                    needsLayout = true
+                }
+            } catch {
+                guard !Task.isCancelled, let self, !isHidden else { return }
+                count.stringValue = error.localizedDescription
+                needsLayout = true
+            }
+        }
     }
 
     private func resolve() {

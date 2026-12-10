@@ -23,14 +23,45 @@ final class ChatStore {
     private(set) var draft: String?
     /// The message that draft replies to.
     private(set) var draftReply: ChatMessage?
+    private(set) var draftFragment: String?
+    private var fragmentFile: URL { draftDirectory.appending(path: "\(accountId).\(chatId).quote.json") }
+    /// Core's draft API only quotes whole messages by id. Store a readable block quote there, so
+    /// even a missing local fragment record can never turn a partial quote into the complete original.
+    private struct SavedFragment: Codable {
+        var quoteId: Int { source.id }
+        let text: String
+        let source: DraftSource
+
+        init(quoteId: Int, fragment: String, body: String) {
+            text = fragment
+            source = DraftSource(quoteId, body)
+        }
+
+        private var block: String {
+            text.components(separatedBy: "\n").map { "> " + $0 }.joined(separator: "\n")
+        }
+
+        func draftText(_ body: String) -> String {
+            body.isEmpty ? block : block + "\n\n" + body
+        }
+
+        func body(in draft: String) -> String? {
+            let prefix = block + "\n\n"
+            guard draft == block || draft.hasPrefix(prefix) else { return nil }
+            let body = draft == block ? "" : String(draft.dropFirst(prefix.count))
+            return source == DraftSource(quoteId, body) ? body : nil
+        }
+    }
+
     private var draftQuoteId: Int?
     struct DraftVersion: Equatable {
         let text: String?
         let quoteId: Int?
+        let fragment: String?
     }
 
     var draftVersion: DraftVersion? {
-        hasReadDraft ? DraftVersion(text: draft, quoteId: draftQuoteId) : nil
+        hasReadDraft ? DraftVersion(text: draft, quoteId: draftQuoteId, fragment: draftFragment) : nil
     }
     private var recoveredDraft: DraftSource?
     private let draftDirectory: URL
@@ -276,7 +307,8 @@ final class ChatStore {
     /// A new message shows at once as a pending row (clock) and becomes the core message in the same row.
     /// With `linkPreview`, its image goes as the message's picture and `text` as its caption.
     func send(
-        _ text: String, mode: ComposerMode? = nil, hidesLinkPreview: Bool = false, linkPreview: LinkPreview? = nil
+        _ text: String, mode: ComposerMode? = nil, fragment: String? = nil, hidesLinkPreview: Bool = false,
+        linkPreview: LinkPreview? = nil
     ) async -> Bool {
         if case .edit(let message) = mode {
             return await perform { try await client.sendEditRequest(accountId: accountId, messageId: message.id, newText: text) }
@@ -299,7 +331,7 @@ final class ChatStore {
                 .map { (file: $0, width: Int(preview.imageWidth), height: Int(preview.imageHeight)) }
         }
         if let placeholder = ChatMessage.pending(
-            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted, image: image)
+            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted, fragment: fragment, image: image)
         {
             inFlight[pendingId] = placeholder
             localGeneration += 1
@@ -309,11 +341,11 @@ final class ChatStore {
         // so a stream of events can't hold the send back.
         if leavesJump { reload() }
         do {
-            let id = try await client.sendMsg(
-                accountId: accountId, chatId: chatId,
+            let id = try await sendMessage(
+                fragment: fragment,
                 data: MessageData(
                     text: text, viewtype: image == nil ? nil : "Image", file: image?.file.path,
-                    filename: image?.file.lastPathComponent, quotedMessageId: mode?.quotedId))
+                    filename: image?.file.lastPathComponent, quotedMessageId: mode?.quoted?.id))
             if hidesLinkPreview { LinkPreviewStore.setHidden(true, accountId: accountId, messageId: id, in: linkPreviewDefaults) }
             if messages.contains(where: { $0.id == id }) {
                 // A load already shows the sent message: the pending row goes now, so no two rows share a key.
@@ -337,19 +369,44 @@ final class ChatStore {
         }
     }
 
+    /// Core accepts a text-only quote or a reference to the complete message. An id takes precedence over quotedText.
+    private struct FragmentMessage: Encodable, Sendable {
+        let data: MessageData
+        let quotedText: String
+        private enum CodingKeys: String, CodingKey { case quotedText }
+
+        func encode(to encoder: Encoder) throws {
+            var fields = data
+            fields.quotedMessageId = nil
+            try fields.encode(to: encoder)
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(quotedText, forKey: .quotedText)
+        }
+    }
+
+    private func sendMessage(fragment: String?, data: MessageData) async throws -> Int {
+        if let fragment {
+            return try await client.request(
+                "send_msg", [accountId, chatId, FragmentMessage(data: data, quotedText: fragment)], as: Int.self)
+        }
+        return try await client.sendMsg(accountId: accountId, chatId: chatId, data: data)
+    }
+
     /// Sends each attachment as its own message; the caption goes with the last one (no albums).
     /// Returns the attachments not sent (empty on success), so a retry doesn't send the first ones twice.
     /// Sends a place as a message with no text; core attaches it for the map.
-    func sendLocation(latitude: Double, longitude: Double, quoting: ChatMessage? = nil) async -> Bool {
+    func sendLocation(latitude: Double, longitude: Double, quoting: ChatMessage? = nil, fragment: String? = nil) async -> Bool {
         resetPage(to: nil)
         return await perform {
-            _ = try await client.sendMsg(
-                accountId: accountId, chatId: chatId,
+            _ = try await sendMessage(
+                fragment: fragment,
                 data: MessageData(text: "", quotedMessageId: quoting?.id, location: [latitude, longitude]))
         }
     }
 
-    func send(_ attachments: [OutgoingAttachment], caption: String?, quoting: ChatMessage? = nil) async -> [OutgoingAttachment] {
+    func send(_ attachments: [OutgoingAttachment], caption: String?, quoting: ChatMessage? = nil, fragment: String? = nil) async
+        -> [OutgoingAttachment]
+    {
         var sent = 0
         resetPage(to: nil)  // What is sent belongs after the newest message.
         let done = await perform {
@@ -358,8 +415,8 @@ final class ChatStore {
                 // Core copies the file while sending, so the clean copy can go right after.
                 let clean = try await ImageMetadata.cleanCopy(of: item.url, viewtype: item.viewtype)
                 defer { if let clean { ImageMetadata.discard(clean) } }
-                _ = try await client.sendMsg(
-                    accountId: accountId, chatId: chatId,
+                _ = try await sendMessage(
+                    fragment: index == 0 ? fragment : nil,
                     data: MessageData(
                         text: isLast ? caption : nil, viewtype: item.viewtype, file: (clean ?? item.url).path,
                         filename: item.filename, quotedMessageId: index == 0 ? quoting?.id : nil))
@@ -452,6 +509,7 @@ final class ChatStore {
         do {
             _ = try await client.request("remove_draft", [accountId, chatId], as: CoreNull.self)
             (draft, draftReply, draftQuoteId, recoveredDraft) = (nil, nil, nil, nil)
+            if draftFragment != nil { await Self.removePending(fragmentFile); draftFragment = nil }
             await Self.removePending(recoveryFile)
             return true
         } catch {
@@ -461,11 +519,11 @@ final class ChatStore {
     }
 
     /// Keeps unsent composer text, and the message it replies to, in core so the chat opens with it next time.
-    @discardableResult func saveDraft(_ text: String, replyingTo reply: ChatMessage?) async -> Bool {
+    @discardableResult func saveDraft(_ text: String, replyingTo reply: ChatMessage?, fragment: String? = nil) async -> Bool {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Only a composer seeded from a successful read may replace the saved draft.
         guard hasReadDraft else { return false }
-        guard text != (draft ?? "") || reply?.id != draftReply?.id else { return true }
+        guard text != (draft ?? "") || reply?.id != draftReply?.id || fragment != draftFragment else { return true }
         guard !text.isEmpty || reply != nil else { return await removeDraft() }
         do {
             var quoteId = reply?.id ?? (draftReply == nil ? draftQuoteId : nil)
@@ -480,7 +538,15 @@ final class ChatStore {
                     return true
                 }
             }
-            try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: quoteId)
+            if let fragment, let quoteId {
+                let saved = SavedFragment(quoteId: quoteId, fragment: fragment, body: text)
+                try await Self.writePending(try JSONEncoder().encode(saved), to: fragmentFile)
+                try await client.setDraft(accountId: accountId, chatId: chatId, text: saved.draftText(text), quotedMessageId: nil)
+            } else {
+                try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: quoteId)
+            }
+            if draftFragment != nil && fragment == nil { await Self.removePending(fragmentFile) }
+            draftFragment = fragment
             (draft, draftReply, draftQuoteId, recoveredDraft) = (text.isEmpty ? nil : text, reply, quoteId, nil)
             await Self.removePending(recoveryFile)
             return true
@@ -498,12 +564,12 @@ final class ChatStore {
         }
     }
 
-    func delete(_ message: ChatMessage, forAll: Bool) async {
-        _ = await perform {
+    @discardableResult func delete(_ messageIds: [Int], forAll: Bool) async -> Bool {
+        await perform {
             if forAll {
-                try await client.deleteMessagesForAll(accountId: accountId, messageIds: [message.id])
+                try await client.deleteMessagesForAll(accountId: accountId, messageIds: messageIds)
             } else {
-                try await client.deleteMessages(accountId: accountId, messageIds: [message.id])
+                try await client.deleteMessages(accountId: accountId, messageIds: messageIds)
             }
         }
     }
@@ -514,8 +580,8 @@ final class ChatStore {
         }
     }
 
-    func forward(_ message: ChatMessage, to chatId: Int) async {
-        _ = await perform { try await client.forwardMessages(accountId: accountId, messageIds: [message.id], chatId: chatId) }
+    @discardableResult func forward(_ messageIds: [Int], to chatId: Int) async -> Bool {
+        await perform { try await client.forwardMessages(accountId: accountId, messageIds: messageIds, chatId: chatId) }
     }
 
     func download(_ message: ChatMessage) async {
@@ -551,10 +617,22 @@ final class ChatStore {
             let saved = try await client.getDraft(accountId: accountId, chatId: chatId)
             draftQuoteId = saved?.quote?.messageId
             recoveredDraft = nil
+            draftFragment = nil
             draftReply = nil
+            var savedText = saved?.text
             if let quoted = draftQuoteId {
                 let result = try? await client.getMessages(accountId: accountId, messageIds: [quoted])
                 if case .message(let message) = result?[quoted] { draftReply = message }
+            } else if let savedTextValue = savedText, let data = await Self.readPending(fragmentFile),
+                let fragment = try? JSONDecoder().decode(SavedFragment.self, from: data),
+                let body = fragment.body(in: savedTextValue),
+                let result = try? await client.getMessages(accountId: accountId, messageIds: [fragment.quoteId]),
+                case .message(let original) = result[fragment.quoteId], original.chatId == chatId
+            {
+                draftReply = original
+                draftQuoteId = original.id
+                draftFragment = fragment.text
+                savedText = body
             }
             let source = saved.map { DraftSource($0.id, $0.text) }
             if let edited = await pendingDraft(for: source) {
@@ -566,7 +644,7 @@ final class ChatStore {
                     recoveredDraft = source
                 }
             } else {
-                draft = saved.flatMap { $0.text.isEmpty ? nil : $0.text }
+                draft = savedText.flatMap { $0.isEmpty ? nil : $0 }
             }
             hasReadDraft = true
             draftReadError = nil
@@ -791,13 +869,12 @@ extension ChatStore {
 
 private extension ComposerMode {
     var quoted: ChatMessage? { if case .reply(let message) = self { message } else { nil } }
-    var quotedId: Int? { quoted?.id }
 }
 
 extension ChatMessage {
     /// A local outgoing row (text, or a link preview picture with its caption) shown while core encrypts and stores the message (state 20 = pending, clock).
     static func pending(
-        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?,
+        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, fragment: String? = nil,
         image: (file: URL, width: Int, height: Int)? = nil, now: Date = .now
     ) -> ChatMessage? {
         let time = Int64(now.timeIntervalSince1970)
@@ -814,7 +891,9 @@ extension ChatMessage {
             json["dimensionsWidth"] = image.width
             json["dimensionsHeight"] = image.height
         }
-        if let quoted {
+        if let fragment {
+            json["quote"] = ["kind": "JustText", "text": fragment]
+        } else if let quoted {
             json["quote"] = [
                 "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": chatId,
                 "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,

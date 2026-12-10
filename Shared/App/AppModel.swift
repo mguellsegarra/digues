@@ -113,9 +113,14 @@ final class AppModel {
             client = session.client
             // Before anything can make core write a text of its own.
             await StockStrings.apply(to: session.client)
-            session.events.register { [weak self] in self?.notifyIfInactive($0) }
+            #if os(macOS)
+                let events = MacNavigationEvents.install(session)
+            #else
+                let events = session.events
+            #endif
+            events.register { [weak self] in self?.notifyIfInactive($0) }
             profiles.attach(session.client)
-            session.events.register { [profiles] in profiles.handle($0) }
+            events.register { [profiles] in profiles.handle($0) }
             calls.attach(session)
             #if os(iOS)
                 // A call names its profile only when there is more than one to tell apart.
@@ -128,7 +133,7 @@ final class AppModel {
             }
             LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
             await LocationSharing.shared.attach(session.client)
-            session.events.start()
+            events.start()
             if let accountId {
                 // Before the first screen: Settings lists the profiles in its first frame.
                 await profiles.reload().value

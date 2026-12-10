@@ -16,7 +16,7 @@ import Observation
             let previous = oldValue.trimmingCharacters(in: .whitespacesAndNewlines)
             guard term != previous else { return }
             newAddress = nil
-            if !previous.isEmpty, term.localizedStandardContains(previous) {
+            if mediaPane == nil, !previous.isEmpty, term.localizedStandardContains(previous) {
                 chats = chats?.filter { $0.name.localizedStandardContains(term) }
                 contacts = contacts.filter {
                     $0.displayName.localizedStandardContains(term) || $0.address.localizedStandardContains(term)
@@ -33,6 +33,16 @@ import Observation
     var term: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var scope = Scope.all
+    private(set) var mediaPane: PeerInfoPane?
+
+    func selectMedia(_ pane: PeerInfoPane?) {
+        guard pane != mediaPane else { return }
+        mediaPane = pane
+        hits = []
+        chats = nil
+        contacts = []
+        restart()
+    }
     private(set) var revision = 0
     private(set) var chats: [ChatListItem]?
     private(set) var contacts: [PeerContact] = []
@@ -137,7 +147,12 @@ import Observation
     }
 
     func load() async {
-        guard !term.isEmpty, !finished else { return }
+        guard !finished else { return }
+        if let mediaPane {
+            await loadMedia(mediaPane)
+            return
+        }
+        guard !term.isEmpty else { return }
         let revision = revision, term = term
         async let names: Void = loadChats(term, revision: revision)
         async let messages: Void = loadMessages(term, revision: revision)
@@ -203,14 +218,14 @@ import Observation
     }
 
     /// The core includes the contact id in its list response, so matching both an address and its chat takes one row.
-    private struct SearchEntry: Decodable, Sendable {
-        let item: ChatListItem?
+    struct SearchEntry: Decodable, Sendable {
+        let entry: ChatListEntry
+        var item: ChatListItem? { if case .chat(let chat) = entry { chat } else { nil } }
         let contactId: Int?
         enum CodingKeys: String, CodingKey { case dmChatContact }
 
         init(from decoder: Decoder) throws {
-            let entry = try ChatListEntry(from: decoder)
-            item = if case .chat(let chat) = entry { chat } else { nil }
+            entry = try ChatListEntry(from: decoder)
             contactId = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .dmChatContact)
         }
     }
@@ -245,16 +260,58 @@ import Observation
         }
     }
 
+    private func loadMedia(_ pane: PeerInfoPane) async {
+        let version = revision
+        let types = pane.viewtypes.map(Optional.some) + Array(repeating: nil, count: 3 - pane.viewtypes.count)
+        do {
+            let ids = try await client.request(
+                "get_chat_media",
+                [accountId, nil as Int?, types[0], types[1], types[2]], as: [Int].self)
+            let (page, rest) = try await mediaPage(Array(ids.reversed())[...], pane: pane, term: term)
+            guard current(version) else { return }
+            hits = page
+            remaining = rest
+        } catch {
+            guard current(version) else { return }
+            failure = error.localizedDescription
+        }
+        finished = true
+    }
+
+    private func mediaPage(_ ids: ArraySlice<Int>, pane: PeerInfoPane, term: String) async throws -> ([Hit], ArraySlice<Int>) {
+        var rest = ids
+        var hits: [Hit] = []
+        // Sparse searches (especially links) can inspect several batches without scanning an entire profile at once.
+        for _ in 0..<4 where !rest.isEmpty && hits.count < Self.pageSize {
+            let batch = rest.prefix(Self.pageSize)
+            let fetched = try await fetchHits(Array(batch))
+            hits += fetched.filter { hit in
+                let message = hit.message
+                if pane == .links, MessageLinks.firstWebURL(in: message.text) == nil { return false }
+                return term.isEmpty || message.text.localizedStandardContains(term)
+                    || message.fileName?.localizedStandardContains(term) == true
+            }
+            rest = rest.dropFirst(batch.count)
+        }
+        return (hits, rest)
+    }
+
     func retryPage() { pageFailure = nil }
 
     func loadNextPage() async {
         let page = Array(remaining.prefix(Self.pageSize)), revision = revision
         guard !page.isEmpty else { return }
         do {
-            let more = try await fetchHits(page)
+            let more: [Hit], rest: ArraySlice<Int>
+            if let mediaPane {
+                (more, rest) = try await mediaPage(remaining, pane: mediaPane, term: term)
+            } else {
+                more = try await fetchHits(page)
+                rest = remaining.dropFirst(page.count)
+            }
             guard current(revision), remaining.starts(with: page) else { return }
             hits += more
-            remaining = remaining.dropFirst(page.count)
+            remaining = rest
         } catch {
             if current(revision) { pageFailure = error.localizedDescription }
         }

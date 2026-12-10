@@ -504,7 +504,7 @@ struct PeerInfoScreen: View {
         case .members: membersList
         case .media: mediaGrid
         case .links: linksList
-        case .files, .music, .voice: fileList(store.media[pane!] ?? [])
+        case .files, .music, .voice, .apps: fileList(pane.flatMap { store.media[$0] } ?? [])
         case nil: EmptyView()
         }
     }

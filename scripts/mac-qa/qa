@@ -821,7 +821,7 @@ def message_actions(d):
         d.wait_text(lambda pane: edited in pane and reply not in pane, "the edited text to replace the old one", 8)
     done.append("edit in place")
     with d.burst("delete"):
-        pick(d, edited, "Delete for me")
+        pick(d, edited, "Delete")
         if not all(d.find(text, pane=True, roles=("AXCell",)) for text in (base, edited)):
             raise Fail("chat history disappeared from accessibility during delete confirmation")
         confirm = [e for e in d.elements() if e.get("role") == "AXButton" and e["text"].strip().startswith("Delete for me")]

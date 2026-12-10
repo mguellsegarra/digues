@@ -1,5 +1,6 @@
 import AppKit
 import Chatmail
+import UniformTypeIdentifiers
 
 @MainActor
 func chatButton(_ symbol: String, _ label: String, target: AnyObject?, action: Selector) -> NSButton {
@@ -21,12 +22,16 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         cancel.contentTintColor = color
         update()
     }
-    private var accent = NSColor.controlAccentColor
+    private(set) var accent = SidebarColors.initial.accent
     private static let edge: CGFloat = 12
     private static let gap: CGFloat = 10
     private static let button: CGFloat = 40
     private static let textInset: CGFloat = 5
     private static let textLeft: CGFloat = 14
+    private final class PreparationIndicator: NSProgressIndicator {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+    private let preparation = PreparationIndicator()
     private let attachGlass = NSGlassEffectView.chatChrome()
     private let fieldGlass = NSGlassEffectView.chatChrome()
     private let primaryGlass = NSGlassEffectView.chatChrome()
@@ -45,10 +50,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private let scroll = OverlayScrollView()
     private let accessory = NSTextField(labelWithString: "")
     private let cardClip = FlippedView()
+    private let linkCard = ChatComposerAccessoryView()
     private let card = ChatComposerAccessoryView()
     private lazy var capsule = ChatComposerSendCapsule(target: self, action: #selector(sendText))
     private let reason = NSTextField(labelWithString: "")
-    private lazy var attach = chatButton("paperclip", String(localized: "Attach"), target: self, action: #selector(chooseFiles))
+    private lazy var attach = chatButton(
+        "paperclip", String(localized: "Attach"), target: self, action: #selector(attachmentMenu))
     private lazy var emoji = chatButton("face.smiling", String(localized: "Emoji"), target: self, action: #selector(chooseEmoji))
     private let primary = ChatMicrophoneButton()
     private lazy var cancel = chatButton(
@@ -56,8 +63,14 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryPending))
     private var loop: ObservationLoop?
     private var incoming: Task<Void, Never>?
-    private var pendingSources: [ChatAttachmentSource] = []
+    private var pendingSources: [(sources: [ChatAttachmentSource], mode: ChatAttachmentSource.Mode)] = []
+    private var attachmentSheet: ChatAttachmentSheet?
+    var onShareLocation: (() -> Void)?
     private var alert: NSAlert?
+    var canStage: Bool {
+        enabled && !hasVoiceSession && buffer?.sending == false && buffer?.edit == nil && buffer?.needsDraftReview == false
+            && alert == nil && attachmentSheet == nil && window?.attachedSheet == nil
+    }
     private var enabled = false
     private var statusHeight: CGFloat = 0
     private var errorHeight: CGFloat = 0
@@ -134,6 +147,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         reason.lineBreakMode = .byTruncatingTail
         retry.bezelStyle = .accessoryBarAction
         attachGlass.contentView = attach
+        preparation.style = .spinning
+        preparation.controlSize = .small
+        preparation.isDisplayedWhenStopped = false
+        attach.addSubview(preparation)
+
         fieldGlass.contentView = field
         field.onResize = { [weak self] in
             self?.needsLayout = true
@@ -141,6 +159,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         }
         cardClip.clipsToBounds = true
         cardClip.addSubview(card)
+        cardClip.addSubview(linkCard)
+        linkCard.onDismiss = { [weak self] in
+            self?.buffer?.link.dismiss()
+            self?.update()
+            self?.focus()
+        }
         card.onDismiss = { [weak self] in self?.dismissCard() }
         card.onOpen = { [weak self] in
             guard let self, let target = buffer?.edit ?? buffer?.reply else { return }
@@ -186,7 +210,18 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     func bind() {
         guard buffer == nil else { return }
         buffer = ChatComposition.open(store)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(previewPreferenceChanged), name: UserDefaults.didChangeNotification,
+            object: store.linkPreviewDefaults)
+
         loop = ObservationLoop { [weak self] in self?.update() }
+    }
+
+    @objc nonisolated private func previewPreferenceChanged() {
+        Task { @MainActor [weak self] in
+            guard let self, enabled, let buffer else { return }
+            buffer.link.update(buffer.typedURL)
+        }
     }
 
     private func update() {
@@ -199,7 +234,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if buffer.needsDraftReview {
             label = String(localized: "The saved draft changed while you were editing.")
             retryVisible = true
-        } else if !buffer.attachments.isEmpty, alert == nil, !buffer.sending || buffer.attachments.first?.viewtype != "Voice" {
+        } else if !buffer.attachments.isEmpty, alert == nil, attachmentSheet == nil,
+            !buffer.sending || buffer.attachments.first?.viewtype != "Voice"
+        {
             label = buffer.attachments.map(\.filename).joined(separator: ", ")
             retryVisible = true
         } else if let failure = buffer.failedText {
@@ -219,17 +256,27 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
             ? String(localized: "Review") : String(localized: "Retry")
         retry.isHidden = !retryVisible
         retry.isEnabled = !buffer.sending
+        buffer.link.update(enabled ? buffer.typedURL : nil)
+        if let url = buffer.link.displayedURL {
+            let image = buffer.link.preview?.imageFile.map { LinkPreviewStore.directory.appending(path: $0).path }
+            linkCard.show(url: url, preview: buffer.link.preview, imagePath: image, accent: accent)
+        }
         if let message = buffer.edit ?? buffer.reply {
-            card.show(message, editing: buffer.edit != nil, accent: accent)
+            card.show(
+                message, editing: buffer.edit != nil, accent: accent, fragment: buffer.edit == nil ? buffer.replyFragment : nil)
         }
         editor.isEditable = enabled && !buffer.needsDraftReview && voice.phase == .idle
         let recording = voice.showsPanel
         scroll.isHidden = recording
         emoji.isHidden = recording
-        attach.isEnabled = recording || (editor.isEditable && !buffer.sending && buffer.edit == nil)
-        let attachTitle = recording ? String(localized: "Discard voice message") : String(localized: "Attach")
-        attach.action = recording ? #selector(cancelMode) : #selector(chooseFiles)
-        attach.image = NSImage(systemSymbolName: recording ? "trash" : "paperclip", accessibilityDescription: attachTitle)
+        let preparing = incoming != nil
+        attach.isEnabled = preparing || recording || (editor.isEditable && !buffer.sending && buffer.edit == nil)
+        let attachTitle =
+            preparing
+            ? String(localized: "Cancel") : recording ? String(localized: "Discard voice message") : String(localized: "Attach")
+        attach.action = preparing ? #selector(cancelPreparation) : recording ? #selector(cancelMode) : #selector(attachmentMenu)
+        attach.image =
+            preparing ? nil : NSImage(systemSymbolName: recording ? "trash" : "paperclip", accessibilityDescription: attachTitle)
         attach.toolTip = attachTitle
         attach.setAccessibilityLabel(attachTitle)
         emoji.isEnabled = editor.isEditable
@@ -239,7 +286,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let sends = voice.phase == .idle && (editing || hasText)
         updateAutocomplete()
         let inline = !editing && InlineQuery.parse(editor.string) != nil
-        capsule.isEnabled = ready && sends && hasText
+        capsule.isEnabled = ready && sends && hasText && !preparing
         capsule.action = inline ? #selector(clearSearch) : #selector(sendText)
         primary.isEnabled = ready && !sends && buffer.attachments.isEmpty && voice.phase != .sending && voice.phase != .finishing
         capsule.show(
@@ -292,15 +339,18 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         textHeight = ceil(used) + 2 * Self.textInset + (editor.string.isEmpty ? 2 : 0)
         let textSlot = min(max(textHeight, Self.button), floor(paneHeight / 2) + 50)
         let paneSize = CGSize(width: width, height: paneHeight)
+        let cards = (buffer?.edit != nil || buffer?.reply != nil ? 1 : 0) + (showsLink ? 1 : 0)
         field.resize(
             text: textSlot,
-            card: buffer?.edit != nil || buffer?.reply != nil ? ChatComposerAccessoryView.height + 10 : 0,
+            card: CGFloat(cards) * (ChatComposerAccessoryView.height + 10),
             notice: statusHeight + errorHeight,
             send: capsule.isShown ? Self.gap + Self.button : 0,
             animated: canAnimate && lastPaneSize == paneSize)
         lastPaneSize = paneSize
         return field.textSlot + field.cardSpace + field.noticeSpace + Self.edge
     }
+
+    private var showsLink: Bool { buffer?.link.displayedURL != nil && !voice.showsPanel }
 
     override func layout() {
         super.layout()
@@ -310,6 +360,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         primaryBox.alphaValue = 1 - field.sendSpace / (Self.gap + side)
         primaryBox.isHidden = field.sendSpace >= Self.gap + side
         for child in [primaryGlass, primaryFill, primary] { child.frame = primaryBox.bounds }
+        preparation.frame = CGRect(x: (side - 16) / 2, y: (side - 16) / 2, width: 16, height: 16)
         let width = fieldWidth(bounds.width) + field.sendSpace
         fieldGlass.frame = CGRect(x: attachGlass.frame.maxX + Self.gap, y: 0, width: width, height: bottom)
         let statusTop = field.noticeSpace - statusHeight
@@ -328,7 +379,14 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         let cardHeight = ChatComposerAccessoryView.height
         cardClip.frame = CGRect(x: 5, y: field.noticeSpace, width: width - 8, height: field.cardSpace)
         cardClip.isHidden = field.cardSpace == 0
-        card.frame = CGRect(x: 0, y: field.cardSpace - 5 - cardHeight, width: cardClip.bounds.width, height: cardHeight)
+        let lastCard = CGRect(x: 0, y: field.cardSpace - 5 - cardHeight, width: cardClip.bounds.width, height: cardHeight)
+        let showsMessage = buffer?.edit != nil || buffer?.reply != nil
+        if showsLink || showsMessage || field.cardSpace == 0 {
+            linkCard.isHidden = !showsLink
+            card.isHidden = !showsMessage
+        }
+        linkCard.frame = lastCard
+        card.frame = showsLink ? lastCard.offsetBy(dx: 0, dy: -cardHeight - 10) : lastCard
         emoji.frame = CGRect(x: fieldWidth(bounds.width) - side, y: bottom - side, width: side, height: side)
         let capsuleSize = ChatComposerSendCapsule.size, inset = ChatComposerSendCapsule.inset
         // The glass grows to meet the send button; its flight never crosses the emoji button.
@@ -385,9 +443,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         buffer?.edit(message); update(); focus()
     }
 
-    func reply(_ message: ChatMessage) {
+    func reply(_ message: ChatMessage, fragment: String? = nil) {
         guard editor.isEditable else { return }
-        buffer?.setReply(message); update(); focus()
+        buffer?.setReply(message, fragment: fragment); update(); focus()
     }
 
     func stepReply(older: Bool) -> Bool {
@@ -412,6 +470,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
 
     func escape() -> Bool {
         guard !editor.hasMarkedText() else { return false }
+        if incoming != nil { cancelPreparation(); return true }
         if autocomplete.dismiss() { return true }
         guard let buffer else { return onEscape?() ?? false }
         if hasVoiceSession {
@@ -483,7 +542,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
     }
 
     @objc private func sendText() {
-        guard enabled, !editor.hasMarkedText(), let buffer, !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard enabled, incoming == nil, !editor.hasMarkedText(), let buffer,
+            !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
         if buffer.edit == nil, InlineQuery.parse(buffer.input) != nil { return }
         if buffer.edit == nil { onSend?() }
@@ -518,8 +578,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         if let buffer, buffer.needsDraftReview, let window, alert == nil {
             let sheet = NSAlert()
             sheet.messageText = String(localized: "Which draft do you want to keep?")
-            let saved = [store.draftReply?.text, store.draft].compactMap { $0 }.joined(separator: "\n")
-            let edits = [buffer.reply?.text, buffer.text].compactMap { $0 }.joined(separator: "\n")
+            let saved = [store.draftFragment ?? store.draftReply?.text, store.draft].compactMap { $0 }.joined(separator: "\n")
+            let edits = [buffer.replyFragment ?? buffer.reply?.text, buffer.text].compactMap { $0 }.joined(separator: "\n")
             sheet.informativeText = String(localized: "Saved draft:\n\(saved)\n\nYour edits:\n\(edits)")
             sheet.addButton(withTitle: String(localized: "Cancel"))
             sheet.addButton(withTitle: String(localized: "Keep My Edits"))
@@ -580,79 +640,117 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         NSApp.orderFrontCharacterPalette(nil)
     }
 
-    @objc private func chooseFiles() {
-        guard enabled, let window else { return }
+    @objc private func attachmentMenu() {
+        guard canStage else { return }
+        let menu = NSMenu()
+        func add(_ title: String, _ symbol: String, _ action: Selector) {
+            let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
+            item.target = self
+        }
+        add(String(localized: "Photo or Video"), "photo.on.rectangle", #selector(chooseMedia))
+        add(String(localized: "File"), "doc", #selector(chooseFiles))
+        add(String(localized: "Location"), "location", #selector(chooseLocation))
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: attach.bounds.maxY), in: attach)
+    }
+
+    @objc private func chooseLocation() { if canStage { onShareLocation?() } }
+    @objc private func chooseMedia() { pick(.media) }
+    @objc private func chooseFiles() { pick(.file) }
+
+    private func pick(_ mode: ChatAttachmentSource.Mode) {
+        guard canStage, let window else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
+        if mode == .media { panel.allowedContentTypes = [.image, .movie] }
         panel.beginSheetModal(for: window) { [weak self] result in
-            if result == .OK { self?.stage(panel.urls.map(ChatAttachmentSource.file)) }
+            if result == .OK { self?.stage(panel.urls.map(ChatAttachmentSource.file), mode: mode) }
         }
     }
 
-    func stage(_ sources: [ChatAttachmentSource]) {
-        guard enabled, !hasVoiceSession, !sources.isEmpty, let buffer, !buffer.sending, buffer.edit == nil, alert == nil else {
-            return
-        }
-        pendingSources += sources
+    func stage(_ sources: [ChatAttachmentSource], mode: ChatAttachmentSource.Mode? = nil) {
+        guard canStage, !sources.isEmpty, let buffer else { return }
+        pendingSources.append((sources, mode ?? (sources.allSatisfy(\.isMedia) ? .media : .file)))
         guard incoming == nil else { return }
         incoming = Task { [weak self] in
             guard let self else { return }
-            defer { self.incoming = nil }
+            defer {
+                if !Task.isCancelled {
+                    self.incoming = nil
+                    preparation.stopAnimation(nil)
+                    update()
+                }
+            }
             let blobs = await store.blobDirectory()
+            var prepared: [OutgoingAttachment] = []
             while !pendingSources.isEmpty && !Task.isCancelled {
-                let batch = pendingSources
-                pendingSources.removeAll()
+                let batch = pendingSources.removeFirst()
                 do {
-                    let staged = try await ChatAttachmentSource.stage(batch, blobDirectory: blobs)
-                    guard !Task.isCancelled, window != nil else {
-                        await ChatAttachmentSource.discard(staged)
-                        return
-                    }
-                    buffer.stage(staged)
+                    let staged = try await ChatAttachmentSource.stage(batch.sources, mode: batch.mode, blobDirectory: blobs)
+                    prepared.append(contentsOf: staged)
                 } catch {
-                    guard !Task.isCancelled else { return }
+                    guard !Task.isCancelled else { break }
                     localError = error.localizedDescription
                     update()
                 }
             }
-            if !Task.isCancelled { confirmAttachments() }
+            guard !Task.isCancelled, self.buffer === buffer, window != nil, canStage else {
+                await ChatAttachmentSource.discard(prepared)
+                return
+            }
+            if !prepared.isEmpty {
+                buffer.stage(prepared)
+                confirmAttachments()
+            }
         }
+        preparation.startAnimation(nil)
+        localError = nil
+        update()
+    }
+
+    @objc private func cancelPreparation() {
+        pendingSources.removeAll()
+        incoming?.cancel()
+        incoming = nil
+        preparation.stopAnimation(nil)
+        update()
     }
 
     private func confirmAttachments() {
-        guard let buffer, !buffer.attachments.isEmpty, let window, alert == nil else { return }
-        let sheet = NSAlert()
-        sheet.messageText = String(localized: "Send attachments?")
-        sheet.informativeText = buffer.attachments.map(\.filename).joined(separator: "\n")
-        sheet.addButton(withTitle: String(localized: "Send"))
-        sheet.addButton(withTitle: String(localized: "Cancel"))
-        let field = NSTextField(string: buffer.caption)
-        field.frame.size = CGSize(width: 300, height: 24)
-        field.placeholderString = String(localized: "Caption")
-        sheet.accessoryView = field
-        alert = sheet
+        guard canStage, let buffer, !buffer.attachments.isEmpty, let window else { return }
+        let sheet = ChatAttachmentSheet(items: buffer.attachments, caption: buffer.caption)
+        sheet.onRemove = { [weak buffer] in buffer?.removeAttachment($0) }
+        sheet.onCaption = { [weak buffer] in buffer?.setCaption($0) }
+        attachmentSheet = sheet
         update()
-        sheet.beginSheetModal(for: window) { [weak self] response in
-            guard let self, self.alert === sheet else { return }
-            self.alert = nil
-            if response == .alertFirstButtonReturn {
+        window.beginSheet(sheet) { [weak self] response in
+            guard let self, self.attachmentSheet === sheet else { return }
+            self.attachmentSheet = nil
+            if response == .OK {
                 self.onSend?()
-                buffer.sendAttachments(caption: field.stringValue)
+                buffer.sendAttachments(caption: buffer.caption)
             } else {
                 buffer.discardAttachments()
             }
+            self.update()
             self.focus()
         }
     }
 
     func leave() {
         lastPaneSize = nil
+        NotificationCenter.default.removeObserver(
+            self, name: UserDefaults.didChangeNotification, object: store.linkPreviewDefaults)
         loop?.cancel()
         loop = nil
-        pendingSources.removeAll()
-        incoming?.cancel()
+        cancelPreparation()
         voice.discard()
+        if let sheet = attachmentSheet {
+            attachmentSheet = nil
+            sheet.sheetParent?.endSheet(sheet, returnCode: .cancel)
+        }
         if let sheet = alert {
             alert = nil
             window?.endSheet(sheet.window, returnCode: .cancel)

@@ -106,7 +106,8 @@ final class MessageMenuButton: NSButton {
     override func draw(_ dirtyRect: NSRect) {
         let focused = isCurrent || (onHover == nil && hovering)
         guard isHighlighted || focused || isMarked else { return }
-        let color = focused || isHighlighted ? NSColor.selectedContentBackgroundColor : .controlAccentColor
+        let menu = sequence(first: self as NSView, next: { $0.superview }).compactMap { $0 as? ChatMessageMenuView }.first
+        let color = menu?.accent ?? SidebarColors.initial.accent
         color.withAlphaComponent(isHighlighted ? 0.32 : 0.18).setFill()
         let radius = row ? 7 : bounds.height / 2
         NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()

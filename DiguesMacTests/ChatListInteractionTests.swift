@@ -43,6 +43,39 @@ struct ChatListInteractionTests {
         #expect(NSApp.sendAction(action, to: item.target, from: item))
     }
 
+    @Test func droppingFilesOpensTheChatUnderThePointer() async throws {
+        try await withAccount { session, account, defaults in
+            let client = session.client
+            let first = try await client.request("create_group_chat", [account, "First", true], as: Int.self)
+            let second = try await client.request("create_group_chat", [account, "Second", true], as: Int.self)
+            _ = try await client.miscSendTextMessage(accountId: account, chatId: first, text: "First")
+            _ = try await client.miscSendTextMessage(accountId: account, chatId: second, text: "Second")
+            let list = ChatListViewController(session: session, accountId: account, defaults: defaults)
+            let window = NSWindow(
+                contentRect: CGRect(x: 0, y: 0, width: 320, height: 600), styleMask: [], backing: .buffered, defer: true)
+            window.contentViewController = list
+            await withCheckedContinuation { continuation in list.whenLoaded { continuation.resume() } }
+            let scroll = try #require(list.view.subviews.compactMap { $0 as? NSScrollView }.first)
+            let table = try #require(scroll.documentView as? SidebarTableView)
+            list.selectChat(id: second, notify: false)
+            let target = table.selectedRow
+            list.selectChat(id: first, notify: false)
+            let board = NSPasteboard(name: .init(UUID().uuidString))
+            defer { board.releaseGlobally() }
+            let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".txt")
+            try #require(board.writeObjects([url as NSURL]))
+            var received: [Int] = []
+            list.onDropFiles = { item, files in
+                received.append(item.id)
+                guard case .file(let picked)? = files.first else { Issue.record("Missing dropped file"); return }
+                #expect(picked == url && files.count == 1)
+            }
+            #expect(!list.acceptFiles(from: board, at: -1))
+            #expect(list.acceptFiles(from: board, at: target))
+            #expect(received == [second] && list.selectedChatId == second)
+        }
+    }
+
     @Test func clearingHistoryPreservesTheChatAndMessagesInOtherChats() async throws {
         try await withAccount { session, account, _ in
             let client = session.client

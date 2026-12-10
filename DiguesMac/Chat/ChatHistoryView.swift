@@ -25,6 +25,10 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private var searchQuery = ""
     private var selectedHit: Int?
     var onType: ((NSEvent) -> Bool)? { didSet { table.onType = onType } }
+    private var selection = ChatMessageSelection()
+    var selectionChanged: ((Int) -> Void)?
+    var isSelectingMessages: Bool { !selection.ids.isEmpty }
+    var selectedMessages: [ChatMessage] { store.messages.filter { selection.ids.contains($0.id) } }
     var onAccent: ((NSColor) -> Void)?
     var onAction: ((ChatMessage, ChatRowAction) -> Void)?
     var onReply: ((ChatMessage) -> Void)?
@@ -43,6 +47,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private let latestBox = NSView()
     private let latest = ChatHistoryButton()
     private let latestCount = UnreadBadge()
+    let activityButtons = ActivityJumpButtons()
     /// Room the floating header and composer take at the top and bottom; the rows scroll underneath.
     private var insets = NSEdgeInsets()
     private var style = ChatRowStyle()
@@ -104,6 +109,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         latestBox.addSubview(latestGlass)
         addSubview(latestBox)
         addSubview(latestCount)
+        addSubview(activityButtons)
         NotificationCenter.default.addObserver(
             self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification,
             object: scroll.contentView)
@@ -289,6 +295,33 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         update()
     }
 
+    func select(_ message: ChatMessage, modifiers: NSEvent.ModifierFlags = []) {
+        let order = entries.filter { $0.message != nil }.flatMap(\.messageIds).filter { $0 > 0 }
+        selection.click(message.id, in: order, extending: modifiers.contains(.shift), adding: modifiers.contains(.command))
+        refreshSelection()
+    }
+
+    func cancelSelection() {
+        guard !selection.ids.isEmpty else { return }
+        selection = ChatMessageSelection()
+        refreshSelection()
+    }
+
+    func deselectMessages(_ ids: [Int]) {
+        guard !selection.ids.isDisjoint(with: ids) else { return }
+        selection.retain(selection.ids.subtracting(ids))
+        refreshSelection()
+    }
+
+    private func refreshSelection() {
+        for index in visibleRows() {
+            if let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView {
+                cell.showSelection(selection.ids)
+            }
+        }
+        selectionChanged?(selection.ids.count)
+    }
+
     func markEditing(_ id: Int?) {
         guard editingId != id else { return }
         editingId = id
@@ -357,6 +390,11 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
 
     private func update(keeping saved: Anchor? = nil) {
         guard !mutating else { return }
+        if !selection.ids.isEmpty {
+            let old = selection.ids
+            selection.retain(Set(store.messages.map(\.id)))
+            if selection.ids != old { refreshSelection() }
+        }
         let items = store.historyItems
         let opening = hasBound && needsOpeningPosition && store.chat != nil && (store.historyReadError == nil || !items.isEmpty)
         if opening, unreadId == nil {
@@ -487,6 +525,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                         let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
                     else { continue }
                     cell.show(layout)
+                    cell.showSelection(selection.ids)
                 }
             }
             table.layoutSubtreeIfNeeded()
@@ -620,6 +659,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private func layoutControls() {
         day.place(in: bounds, topInset: insets.top)
         latestBox.frame = CGRect(x: bounds.width - 12 - 40, y: insets.bottom + 18, width: 40, height: 40)
+        let right = latestBox.isHidden ? bounds.maxX - 12 : latestBox.frame.minX - 8
+        activityButtons.frame = CGRect(x: right - 88, y: latestBox.frame.minY, width: 88, height: 52)
         latestGlass.frame = latestBox.bounds
         let badge = latestCount.fittingSize
         latestCount.frame = CGRect(
@@ -734,10 +775,12 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         cell.locations = locations
         cell.onAction = onAction
         cell.onReply = onReply
+        cell.selectMessage = { [weak self] in self?.select($0, modifiers: $1) }
         cell.contextMenu = contextMenu
         cell.player = player
         cell.onDisplay = { [weak self] in self?.willDisplay($0) }
         cell.show(layout)
+        cell.showSelection(selection.ids)
         return cell
     }
 }

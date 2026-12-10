@@ -7,7 +7,14 @@ final class MainSplitViewController: NSSplitViewController {
     let list: ChatListViewController
     let sidebar: SidebarViewController
     var minimumPaneWidth: CGFloat {
-        splitViewItems.reduce(splitView.dividerThickness) { $0 + $1.minimumThickness }
+        MacMetrics.sidebarWidth + splitView.dividerThickness + (splitViewItems.last?.minimumThickness ?? 350)
+    }
+
+    private static let compactWidth: CGFloat = 88
+    private var restoredWidth = false
+    private var expandedWidth: CGFloat {
+        get { max(MacMetrics.sidebarWidth, UserDefaults.standard.double(forKey: "MacExpandedSidebarWidth")) }
+        set { UserDefaults.standard.set(newValue, forKey: "MacExpandedSidebarWidth") }
     }
 
     private let session: CoreSession
@@ -16,9 +23,10 @@ final class MainSplitViewController: NSSplitViewController {
     private let detailHost = DetailHostController()
     private lazy var settingsPane = SettingsDetailViewController(model: model) { [weak self] in self?.onBadgeChange?() }
     var onBadgeChange: (() -> Void)?
-    var onShowSettings: (() -> Void)?
+    var onNavigate: (() -> Void)?
     private var routeLoop: ObservationLoop?
     private var eventToken: UUID?
+    private var switching: Task<Void, Never>?
     private var opening: Task<Void, Never>?
     private weak var loadingChat: ChatViewController?
     private var requestedId: Int?
@@ -39,7 +47,7 @@ final class MainSplitViewController: NSSplitViewController {
         splitView.isVertical = true
         splitView.dividerStyle = .thin
         let column = NSSplitViewItem(viewController: sidebar)
-        column.minimumThickness = MacMetrics.sidebarWidth
+        column.minimumThickness = Self.compactWidth
         column.canCollapse = false
         // Window resizes go to the chat pane; the sidebar keeps its width.
         column.holdingPriority = NSLayoutConstraint.Priority(rawValue: 260)
@@ -47,16 +55,31 @@ final class MainSplitViewController: NSSplitViewController {
         detail.minimumThickness = 350
         addSplitViewItem(column)
         addSplitViewItem(detail)
-        splitView.autosaveName = "DiguesSidebar"
+        sidebar.onExpand = { [weak self] in self?.setCompact(false) }
+        list.onExpand = sidebar.onExpand
         list.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
         list.onOpenChat = { [weak self] item in self?.open(item) }
+        list.onDropFiles = { [weak self] item, sources in
+            guard let self else { return }
+            open(item)
+            if let destination = loadingChat, destination.store.chatId == item.id, let opening {
+                Task { [weak self, weak destination] in
+                    await opening.value
+                    guard let self, let destination, detailHost.currentChat === destination, requestedId == item.id else {
+                        return
+                    }
+                    destination.composer.stage(sources)
+                }
+            } else if let chat = detailHost.currentChat, chat.store.chatId == item.id {
+                chat.composer.stage(sources)
+            }
+        }
         list.onRequestOpenChat = { [weak self] in self?.open(chatId: $0, messageId: $1) }
         sidebar.onTabChange = { [weak self] tab in self?.tabChanged(tab) }
         sidebar.settings.onSelect = { [weak self] section in self?.settingsPane.select(section) }
         sidebar.onOpenChat = { [weak self] in self?.open(chatId: $0) }
-        // The sidebar drags between 300 and the window width minus the chat's minimum; the autosave keeps the width.
         ConnectionStatus.shared.refresh(client: session.client, accountId: accountId)
-        eventToken = session.events.register { [weak self] event in
+        eventToken = session.macEvents.register { [weak self] event in
             guard let self, event.contextId == self.accountId || event.kind == .overflow else { return }
             if event.kind == .connectivityChanged || event.kind == .overflow {
                 ConnectionStatus.shared.refresh(client: self.session.client, accountId: self.accountId)
@@ -71,9 +94,59 @@ final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        guard !restoredWidth, splitView.bounds.width >= Self.compactWidth + 350 else { return }
+        restoredWidth = true
+        setCompact(UserDefaults.standard.bool(forKey: "MacCompactSidebar"))
+    }
+
+    func toggleSidebarWidth() { setCompact(!sidebar.isCompact) }
+
+    private func setCompact(_ compact: Bool) {
+        splitView.setPosition(compact ? Self.compactWidth : expandedWidth, ofDividerAt: 0)
+        recordWidth()
+    }
+
+    override func splitView(_ splitView: NSSplitView, constrainSplitPosition proposed: CGFloat, ofSubviewAt index: Int) -> CGFloat
+    {
+        proposed < (Self.compactWidth + MacMetrics.sidebarWidth) / 2 ? Self.compactWidth : max(MacMetrics.sidebarWidth, proposed)
+    }
+
+    override func splitViewDidResizeSubviews(_ notification: Notification) {
+        super.splitViewDidResizeSubviews(notification)
+        if restoredWidth { recordWidth() }
+    }
+
+    private func recordWidth() {
+        guard let width = splitView.subviews.first?.frame.width, width > 0 else { return }
+        let compact = width < (Self.compactWidth + MacMetrics.sidebarWidth) / 2
+        if sidebar.isCompact != compact {
+            sidebar.isCompact = compact
+            UserDefaults.standard.set(compact, forKey: "MacCompactSidebar")
+        }
+        if !compact, width >= MacMetrics.sidebarWidth, expandedWidth != width { expandedWidth = width }
+    }
+
+    func quickSwitch() {
+        guard view.window?.attachedSheet == nil else { return }
+        switching?.cancel()
+        switching = Task { [weak self, list] in
+            let switcher = await list.makeQuickSwitcher { [weak self] id in
+                guard let self, case .ready(accountId) = model.phase, view.window != nil else { return }
+                sidebar.show(.chats)
+                open(chatId: id)
+            }
+            guard !Task.isCancelled, let self, case .ready(accountId) = model.phase, let window = view.window,
+                window.attachedSheet == nil
+            else { return }
+            presentAsSheet(switcher)
+        }
+    }
+
     private func tabChanged(_ tab: SidebarTabBar.Tab) {
+        onNavigate?()
         if tab == .settings {
-            onShowSettings?()
             if settingsPane.section == nil { settingsPane.select(sidebar.settings.selection) }
             detailHost.show(settingsPane)
         } else {
@@ -103,6 +176,7 @@ final class MainSplitViewController: NSSplitViewController {
     }
 
     private func open(chatId: Int, item: ChatListItem?, messageId: Int?) {
+        onNavigate?()
         if requestedId == chatId, let current = detailHost.currentChat, current.store.chatId == chatId {
             if let messageId { current.jump(to: messageId) }
             return
@@ -120,13 +194,7 @@ final class MainSplitViewController: NSSplitViewController {
         let next = ChatViewController(session: session, accountId: accountId, chatId: chatId, item: item, messageId: messageId)
         installInfo(in: next)
         next.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
-        next.onDeleted = { [weak self] id in
-            guard let self, requestedId == id else { return }
-            requestedId = nil
-            requestedMessage = nil
-            list.clearSelection(ifChat: id)
-            detailHost.setChat(nil)
-        }
+        next.onDeleted = { [weak self] in self?.chatWasDeleted($0) }
         loadingChat = next
         opening = Task { [weak self, detailHost] in
             await next.preload(in: detailHost.view.bounds.size)
@@ -141,6 +209,18 @@ final class MainSplitViewController: NSSplitViewController {
         }
     }
 
+    func coverChat(_ covered: Bool) {
+        detailHost.currentChat?.setProfileVisible(covered)
+    }
+
+    func chatWasDeleted(_ id: Int) {
+        guard requestedId == id else { return }
+        requestedId = nil
+        requestedMessage = nil
+        list.clearSelection(ifChat: id)
+        detailHost.setChat(nil)
+    }
+
     /// A 10 pt strip around the divider grabs the drag, with the resize cursor.
     override func splitView(
         _ splitView: NSSplitView, effectiveRect proposedEffectiveRect: NSRect, forDrawnRect drawnRect: NSRect,
@@ -150,14 +230,15 @@ final class MainSplitViewController: NSSplitViewController {
     }
 
     func focusComposer() -> Bool {
-        guard let chat = detailHost.currentChat else { return false }
+        guard let chat = detailHost.currentChat, !chat.composer.isHiddenOrHasHiddenAncestor else { return false }
         chat.composer.focus()
         return true
     }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         opening?.cancel()
+        switching?.cancel()
         routeLoop?.cancel()
     }
 

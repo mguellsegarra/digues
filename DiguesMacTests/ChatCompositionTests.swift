@@ -64,6 +64,115 @@ struct ChatCompositionTests {
         await buffer.save()?.value
     }
 
+    @Test func pastedFilesOpenOneSheetAndSendTheKeptItemWithTheTypedCaption() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let board = NSPasteboard(name: .init(UUID().uuidString))
+        defer { board.releaseGlobally() }
+        let files = try ["one.txt", "two.txt"].map { filename in
+            let url = folder.appending(path: filename)
+            try Data(filename.utf8).write(to: url)
+            return url as NSURL
+        }
+        try #require(board.writeObjects(files))
+        let core = FakeChatCore(), chat = store(core)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        await chat.loadNow()
+        let composer = ChatComposerView(store: chat)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 540, height: 52), styleMask: [], backing: .buffered, defer: false)
+        window.setFrameOrigin(CGPoint(x: (NSScreen.screens.map(\.frame.maxX).max() ?? 0) + 2000, y: 0))
+        window.contentView = composer
+        composer.bind()
+        defer { composer.leave(); window.orderOut(nil) }
+        window.orderBack(nil)
+        composer.editor.insertText("Weekend notes", replacementRange: NSRange(location: 0, length: 0))
+        let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        defer { changes.continuation.finish() }
+        composer.onResize = { changes.continuation.yield(()) }
+        composer.editor.pasteboard = board
+        composer.editor.paste(nil)
+        for await _ in changes.stream where window.attachedSheet != nil { break }
+        let sheet = try #require(window.attachedSheet as? ChatAttachmentSheet)
+        let content = try #require(sheet.contentView)
+        content.layoutSubtreeIfNeeded()
+        let caption = try #require(content.subviews.compactMap { $0 as? NSTextField }.first { $0.isEditable })
+        #expect(caption.stringValue == "Weekend notes")
+        let scroll = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
+        let table = try #require(scroll.documentView as? NSTableView)
+        try #require(table.numberOfRows == 2)
+        let first = try #require(table.view(atColumn: 0, row: 0, makeIfNecessary: true))
+        let remove = try #require(first.subviews.compactMap { $0 as? NSButton }.first)
+        remove.performClick(nil)
+        #expect(table.numberOfRows == 1)
+        let send = try #require(
+            content.subviews.compactMap { $0 as? NSStackView }.first?.views.compactMap { $0 as? NSButton }.first {
+                $0.title == String(localized: "Send")
+            })
+        send.performClick(nil)
+        for await _ in changes.stream where core.sent.count > 0 && composer.buffer?.sending == false { break }
+        let sent = try #require(core.sent.first)
+        #expect(
+            core.sent.count == 1 && sent.filename == "two.txt" && sent.text == "Weekend notes" && sent.viewtype == "File"
+        )
+        #expect(composer.buffer?.input.isEmpty == true)
+    }
+
+    @Test func sendsTheLoadedPreviewOnlyWhenItBelongsToTheCurrentURL() async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        let url = try #require(URL(string: "https://example.invalid/first"))
+        let hit = LinkPreview(url: url, site: "Example", title: "First", imageFile: "test.jpg", imageWidth: 48, imageHeight: 32)
+        buffer.setInput(url.absoluteString)
+        buffer.link.update(url, cached: { _ in hit })
+        buffer.sendText()
+        await buffer.save()?.value
+        #expect(core.sent.first?.viewtype == "Image" && core.sent.first?.filename == "test.jpg")
+        buffer.setInput(url.absoluteString)
+        buffer.link.update(url, cached: { _ in hit })
+        buffer.setInput("https://example.invalid/second")
+        buffer.sendText()
+        await buffer.save()?.value
+        #expect(core.sent.count == 2 && core.sent.last?.viewtype == nil && core.sent.last?.file == nil)
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
+    @Test func retryingADismissedPreviewSendsOnlyText() async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        let url = try #require(URL(string: "https://example.invalid"))
+        buffer.setInput(url.absoluteString)
+        buffer.link.update(buffer.typedURL)
+        buffer.link.dismiss()
+        core.failSend(call: 1)
+        buffer.sendText()
+        await buffer.save()?.value
+        #expect(buffer.link.dismissedURL == url && buffer.input == url.absoluteString)
+        buffer.sendText()
+        await buffer.save()?.value
+        let sent = try #require(core.sent.first)
+        #expect(sent.text == url.absoluteString && sent.file == nil && core.sent.count == 1)
+        let id = try #require(chat.messages.last?.id)
+        #expect(LinkPreviewStore.isHidden(accountId: account, messageId: id, in: defaults))
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
     @Test func inlineSendQuotesOnceAndKeepsANewerDraft() async throws {
         defer {
             defaults.removePersistentDomain(forName: suite)

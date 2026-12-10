@@ -81,7 +81,20 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
     private var archiveRevealed = false
     private var updatingArchive = false
-    private var expandedPeers = false
+    var onExpand: (() -> Void)?
+    var isCompact = false {
+        didSet {
+            guard oldValue != isCompact else { return }
+            if isCompact { exitSearch(); exitArchivedMode() }
+            guard isViewLoaded else { return }
+            reveal.close(animated: false)
+            updateHeaderMode()
+            updateEmptyState()
+            scrollView.contentInsets.bottom = isCompact ? 0 : SidebarTabBar.reservedHeight
+            tableView.reloadData()
+            restoreSelection(notify: false)
+        }
+    }
     private let defaults: UserDefaults
     private var archiveMode: ArchiveMode {
         didSet { defaults.set(archiveMode.rawValue, forKey: ArchiveMode.key(accountId)) }
@@ -97,6 +110,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     /// Called when the user selects a chat row; the split view opens it in the chat pane.
     var onOpenChat: ((ChatListItem) -> Void)?
+    var onDropFiles: ((ChatListItem, [ChatAttachmentSource]) -> Void)?
     /// The profile's own name, for our `/me` previews.
     var selfName: () -> String? = { nil }
     /// Called when opening a chat by id (search message hit, contact, deep link, or shortcut).
@@ -119,6 +133,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private let backButton = NSButton()
     private let archiveReadAllButton = NSButton()
     private lazy var header = SidebarHeader(back: backButton, trailing: [archiveReadAllButton, composeButton])
+    private let scopes = NSSegmentedControl()
+    private var labelledScopesWidth: CGFloat = 0
     private var searchField: NSSearchField { header.search }
     private var headerHeight: NSLayoutConstraint?
 
@@ -145,10 +161,11 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         search = ChatListSearch(client: session.client, accountId: accountId, defaults: defaults)
         super.init(nibName: nil, bundle: nil)
         // Registered before the first load, so no change falls between the load and the subscription.
-        eventToken = session.events.register { [weak self] event in
+        eventToken = session.macEvents.register { [weak self] event in
             guard let self else { return }
             self.store.handle(event)
             self.archivedStore?.handle(event)
+            if self.contactsStore.isLoaded { self.contactsStore.handle(event) }
             if self.mode == .search {
                 let revision = self.search.revision
                 self.search.handle(event)
@@ -169,7 +186,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     required init?(coder: NSCoder) { nil }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         for loop in loops { loop.cancel() }
         archivedLoop?.cancel()
         searchTask?.cancel()
@@ -203,9 +220,25 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
         buildHeader()
         buildTable()
+        let labels = [
+            String(localized: "Chats"), String(localized: "Messages"), PeerInfoPane.media.title, PeerInfoPane.links.title,
+            PeerInfoPane.files.title,
+        ]
+        scopes.segmentCount = labels.count
+        scopes.trackingMode = .selectOne
+        scopes.segmentStyle = .rounded
+        scopes.controlSize = .small
+        for (index, label) in labels.enumerated() {
+            scopes.setLabel(label, forSegment: index)
+            scopes.setToolTip(label, forSegment: index)
+        }
+        labelledScopesWidth = scopes.fittingSize.width
+        scopes.target = self
+        scopes.action = #selector(changeScope)
+        scopes.selectedSegment = 0
         buildEmptyState()
 
-        for subview in [header, scrollView, emptyContainer] as [NSView] {
+        for subview in [header, scopes, scrollView, emptyContainer] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -218,6 +251,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             header.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             height,
 
+            scopes.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            scopes.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -5),
             scrollView.topAnchor.constraint(equalTo: header.bottomAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -277,6 +312,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         tableView.intercellSpacing = .zero
         tableView.backgroundColor = .clear
         tableView.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        tableView.registerForDraggedTypes([.fileURL, .png, .tiff])
         tableView.dataSource = self
         tableView.delegate = self
         tableView.target = self
@@ -325,6 +361,18 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         }
     }
 
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        let usesIcons = view.bounds.width - 20 < labelledScopesWidth
+        guard (scopes.image(forSegment: 2) != nil) != usesIcons else { return }
+        for (index, symbol) in ["photo", "link", "doc"].enumerated() {
+            let segment = index + 2, label = scopes.toolTip(forSegment: segment) ?? ""
+            scopes.setLabel(usesIcons ? "" : label, forSegment: segment)
+            scopes.setImage(
+                usesIcons ? NSImage(systemSymbolName: symbol, accessibilityDescription: label) : nil, forSegment: segment)
+        }
+    }
+
     override func viewWillAppear() {
         super.viewWillAppear()
         // The window would start in the search field and hide its placeholder; the list takes the keys instead.
@@ -334,10 +382,15 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     // MARK: Public navigation & actions
 
-    func focusSearch() {
+    func focusSearch(messages: Bool = false) {
+        if isCompact { onExpand?() }
         onReveal?()
         if mode == .archived { exitArchivedMode() }
         enterSearchMode()
+        if messages, scopes.selectedSegment != 1 {
+            scopes.selectedSegment = 1
+            changeScope()
+        }
         view.window?.makeFirstResponder(searchField)
         searchField.selectText(nil)
     }
@@ -447,7 +500,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         // The empty search field shows the connection state, so it takes no room of its own and moves nothing.
         header.placeholder =
             SyncPause.shared.isOn
-            ? String(localized: "Offline") : store.connection?.text ?? String(localized: "Search (⌘K)")
+            ? String(localized: "Offline") : store.connection?.text ?? String(localized: "Search")
     }
 
     private func applyUnread() {
@@ -533,6 +586,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func configureRowChrome(_ rowView: ChatListRowView, at index: Int) {
         guard rows.indices.contains(index) else { return }
         let row = rows[index]
+        if isCompact { rowView.separatorX = nil; return }
         rowView.isKeyboardHighlighted = row.id == keyboardHighlight
         switch row {
         case .archive:
@@ -546,6 +600,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func configure(_ cell: NSView?, _ row: ChatListStore.Row) {
+        if let cell = cell as? SidebarAvatarCell { cell.show(row); return }
         switch row {
         case .chat(let item): (cell as? ChatListCellView)?.configure(item, selfName: selfName())
         case .archive(let unread, _):
@@ -614,22 +669,49 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func updateHeaderMode() {
         let isArchived = mode == .archived
-        searchField.isHidden = isArchived
+        header.isHidden = isCompact
+        searchField.isHidden = isArchived || isCompact
         composeButton.isHidden = isArchived
         backButton.isHidden = !isArchived
         header.title.stringValue = isArchived ? String(localized: "Archived Chats") : String(localized: "Chats")
         archiveReadAllButton.isHidden = !isArchived || (archivedStore?.unread ?? 0) == 0
-        headerHeight?.constant = header.preferredHeight
+        scopes.isHidden = mode != .search || isCompact
+        headerHeight?.constant = isCompact ? SidebarHeader.titleRow : header.preferredHeight + (scopes.isHidden ? 0 : 30)
         header.needsLayout = true
         applyConnection()
     }
 
-    private func enterArchivedMode() {
-        if archivedStore == nil {
-            let archive = ChatListStore(client: session.client, accountId: accountId, archived: true)
-            archivedStore = archive
-            archivedLoop = ObservationLoop { [weak self] in self?.applyArchivedRows() }
+    func makeQuickSwitcher(select: @escaping (Int) -> Void) async -> QuickSwitcher {
+        let archive = prepareArchive()
+        let archivedLoad = archive.reload(), contactsLoad = contactsStore.reload()
+        await archivedLoad.value
+        await contactsLoad.value
+        let direct = Set(store.directContacts.values).union(archive.directContacts.values)
+        let missing = direct.subtracting(contactsStore.contacts.map(\.id))
+        let peers: [Int: PeerContact]
+        if missing.isEmpty || Task.isCancelled {
+            peers = [:]
+        } else {
+            // The address book can omit the peer of an existing direct chat.
+            peers =
+                (try? await session.client.request(
+                    "get_contacts_by_ids", [accountId, Array(missing)],
+                    as: [Int: PeerContact].self)) ?? [:]
         }
+        return QuickSwitcher(home: store, archive: archive, contacts: contactsStore, directPeers: peers, select: select)
+    }
+
+    private func prepareArchive() -> ChatListStore {
+        if let archivedStore { return archivedStore }
+        let archive = ChatListStore(client: session.client, accountId: accountId, archived: true)
+        archivedStore = archive
+        archivedLoop = ObservationLoop { [weak self] in self?.applyArchivedRows() }
+        return archive
+    }
+
+    private func enterArchivedMode() {
+        if isCompact { onExpand?() }
+        _ = prepareArchive()
         mode = .archived
         rows =
             if let archivedStore, archivedStore.isLoaded { archivedStore.rows } else {
@@ -659,11 +741,27 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func enterSearchMode() {
         guard mode != .search else { return }
         renderedQuery = nil
+        search.scope = .chats
+        search.selectMedia(nil)
+        scopes.selectedSegment = 0
         mode = .search
         updateHeaderMode()
         if search.finished { search.restart() }
         scheduleSearchLoad()
         rebuildSearchRows()
+    }
+
+    @objc private func changeScope() {
+        let index = scopes.selectedSegment
+        let panes: [PeerInfoPane?] = [nil, nil, .media, .links, .files]
+        guard panes.indices.contains(index) else { return }
+        contactOpenTask?.cancel()
+        search.scope = index == 0 ? .chats : .messages
+        search.selectMedia(panes[index])
+        renderedQuery = nil
+        scheduleSearchLoad()
+        rebuildSearchRows()
+        view.window?.makeFirstResponder(searchField)
     }
 
     private func applySearchState() {
@@ -672,7 +770,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             search.revision, search.chats?.count, search.contacts.count, search.hits.count,
             search.finished, search.failure, search.pageFailure, search.remaining.count, search.recentIDs
         )
-        header.isSearching = mode == .search && !search.term.isEmpty && !search.finished
+        header.isSearching = mode == .search && (!search.term.isEmpty || search.mediaPane != nil) && !search.finished
         guard mode == .search else { return }
         rebuildSearchRows()
     }
@@ -680,47 +778,30 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func rebuildSearchRows() {
         var next: [SearchRow] = []
         let term = search.term
-        if renderedQuery != term { expandedPeers = false }
-        if term.isEmpty {
-            let recents = search.recents(in: store)
-            if !recents.isEmpty {
-                next.append(
-                    .header(title: String(localized: "Recent"), actionTitle: String(localized: "Clear")) {
-                        [weak self] in self?.search.clearRecent()
-                    })
-                for item in recents {
-                    next.append(.recent(item, subtitle: search.recentSubtitle(item)))
-                }
-            } else if !store.searchSuggestions.isEmpty {
-                next.append(.header(title: String(localized: "Chats")))
-                for item in store.searchSuggestions {
-                    next.append(.chat(item))
+        if term.isEmpty && search.mediaPane == nil {
+            if search.scope == .chats {
+                let recents = search.recents(in: store)
+                if !recents.isEmpty {
+                    next.append(
+                        .header(title: String(localized: "Recent"), actionTitle: String(localized: "Clear")) {
+                            [weak self] in self?.search.clearRecent()
+                        })
+                    for item in recents {
+                        next.append(.recent(item, subtitle: search.recentSubtitle(item)))
+                    }
+                } else if !store.searchSuggestions.isEmpty {
+                    next.append(.header(title: String(localized: "Chats")))
+                    for item in store.searchSuggestions {
+                        next.append(.chat(item))
+                    }
                 }
             }
         } else {
             let matchedChats =
                 search.chats ?? store.rows.compactMap(\.chat).filter { $0.name.localizedStandardContains(term) }
             let peers = matchedChats.map(SearchRow.chat) + search.contacts.map(SearchRow.contact)
-            if !peers.isEmpty {
-                let title = String(localized: "Chats and Contacts")
-                if peers.count > 5 {
-                    next.append(
-                        .header(
-                            title: title,
-                            actionTitle: expandedPeers ? String(localized: "Show less") : String(localized: "Show more")
-                        ) { [weak self] in
-                            guard let self else { return }
-                            expandedPeers.toggle()
-                            rebuildSearchRows()
-                        })
-                } else {
-                    next.append(.header(title: title))
-                }
-                next.append(contentsOf: peers.prefix(expandedPeers ? peers.count : 5))
-            }
-            let showsMessages = search.chats != nil || search.finished
-            if showsMessages, !search.hits.isEmpty || !search.remaining.isEmpty {
-                next.append(.header(title: String(localized: "Messages")))
+            if search.scope == .chats { next.append(contentsOf: peers) }
+            if search.scope == .messages, !search.hits.isEmpty || !search.remaining.isEmpty {
                 for hit in search.hits { next.append(.message(hit)) }
                 if let pageFailure = search.pageFailure {
                     next.append(
@@ -740,7 +821,9 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                     })
             }
         }
-        if !term.isEmpty, next.isEmpty, !search.finished { next = Array(repeating: .placeholder, count: 4) }
+        if !term.isEmpty || search.mediaPane != nil, next.isEmpty, !search.finished {
+            next = Array(repeating: .placeholder, count: 4)
+        }
         let selected = tableView.selectedRow
         let target = renderedQuery == term && searchRows.indices.contains(selected) ? searchRows[selected].target : nil
         renderedQuery = term
@@ -752,7 +835,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     private func scheduleSearchLoad() {
         searchTask?.cancel()
-        guard !search.term.isEmpty else {
+        guard !search.term.isEmpty || search.mediaPane != nil else {
             searchTask = Task { [weak self] in await self?.search.loadRecentItems() }
             return
         }
@@ -767,6 +850,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     // MARK: Empty & Error states
 
     private func updateEmptyState() {
+        if isCompact { emptyContainer.isHidden = true; return }
         switch mode {
         case .main:
             if !store.isLoaded, let error = store.error, rows.isEmpty {
@@ -800,7 +884,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             } else if search.term.isEmpty, searchRows.isEmpty, store.isLoaded {
                 showEmpty(
                     symbol: "magnifyingglass",
-                    message: String(localized: "Search chats, contacts, and messages"),
+                    message: search.mediaPane != nil
+                        ? String(localized: "No results")
+                        : search.scope == .messages
+                            ? String(localized: "Search messages") : String(localized: "Chats and Contacts"),
                     actionTitle: nil)
             } else {
                 emptyContainer.isHidden = true
@@ -952,6 +1039,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         guard mode == .search else {
+            if isCompact { return 60 }
             if rows.indices.contains(row), case .archive = rows[row] { return archiveMode.rowHeight }
             return MacMetrics.chatListRowHeight
         }
@@ -976,6 +1064,13 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
             return makeSearchCell(at: row)
         }
         guard rows.indices.contains(row) else { return nil }
+        if isCompact {
+            let cell =
+                tableView.makeView(withIdentifier: SidebarAvatarCell.identifier, owner: self) as? SidebarAvatarCell
+                ?? SidebarAvatarCell()
+            cell.show(rows[row])
+            return cell
+        }
         if case .archive = rows[row] {
             let cell: NSView
             if archiveMode == .collapsed {
@@ -1062,11 +1157,52 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
         rowView.colors = self.tableView.colors
         if mode != .search {
             configureRowChrome(rowView, at: row)
-            if rows.indices.contains(row), rows[row].chat != nil {
-                rowView.registerForDraggedTypes([.fileURL, .png, .tiff, .string])
-            }
         }
         return rowView
+    }
+
+    private func dropTarget(at row: Int) -> ChatListItem? {
+        let item: ChatListItem?
+        if mode == .search {
+            guard searchRows.indices.contains(row) else { return nil }
+            switch searchRows[row] {
+            case .recent(let chat, _), .chat(let chat): item = chat
+            case .message(let hit): item = hit.chat
+            default: item = nil
+            }
+        } else {
+            item = rows.indices.contains(row) ? rows[row].chat : nil
+        }
+        guard let item, !item.isDeviceTalk, !item.isContactRequest else { return nil }
+        return item
+    }
+
+    func tableView(
+        _ tableView: NSTableView, validateDrop info: any NSDraggingInfo, proposedRow row: Int,
+        proposedDropOperation operation: NSTableView.DropOperation
+    ) -> NSDragOperation {
+        let target = tableView.row(at: tableView.convert(info.draggingLocation, from: nil))
+        guard onDropFiles != nil, dropTarget(at: target) != nil,
+            info.draggingPasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil
+        else { return [] }
+        tableView.setDropRow(target, dropOperation: .on)
+        return .copy
+    }
+
+    func tableView(
+        _ tableView: NSTableView, acceptDrop info: any NSDraggingInfo, row: Int,
+        dropOperation operation: NSTableView.DropOperation
+    ) -> Bool {
+        operation == .on && acceptFiles(from: info.draggingPasteboard, at: row)
+    }
+
+    func acceptFiles(from pasteboard: NSPasteboard, at row: Int) -> Bool {
+        guard let item = dropTarget(at: row), let onDropFiles else { return false }
+        let sources = ChatAttachmentSource.read(pasteboard)
+        guard !sources.isEmpty else { return false }
+        selectChat(id: item.id, notify: false)
+        onDropFiles(item, sources)
+        return true
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -1161,7 +1297,7 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
 
     private func revealSet(at row: Int) -> RevealSet? {
-        guard mode != .search, rows.indices.contains(row) else { return nil }
+        guard !isCompact, mode != .search, rows.indices.contains(row) else { return nil }
         guard let item = rows[row].chat else {
             return RevealSet(
                 leading: [

@@ -3,7 +3,7 @@ import Foundation
 
 /// Shared-media panes, in display order. Empty panes are hidden.
 enum PeerInfoPane: String, CaseIterable, Identifiable {
-    case members, media, files, music, voice, links
+    case members, media, files, music, voice, links, apps
     var id: Self { self }
 
     var title: String {
@@ -14,6 +14,7 @@ enum PeerInfoPane: String, CaseIterable, Identifiable {
         case .music: String(localized: "Music")
         case .voice: String(localized: "Voice")
         case .links: String(localized: "Links")
+        case .apps: String(localized: "Apps")
         }
     }
 
@@ -26,6 +27,7 @@ enum PeerInfoPane: String, CaseIterable, Identifiable {
         case .music: ["Audio"]
         case .voice: ["Voice"]
         case .links: ["Text"]
+        case .apps: ["Webxdc"]
         }
     }
 }

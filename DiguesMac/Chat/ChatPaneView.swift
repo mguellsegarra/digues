@@ -6,12 +6,12 @@ final class ChatPaneView: NSView {
     private let composer: ChatComposerView
     private var keyMonitor: Any?
     var arrange: ((ChatPaneView) -> Void)?
-    var drop: (([ChatAttachmentSource]) -> Void)?
     var acceptsFiles: (() -> Bool)?
+    let selectionBar = ChatSelectionBar()
     var find: (() -> Void)?
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
-    private var dragging = false { didSet { needsDisplay = true } }
+    private let dropOverlay = ChatDropOverlay()
 
     init(frame: NSRect, history: ChatHistoryView, composer: ChatComposerView) {
         self.history = history
@@ -26,14 +26,15 @@ final class ChatPaneView: NSView {
 
     func layoutHistory(top: CGFloat, confirmation: ChatConfirmationView) {
         let composerHeight = composer.height(for: bounds.width, paneHeight: bounds.height)
-        let height = max(composerHeight, confirmation.height(at: bounds.width))
-        composer.isHidden = composerHeight == 0 || !confirmation.isHidden
+        let height = selectionBar.isHidden ? max(composerHeight, confirmation.height(at: bounds.width)) : 62
+        composer.isHidden = composerHeight == 0 || !confirmation.isHidden || !selectionBar.isHidden
         composer.frame = CGRect(x: 0, y: bounds.height - height, width: bounds.width, height: height)
         if composer.isHidden {
             composer.autocomplete.update(nil)
         } else {
             composer.layoutAutocomplete(above: composer.frame, availableTop: top)
         }
+        selectionBar.frame = composer.frame
         confirmation.frame = composer.frame
         history.frame = bounds
         history.setInsets(top: top, bottom: height)
@@ -50,12 +51,22 @@ final class ChatPaneView: NSView {
     }
 
     func handleChatKey(_ event: NSEvent) -> Bool {
+        if let window, event.window === window, window.firstResponder === composer.editor,
+            window.attachedSheet == nil, !composer.isHiddenOrHasHiddenAncestor, composer.editor.handleFormatKey(event)
+        {
+            return true
+        }
         let older = event.specialKey == .upArrow
         let escape = event.keyCode == 53
         guard older || event.specialKey == .downArrow || escape,
             let window, event.window === window, window.attachedSheet == nil, NSApp.modalWindow == nil,
-            RunLoop.current.currentMode != .eventTracking, !composer.isHiddenOrHasHiddenAncestor, !composer.editor.hasMarkedText()
+            RunLoop.current.currentMode != .eventTracking, !isHiddenOrHasHiddenAncestor
         else { return false }
+        if escape, !selectionBar.isHidden, event.modifierFlags.intersection([.command, .shift, .control, .option]).isEmpty {
+            selectionBar.cancel?()
+            return true
+        }
+        guard !composer.isHiddenOrHasHiddenAncestor, !composer.editor.hasMarkedText() else { return false }
         if escape, composer.hasVoiceSession { return composer.escape() }
         let responder = window.firstResponder
         guard
@@ -86,27 +97,36 @@ final class ChatPaneView: NSView {
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        dragging = acceptsFiles?() == true
-        return dragging ? .copy : []
+        guard acceptsFiles?() == true, composer.canStage else { return [] }
+        let urls = ChatAttachmentSource.fileURLs(sender.draggingPasteboard)
+        let pixels = sender.draggingPasteboard.availableType(from: [.png, .tiff]) != nil
+        guard !urls.isEmpty || pixels else { return [] }
+        dropOverlay.allowsMedia = urls.allSatisfy { ChatAttachmentSource.file($0).isMedia }
+        dropOverlay.frame = bounds
+        dropOverlay.autoresizingMask = [.width, .height]
+        addSubview(dropOverlay, positioned: .above, relativeTo: nil)
+        return draggingUpdated(sender)
     }
-    override func draggingExited(_ sender: (any NSDraggingInfo)?) { dragging = false }
-    override func draggingEnded(_ sender: any NSDraggingInfo) { dragging = false }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard dropOverlay.superview != nil, composer.canStage else { return [] }
+        let point = dropOverlay.convert(sender.draggingLocation, from: nil)
+        dropOverlay.select(dropOverlay.mode(at: point), accent: composer.accent)
+        return .copy
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) { dropOverlay.removeFromSuperview() }
+    override func draggingEnded(_ sender: any NSDraggingInfo) { dropOverlay.removeFromSuperview() }
+
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        defer { dragging = false }
-        guard acceptsFiles?() == true else { return false }
+        defer { dropOverlay.removeFromSuperview() }
+        guard dropOverlay.superview != nil, acceptsFiles?() == true, composer.canStage else { return false }
         let sources = ChatAttachmentSource.read(sender.draggingPasteboard)
         guard !sources.isEmpty else { return false }
-        drop?(sources)
+        let point = dropOverlay.convert(sender.draggingLocation, from: nil)
+        composer.stage(sources, mode: dropOverlay.mode(at: point))
         return true
     }
-
-    override func updateLayer() {
-        super.updateLayer()
-        layer?.borderColor = NSColor.controlAccentColor.cgColor
-        layer?.borderWidth = dragging ? 2 : 0
-    }
-
-    override var wantsUpdateLayer: Bool { true }
 
     isolated deinit { if let keyMonitor { NSEvent.removeMonitor(keyMonitor) } }
 }

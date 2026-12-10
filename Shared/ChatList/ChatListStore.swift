@@ -42,6 +42,7 @@ final class ChatListStore {
                 (people.isEmpty ? chats : people).sorted { ($0.lastUpdated ?? 0) > ($1.lastUpdated ?? 0) }.prefix(20))
         }
     }
+    private(set) var directContacts: [Int: Int] = [:]
     private(set) var searchSuggestions: [ChatListItem] = []
     private(set) var isLoaded = false
     /// Unread messages in unmuted chats of the whole list, search or not (the Chats tab badge).
@@ -138,12 +139,13 @@ final class ChatListStore {
         do {
             let flags = archived ? 0x01 : nil  // DC_GCL_ARCHIVED_ONLY
             let entries = try await client.getChatlistEntries(accountId: accountId, listFlags: flags)
-            let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: entries)
+            let items = try await client.request(
+                "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
             var archiveRow: Row?
             var top: [ChatListItem] = []
             var chats: [Row] = []
             for id in entries {
-                switch items[id] {
+                switch items[id]?.entry {
                 case .chat(let item): if !leaving.contains(item.id) { chats.append(.chat(item)) }
                 case .archiveLink(let unread):
                     top = try await archivedItems()
@@ -159,6 +161,7 @@ final class ChatListStore {
             // Core appends the archive link; it goes on top of the list.
             let newRows = (archiveRow.map { [$0] } ?? []) + chats
             guard edit == edits else { return }
+            directContacts = items.compactMapValues(\.contactId)
             archivedTop = top
             unread = Self.unread(chats)
             if newRows != rows {

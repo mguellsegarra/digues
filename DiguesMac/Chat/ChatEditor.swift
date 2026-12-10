@@ -10,6 +10,18 @@ final class ChatEditor: NSTextView {
     private var interpretingMarkedText = false
     private let hint = String(localized: "Write a message…")
 
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let standard = super.menu(for: event)
+        guard canFormat else { return standard }
+        let menu = standard?.copy() as? NSMenu ?? NSMenu()
+        let format = formatMenu()
+        let item = NSMenuItem(title: format.title, action: nil, keyEquivalent: "")
+        item.submenu = format
+        menu.insertItem(item, at: 0)
+        menu.insertItem(.separator(), at: 1)
+        return menu
+    }
+
     override func keyDown(with event: NSEvent) {
         interpretingMarkedText = hasMarkedText()
         defer { interpretingMarkedText = false }
@@ -32,14 +44,34 @@ final class ChatEditor: NSTextView {
         }
     }
 
+    private func attachmentDestination(_ sender: any NSDraggingInfo) -> ChatPaneView? {
+        guard sender.draggingPasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil else { return nil }
+        return sequence(first: self as NSView, next: { $0.superview }).first { $0 is ChatPaneView } as? ChatPaneView
+    }
+
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        if sender.draggingPasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil { return isEditable ? .copy : [] }
-        return super.draggingEntered(sender)
+        attachmentDestination(sender)?.draggingEntered(sender) ?? super.draggingEntered(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        attachmentDestination(sender)?.draggingUpdated(sender) ?? super.draggingUpdated(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        if let sender, let pane = attachmentDestination(sender) {
+            pane.draggingExited(sender)
+        } else {
+            super.draggingExited(sender)
+        }
+    }
+
+    override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        if let pane = attachmentDestination(sender) { return pane.draggingUpdated(sender) == .copy }
+        return super.prepareForDragOperation(sender)
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        if acceptAttachments(from: sender.draggingPasteboard) { return true }
-        return super.performDragOperation(sender)
+        attachmentDestination(sender)?.performDragOperation(sender) ?? super.performDragOperation(sender)
     }
 
     override func paste(_ sender: Any?) {
@@ -48,6 +80,7 @@ final class ChatEditor: NSTextView {
 
     // A plain-text view disables Paste when the pasteboard holds only an image or a file.
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(formatSelection(_:)) { return canFormat }
         if item.action == #selector(paste(_:)), isEditable, importFiles != nil,
             pasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil
         {

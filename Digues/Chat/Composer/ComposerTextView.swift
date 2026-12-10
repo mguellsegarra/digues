@@ -295,26 +295,8 @@ struct ComposerTextView: UIViewRepresentable {
 
         /// Wraps the selection in `marker`, or unwraps it when the markers are already there.
         func toggle(_ marker: String) {
-            var range = trimmed(selectedRange)
-            guard range.length > 0 else { return }
-            let m = (marker as NSString).length
-            let outer = NSRange(location: range.location - m, length: range.length + 2 * m)
-            if range.location >= m, NSMaxRange(outer) <= text16.length,
-                text16.substring(with: NSRange(location: outer.location, length: m)) == marker,
-                text16.substring(with: NSRange(location: NSMaxRange(range), length: m)) == marker
-            {
-                edit(outer, text16.substring(with: range), select: NSRange(location: outer.location, length: range.length))
-                return
-            }
-            let inner = text16.substring(with: range)
-            if range.length > 2 * m, inner.hasPrefix(marker), inner.hasSuffix(marker) {
-                range = NSRange(location: range.location + m, length: range.length - 2 * m)
-                edit(
-                    NSRange(location: range.location - m, length: range.length + 2 * m), text16.substring(with: range),
-                    select: NSRange(location: range.location - m, length: range.length))
-                return
-            }
-            edit(range, marker + inner + marker, select: NSRange(location: range.location + m, length: range.length))
+            guard let change = ComposerMarkup.toggle(marker, in: text16, selection: selectedRange) else { return }
+            edit(change.range, change.replacement, select: change.selection)
         }
 
         /// `> ` in front of every selected line, or off again when they all have it.
@@ -335,21 +317,12 @@ struct ComposerTextView: UIViewRepresentable {
 
         /// A fenced block on lines of its own around the selection.
         func toggleCodeBlock() {
-            let range = selectedRange
-            let inner = text16.substring(with: range)
-            if inner.hasPrefix("```\n"), inner.hasSuffix("\n```") {
-                let code = String(inner.dropFirst(4).dropLast(4))
-                edit(range, code, select: NSRange(location: range.location, length: (code as NSString).length))
-                return
-            }
-            let before = range.location > 0 && text16.character(at: range.location - 1) != 0x0A ? "\n" : ""
-            let after = NSMaxRange(range) < text16.length && text16.character(at: NSMaxRange(range)) != 0x0A ? "\n" : ""
-            let block = before + "```\n" + inner + "\n```" + after
-            edit(range, block, select: NSRange(location: range.location + (before as NSString).length + 4, length: range.length))
+            guard let change = ComposerMarkup.code(in: text16, selection: selectedRange) else { return }
+            edit(change.range, change.replacement, select: change.selection)
         }
 
         func askForLink() {
-            let range = trimmed(selectedRange)
+            let range = ComposerMarkup.trimmed(selectedRange, in: text16)
             guard range.length > 0, let presenter = window?.rootViewController?.topPresented else { return }
             let label = text16.substring(with: range)
             let alert = UIAlertController(title: String(localized: "Add Link"), message: label, preferredStyle: .alert)
@@ -371,14 +344,6 @@ struct ComposerTextView: UIViewRepresentable {
                     self.edit(range, link, select: NSRange(location: range.location + (link as NSString).length, length: 0))
                 })
             presenter.present(alert, animated: true)
-        }
-
-        /// The selection without the spaces at its ends: markers must touch the words.
-        private func trimmed(_ range: NSRange) -> NSRange {
-            var r = range
-            while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: r.location)) { r.location += 1; r.length -= 1 }
-            while r.length > 0, [0x20, 0x0A, 0x09].contains(text16.character(at: NSMaxRange(r) - 1)) { r.length -= 1 }
-            return r
         }
 
         /// The `@query` the user typed becomes the member's `@name `, with the caret after it.

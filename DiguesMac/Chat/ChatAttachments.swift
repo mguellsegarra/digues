@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
@@ -6,18 +7,36 @@ enum ChatAttachmentSource: Sendable {
     case file(URL)
     case image(Data, extension: String)
 
-    @MainActor static func read(_ pasteboard: NSPasteboard) -> [Self] {
-        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL], !urls.isEmpty {
-            return urls.map(Self.file)
+    enum Mode: Sendable { case media, file }
+
+    nonisolated var isMedia: Bool {
+        switch self {
+        case .file(let url):
+            guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
+            return type.conforms(to: .image) || type.conforms(to: .movie)
+        case .image: return true
         }
-        if let data = pasteboard.data(forType: .png) { return [.image(data, extension: "png")] }
-        if let data = pasteboard.data(forType: .tiff) { return [.image(data, extension: "tiff")] }
-        return []
+    }
+
+    @MainActor static func fileURLs(_ pasteboard: NSPasteboard) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        return pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+    }
+
+    @MainActor static func read(_ pasteboard: NSPasteboard) -> [Self] {
+        let urls = fileURLs(pasteboard)
+        if !urls.isEmpty { return urls.map(Self.file) }
+        return (pasteboard.pasteboardItems ?? []).compactMap { item in
+            if let data = item.data(forType: .png) { return .image(data, extension: "png") }
+            if let data = item.data(forType: .tiff) { return .image(data, extension: "tiff") }
+            return nil
+        }
     }
 
     /// `blobDirectory` is the active profile's message files folder, the only part of the container a file may come from.
-    @concurrent static func stage(_ sources: [Self], blobDirectory: URL? = nil) async throws -> [OutgoingAttachment] {
+    @concurrent static func stage(_ sources: [Self], mode: Mode = .media, blobDirectory: URL? = nil) async throws
+        -> [OutgoingAttachment]
+    {
         var items: [OutgoingAttachment] = []
         do {
             for source in sources {
@@ -25,7 +44,7 @@ enum ChatAttachmentSource: Sendable {
                 let directory = FileManager.default.temporaryDirectory.appending(path: "DiguesUpload-\(UUID().uuidString)")
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
                 do {
-                    var url: URL
+                    let url: URL, kind: String
                     switch source {
                     case .file(let picked):
                         let scoped = picked.startAccessingSecurityScopedResource()
@@ -35,37 +54,41 @@ enum ChatAttachmentSource: Sendable {
                         guard try original.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
                             throw CocoaError(.fileReadUnsupportedScheme)
                         }
-                        url = directory.appending(path: picked.lastPathComponent)
-                        if let jpeg = jpegURL(converting: original, to: url) {
-                            url = jpeg
+                        let type = UTType(filenameExtension: picked.pathExtension)
+                        let target = directory.appending(path: picked.lastPathComponent)
+                        if mode == .media, type?.conforms(to: .movie) == true {
+                            url = target.deletingPathExtension().appendingPathExtension("mp4")
+                            try await VideoCompressor.compress(AVURLAsset(url: original), to: url)
+                            kind = "Video"
+                        } else if mode == .media, type?.conforms(to: .image) == true, type != .gif, type != .jpeg {
+                            let image = CGImageSourceCreateWithURL(original as CFURL, nil)
+                            url = try writePhoto(image, to: target)
+                            kind = "Image"
                         } else {
-                            try FileManager.default.copyItem(at: original, to: url)
+                            try FileManager.default.copyItem(at: original, to: target)
+                            url = target
+                            if mode == .file {
+                                kind = "File"
+                            } else if type == .gif {
+                                kind = "Gif"
+                            } else if type == .jpeg {
+                                kind = "Image"
+                            } else if type?.conforms(to: .audio) == true {
+                                kind = "Audio"
+                            } else {
+                                kind = "File"
+                            }
                         }
                     case .image(let data, let ext):
-                        url = directory.appending(path: "Image.png")
-                        if ext == "png" {
-                            try data.write(to: url, options: .atomic)
+                        let target = directory.appending(path: "Image." + ext)
+                        if mode == .media {
+                            url = try writePhoto(CGImageSourceCreateWithData(data as CFData, nil), to: target)
+                            kind = "Image"
                         } else {
-                            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                                let destination = CGImageDestinationCreateWithURL(
-                                    url as CFURL, UTType.png.identifier as CFString, 1, nil)
-                            else { throw CocoaError(.fileReadCorruptFile) }
-                            CGImageDestinationAddImageFromSource(destination, source, 0, nil)
-                            guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+                            try data.write(to: target)
+                            url = target
+                            kind = "File"
                         }
-                    }
-                    let type = UTType(filenameExtension: url.pathExtension)
-                    let kind: String
-                    if type?.conforms(to: .gif) == true {
-                        kind = "Gif"
-                    } else if type?.conforms(to: .image) == true {
-                        kind = "Image"
-                    } else if type?.conforms(to: .movie) == true {
-                        kind = "Video"
-                    } else if type?.conforms(to: .audio) == true {
-                        kind = "Audio"
-                    } else {
-                        kind = "File"
                     }
                     items.append(OutgoingAttachment(url: url, viewtype: kind, filename: url.lastPathComponent))
                 } catch {
@@ -95,21 +118,20 @@ enum ChatAttachmentSource: Sendable {
         return resolved.deletingLastPathComponent().path != blobDirectory.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
-    /// HEIC and other photo formats go as JPEG, which every client shows; nil keeps the original (core sends it as a file).
-    nonisolated private static func jpegURL(converting source: URL, to target: URL) -> URL? {
-        guard let type = UTType(filenameExtension: source.pathExtension), type.conforms(to: .image),
-            ![UTType.jpeg, .png, .webP, .gif].contains(where: type.conforms(to:)),
-            let image = CGImageSourceCreateWithURL(source as CFURL, nil)
-        else { return nil }
+    nonisolated private static func writePhoto(_ source: CGImageSource?, to target: URL) throws -> URL {
         let url = target.deletingPathExtension().appendingPathExtension("jpg")
-        guard let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
-        else { return nil }
-        let options = [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary
-        CGImageDestinationAddImageFromSource(destination, image, 0, options)
-        guard CGImageDestinationFinalize(destination) else {
-            try? FileManager.default.removeItem(at: url)
-            return nil
-        }
+        guard let source,
+            let image = CGImageSourceCreateThumbnailAtIndex(
+                source, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 2048,
+                ] as CFDictionary),
+            let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
         return url
     }
 

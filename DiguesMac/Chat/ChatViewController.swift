@@ -10,11 +10,16 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     let session: CoreSession
     private let initialMessage: Int?
     weak var messageMenu: ChatMessageMenuView?
+    var deleteOptionsTask: Task<Void, Never>?
     var recipientTask: Task<Void, Never>?
     private var eventToken: UUID?
     private var loop: ObservationLoop?
     private var memberIds: [Int]?
     private var membersTask: Task<Void, Never>?
+    private let activity: ChatActivity
+    private let activityChat: ChatActivity.Chat
+    private var pendingIncoming: [Int] = []
+    private let incomingLoader = Coalescer()
     private var shown = false
     private var previewFiles: [ChatPreviewItem] = []
     private var previewIndex = 0
@@ -23,7 +28,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private let pinnedBar = ChatPinnedBar()
     private let readError = NSTextField(labelWithString: "")
     private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryRead))
-    private let history: ChatHistoryView
+    let history: ChatHistoryView
     let confirmation = ChatConfirmationView()
     var onDeleted: ((Int) -> Void)?
     let composer: ChatComposerView
@@ -35,8 +40,10 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     }
 
     init(session: CoreSession, accountId: Int, chatId: Int, item: ChatListItem?, messageId: Int?) {
-        WebxdcStore.shared.attach(client: session.client, events: session.events)
+        WebxdcStore.shared.attach(client: session.client, events: session.macEvents)
         self.session = session
+        activity = MacNavigationEvents.current(session)?.activity ?? ChatActivity()
+        activityChat = ChatActivity.Chat(account: accountId, id: chatId)
         self.item = item
         initialMessage = messageId
         store = ChatStore(client: session.client, accountId: accountId, chatId: chatId, including: messageId)
@@ -51,11 +58,13 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private func observeEvents() {
         guard eventToken == nil else { return }
         locations.reload()
-        eventToken = session.events.register { [weak self] event in
+        eventToken = session.macEvents.register { [weak self] event in
             if let self, event.kind == .incomingMsg, event.contextId == self.store.accountId, event.chatId == self.store.chatId,
                 let id = event.msgId
             {
                 self.history.incoming(id)
+                self.pendingIncoming.append(id)
+                self.loadIncomingMentions()
             }
             if let self,
                 (event.contextId == store.accountId && event.kind == .unknown("ContactsChanged")) || event.kind == .overflow
@@ -69,7 +78,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     }
 
     func stopObserving() {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         eventToken = nil
         membersTask?.cancel()
         memberIds = nil
@@ -88,6 +97,61 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             let ownName = selfName()
             composer.mentions = MentionRoster(
                 members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? ownName : nil) })
+            loadIncomingMentions()
+        }
+    }
+
+    private func loadIncomingMentions() {
+        guard !pendingIncoming.isEmpty else { return }
+        if let chat = store.chat, chat.chatType != "Group" { pendingIncoming.removeAll(); return }
+        guard !composer.mentions.members.isEmpty else { return }
+        incomingLoader.run { [weak self] in
+            guard let self, let registration = eventToken else { return }
+            let ids = pendingIncoming
+            guard !ids.isEmpty else { return }
+            do {
+                for start in stride(from: 0, to: ids.count, by: 64) {
+                    let batch = Array(ids[start..<min(start + 64, ids.count)])
+                    let found = try await MessageSearch.messages(session.client, accountId: store.accountId, ids: batch)
+                    guard eventToken == registration, pendingIncoming.starts(with: batch) else { return }
+                    recordMentions(found)
+                    pendingIncoming.removeFirst(batch.count)
+                }
+            } catch {
+                // Keep the remaining arrivals for the next update.
+            }
+        }
+    }
+
+    private func recordMentions(_ messages: [ChatMessage]) {
+        let ids = messages.filter {
+            !$0.isOutgoing && composer.mentions.spans(in: $0.text).contains { $0.contactId == 1 }
+        }.map(\.id)
+        activity.add(ids, kind: .mention, in: activityChat)
+    }
+
+    private func prepareMentions() async {
+        guard store.chat?.chatType == "Group" else { return }
+        refreshMentions()
+        await membersTask?.value
+        guard !Task.isCancelled, !composer.mentions.members.isEmpty, let count = store.chat?.freshMessageCounter, count > 0 else {
+            return
+        }
+        let fresh = store.messages.filter { !$0.isOutgoing && $0.state == 10 }
+        if fresh.count >= count { recordMentions(fresh); return }
+        do {
+            let ids = try await MessageSearch.ids(session.client, accountId: store.accountId, query: "@", chatId: store.chatId)
+                .reversed()
+            var rest = Array(ids)[...]
+            while !rest.isEmpty {
+                let batch = rest.prefix(64)
+                let found = try await MessageSearch.messages(session.client, accountId: store.accountId, ids: Array(batch))
+                guard !Task.isCancelled else { return }
+                recordMentions(found.filter { $0.state == 10 })
+                rest = rest.dropFirst(batch.count)
+            }
+        } catch {
+            if !Task.isCancelled { recordMentions(fresh) }
         }
     }
 
@@ -110,12 +174,16 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             self?.composer.setAccent($0)
             self?.pinnedBar.setAccent($0)
         }
-        history.onType = { [weak composer] in composer?.typeFromHistory($0) ?? false }
+        history.onType = { [weak composer] in
+            composer?.isHiddenOrHasHiddenAncestor == false && composer?.typeFromHistory($0) == true
+        }
         history.onAction = { [weak self] in self?.activate($0, $1) }
         history.onReply = { [weak composer] in composer?.reply($0) }
         history.contextMenu = { [weak self] in self?.showMessageMenu(for: $0, link: $1, at: $2) }
         history.bind()
+        async let mentions: Void = prepareMentions()
         await history.prepareWallpaper()
+        await mentions
         guard !Task.isCancelled else { return }
         loop = ObservationLoop { [weak self] in self?.apply() }
         view.layoutSubtreeIfNeeded()
@@ -125,6 +193,36 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     override func loadView() {
         let pane = ChatPaneView(frame: CGRect(x: 0, y: 0, width: 660, height: 700), history: history, composer: composer)
         pane.wantsLayer = true
+        let bar = pane.selectionBar
+        history.selectionChanged = { [weak self, weak bar] count in
+            self?.deleteOptionsTask?.cancel()
+            self?.recipientTask?.cancel()
+            bar?.show(count: count)
+            if count > 0, let self { view.window?.makeFirstResponder(view) }
+        }
+        bar.cancel = { [weak self] in
+            guard let self else { return }
+            history.cancelSelection()
+            view.layoutSubtreeIfNeeded()
+            composer.focus()
+        }
+        bar.copyMessages = { [weak self] in
+            guard let self else { return }
+            let text = history.selectedMessages.map {
+                $0.text.isEmpty ? $0.fileName ?? $0.viewType : MessageMarkup.plainText($0.text)
+            }.joined(separator: "\n")
+            SystemActions.copy(text)
+            history.cancelSelection()
+        }
+        bar.forward = { [weak self] in
+            guard let self else { return }
+            chooseRecipient(for: history.selectedMessages)
+        }
+        bar.delete = { [weak self] in
+            guard let self else { return }
+            confirmDelete(history.selectedMessages)
+        }
+        history.activityButtons.bind(activity: activity, chat: activityChat) { [weak history] in history?.jump(to: $0) }
         pane.find = { [weak self] in self?.findInChat() }
         header.makeMenu = { [weak self] in self?.chatOptionsMenu() }
         confirmation.onDismiss = { [weak self] in
@@ -149,14 +247,15 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         retry.isHidden = true
         retry.bezelStyle = .accessoryBarAction
         // The header, composer and bars float over the history, which scrolls underneath them.
-        for child in [history, pinnedBar, header, search, composer, composer.autocomplete, readError, retry, confirmation] {
+        for child in [history, pinnedBar, header, search, composer, composer.autocomplete, readError, retry, confirmation, bar] {
             pane.addSubview(child)
         }
         pane.arrange = { [weak self] in self?.arrange($0) }
         pane.acceptsFiles = { [weak self] in
-            self?.confirmation.isHidden == true && self?.store.chat?.canSend == true && self?.composer.buffer?.edit == nil
+            self?.view.isHidden == false && self?.history.isSelectingMessages == false && self?.confirmation.isHidden == true
+                && self?.store.chat?.canSend == true && self?.composer.buffer?.edit == nil
         }
-        pane.drop = { [weak self] in self?.composer.stage($0) }
+        composer.onShareLocation = { [weak self] in self?.shareLocation() }
         composer.onResize = { [weak pane] in pane?.needsLayout = true }
         composer.onJump = { [weak self] in self?.jump(to: $0) }
         composer.onSend = { [weak self] in
@@ -181,6 +280,11 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         retry.frame = CGRect(x: bounds.width - 68, y: errorTop + 4, width: 58, height: 24)
         readError.frame = CGRect(x: 12, y: errorTop + 8, width: max(1, retry.frame.minX - 20), height: 17)
         pane.layoutHistory(top: historyTop, confirmation: confirmation)
+    }
+
+    func setProfileVisible(_ visible: Bool) {
+        view.isHidden = visible
+        updateVisibility()
     }
 
     func findInChat() {
@@ -267,9 +371,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         preview.onShowInChat = { [weak history] in history?.jump(to: $0) }
         preview.onDelete = { [weak self] message in
             guard let self else { return }
-            confirmation.show(String(localized: "Delete message?"), action: String(localized: "Delete for me")) { [store] in
-                Task { await store.delete(message, forAll: false) }
-            }
+            confirmDelete([message])
         }
         embeddedPreview = preview
         host.addSubview(preview)
@@ -358,6 +460,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         messageMenu?.dismiss(animated: false)
         confirmation.dismiss()
         history.player.stop()
+        deleteOptionsTask?.cancel()
         recipientTask?.cancel()
         search.closeSearch(restoresFocus: false)
         stopObserving()
@@ -377,7 +480,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     }
 
     private func updateVisibility() {
-        let visible = shown && view.window?.isKeyWindow == true
+        let visible = shown && !view.isHidden && view.window?.isKeyWindow == true
         guard store.isVisible != visible else { return }
         store.isVisible = visible
         if visible { store.reload() }
@@ -387,7 +490,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
 
     isolated deinit {
         membersTask?.cancel()
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         NotificationCenter.default.removeObserver(self)
     }

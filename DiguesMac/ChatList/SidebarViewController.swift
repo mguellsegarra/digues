@@ -8,6 +8,15 @@ final class SidebarViewController: NSViewController {
     var onTabChange: ((SidebarTabBar.Tab) -> Void)?
     var selectedTab: SidebarTabBar.Tab { tabBar.selected }
     let chats: ChatListViewController
+    var onExpand: (() -> Void)?
+    var isCompact = false {
+        didSet {
+            guard isCompact != oldValue else { return }
+            if isCompact { show(.chats) }
+            tabBar.isHidden = isCompact
+            chats.isCompact = isCompact
+        }
+    }
     private let session: CoreSession
     private let accountId: Int
     private var contacts: SidebarContactsViewController?
@@ -70,6 +79,7 @@ final class SidebarViewController: NSViewController {
     }
 
     func show(_ tab: SidebarTabBar.Tab) {
+        if tab != .chats, isCompact { onExpand?() }
         guard tab != selectedTab else { return }
         _ = view
         switch tab {
@@ -221,7 +231,7 @@ final class SidebarContactsViewController: NSViewController, NSTableViewDataSour
         self.session = session
         store = ContactsStore(client: session.client, accountId: accountId)
         super.init(nibName: nil, bundle: nil)
-        eventToken = session.events.register { [weak self] in self?.store.handle($0) }
+        eventToken = session.macEvents.register { [weak self] in self?.store.handle($0) }
         loop = ObservationLoop { [weak self] in self?.apply() }
         store.reload()
     }
@@ -229,7 +239,7 @@ final class SidebarContactsViewController: NSViewController, NSTableViewDataSour
     required init?(coder: NSCoder) { nil }
 
     isolated deinit {
-        if let eventToken { session.events.unregister(eventToken) }
+        if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         openTask?.cancel()
     }
