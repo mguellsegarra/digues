@@ -10,13 +10,16 @@ import Testing
 struct ChatCompositionTests {
     private let suite = "ChatCompositionTests-\(UUID().uuidString)"
     private let defaults: UserDefaults
+    /// Buffers are kept per account and chat for the whole process; an account of its own keeps each case apart.
+    private let account = Int.random(in: 10_000...1_000_000)
 
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))
     }
 
-    private func store(_ core: FakeChatCore, account: Int = 1) -> ChatStore {
-        ChatStore(client: core, accountId: account, chatId: 10, linkPreviewDefaults: defaults, draftDefaults: defaults)
+    private func store(_ core: FakeChatCore, account: Int? = nil) -> ChatStore {
+        ChatStore(
+            client: core, accountId: account ?? self.account, chatId: 10, linkPreviewDefaults: defaults, draftDefaults: defaults)
     }
 
     @Test(arguments: [true, false])
@@ -79,7 +82,7 @@ struct ChatCompositionTests {
     @Test func removingAProfileDrainsItsWritesAndDiscardsOnlyItsBuffers() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let core = FakeChatCore()
-        let first = store(core), second = store(core, account: 2)
+        let first = store(core), second = store(core, account: account + 1)
         await first.loadNow()
         await second.loadNow()
         let deleted = ChatComposition.open(first), other = ChatComposition.open(second)
@@ -95,7 +98,7 @@ struct ChatCompositionTests {
         deleted.save()
         try await core.waitUntilHeld("misc_set_draft#1")
         let release = Task { core.release("misc_set_draft#1") }
-        try await ChatComposition.withAccountRemoval(1) {
+        try await ChatComposition.withAccountRemoval(account) {
             try #require(first.draft == "queued")
         }
         await release.value
@@ -105,7 +108,7 @@ struct ChatCompositionTests {
         await deleted.save()?.value
         #expect(await ChatComposition.flushAll())
         #expect(core.calls("misc_set_draft") == 1)
-        try await ChatComposition.withAccountRemoval(2) {}
+        try await ChatComposition.withAccountRemoval(account + 1) {}
         #expect(!ChatComposition.hasUnsentItems)
     }
 

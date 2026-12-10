@@ -17,7 +17,8 @@ struct WelcomeFlowView: View {
                 .navigationDestination(for: Step.self) { step in
                     switch step {
                     case .name: WelcomeNameView(name: $name, photoPath: $photoPath) { path.append(.relay) }
-                    case .relay: WelcomeRelayView(name: name, photoPath: photoPath, relay: $relay)
+                    // Bindings: the destination keeps values from the first render, before the name was typed.
+                    case .relay: WelcomeRelayView(name: $name, photoPath: $photoPath, relay: $relay)
                     }
                 }
         }
@@ -31,11 +32,13 @@ private struct WelcomeStartView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            Spacer()
-            Image(decorative: "OnboardingCanut")
+            WelcomeMinaiChat()
+            // The chat stays pinned on top; equal spacers centre the art and name between it and the buttons.
+            Spacer(minLength: 0)
+            Image(decorative: "OnboardingMinairons")
                 .resizable()
                 .scaledToFit()
-                .frame(maxHeight: 200)
+                .frame(maxHeight: 150)
                 // Offset and opacity only: enters once without moving the layout.
                 .offset(y: arrived || reduceMotion ? 0 : 18)
                 .opacity(arrived ? 1 : 0)
@@ -163,8 +166,8 @@ private struct WelcomeAvatar: View {
 }
 
 private struct WelcomeRelayView: View {
-    let name: String
-    let photoPath: String?
+    @Binding var name: String
+    @Binding var photoPath: String?
     @Binding var relay: ChatmailRelay
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
@@ -174,7 +177,7 @@ private struct WelcomeRelayView: View {
     var body: some View {
         VStack(spacing: 12) {
             WelcomeProgress(step: 2)
-            Image(decorative: "OnboardingMinaironLetter")
+            Image(decorative: "OnboardingMinaironStand")
                 .resizable()
                 .scaledToFit()
                 .frame(height: 140)
@@ -320,6 +323,68 @@ private struct WelcomeProgress: View {
         .padding(.top, 8)
         .accessibilityElement()
         .accessibilityLabel("Step \(step) of 3")
+    }
+}
+
+/// Where the name and the mascot come from, told as a short chat between two minairons.
+private struct WelcomeMinaiChat: View {
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shown = 0
+
+    /// Minai speaks on the left; another minairó answers on the right in a softer colour.
+    private struct Line {
+        let sender: String
+        let text: LocalizedStringKey
+        var answers = false
+    }
+
+    private let lines = [
+        Line(sender: "Minai", text: "What shall we do, what shall we say?"),
+        Line(sender: "Minairó", text: "Say we’re minairons, Pyrenean sprites.", answers: true),
+        Line(sender: "Minai", text: "And that Digues means “say” in Catalan."),
+    ]
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ForEach(lines.indices, id: \.self) { index in
+                bubble(lines[index])
+                    // Every bubble keeps its place from the first frame; only opacity and offset animate.
+                    .opacity(index < shown ? 1 : 0)
+                    .offset(y: index < shown || reduceMotion ? 0 : 8)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .padding(.top, 8)
+        .task {
+            if reduceMotion {
+                shown = lines.count
+                return
+            }
+            for index in lines.indices {
+                do { try await Task.sleep(for: .milliseconds(index == 0 ? 300 : 550)) } catch { return }
+                withAnimation(.spring(duration: 0.4, bounce: 0.2)) { shown = index + 1 }
+            }
+        }
+    }
+
+    private func bubble(_ line: Line) -> some View {
+        let direction: BubbleDirection = line.answers ? .outgoing : .incoming
+        let tint = line.answers ? Color(hex: theme.isDark ? 0x9C87F0 : 0x6B4FD8) : theme.accent
+        return VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: line.sender).font(DiguesTypography.listSectionHeaderBold).foregroundStyle(tint)
+            Text(line.text)
+        }
+        .font(DiguesTypography.listSectionFooter)
+        // The spacers around the chat would otherwise squeeze a bubble into one truncated line.
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(direction.textContentInsets())
+        .background {
+            BubbleShape(direction: direction)
+                .fill(tint.opacity(line.answers && !theme.isDark ? 0.09 : 0.14))
+        }
+        .frame(maxWidth: 290, alignment: direction == .incoming ? .leading : .trailing)
+        .frame(maxWidth: .infinity, alignment: direction == .incoming ? .leading : .trailing)
     }
 }
 

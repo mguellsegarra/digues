@@ -24,10 +24,13 @@ final class LocationSharing {
     private var expiry: Task<Void, Never>?
     private var background: CLBackgroundActivitySession?
     private let defaults: UserDefaults
+    /// Off in hosted tests: the real GPS would leave a permission alert over the next launch.
+    private let followsGPS: Bool
     private static let defaultsKey = "liveLocationSessions"
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, followsGPS: Bool = true) {
         self.defaults = defaults
+        self.followsGPS = followsGPS
         let saved = (defaults.data(forKey: Self.defaultsKey)).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) }
         sessions = Dictionary((saved ?? []).map { ($0.key, $0.until) }, uniquingKeysWith: max)
     }
@@ -79,7 +82,7 @@ final class LocationSharing {
 
     private func startUpdates() {
         scheduleExpiry()
-        guard updates == nil else { return }
+        guard followsGPS, updates == nil else { return }
         // Keeps updates coming with the app in the background (blue status bar pill).
         background = CLBackgroundActivitySession()
         updates = Task { [weak self] in

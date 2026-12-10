@@ -15,7 +15,7 @@ struct ScenePhaseIOTests {
         let end = Date.now.addingTimeInterval(600)
         let entry: [String: Any] = ["key": ["accountId": 2, "chatId": 10], "until": end.timeIntervalSinceReferenceDate]
         defaults.set(try JSONSerialization.data(withJSONObject: [entry]), forKey: "liveLocationSessions")
-        let sharing = LocationSharing(defaults: defaults)
+        let sharing = LocationSharing(defaults: defaults, followsGPS: false)
         await sharing.attach(FakeChatCore())
         await #expect(throws: (any Error).self) { try await sharing.stop(accountId: 2, chatId: 10) }
         #expect(sharing.until(accountId: 2, chatId: 10) != nil)
