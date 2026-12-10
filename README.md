@@ -25,12 +25,7 @@
 </p>
 
 <p align="center" id="download">
-  <a href="https://testflight.apple.com/join/54qKKrTZ">
-    <img src="assets/badge-testflight.svg" height="44" alt="Download on TestFlight">
-  </a>&nbsp;&nbsp;
-  <a href="https://github.com/mguellsegarra/digues/releases/latest">
-    <img src="assets/badge-macos.svg" height="44" alt="Download for macOS">
-  </a>
+  <a href="https://testflight.apple.com/join/54qKKrTZ"><img src="assets/badge-testflight.svg" height="44" alt="Download on TestFlight"></a>&nbsp;&nbsp;<a href="https://github.com/mguellsegarra/digues/releases/latest"><img src="assets/badge-macos.svg" height="44" alt="Download for macOS"></a>
 </p>
 
 <h3 align="center" id="meet-minai"><strong>Meet Minai</strong></h3>
