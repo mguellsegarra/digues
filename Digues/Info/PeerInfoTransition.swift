@@ -10,15 +10,13 @@ enum ProfileElement: Int { case avatar, name, status }
     var inFlight = false
 
     func snapshotInitials() -> UIImage? {
-        guard let avatar else { return nil }
-        var ancestor: UIView? = avatar
-        while let view = ancestor, !(view is UINavigationBar) { ancestor = view.superview }
-        guard let bar = ancestor as? UINavigationBar else { return nil }
-        let rect = avatar.convert(avatar.bounds.insetBy(dx: 3, dy: 3), to: bar)
+        // The window, not the bar: a pressed glass button grows past the bar's top edge, which would cut the circle flat.
+        guard let avatar, let window = avatar.window else { return nil }
+        let rect = avatar.convert(avatar.bounds.insetBy(dx: 3, dy: 3), to: window)
         guard !rect.isEmpty else { return nil }
         return UIGraphicsImageRenderer(size: rect.size).image { context in
             context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
-            bar.drawHierarchy(in: bar.bounds, afterScreenUpdates: false)
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
     }
 }
