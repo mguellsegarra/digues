@@ -41,7 +41,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 /// a sticker is a file, not an id. What was sent recently is.
 @MainActor @Observable final class StickerLibrary {
     static let shared = StickerLibrary(
-        directory: URL.applicationSupportDirectory.appending(path: "Stickers", directoryHint: .isDirectory))
+        directory: URL.applicationSupportDirectory.appending(path: "Stickers", directoryHint: .isDirectory),
+        bundledDirectory: Bundle.main.resourceURL)
 
     let directory: URL
     /// Packs in the user's order (new ones last, alphabetically), each sorted by original file name.
@@ -50,18 +51,24 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     private(set) var recent: [String]
     @ObservationIgnored private let reloads = Coalescer()
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let bundledDirectory: URL?
 
     static let orderKey = "stickerPackOrder"
     static let recentKey = "recentStickers"
+    /// Bundled pack names already copied into `directory`, so removing or renaming a pack stays respected.
+    static let seededPacksKey = "stickerSeededPacks"
+    /// Bundled sticker file names already copied into `directory`, so pack updates add new stickers without restoring deleted ones.
+    static let seededFilesKey = "stickerSeededFiles"
     /// Where the selected profile's recents are stored; the bare key until a profile is selected.
     @ObservationIgnored private var recentKey = StickerLibrary.recentKey
     /// Settings → Stickers and Emoji → Dynamic Pack Order: sending a sticker moves its pack to the top. On by default.
     static let dynamicOrderKey = "stickerDynamicPackOrder"
     static let recentLimit = 20
 
-    init(directory: URL, defaults: UserDefaults = .standard) {
+    init(directory: URL, defaults: UserDefaults = .standard, bundledDirectory: URL? = nil) {
         self.directory = directory
         self.defaults = defaults
+        self.bundledDirectory = bundledDirectory
         recent = defaults.stringArray(forKey: recentKey) ?? []
     }
 
@@ -137,6 +144,19 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func reload() -> Task<Void, Never> {
         reloads.run { [weak self] in
             guard let self else { return }
+            if let bundledDirectory {
+                let alreadySeededPacks = Set(defaults.stringArray(forKey: Self.seededPacksKey) ?? [])
+                let alreadySeededFiles = Set(defaults.stringArray(forKey: Self.seededFilesKey) ?? [])
+                let result = await Self.seedBundled(
+                    from: bundledDirectory, into: directory, seededPacks: alreadySeededPacks,
+                    seededFiles: alreadySeededFiles)
+                if !result.packs.isEmpty {
+                    defaults.set(Array(alreadySeededPacks.union(result.packs)).sorted(), forKey: Self.seededPacksKey)
+                }
+                if !result.files.isEmpty {
+                    defaults.set(Array(alreadySeededFiles.union(result.files)).sorted(), forKey: Self.seededFilesKey)
+                }
+            }
             let scanned = await Self.scan(directory)
             recent = defaults.stringArray(forKey: recentKey) ?? []
             packs = Self.ordered(scanned, by: storedOrder)
@@ -266,6 +286,48 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         let name = [pack, "", displayName].joined(separator: Sticker.separator)
         try files.copyItem(atPath: file, toPath: directory.appending(path: name).path)
         return true
+    }
+
+    @concurrent private static func seedBundled(
+        from bundledDirectory: URL, into directory: URL, seededPacks: Set<String>, seededFiles: Set<String>
+    ) async -> (packs: Set<String>, files: Set<String>) {
+        let files = FileManager.default
+        guard let names = try? files.contentsOfDirectory(atPath: bundledDirectory.path) else { return ([], []) }
+        let existingNames = (try? files.contentsOfDirectory(atPath: directory.path)) ?? []
+        let existingPacks = Set(existingNames.compactMap { Sticker(fileName: $0)?.pack })
+        let grouped = Dictionary(
+            grouping: names.compactMap { name -> (URL, Sticker)? in
+                let source = bundledDirectory.appending(path: name)
+                guard imageExtensions.contains(source.pathExtension.lowercased()), isPlainFile(source),
+                    let sticker = Sticker(fileName: name)
+                else { return nil }
+                return (source, sticker)
+            },
+            by: { $0.1.pack })
+        guard !grouped.isEmpty else { return ([], []) }
+        var completedPacks: Set<String> = []
+        var copiedFiles: Set<String> = []
+        for (pack, items) in grouped {
+            // Skip a previously seeded pack that the user removed or renamed; still top up one they kept.
+            if seededPacks.contains(pack) && !existingPacks.contains(pack) { continue }
+            var allCopied = true
+            for (source, sticker) in items where !seededFiles.contains(sticker.fileName) {
+                let destination = directory.appending(path: sticker.fileName)
+                if files.fileExists(atPath: destination.path) {
+                    copiedFiles.insert(sticker.fileName)
+                    continue
+                }
+                do {
+                    try files.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try files.copyItem(at: source, to: destination)
+                    copiedFiles.insert(sticker.fileName)
+                } catch {
+                    allCopied = false  // retry on the next reload
+                }
+            }
+            if allCopied && !seededPacks.contains(pack) { completedPacks.insert(pack) }
+        }
+        return (completedPacks, copiedFiles)
     }
 
     @concurrent private static func delete(_ url: URL) async {
