@@ -77,11 +77,3 @@ struct LinkPreviewBlock: View {
         .accessibilityAddTraits(.isLink)
     }
 }
-
-extension LinkPreviewStore {
-    nonisolated static func setPreviewHeaders(_ config: URLSessionConfiguration) {
-        // A common preview-crawler UA: sites answer it with a short page whose
-        // `<head>` holds the og: tags (with a browser UA, YouTube puts them ~850 KB in).
-        config.httpAdditionalHeaders = ["User-Agent": "WhatsApp/2", "Accept-Language": "en"]
-    }
-}

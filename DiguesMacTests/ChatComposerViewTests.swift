@@ -21,7 +21,9 @@ struct ChatComposerViewTests {
             defaults = try #require(UserDefaults(suiteName: name))
             let core = FakeChatCore()
             core.setIds(Array(1...40))
-            store = ChatStore(client: core, accountId: 721, chatId: 10, linkPreviewDefaults: defaults, draftDefaults: defaults)
+            store = ChatStore(
+                client: core, accountId: 721, chatId: 10, linkPreviewDefaults: defaults,
+                draftDirectory: FileManager.default.temporaryDirectory.appending(path: name))
             await store.loadNow()
             composer = ChatComposerView(store: store)
             history = ChatHistoryView(store: store)
@@ -65,6 +67,7 @@ struct ChatComposerViewTests {
             composer.leave()
             await buffer?.save()?.value
             defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: FileManager.default.temporaryDirectory.appending(path: suite))
             window.orderOut(nil)
         }
     }

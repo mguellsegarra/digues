@@ -1,5 +1,5 @@
 {
-  "originHash" : "fe20602e2c6e035863e6188446f87a84a9812c4efa79c56943faf3592bba23a3",
+  "originHash" : "afcd266e20e290444f4931269f9d067a1bb7b67d3460f4a045d4c28f0c9dae26",
   "pins" : [
     {
       "identity" : "chatmail-swift",
@@ -14,8 +14,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/stasel/WebRTC",
       "state" : {
-        "revision" : "86dbb5cb57e4da009b859a6245b1c10d610f215a",
-        "version" : "140.0.0"
+        "revision" : "3b7fca3bf68209386d7c9818235bd178281f90af",
+        "version" : "158.0.0"
       }
     }
   ],

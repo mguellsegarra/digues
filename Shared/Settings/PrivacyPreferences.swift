@@ -23,7 +23,9 @@ nonisolated enum PrivacyPreferences {
         secret(klipyKeyKey, in: defaults, service: service)
     }
 
-    static func setKlipyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) {
+    /// False when the Keychain refused the key: it is not stored anywhere else.
+    @discardableResult
+    static func setKlipyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) -> Bool {
         setSecret(value, for: klipyKeyKey, in: defaults, service: service)
     }
 
@@ -31,16 +33,16 @@ nonisolated enum PrivacyPreferences {
         secret(giphyKeyKey, in: defaults, service: service)
     }
 
-    static func setGiphyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) {
+    @discardableResult
+    static func setGiphyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) -> Bool {
         setSecret(value, for: giphyKeyKey, in: defaults, service: service)
     }
 
     /// Keys the user typed live in the Keychain, on this device only and out of backups. A key an older version kept
     /// in the defaults moves there on first read.
     private static func secret(_ account: String, in defaults: UserDefaults, service: String) -> String {
-        if let old = defaults.string(forKey: account) {
-            setSecret(old, for: account, in: defaults, service: service)
-            if defaults.string(forKey: account) != nil { return old }
+        if let old = defaults.string(forKey: account), !setSecret(old, for: account, in: defaults, service: service) {
+            return old
         }
         var item: CFTypeRef?
         var query = keychainItem(account, service: service)
@@ -50,14 +52,15 @@ nonisolated enum PrivacyPreferences {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private static func setSecret(_ value: String, for account: String, in defaults: UserDefaults, service: String) {
+    private static func setSecret(_ value: String, for account: String, in defaults: UserDefaults, service: String) -> Bool {
         var item = keychainItem(account, service: service)
         SecItemDelete(item as CFDictionary)
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = value.isEmpty ? errSecSuccess : SecItemAdd(item as CFDictionary, nil)
-        // Kept in the defaults only while the Keychain refuses it, so the key is not lost.
-        if status == errSecSuccess { defaults.removeObject(forKey: account) } else { defaults.set(value, forKey: account) }
+        guard status == errSecSuccess else { return false }
+        defaults.removeObject(forKey: account)
+        return true
     }
 
     private static func keychainItem(_ account: String, service: String) -> [String: Any] {

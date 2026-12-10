@@ -317,10 +317,8 @@ struct ChatStoreTests {
         let id = try #require(try await client.getMessageIds(accountId: account, chatId: chat).first)
         let draft = "First line\n" + String(repeating: "A longer draft. ", count: 25) + "Last line"
         try await client.setDraft(accountId: account, chatId: chat, text: draft, quotedMessageId: nil)
-        let suite = "ChatStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        let drafts = directory.appending(path: "drafts")
+        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
         await store.loadNow()
         #expect(store.chat?.name == "Alice Rivera")
         #expect(store.hasReadDraft && store.draft == draft)
@@ -332,14 +330,16 @@ struct ChatStoreTests {
             })
         let edited = draft + "!"
         #expect(await store.saveDraft(edited, replyingTo: nil))
-        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        // The edit waiting for core stays out of backups.
+        #expect(try drafts.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
         await reopened.loadNow()
         #expect(reopened.draft == edited)
         _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
         await reopened.loadNow()
         #expect(reopened.messages.first?.id == id)
         #expect(try await client.getDraft(accountId: account, chatId: chat)?.text == edited)
-        #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: drafts.path))?.isEmpty != false)
     }
 
     @Test(arguments: ["", "typed before retry"])

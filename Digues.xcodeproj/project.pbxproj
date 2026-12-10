@@ -988,7 +988,7 @@
 			repositoryURL = "https://github.com/stasel/WebRTC";
 			requirement = {
 				kind = exactVersion;
-				version = 140.0.0;
+				version = 158.0.0;
 			};
 		};
 		BD0000000000000000000015 /* XCLocalSwiftPackageReference "PhotoCrop" */ = {
