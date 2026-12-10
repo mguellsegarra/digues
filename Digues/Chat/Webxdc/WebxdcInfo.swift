@@ -71,6 +71,8 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         icons = icons.filter { $0.key.accountId != accountId }
         Task {
             let prefix = Self.storePrefix(accountId: accountId)
+            // The identifier list crashes WebKit until something has started it, as when no app was opened this launch.
+            _ = WKWebsiteDataStore.default()
             for id in await WKWebsiteDataStore.allDataStoreIdentifiers where id.uuidString.hasPrefix(prefix) {
                 await Self.removeStore(id)
             }
