@@ -76,6 +76,9 @@ enum MessageLinks {
         MessageMarkup.format(text).links.first { ["http", "https"].contains($0.scheme?.lowercased()) }
     }
 
+    /// A bot command (`/open …`) must go out as plain text: bots ignore messages that carry a picture.
+    static func isBotCommand(_ text: String) -> Bool { text.drop(while: \.isWhitespace).first == "/" }
+
     /// The `.link` under `point` in `text` as drawn: CoreText lines stacked with SwiftUI's extra `lineSpacing`.
     static func link(at point: CGPoint, in text: NSAttributedString, width: CGFloat, lineSpacing: CGFloat) -> URL? {
         guard width > 0, text.length > 0 else { return nil }

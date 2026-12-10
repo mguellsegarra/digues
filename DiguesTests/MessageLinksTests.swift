@@ -89,6 +89,11 @@ struct MessageLinksTests {
         #expect(MessageLinks.firstWebURL(in: "no links here") == nil)
     }
 
+    @Test(arguments: [("/open @rvalles:matrix.org", true), ("  /help", true), ("see matrix.org/x", false), ("", false)])
+    func botCommandsStartWithASlash(text: String, isCommand: Bool) {
+        #expect(MessageLinks.isBotCommand(text) == isCommand)
+    }
+
     @Test func onlyWebMailAndPhoneLinksLeaveTheApp() {
         for allowed in ["https://example.org", "HTTP://example.org", "mailto:a@example.org", "tel:+447700900123"] {
             #expect(MessageLinks.isAllowedExternal(URL(string: allowed)!), "\(allowed)")

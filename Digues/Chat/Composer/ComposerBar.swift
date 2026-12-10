@@ -88,7 +88,9 @@ struct ComposerBar: View {
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
     /// Only a link whose preview will be sent shows a panel.
-    private var typedURL: URL? { sendsLinkPreviews && !isEditing ? MessageLinks.firstWebURL(in: text) : nil }
+    private var typedURL: URL? {
+        sendsLinkPreviews && !isEditing && !MessageLinks.isBotCommand(text) ? MessageLinks.firstWebURL(in: text) : nil
+    }
     /// `@gif …` / `@pic …` typed as a new message.
     private var inlineQuery: InlineQuery? { isEditing || recordingVisible ? nil : InlineQuery.parse(text) }
     /// The searches offered while `@` and the start of a name are typed.
