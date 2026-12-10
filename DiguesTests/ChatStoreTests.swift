@@ -304,6 +304,24 @@ struct ChatStoreTests {
         #expect(store.draft == nil)
     }
 
+    @Test func legacyPendingDraftMovesOutOfTheInjectedDefaults() async throws {
+        let suite = "ChatStoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        let drafts = FileManager.default.temporaryDirectory.appending(path: suite)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        defaults.set(Data("{}".utf8), forKey: "pending-draft.1.10")
+        let core = FakeChatCore()
+        core.setDraft("from core")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10, linkPreviewDefaults: defaults, draftDirectory: drafts)
+        await store.loadNow()
+        #expect(defaults.data(forKey: "pending-draft.1.10") == nil)
+        #expect(FileManager.default.fileExists(atPath: drafts.appending(path: "1.10.json").path))
+        #expect(store.draft == "from core")
+    }
+
     @Test func missingSenderStillShowsAnAddressOnlyChatAndItsMultilineDraft() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -317,10 +335,8 @@ struct ChatStoreTests {
         let id = try #require(try await client.getMessageIds(accountId: account, chatId: chat).first)
         let draft = "First line\n" + String(repeating: "A longer draft. ", count: 25) + "Last line"
         try await client.setDraft(accountId: account, chatId: chat, text: draft, quotedMessageId: nil)
-        let suite = "ChatStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        let drafts = directory.appending(path: "drafts")
+        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
         await store.loadNow()
         #expect(store.chat?.name == "Alice Rivera")
         #expect(store.hasReadDraft && store.draft == draft)
@@ -332,14 +348,16 @@ struct ChatStoreTests {
             })
         let edited = draft + "!"
         #expect(await store.saveDraft(edited, replyingTo: nil))
-        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDefaults: defaults)
+        // The edit waiting for core stays out of backups.
+        #expect(try drafts.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
         await reopened.loadNow()
         #expect(reopened.draft == edited)
         _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
         await reopened.loadNow()
         #expect(reopened.messages.first?.id == id)
         #expect(try await client.getDraft(accountId: account, chatId: chat)?.text == edited)
-        #expect(defaults.persistentDomain(forName: suite)?.isEmpty != false)
+        #expect((try? FileManager.default.contentsOfDirectory(atPath: drafts.path))?.isEmpty != false)
     }
 
     @Test(arguments: ["", "typed before retry"])

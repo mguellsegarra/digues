@@ -87,7 +87,8 @@ struct ChatHistoryViewTests {
         let defaults = try #require(UserDefaults(suiteName: UUID().uuidString))
         let store = ChatStore(
             client: core, accountId: 1, chatId: 10, including: id, prepareMedia: { _ in },
-            linkPreviewDefaults: defaults, draftDefaults: defaults)
+            linkPreviewDefaults: defaults,
+            draftDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString))
         await store.loadNow()
         let frame = CGRect(x: 0, y: 0, width: 500, height: 360)
         let window = NSWindow(contentRect: frame, styleMask: [], backing: .buffered, defer: true)

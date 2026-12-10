@@ -19,8 +19,11 @@ extension AppModel {
         guard PowerSaving.shared.allows(.backgroundUpdates), !SyncPause.shared.isOn else { return }
         await start()
         guard let client, case .ready = phase else { return }
+        // The notification service extension is fetching right now and posts what it brings.
+        guard let lock = await CoreIOLock.acquire(within: .seconds(5)) else { return }
         // iOS gives a refresh task about 30 s; core stops by itself after the timeout.
         _ = try? await client.request("background_fetch", [20.0], as: CoreNull.self)
+        CoreIOLock.release(lock)
         // iOS suspends the app when this returns; the notifications of what was fetched must be posted by then.
         await notificationQueue?.value
     }

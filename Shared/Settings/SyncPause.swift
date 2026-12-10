@@ -9,6 +9,7 @@ import Observation
     var isOn: Bool {
         didSet {
             defaults.set(isOn, forKey: Self.key)
+            Self.share(isOn)
             onChange?()
         }
     }
@@ -19,5 +20,13 @@ import Observation
     init(defaults: UserDefaults) {
         self.defaults = defaults
         isOn = defaults.bool(forKey: Self.key)
+        Self.share(isOn)
+    }
+
+    /// The notification service extension can only read the app group's defaults.
+    private static func share(_ isOn: Bool) {
+        #if os(iOS)
+            NotificationPreferences.store.set(isOn, forKey: key)
+        #endif
     }
 }

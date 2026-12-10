@@ -10,10 +10,15 @@ struct ChatScreen: View {
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     var seed: ChatListItem? = nil
     var initialMessageId: Int? = nil
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         ChatScreenContent(session: session, store: store, seed: seed, initialMessageId: initialMessageId)
             .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId))
+            // The notification extension may have fetched into this chat from its own process, without events here.
+            .onChange(of: model.scenePhase) { _, phase in
+                if phase == .active { store.reload() }
+            }
     }
 }
 

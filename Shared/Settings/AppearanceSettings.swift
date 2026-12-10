@@ -360,7 +360,10 @@ extension DiguesTheme {
 /// Owns the persisted `AppearanceSettings` and the photos chat backgrounds use.
 @MainActor @Observable
 final class AppearanceStore {
-    static let shared = AppearanceStore()
+    #if os(macOS)
+        /// The iPhone app owns its instance in `DiguesApp`.
+        static let shared = AppearanceStore()
+    #endif
     static let defaultsKey = "appearance"
     static let photoDirectory = URL.applicationSupportDirectory.appending(path: "Wallpapers", directoryHint: .isDirectory)
 

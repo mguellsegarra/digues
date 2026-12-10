@@ -7,7 +7,7 @@ import Observation
 final class ChatStore {
     let accountId: Int
     let chatId: Int
-    /// Where the messages sent with their link preview removed are remembered.
+    /// Where the messages sent with their link preview removed are remembered, and where older versions kept drafts.
     let linkPreviewDefaults: UserDefaults
     private(set) var chat: ChatInfo?
     private(set) var messages: [ChatMessage] = []
@@ -33,14 +33,40 @@ final class ChatStore {
         hasReadDraft ? DraftVersion(text: draft, quoteId: draftQuoteId) : nil
     }
     private var recoveredDraft: DraftSource?
-    private let draftDefaults: UserDefaults
-    private var recoveryKey: String { "pending-draft.\(accountId).\(chatId)" }
+    private let draftDirectory: URL
+    private var recoveryFile: URL { draftDirectory.appending(path: "\(accountId).\(chatId).json") }
+    private var legacyRecoveryKey: String { "pending-draft.\(accountId).\(chatId)" }
+
+    /// Edited drafts core can't take yet; out of backups, like the profiles that hold every other draft.
+    nonisolated static let pendingDraftDirectory = URL.applicationSupportDirectory.appending(
+        path: "PendingDrafts", directoryHint: .isDirectory)
 
     /// Drops the draft texts a removed profile left waiting for core.
-    static func forgetDrafts(accountId: Int, in defaults: UserDefaults) {
+    static func forgetDrafts(accountId: Int, in defaults: UserDefaults, directory: URL = pendingDraftDirectory) async {
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("pending-draft.\(accountId).") {
             defaults.removeObject(forKey: key)
         }
+        await removePending(prefix: "\(accountId).", in: directory)
+    }
+
+    @concurrent private nonisolated static func readPending(_ file: URL) async -> Data? { try? Data(contentsOf: file) }
+
+    @concurrent private nonisolated static func writePending(_ data: Data, to file: URL) async throws {
+        var directory = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        try data.write(to: file, options: .atomic)
+    }
+
+    @concurrent private nonisolated static func removePending(_ file: URL) async {
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    @concurrent private nonisolated static func removePending(prefix: String, in directory: URL) async {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix(prefix) { try? FileManager.default.removeItem(at: file) }
     }
 
     private struct DraftSource: Codable, Equatable {
@@ -58,12 +84,18 @@ final class ChatStore {
         let text: String
     }
 
-    private func pendingDraft(for source: DraftSource?) -> String? {
-        guard let data = draftDefaults.data(forKey: recoveryKey),
+    private func pendingDraft(for source: DraftSource?) async -> String? {
+        // Older versions kept it in the backed-up defaults: it moves to the file once.
+        if let old = linkPreviewDefaults.data(forKey: legacyRecoveryKey),
+            (try? await Self.writePending(old, to: recoveryFile)) != nil
+        {
+            linkPreviewDefaults.removeObject(forKey: legacyRecoveryKey)
+        }
+        guard let data = await Self.readPending(recoveryFile),
             let pending = try? JSONDecoder().decode(PendingDraft.self, from: data)
         else { return nil }
         guard pending.source == source else {
-            draftDefaults.removeObject(forKey: recoveryKey)
+            await Self.removePending(recoveryFile)
             return nil
         }
         return pending.text
@@ -196,15 +228,21 @@ final class ChatStore {
     init(
         client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
         prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) },
-        linkPreviewDefaults: UserDefaults = .standard, draftDefaults: UserDefaults = .standard
+        linkPreviewDefaults: UserDefaults = .standard, draftDirectory: URL = ChatStore.pendingDraftDirectory
     ) {
         prepare = prepareMedia
         self.linkPreviewDefaults = linkPreviewDefaults
-        self.draftDefaults = draftDefaults
+        self.draftDirectory = draftDirectory
         self.client = client
         self.accountId = accountId
         self.chatId = chatId
         self.includedId = messageId
+    }
+
+    /// The profile's message files folder; nil when core can't say.
+    func blobDirectory() async -> URL? {
+        let path = (try? await client.request("get_blob_dir", [accountId], as: String?.self)) ?? nil
+        return path.map { URL(filePath: $0, directoryHint: .isDirectory) }
     }
 
     func handle(_ event: CoreEvent) {
@@ -414,7 +452,7 @@ final class ChatStore {
         do {
             _ = try await client.request("remove_draft", [accountId, chatId], as: CoreNull.self)
             (draft, draftReply, draftQuoteId, recoveredDraft) = (nil, nil, nil, nil)
-            draftDefaults.removeObject(forKey: recoveryKey)
+            await Self.removePending(recoveryFile)
             return true
         } catch {
             self.error = error.localizedDescription
@@ -437,14 +475,14 @@ final class ChatStore {
                 } catch {
                     // Until core can expose the quote, keep the changed text alongside the untouched core draft.
                     let data = try JSONEncoder().encode(PendingDraft(source: source, text: text))
-                    draftDefaults.set(data, forKey: recoveryKey)
+                    try await Self.writePending(data, to: recoveryFile)
                     draft = text
                     return true
                 }
             }
             try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: quoteId)
             (draft, draftReply, draftQuoteId, recoveredDraft) = (text.isEmpty ? nil : text, reply, quoteId, nil)
-            draftDefaults.removeObject(forKey: recoveryKey)
+            await Self.removePending(recoveryFile)
             return true
         } catch {
             self.error = error.localizedDescription
@@ -519,11 +557,11 @@ final class ChatStore {
                 if case .message(let message) = result?[quoted] { draftReply = message }
             }
             let source = saved.map { DraftSource($0.id, $0.text) }
-            if let edited = pendingDraft(for: source) {
+            if let edited = await pendingDraft(for: source) {
                 draft = edited
                 do {
                     try await client.setDraft(accountId: accountId, chatId: chatId, text: edited, quotedMessageId: draftQuoteId)
-                    draftDefaults.removeObject(forKey: recoveryKey)
+                    await Self.removePending(recoveryFile)
                 } catch {
                     recoveredDraft = source
                 }
@@ -544,7 +582,7 @@ final class ChatStore {
             }
             let source = DraftSource(id, text)
             recoveredDraft = source
-            draft = pendingDraft(for: source) ?? text
+            draft = await pendingDraft(for: source) ?? text
             hasReadDraft = true
             draftReadError = nil
         }

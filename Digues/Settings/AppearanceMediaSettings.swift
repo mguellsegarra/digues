@@ -9,6 +9,10 @@ struct StickerSettingsView: View {
     @AppStorage(StickerLibrary.dynamicOrderKey) private var dynamicOrder = true
     @State private var klipyKey = PrivacyPreferences.klipyKey()
     @State private var giphyKey = PrivacyPreferences.giphyKey()
+    @State private var keySaveFailed = false
+    /// The keys as last read or written, so a save only touches the one that changed.
+    @State private var savedKeys: (klipy: String, giphy: String)?
+    @State private var keySave: Task<Void, Never>?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
@@ -67,15 +71,20 @@ struct StickerSettingsView: View {
             if !editMode.isEditing {
                 Section {
                     keyField("KLIPY", text: $klipyKey, label: "KLIPY API Key")
-                        .onChange(of: klipyKey) { _, key in PrivacyPreferences.setKlipyKey(key) }
+                        .onChange(of: klipyKey) { saveKeys(after: .milliseconds(600)) }
                     keyField("GIPHY", text: $giphyKey, label: "GIPHY API Key")
-                        .onChange(of: giphyKey) { _, key in PrivacyPreferences.setGiphyKey(key) }
+                        .onChange(of: giphyKey) { saveKeys(after: .milliseconds(600)) }
                 } header: {
                     Text("GIF Search")
                 } footer: {
-                    Text(
-                        "Type @gif or @pic and a search in a chat. GIFs come from KLIPY or GIPHY, pictures from Openverse. Searches go straight from this iPhone to them"
-                    )
+                    VStack(alignment: .leading, spacing: 4) {
+                        if keySaveFailed {
+                            Text("Couldn't save the key to Keychain").foregroundStyle(.red)
+                        }
+                        Text(
+                            "Type @gif or @pic and a search in a chat. GIFs come from KLIPY or GIPHY, pictures from Openverse. Searches go straight from this iPhone to them"
+                        )
+                    }
                     .font(DiguesTypography.listSectionFooter)
                 }
             }
@@ -106,7 +115,11 @@ struct StickerSettingsView: View {
             if editMode.isEditing { selectionActions }
         }
         .onChange(of: library.packs.isEmpty) { _, empty in if empty { editMode = .inactive } }
-        .onAppear { library.reload() }
+        .onAppear {
+            library.reload()
+            if savedKeys == nil { savedKeys = (klipyKey, giphyKey) }
+        }
+        .onDisappear { saveKeys(after: .zero) }
         .importingStickers(isPresented: $importing) { imported = $0 }
         .alert("Import Stickers", isPresented: Binding(get: { imported != nil }, set: { if !$0 { imported = nil } })) {
             Button("OK") { imported = nil }
@@ -149,6 +162,31 @@ struct StickerSettingsView: View {
     }
 
     /// A key for a GIF service; empty uses the built-in one.
+    /// Writes the keys that changed once typing pauses; each save waits for the one before so the newest key wins.
+    private func saveKeys(after delay: Duration) {
+        let previous = keySave
+        previous?.cancel()
+        let klipy = klipyKey
+        let giphy = giphyKey
+        keySave = Task {
+            await previous?.value
+            if delay > .zero {
+                do { try await Task.sleep(for: delay) } catch { return }
+            }
+            guard let saved = savedKeys, klipy != saved.klipy || giphy != saved.giphy else { return }
+            let result = await Self.writeKeys(
+                klipy: klipy == saved.klipy ? nil : klipy, giphy: giphy == saved.giphy ? nil : giphy)
+            if result.klipy { savedKeys?.klipy = klipy }
+            if result.giphy { savedKeys?.giphy = giphy }
+            keySaveFailed = !(result.klipy && result.giphy)
+        }
+    }
+
+    /// Nil means unchanged; a skipped key counts as saved.
+    @concurrent private static func writeKeys(klipy: String?, giphy: String?) async -> (klipy: Bool, giphy: Bool) {
+        (klipy.map { PrivacyPreferences.setKlipyKey($0) } ?? true, giphy.map { PrivacyPreferences.setGiphyKey($0) } ?? true)
+    }
+
     private func keyField(_ service: String, text: Binding<String>, label: LocalizedStringKey) -> some View {
         HStack(spacing: 16) {
             // Both names are laid out so the two fields start at the same place at any text size.

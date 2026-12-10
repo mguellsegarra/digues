@@ -16,8 +16,11 @@ final class AppModel {
         didSet {
             if case .ready(let accountId) = phase { screens.select(accountId: accountId) }
             TrackingFilterStore.shared.accountChanged(model: self)
+            onBackgroundStateChange?()
         }
     }
+    /// The iPhone registers or unregisters its push token when the phase, sync pause or background updates change.
+    @ObservationIgnored var onBackgroundStateChange: (() -> Void)?
     private var activeAccountId: Int? { if case .ready(let id) = phase { id } else { nil } }
     private(set) var session: CoreSession?
     /// nil until a scene reports it; a background refresh launch may never have one.
@@ -105,8 +108,7 @@ final class AppModel {
             Self.removeOldLogs()
         #endif
         do {
-            // Opening the accounts directory touches disk; keep it off the main actor.
-            let (session, accountId) = try await Task.detached { try await AccountsLocation.open() }.value
+            let (session, accountId) = try await Self.openAccounts()
             self.session = session
             client = session.client
             // Before anything can make core write a text of its own.
@@ -120,7 +122,10 @@ final class AppModel {
                 calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
             #endif
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
-            SyncPause.shared.onChange = { [weak self] in self?.reconcileIO() }
+            SyncPause.shared.onChange = { [weak self] in
+                self?.reconcileIO()
+                self?.onBackgroundStateChange?()
+            }
             #if os(iOS)
                 // Picks up a live location this device was still sharing when the app last quit.
                 LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
@@ -159,6 +164,11 @@ final class AppModel {
         handleQueuedLink()
     }
 
+    /// Opening the accounts directory touches disk; keep it off the main actor.
+    @concurrent private static func openAccounts() async throws -> AccountsLocation.Opened {
+        try await AccountsLocation.open()
+    }
+
     #if os(iOS)
         /// Builds up to 10012 could keep an opt-in log on disk; delete what is left of it.
         // shortcut: runs on every launch, remove once no install older than 10013 is left.
@@ -187,7 +197,7 @@ final class AppModel {
             if let avatarPath { try await client.setConfig(accountId: accountId, key: "selfavatar", value: avatarPath) }
             try await client.addTransportFromQR(accountId: accountId, qr: relay.accountQR)
         }
-        try await client.selectAccount(accountId: accountId)
+        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         await show(accountId, client: client)
@@ -215,7 +225,7 @@ final class AppModel {
             }
             try await client.getBackup(accountId: accountId, qr: qr)
         }
-        try await client.selectAccount(accountId: accountId)
+        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         await show(accountId, client: client)
@@ -265,7 +275,7 @@ final class AppModel {
         defer { isSettingUp = false }
         // Loaded while the current screens stay up, so the new ones arrive complete.
         await screens.prepare(accountId, client: client)
-        try await client.selectAccount(accountId: accountId)
+        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
         publish(accountId)
         await writeDebugInvite(client, accountId: accountId)
     }
@@ -456,14 +466,16 @@ final class AppModel {
         #endif
         if let next {
             await screens.prepare(next, client: client)
-            try await client.selectAccount(accountId: next)
+            try await CoreIOLock.holding { try await client.selectAccount(accountId: next) }
             publish(next)
         } else if wasActive {
             leaveOpenScreens(for: nil)
             phase = .starting
         }
         do {
-            try await withAccountRemoval(accountId) { try await client.removeAccount(accountId: accountId) }
+            try await withAccountRemoval(accountId) {
+                try await CoreIOLock.holding { try await client.removeAccount(accountId: accountId) }
+            }
         } catch {
             // With the next profile already on screen, the alert reports it; the profile is still listed.
             if wasActive, next == nil { phase = .failed(error.localizedDescription) }
@@ -473,7 +485,7 @@ final class AppModel {
         // What the app kept about the profile outside core goes with it.
         screens.forget(accountId: accountId, files: blobs.map { URL(filePath: $0) }, in: defaults)
         ChatListStore.forget(accountId: accountId, in: defaults)
-        ChatStore.forgetDrafts(accountId: accountId, in: defaults)
+        await ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }
@@ -514,6 +526,7 @@ final class AppModel {
         }
         #if os(iOS)
             if scenePhase == .background, case .ready = phase { scheduleRefresh() }
+            if scenePhase != .inactive { Task { await MessageNotification.removeQuiet() } }
         #endif
         reconcileIO()
     }
@@ -555,12 +568,22 @@ final class AppModel {
                     in: scenePhase, inCall: calls.call != nil, sharingLocation: sharing, paused: SyncPause.shared.isOn)
             else { return }
             if runsIO {
+                // From here an extension that asks leaves its fetch or sending to this process.
+                isIORunning = true
+                #if os(iOS)
+                    guard await CoreIOLock.waitUntilFree(within: .seconds(25)) else {
+                        // An extension still runs core's network; never both at once, so this tries again.
+                        isIORunning = false
+                        reconcileIO()
+                        return
+                    }
+                #endif
                 try? await client.startIOForAllAccounts()
                 if !showsWelcome { requestNotificationPermission() }
             } else {
                 try? await client.stopIOForAllAccounts()
+                isIORunning = false
             }
-            isIORunning = runsIO
         }
     }
 
@@ -675,17 +698,17 @@ nonisolated enum AccountSelection {
         let selection: Int? = if let previous { previous } else { try await client.getSelectedAccountId() }
         var added: Int?
         do {
-            let id = try await client.addAccount()
+            let id = try await CoreIOLock.holding { try await client.addAccount() }
             added = id
             try await configure(id)
-            try await client.selectAccount(accountId: id)
+            try await CoreIOLock.holding { try await client.selectAccount(accountId: id) }
             return id
         } catch var failure {
             if let added {
-                do { try await client.removeAccount(accountId: added) } catch { failure = error }
+                do { try await CoreIOLock.holding { try await client.removeAccount(accountId: added) } } catch { failure = error }
             }
             // Removing the selected account makes core select the first remaining profile.
-            if let selection { try await client.selectAccount(accountId: selection) }
+            if let selection { try await CoreIOLock.holding { try await client.selectAccount(accountId: selection) } }
             throw failure
         }
     }
@@ -693,14 +716,14 @@ nonisolated enum AccountSelection {
     // Core selects a new account before setup finishes. Recover in the user's account order.
     static func restore(in client: any CoreClient) async throws -> Int? {
         guard let account = try await find(in: client, configured: true) else { return nil }
-        if !account.isSelected { try await client.selectAccount(accountId: account.id) }
+        if !account.isSelected { try await CoreIOLock.holding { try await client.selectAccount(accountId: account.id) } }
         return account.id
     }
 
     /// Only an unfinished account can receive a new identity or a backup.
     static func forSetup(in client: any CoreClient) async throws -> Int {
         if let pending = try await find(in: client, configured: false) { return pending.id }
-        return try await client.addAccount()
+        return try await CoreIOLock.holding { try await client.addAccount() }
     }
 
     private static func find(in client: any CoreClient, configured: Bool) async throws -> (id: Int, isSelected: Bool)? {

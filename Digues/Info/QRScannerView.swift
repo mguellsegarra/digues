@@ -112,7 +112,7 @@ struct QRScannerView: View {
             guard let item else { return }
             photo = nil
             Task {
-                if let data = try? await item.loadTransferable(type: Data.self), let code = QRImage.decode(data) {
+                if let data = try? await item.loadTransferable(type: Data.self), let code = await Self.decode(data) {
                     finish(code)
                 } else {
                     showError(String(localized: "No QR code found in that picture."))
@@ -120,6 +120,8 @@ struct QRScannerView: View {
             }
         }
     }
+
+    @concurrent static func decode(_ data: Data) async -> String? { QRImage.decode(data) }
 
     /// Bottom of the close / Paste row plus a gap.
     private func topBarBottom(_ insetTop: CGFloat) -> CGFloat { insetTop + 10 + 44 + 12 }

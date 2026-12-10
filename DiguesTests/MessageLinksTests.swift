@@ -31,6 +31,17 @@ struct MessageLinksTests {
         #expect(TrackingFilter("! empty list") == nil)
     }
 
+    @MainActor
+    @Test(arguments: ["https://192.168.1.1/list.txt", "https://router.local/list.txt", "https://localhost/list.txt"])
+    func customListRefusesPrivateHosts(_ link: String) async throws {
+        let suite = "MessageLinksTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = TrackingFilterStore(defaults: defaults)
+        await #expect(throws: URLError(.badURL)) { try await store.apply(link, model: AppModel()) }
+        #expect(store.address.isEmpty)
+    }
+
     @Test(arguments: [
         (
             "https://www.google.com/url?rct=j&sa=t&url=https://www.youtube.com/watch%3Fv%3DuUbNjqCuC5g&ct=ga&usg=AOv",

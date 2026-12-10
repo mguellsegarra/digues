@@ -1,10 +1,27 @@
 name = "digues-push"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
-account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
+preview_urls = false
+workers_dev = false
+routes = [{ pattern = "push.ondori.dev", custom_domain = true }]
+account_id = "ce643f2390dd136f3e8b607037132530"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "digues-push"
+database_id = "2cb9a1b9-b050-4eef-86b5-f33c4a9e2de6"
+
+[[ratelimits]]
+name = "REGISTER_LIMITER"
+namespace_id = "7301"
+simple = { limit = 5, period = 60 }
 
 [vars]
 APNS_TEAM_ID = "6626TRP9F2"
 APNS_TOPIC = "dev.ondori.Digues"
 
-# Secrets (wrangler secret put): APNS_KEY (.p8 PEM), APNS_KEY_ID, BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY.
+# Secrets (wrangler secret put): APNS_KEY / APNS_KEY_ID (production .p8), APNS_SANDBOX_KEY / APNS_SANDBOX_KEY_ID,
+# BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY. Both APNs keys are limited to the dev.ondori.Digues topic.

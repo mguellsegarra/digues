@@ -1,0 +1,246 @@
+import Chatmail
+import Foundation
+import ImageIO
+import Intents
+import UniformTypeIdentifiers
+import UserNotifications
+
+/// Core's `get_message_notification_info`.
+struct MessageNotificationInfo: Decodable, Sendable {
+    let chatName: String
+    let summaryPrefix: String?
+    let summaryText: String
+}
+
+/// A message banner, built the same way by the app and by the notification service extension, so taps, clearing a
+/// chat and withdrawing a deleted message treat both alike.
+enum MessageNotification {
+    static func identifier(accountId: Int, msgId: Int) -> String { "\(accountId)-\(msgId)" }
+
+    static func thread(accountId: Int, chatId: Int) -> String { "\(accountId)-\(chatId)" }
+
+    /// `profile` names the receiving profile when there are several. Without a preview the banner names no one.
+    static func content(
+        _ info: MessageNotificationInfo, accountId: Int, chatId: Int, msgId: Int, profile: String?, preview: Bool
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        if preview {
+            content.title = info.chatName
+            if let profile { content.subtitle = profile }
+            content.body = [info.summaryPrefix, MessageMarkup.preview(info.summaryText)].compactMap { $0 }
+                .joined(separator: ": ")
+        } else {
+            content.body = String(localized: "New message", bundle: bundle)
+        }
+        content.threadIdentifier = thread(accountId: accountId, chatId: chatId)
+        content.userInfo = ["accountId": accountId, "chatId": chatId, "msgId": msgId]
+        return content
+    }
+
+    /// A ringing call, threaded and opened like a message of its chat.
+    static func call(chatName: String, accountId: Int, chatId: Int, msgId: Int, profile: String?, preview: Bool)
+        -> UNMutableNotificationContent
+    {
+        let content = UNMutableNotificationContent()
+        if preview {
+            content.title = chatName
+            if let profile { content.subtitle = profile }
+        }
+        content.body = String(localized: "Incoming call", bundle: bundle)
+        content.threadIdentifier = thread(accountId: accountId, chatId: chatId)
+        content.userInfo = ["accountId": accountId, "chatId": chatId, "msgId": msgId]
+        return content
+    }
+
+    /// The sender and conversation for a communication notification. `photo` is the chat's picture or initials.
+    static func intent(
+        for content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: String?, photo: Data?
+    ) -> INSendMessageIntent {
+        let thread = content.threadIdentifier
+        let image = photo.map { INImage(imageData: $0) }
+        let isGroup = chat.chatType != "Single"
+        let person = INPerson(
+            personHandle: INPersonHandle(value: thread, type: .unknown), nameComponents: nil,
+            displayName: isGroup ? sender : chat.name, image: isGroup ? nil : image, contactIdentifier: nil,
+            customIdentifier: thread)
+        let me = INPerson(
+            // Each profile is its own "me": the system must not merge their conversations.
+            personHandle: INPersonHandle(value: "me-\(accountId)", type: .unknown), nameComponents: nil, displayName: nil,
+            image: nil,
+            contactIdentifier: nil, customIdentifier: nil, isMe: true)
+        // The intent replaces the content's own subtitle with its conversation name, so the profile travels there:
+        // alone under a contact's name, after the group's name in a group.
+        let profile = content.subtitle.isEmpty ? nil : content.subtitle
+        let conversation = isGroup ? [chat.name, profile].compactMap { $0 }.joined(separator: " · ") : profile
+        let intent = INSendMessageIntent(
+            recipients: conversation == nil ? nil : [me, person], outgoingMessageType: .outgoingMessageText,
+            // The system keeps donations; the message text stays in the banner only.
+            content: nil, speakableGroupName: conversation.map { INSpeakableString(spokenPhrase: $0) },
+            conversationIdentifier: thread, serviceName: nil, sender: person, attachments: nil)
+        #if os(iOS)
+            // macOS has no group picture on the intent; its group notifications keep the app icon.
+            if isGroup { intent.setImage(image, forParameterNamed: \.speakableGroupName) }
+        #endif
+        return intent
+    }
+
+    /// `content` shown as a message from the intent's sender, or unchanged without the communication entitlement.
+    static func updating(
+        _ content: UNNotificationContent, from intent: INSendMessageIntent, id: String, accountId: Int, chatId: Int
+    ) async -> UNNotificationContent {
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = .incoming
+        // Lets a deleted message, chat or profile take its donation with it.
+        interaction.identifier = id
+        interaction.groupIdentifier = ShareSuggestions.group(accountId: accountId, chatId: chatId)
+        do {
+            try await interaction.donate()
+            return try content.updating(from: intent)
+        } catch {
+            // Without the communication entitlement the plain notification with the app icon still posts.
+            return content
+        }
+    }
+
+    /// A small PNG of the picture at `path`: a full-size avatar would not fit the extension's memory.
+    @concurrent static func imageData(atPath path: String?, maxPixelSize: Int = 240) async -> Data? {
+        guard let path, let size = try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int,
+            size <= 20_000_000, let source = CGImageSourceCreateWithURL(URL(filePath: path) as CFURL, nil),
+            let image = CGImageSourceCreateThumbnailAtIndex(
+                source, 0,
+                [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                ] as CFDictionary)
+        else { return nil }
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+            return nil
+        }
+        CGImageDestinationAddImage(destination, image, nil)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    /// iOS shows the push's own "New message" when the extension returns an empty content, so a push that brought
+    /// nothing new leaves this silent entry instead, removed the next time the app opens or a push arrives.
+    /// shortcut: still listed in Notification Center, drop once the filtering entitlement lets the extension show nothing
+    static func quiet() -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.body = String(localized: "Checked for new messages", bundle: bundle)
+        content.threadIdentifier = quietThread
+        content.interruptionLevel = .passive
+        content.relevanceScore = 0
+        return content
+    }
+
+    static func removeQuiet() async {
+        let center = UNUserNotificationCenter.current()
+        let ids = await center.deliveredNotifications().filter { $0.request.content.threadIdentifier == quietThread }
+            .map(\.request.identifier)
+        if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
+    static let quietThread = "checked"
+
+    /// The extension starts in the system language and the app in the one picked in Settings, so the app records the
+    /// language it runs in and the extension's texts follow it.
+    static func recordAppLanguage(in defaults: UserDefaults = NotificationPreferences.store) {
+        defaults.set(Bundle.main.preferredLocalizations.first, forKey: languageKey)
+    }
+
+    static func bundle(in defaults: UserDefaults = NotificationPreferences.store) -> Bundle {
+        guard let code = defaults.string(forKey: languageKey),
+            let path = Bundle.main.path(forResource: code, ofType: "lproj"), let bundle = Bundle(path: path)
+        else { return .main }
+        return bundle
+    }
+
+    private static var bundle: Bundle { bundle() }
+
+    private static let languageKey = "appLanguage"
+
+    /// The message a delivered banner shows. The extension's banner keeps the push's identifier, so it carries the
+    /// message in its userInfo.
+    static func message(of request: UNNotificationRequest) -> (accountId: Int, msgId: Int)? {
+        let info = request.content.userInfo
+        if let accountId = info["accountId"] as? Int, let msgId = info["msgId"] as? Int { return (accountId, msgId) }
+        let parts = request.identifier.split(separator: "-")
+        guard parts.count == 2, let accountId = Int(parts[0]), let msgId = Int(parts[1]) else { return nil }
+        return (accountId, msgId)
+    }
+}
+
+/// A message or ringing call that arrived during a notification fetch.
+struct IncomingMessage: Equatable, Sendable {
+    let accountId: Int
+    let chatId: Int
+    let msgId: Int
+    var isCall = false
+}
+
+/// A banner the notification service extension posts, with what its avatar needs.
+struct PushBanner {
+    let id: String
+    let content: UNMutableNotificationContent
+    let accountId: Int
+    let chat: ChatInfo
+    let sender: String?
+}
+
+extension MessageNotification {
+    /// A fetch after days offline can bring hundreds; the chat list has the rest.
+    static let pushLimit = 5
+
+    /// The same checks as the app's banners: not muted, still unread, at most the last few of a big fetch, and only the
+    /// newest rings. Oldest first.
+    static func banners(
+        for messages: [IncomingMessage], client: any CoreClient, preview: Bool, sound: Bool, limit: Int = pushLimit
+    ) async -> [PushBanner] {
+        let profiles = (try? await client.getAllAccountIds()) ?? []
+        var banners: [PushBanner] = []
+        // Newest first, so muted chats don't crowd out the ones that notify.
+        for message in messages.reversed() {
+            guard banners.count < limit, !Task.isCancelled else { break }
+            do {
+                let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
+                if chat.isMuted { continue }
+                let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
+                let content: UNMutableNotificationContent
+                let sender: String?
+                if message.isCall {
+                    content = call(
+                        chatName: chat.name, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId,
+                        profile: profile, preview: preview)
+                    sender = nil
+                } else {
+                    // Read on another device while this one fetched.
+                    let fresh = try await client.request(
+                        "get_fresh_msg_cnt", [message.accountId, message.chatId], as: Int.self)
+                    guard fresh > 0 else { continue }
+                    let info = try await client.request(
+                        "get_message_notification_info", [message.accountId, message.msgId], as: MessageNotificationInfo.self)
+                    content = self.content(
+                        info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
+                        preview: preview)
+                    sender = info.summaryPrefix
+                }
+                // A call rings; of the messages only the newest, which comes first here.
+                if sound, message.isCall || banners.isEmpty { content.sound = .default }
+                banners.insert(
+                    PushBanner(
+                        id: identifier(accountId: message.accountId, msgId: message.msgId), content: content,
+                        accountId: message.accountId, chat: chat, sender: sender), at: 0)
+            } catch {
+                // Skip this one; the others still show.
+            }
+        }
+        return banners
+    }
+
+    /// The name the app's profile switcher shows.
+    private static func profileName(_ accountId: Int, client: any CoreClient) async -> String? {
+        let info = try? await client.getAccountInfo(accountId: accountId)
+        let address = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
+        return [info?.displayName, address].compactMap { $0 }.first { !$0.isEmpty }
+    }
+}

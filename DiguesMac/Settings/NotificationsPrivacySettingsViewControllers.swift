@@ -415,18 +415,25 @@ final class PrivacySettingsViewController: NSViewController, NSTextFieldDelegate
     @objc private func saveKeys() {
         let newKlipy = klipyField.stringValue.trimmingCharacters(in: .whitespaces)
         let newGiphy = giphyField.stringValue.trimmingCharacters(in: .whitespaces)
+        var saved = true
         if klipyField.stringValue != originalKlipyKey {
-            PrivacyPreferences.setKlipyKey(newKlipy)
-            originalKlipyKey = newKlipy
-            klipyField.stringValue = newKlipy
+            if PrivacyPreferences.setKlipyKey(newKlipy) {
+                originalKlipyKey = newKlipy
+                klipyField.stringValue = newKlipy
+            } else {
+                saved = false
+            }
         }
         if giphyField.stringValue != originalGiphyKey {
-            PrivacyPreferences.setGiphyKey(newGiphy)
-            originalGiphyKey = newGiphy
-            giphyField.stringValue = newGiphy
+            if PrivacyPreferences.setGiphyKey(newGiphy) {
+                originalGiphyKey = newGiphy
+                giphyField.stringValue = newGiphy
+            } else {
+                saved = false
+            }
         }
-        statusLabel.textColor = .secondaryLabelColor
-        statusLabel.stringValue = String(localized: "Saved")
+        statusLabel.textColor = saved ? .secondaryLabelColor : .systemRed
+        statusLabel.stringValue = saved ? String(localized: "Saved") : String(localized: "Couldn't save the key to Keychain")
         updateSaveKeysButton()
     }
 }

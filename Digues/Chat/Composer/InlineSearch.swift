@@ -134,8 +134,10 @@ enum InlineSearch {
     }
 
     /// A 2xx body of at most `limit` bytes; a larger one stops downloading as soon as it passes the limit.
+    /// Result URLs come from the provider: like link previews, only public https hosts, redirects included.
     private nonisolated static func fetch(_ url: URL, limit: Int) async throws -> (Data, HTTPURLResponse) {
-        let (bytes, response) = try await session.bytes(from: url)
+        guard LinkPreviewStore.isFetchable(url), LinkPreviewStore.resolvesPublicly(url) else { throw URLError(.badURL) }
+        let (bytes, response) = try await session.bytes(from: url, delegate: PublicRedirects())
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -194,9 +196,14 @@ enum InlineSearch {
         ]
         if !query.isEmpty { items.append(URLQueryItem(name: "q", value: query)) }
         if let region { items.append(URLQueryItem(name: "locale", value: region)) }
-        let encodedKey = key.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? key
-        let data = try await get("https://api.klipy.com/api/v1/\(encodedKey)/gifs/\(path)", items)
+        let data = try await get("https://api.klipy.com/api/v1/\(pathSegment(key))/gifs/\(path)", items)
         return parseKlipy(data, page: page)
+    }
+
+    /// The key as one path segment: `/`, `?`, `#` and dots are encoded, so it can't reach another path.
+    nonisolated static func pathSegment(_ key: String) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_~")
+        return key.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
     }
 
     nonisolated static func parseKlipy(_ data: Data, page: Int) -> InlinePage {

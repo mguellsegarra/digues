@@ -119,7 +119,11 @@ enum LinkPreviewStore {
         config.urlCache = nil
         config.timeoutIntervalForRequest = 8
         config.timeoutIntervalForResource = 15
-        setPreviewHeaders(config)
+        // A crawler token makes sites answer with a short page whose `<head>` holds the og: tags (with a browser UA,
+        // YouTube puts them ~850 KB in, past `pageLimit`).
+        config.httpAdditionalHeaders = [
+            "User-Agent": "Mozilla/5.0 (compatible; redditbot/1.0; Digues link preview)", "Accept-Language": "en",
+        ]
         return URLSession(configuration: config)
     }()
 
@@ -373,6 +377,20 @@ enum LinkPreviewStore {
     }
 }
 
+/// A redirect is a new request: it gets the same public https checks as the first one.
+final class PublicRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(Self.allowed(request))
+    }
+
+    nonisolated static func allowed(_ request: URLRequest) -> URLRequest? {
+        request.url.map { LinkPreviewStore.isFetchable($0) && LinkPreviewStore.resolvesPublicly($0) } == true ? request : nil
+    }
+}
+
 /// A data task's body as chunks (`URLSession.AsyncBytes` only hands out single bytes).
 private final class PreviewBody: NSObject, URLSessionDataDelegate {
     let chunks: AsyncThrowingStream<Data, any Error>
@@ -397,13 +415,11 @@ private final class PreviewBody: NSObject, URLSessionDataDelegate {
         }
     }
 
-    /// A redirect is a new request: it gets the same checks as the first one.
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
     ) {
-        let allowed = request.url.map { LinkPreviewStore.isFetchable($0) && LinkPreviewStore.resolvesPublicly($0) } == true
-        completionHandler(allowed ? request : nil)
+        completionHandler(PublicRedirects.allowed(request))
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {

@@ -55,9 +55,11 @@ final class ShareModel {
 
     func start(providers: [NSItemProvider], conversation: String?) {
         Task {
+            // Copies a killed extension left behind.
+            await Self.sweep()
             content = await Self.load(providers)
             do {
-                let client = try Self.openCore()
+                let client = try await Self.openCore()
                 self.client = client
                 profiles = try await Self.profiles(client)
                 let suggested = ShareSuggestions.chat(in: conversation)
@@ -106,7 +108,8 @@ final class ShareModel {
             await Self.deliver(client)
             Self.discard(content.files)
             phase = .sent
-            do { try await Task.sleep(for: .milliseconds(700)) } catch {}
+            // Cancelled or not, the sheet closes after its check mark.
+            try? await Task.sleep(for: .milliseconds(700))
             finish()
         }
     }
@@ -184,7 +187,7 @@ final class ShareModel {
     // MARK: - Core
 
     /// The app's profiles in the shared container. Never creates a store: an empty one would hide the real profiles.
-    private static func openCore() throws -> RPCClient {
+    @concurrent private static func openCore() async throws -> RPCClient {
         guard let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
         else { throw ShareError.noProfile }
         let directory = group.appending(path: "accounts", directoryHint: .isDirectory)
@@ -208,6 +211,10 @@ final class ShareModel {
     /// Sends what was queued now, since the app may not run again for a while. Gives up after a while and leaves the
     /// rest queued: the app sends it the next time its network runs.
     private static func deliver(_ client: RPCClient) async {
+        // A notification fetch runs core's network for a few seconds at most. Taken before asking the app: an app that
+        // starts its network meanwhile waits for it and already answers yes.
+        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return }
+        defer { CoreIOLock.release(lock) }
         if await ShareHandoff.appIsSending() { return }
         do { try await client.startIOForAllAccounts() } catch { return }
         let deadline = ContinuousClock.now + .seconds(20)
@@ -222,6 +229,10 @@ final class ShareModel {
 
     nonisolated private static var folder: URL {
         FileManager.default.temporaryDirectory.appending(path: "share", directoryHint: .isDirectory)
+    }
+
+    @concurrent private static func sweep() async {
+        try? FileManager.default.removeItem(at: folder)
     }
 
     private static func discard(_ files: [SharedFile]) {
@@ -270,21 +281,31 @@ final class ShareModel {
         }
     }
 
-    /// A bare file URL from another app: anything inside Digues' own containers (profiles, keys) is refused, so a
-    /// shared link can't make the user send their own data.
+    /// A bare file URL from another app.
     @concurrent private static func copied(_ url: URL) async throws -> SharedFile {
+        try copy(url, type: UTType(filenameExtension: url.pathExtension))
+    }
+
+    /// Anything inside Digues' own containers (profiles, keys) is refused, so a shared item can't make the user send
+    /// their own data. The temporary folder stays allowed: the system hands provider copies over there.
+    nonisolated private static func isOwn(_ url: URL) -> Bool {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        let own = [
-            FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues"),
-            URL(filePath: NSHomeDirectory()),
-        ].compactMap { $0?.resolvingSymlinksInPath().standardizedFileURL.path }
-        guard !own.contains(where: { path == $0 || path.hasPrefix($0 + "/") }) else { throw CocoaError(.fileReadNoPermission) }
-        return try copy(url, type: UTType(filenameExtension: url.pathExtension))
+        func inside(_ folder: URL?) -> Bool {
+            guard let folder = folder?.resolvingSymlinksInPath().standardizedFileURL.path else { return false }
+            return path == folder || path.hasPrefix(folder + "/")
+        }
+        let group = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
+        return inside(group) || (inside(URL(filePath: NSHomeDirectory())) && !inside(FileManager.default.temporaryDirectory))
     }
 
     nonisolated private static func copy(_ source: URL, type: UTType?, suggestedName: String? = nil) throws -> SharedFile {
+        guard !isOwn(source) else { throw CocoaError(.fileReadNoPermission) }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        // Folders, pipes and devices aren't attachments; a pipe would block the copy.
+        guard (try? source.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true else {
+            throw CocoaError(.fileReadUnknown)
+        }
         var name = source.lastPathComponent
         if let suggestedName, !suggestedName.isEmpty, (name as NSString).pathExtension.isEmpty || name.hasPrefix(".") {
             name = suggestedName + (type?.preferredFilenameExtension.map { "." + $0 } ?? "")

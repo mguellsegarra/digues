@@ -477,11 +477,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate {
         incoming = Task { [weak self] in
             guard let self else { return }
             defer { self.incoming = nil }
+            let blobs = await store.blobDirectory()
             while !pendingSources.isEmpty && !Task.isCancelled {
                 let batch = pendingSources
                 pendingSources.removeAll()
                 do {
-                    let staged = try await ChatAttachmentSource.stage(batch)
+                    let staged = try await ChatAttachmentSource.stage(batch, blobDirectory: blobs)
                     guard !Task.isCancelled, window != nil else {
                         await ChatAttachmentSource.discard(staged)
                         return

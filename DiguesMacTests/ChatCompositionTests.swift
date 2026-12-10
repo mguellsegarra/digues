@@ -12,6 +12,7 @@ struct ChatCompositionTests {
     private let defaults: UserDefaults
     /// Buffers are kept per account and chat for the whole process; an account of its own keeps each case apart.
     private let account = Int.random(in: 10_000...1_000_000)
+    private let drafts = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))
@@ -19,12 +20,15 @@ struct ChatCompositionTests {
 
     private func store(_ core: FakeChatCore, account: Int? = nil) -> ChatStore {
         ChatStore(
-            client: core, accountId: account ?? self.account, chatId: 10, linkPreviewDefaults: defaults, draftDefaults: defaults)
+            client: core, accountId: account ?? self.account, chatId: 10, linkPreviewDefaults: defaults, draftDirectory: drafts)
     }
 
     @Test(arguments: [true, false])
     func quitPreservesBothDraftsUntilTheUserChooses(keepEdits: Bool) async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
         let core = FakeChatCore(failingDraftRead: true)
         core.setDraft("saved in core")
         let chat = store(core)
@@ -60,7 +64,10 @@ struct ChatCompositionTests {
     }
 
     @Test func reopeningTheComposerBindsTheSavedDraftAgain() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
         let core = FakeChatCore()
         let chat = store(core)
         await chat.loadNow()
@@ -80,7 +87,10 @@ struct ChatCompositionTests {
     }
 
     @Test func removingAProfileDrainsItsWritesAndDiscardsOnlyItsBuffers() async throws {
-        defer { defaults.removePersistentDomain(forName: suite) }
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
         let core = FakeChatCore()
         let first = store(core), second = store(core, account: account + 1)
         await first.loadNow()

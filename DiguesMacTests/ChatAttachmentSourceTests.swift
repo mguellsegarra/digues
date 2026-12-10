@@ -7,6 +7,25 @@ import UniformTypeIdentifiers
 @testable import Digues
 
 struct ChatAttachmentSourceTests {
+    @Test(arguments: [
+        ("accounts.toml", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/../dc.db", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/photo.jpg", "x/dc.db-blobs", false),
+        ("x/dc.db-blobs/sub/photo.jpg", "x/dc.db-blobs", true),
+        ("y/dc.db-blobs/photo.jpg", "x/dc.db-blobs", true),
+        ("x/dc.db-blobs/photo.jpg", nil, true),
+    ])
+    func onlyTheActiveProfilesMessageFilesLeaveTheContainer(relative: String, blobs: String?, own: Bool) {
+        let accounts = URL(filePath: NSHomeDirectory()).appending(path: "Library/Application Support/accounts")
+        let url = accounts.appending(path: relative)
+        #expect(ChatAttachmentSource.isOwn(url, blobDirectory: blobs.map { accounts.appending(path: $0) }) == own)
+    }
+
+    @Test func aFileInTheTemporaryFolderIsAllowed() {
+        let url = FileManager.default.temporaryDirectory.appending(path: "photo.jpg")
+        #expect(!ChatAttachmentSource.isOwn(url, blobDirectory: nil))
+    }
+
     @Test func aDroppedHEICPhotoGoesAsJPEG() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

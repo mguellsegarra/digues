@@ -2,12 +2,6 @@ import Foundation
 import ImageIO
 import Synchronization
 
-extension LinkPreviewStore {
-    nonisolated static func setPreviewHeaders(_ config: URLSessionConfiguration) {
-        config.httpAdditionalHeaders = ["User-Agent": "Digues/1.0", "Accept-Language": "en"]
-    }
-}
-
 typealias ChatThumbnailImage = CGImage
 
 extension BubbleImageCache {

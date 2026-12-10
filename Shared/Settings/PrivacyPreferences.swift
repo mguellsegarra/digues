@@ -23,7 +23,9 @@ nonisolated enum PrivacyPreferences {
         secret(klipyKeyKey, in: defaults, service: service)
     }
 
-    static func setKlipyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) {
+    /// False when the Keychain refused the key: it is not stored anywhere else.
+    @discardableResult
+    static func setKlipyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) -> Bool {
         setSecret(value, for: klipyKeyKey, in: defaults, service: service)
     }
 
@@ -31,38 +33,68 @@ nonisolated enum PrivacyPreferences {
         secret(giphyKeyKey, in: defaults, service: service)
     }
 
-    static func setGiphyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) {
+    @discardableResult
+    static func setGiphyKey(_ value: String, in defaults: UserDefaults = .standard, service: String = keychainService) -> Bool {
         setSecret(value, for: giphyKeyKey, in: defaults, service: service)
     }
 
     /// Keys the user typed live in the Keychain, on this device only and out of backups. A key an older version kept
-    /// in the defaults moves there on first read.
+    /// in the defaults, or on the Mac in the file-based keychain, moves to the data protection keychain on first read.
     private static func secret(_ account: String, in defaults: UserDefaults, service: String) -> String {
-        if let old = defaults.string(forKey: account) {
-            setSecret(old, for: account, in: defaults, service: service)
-            if defaults.string(forKey: account) != nil { return old }
+        if let old = defaults.string(forKey: account), !setSecret(old, for: account, in: defaults, service: service) {
+            return old
         }
-        var item: CFTypeRef?
-        var query = keychainItem(account, service: service)
+        if let value = read(keychainItem(account, service: service)) { return value }
+        #if os(macOS)
+            if let old = read(legacyItem(account, service: service)) {
+                // A failed move leaves the old item in place for the next read.
+                _ = setSecret(old, for: account, in: defaults, service: service)
+                return old
+            }
+        #endif
+        return ""
+    }
+
+    private static func read(_ item: [String: Any]) -> String? {
+        var query = item
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return "" }
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
-    private static func setSecret(_ value: String, for account: String, in defaults: UserDefaults, service: String) {
+    private static func setSecret(_ value: String, for account: String, in defaults: UserDefaults, service: String) -> Bool {
         var item = keychainItem(account, service: service)
         SecItemDelete(item as CFDictionary)
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         let status = value.isEmpty ? errSecSuccess : SecItemAdd(item as CFDictionary, nil)
-        // Kept in the defaults only while the Keychain refuses it, so the key is not lost.
-        if status == errSecSuccess { defaults.removeObject(forKey: account) } else { defaults.set(value, forKey: account) }
+        guard status == errSecSuccess else { return false }
+        #if os(macOS)
+            // Only once the new item is stored, so a refused write never loses the old key.
+            SecItemDelete(legacyItem(account, service: service) as CFDictionary)
+        #endif
+        defaults.removeObject(forKey: account)
+        return true
     }
 
     private static func keychainItem(_ account: String, service: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+        [
+            kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+            kSecAttrAccount as String: account, kSecUseDataProtectionKeychain as String: true,
+        ]
     }
+
+    #if os(macOS)
+        /// Where Mac versions before the data protection keychain kept the key; `false` keeps the query to that keychain.
+        static func legacyItem(_ account: String, service: String) -> [String: Any] {
+            [
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
+                kSecAttrAccount as String: account, kSecUseDataProtectionKeychain as String: false,
+            ]
+        }
+    #endif
 
     /// Reads core's `mdns_enabled` setting; nil if the read failed so callers never write back a wrong value.
     static func loadReadReceipts(_ client: any CoreClient, accountId: Int) async -> Bool? {
@@ -84,35 +116,45 @@ nonisolated enum NotificationPreferences {
     static let playSoundKey = "notificationsPlaySound"
     static let showBadgeKey = "notificationsShowBadge"
 
-    static func isEnabled(in defaults: UserDefaults = .standard) -> Bool {
+    /// On iOS the app group's defaults, which the notification service extension reads too. No iOS screen sets these
+    /// yet, so nothing needs moving from the standard defaults.
+    static var store: UserDefaults {
+        #if os(iOS)
+            UserDefaults(suiteName: "group.dev.ondori.Digues") ?? .standard
+        #else
+            .standard
+        #endif
+    }
+
+    static func isEnabled(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: enabledKey) as? Bool ?? true
     }
 
-    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = .standard) {
+    static func setEnabled(_ enabled: Bool, in defaults: UserDefaults = store) {
         defaults.set(enabled, forKey: enabledKey)
     }
 
-    static func showsPreview(in defaults: UserDefaults = .standard) -> Bool {
+    static func showsPreview(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: showPreviewKey) as? Bool ?? true
     }
 
-    static func setShowsPreview(_ show: Bool, in defaults: UserDefaults = .standard) {
+    static func setShowsPreview(_ show: Bool, in defaults: UserDefaults = store) {
         defaults.set(show, forKey: showPreviewKey)
     }
 
-    static func playsSound(in defaults: UserDefaults = .standard) -> Bool {
+    static func playsSound(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: playSoundKey) as? Bool ?? true
     }
 
-    static func setPlaysSound(_ play: Bool, in defaults: UserDefaults = .standard) {
+    static func setPlaysSound(_ play: Bool, in defaults: UserDefaults = store) {
         defaults.set(play, forKey: playSoundKey)
     }
 
-    static func showsBadge(in defaults: UserDefaults = .standard) -> Bool {
+    static func showsBadge(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: showBadgeKey) as? Bool ?? true
     }
 
-    static func setShowsBadge(_ show: Bool, in defaults: UserDefaults = .standard) {
+    static func setShowsBadge(_ show: Bool, in defaults: UserDefaults = store) {
         defaults.set(show, forKey: showBadgeKey)
     }
 }

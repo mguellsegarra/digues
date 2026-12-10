@@ -168,4 +168,25 @@ struct ChatListInteractionTests {
             #expect(header.search.currentEditor() != nil)
         }
     }
+
+    @Test func removingAProfileForgetsItsChatStylesAndArchiveMode() throws {
+        let name = "DiguesProfileScreensTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        let photos = FileManager.default.temporaryDirectory.appending(path: name)
+        defer {
+            defaults.removePersistentDomain(forName: name)
+            try? FileManager.default.removeItem(at: photos)
+        }
+        let screens = ProfileScreens()
+        screens.appearance = AppearanceStore(defaults: defaults, photoDirectory: photos)
+        screens.appearance.settings.setChatAccent("blue", chat: "1:10")
+        screens.appearance.settings.setChatAccent("blue", chat: "11:10")
+        for account in [1, 11] { defaults.set(ArchiveMode.hidden.rawValue, forKey: ArchiveMode.key(account)) }
+
+        screens.forget(accountId: 1, files: nil, in: defaults)
+
+        #expect(screens.appearance.settings.chats.keys.sorted() == ["11:10"])
+        #expect(defaults.object(forKey: ArchiveMode.key(1)) == nil)
+        #expect(defaults.string(forKey: ArchiveMode.key(11)) == ArchiveMode.hidden.rawValue)
+    }
 }

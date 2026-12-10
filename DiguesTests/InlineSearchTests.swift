@@ -76,3 +76,20 @@ struct InlineSearchTests {
         #expect(page.next == nil)
     }
 }
+
+struct InlineSearchSafetyTests {
+    @Test(arguments: ["a/../../search", "k?x=1#f", "..", "ключ"])
+    func klipyKeyStaysOneSegment(_ key: String) {
+        let segment = InlineSearch.pathSegment(key)
+        #expect(!segment.contains { "/?#.".contains($0) })
+        #expect(segment.removingPercentEncoding == key)
+    }
+
+    @Test(arguments: ["http://media.example.com/a.gif", "https://192.168.1.10/a.gif", "https://localhost/a.gif"])
+    func resultsFromPrivateOrPlainAddressesAreNotFetched(_ link: String) async throws {
+        let url = try #require(URL(string: link))
+        await #expect(throws: URLError.self) {
+            _ = try await InlineSearch.download(InlineResult(id: "x", preview: url, file: url, size: .zero))
+        }
+    }
+}
