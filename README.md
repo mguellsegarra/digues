@@ -1,48 +1,120 @@
 <p align="center">
-  <img src="assets/icon.png" width="128" height="128" alt="Digues app icon">
+  <img src="assets/icon.png" width="112" height="112" alt="Digues app icon">
 </p>
 
 <h1 align="center">Digues</h1>
 
 <p align="center">
-  A native <a href="https://delta.chat">Delta Chat</a> client for iPhone.<br>
-  Encrypted chat over email, on <a href="https://chatmail.at">chatmail</a> relays.
+  A native <a href="https://delta.chat">Delta Chat</a> client for iPhone and Mac<br>
+  Encrypted messaging over email, on <a href="https://chatmail.at">chatmail</a> relays
 </p>
 
 <p align="center">
-  <strong>iOS 26+</strong> &nbsp; · &nbsp; <strong>SwiftUI</strong> &nbsp; · &nbsp; <strong>Light & Dark</strong> &nbsp; · &nbsp; <strong>GPL-3.0</strong>
+  <strong>iOS 26+ &amp; macOS 26+</strong> &nbsp; · &nbsp; <strong>Swift 6</strong> &nbsp; · &nbsp; <strong>16 Languages</strong> &nbsp; · &nbsp; <strong>GPL-3.0</strong>
 </p>
 
 <p align="center">
+  <a href="#meet-minai">Meet Minai</a> &nbsp; · &nbsp;
+  <a href="#download">Download</a> &nbsp; · &nbsp;
   <a href="#features">Features</a> &nbsp; · &nbsp;
-  <a href="#build-and-run">Build & Run</a> &nbsp; · &nbsp;
-  <a href="https://github.com/mguellsegarra/chatmail-swift">chatmail-swift</a> &nbsp; · &nbsp;
+  <a href="#privacy-and-security">Privacy</a> &nbsp; · &nbsp;
+  <a href="#appearance-and-customization">Customization</a> &nbsp; · &nbsp;
+  <a href="#build-and-run">Build &amp; Run</a> &nbsp; · &nbsp;
   <a href="#credits">Credits</a>
+</p>
+
+<p align="center" id="download">
+  <a href="https://testflight.apple.com/join/54qKKrTZ">
+    <img src="assets/badge-testflight.svg" height="44" alt="Download on TestFlight">
+  </a>&nbsp;&nbsp;
+  <a href="https://github.com/mguellsegarra/digues/releases/latest">
+    <img src="assets/badge-macos.svg" height="44" alt="Download for macOS">
+  </a>
 </p>
 
 ---
 
-Digues is a Swift and SwiftUI messenger built on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift),
-our Swift package for [chatmail core](https://github.com/chatmail/core), the Rust engine behind Delta Chat. The
-package runs the core in-process and speaks the same JSON-RPC API as `deltachat-rpc-server`; the app imports it
-as `Chatmail`.
+<h3 align="center" id="meet-minai"><strong>Meet Minai</strong></h3>
 
-The product and core model follow [Parla](https://github.com/trufae/parla), the GTK Delta Chat client: same RPC
-calls, same multi-relay onboarding. Digues is a work in progress.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-sprites-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/minai-sprites-light.png">
+    <img src="assets/minai-sprites-light.png" width="760" alt="Four tiny minairons in Digues purple hooded tunics">
+  </picture>
+</p>
+
+<p align="center">
+  <strong>"Digues"</strong> means <em>"say"</em> in <a href="https://en.wikipedia.org/wiki/Catalan_language">Catalan</a>. The mascot is <strong>Minai</strong>, a <a href="https://en.wikipedia.org/wiki/Minair%C3%B3"><em>minairó</em></a> from Pyrenean Catalan folklore: tiny, tireless sprites that live packed inside a small tube (<em>canut</em>) and burst out the moment it is opened asking <em>"Què farem, què direm?"</em> ("What shall we do, what shall we say?"), as retold in <a href="https://en.wikipedia.org/wiki/Pep_Coll">Pep Coll</a>'s novel <a href="https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F"><em>Què farem, què direm?</em></a><br>
+  On iPhone, Minai is also available as an alternate app icon in <strong>Settings → Appearance</strong> (light and dark)
+</p>
+
+---
+
+<h3 align="center">
+  Open-source, encrypted messaging does not have to look rough or feel dated
+</h3>
+
+<p align="center">
+  <strong>Digues brings <a href="https://delta.chat">Delta Chat</a> into a native iPhone and Mac interface with the layout, speed and visual polish people expect from a modern messenger</strong>
+</p>
+
+<p align="center">
+  The app is built around customization: themes, bubble corners, wallpapers, app icons, Auto-Night Mode, tabs, privacy rules and relays can all be configured to fit how you like to chat
+</p>
+
+<p align="center">
+  Under the hood, Digues runs on <a href="https://github.com/mguellsegarra/chatmail-swift">chatmail-swift</a>, a Swift package wrapping <a href="https://github.com/chatmail/core">chatmail core</a> in-process over the same JSON-RPC API as <code>deltachat-rpc-server</code>. The iPhone app uses SwiftUI with a UIKit chat history (<code>UICollectionView</code>); the Mac app uses AppKit. Both share the same stores, models and localization layer. Product behaviour and the core model follow <a href="https://github.com/trufae/parla">Parla</a>, the GTK Delta Chat client
+</p>
 
 ## Features
 
-- Onboarding on a public chatmail relay, or as a second device of an existing profile
-- Chat list with search and archived chats
-- Text, replies, edits, reactions, link previews
-- Photos, videos, files and voice messages, with a zoomable media viewer
-- Contacts and QR invites
-- `openpgp4fpr:`, `dcaccount:`, `dclogin:` and `mailto:` links
-- Theme presets, Liquid Glass chrome
+### 💬 Messaging and reading
+
+- Chat list with search, pinned chats, drafts, mute controls, archived chats and an unread badge on the title when another profile has new messages
+- Text messages, replies, edits, read receipts, message info and swipe actions
+- Markdown rendering with tables, lists, dividers, code blocks with diff coloring and full-text loading for long messages
+- Ranked emoji reactions with in-place emoji search, group `@mentions` and a pinned messages bar that steps through every pinned message
+- Read messages aloud from the message menu, with a chat playback bar and speed control
+- iOS Share Extension to send files, links and text from other apps, plus paste or drag-and-drop image previews before sending
+
+### 🔒 Privacy and security
+
+- End-to-end encrypted messaging over email on [chatmail](https://chatmail.at) relays
+- **Automatic link cleaner:** strips tracking parameters from pasted links using built-in rules and optional custom filter lists
+- **Image metadata stripping:** removes EXIF and GPS metadata from photos before sending
+- **Hide in App Switcher:** blurs your chats when you leave Digues
+- **Always Relay Calls:** hides your IP address during calls
+- Granular Link Previews controls (send previews, load missing previews) and a toggle between the In-App Browser and your default browser
+- Per-profile **Go Offline** mode and **Power Saving** controls
+
+### 🎨 Appearance and customization
+
+- Light and Dark modes with **Auto-Night Mode**
+- Chat theme presets, custom theme color editor, bubble corner radius and pattern or photo wallpapers
+- Configurable tab bar (optional Contacts tab)
+- 15 app icons on iPhone, including Minai with light and dark variants
+- Dynamic Type scaling and translations in 16 languages
+
+### 🎙️ Media, voice, calls and mini-apps
+
+- Voice messages with waveforms, pause/resume recording and audio trimming before sending
+- Built-in photo editor before sending: crop, rotate, flip, adjustments and markup tools (pen, marker, neon, arrow, blur)
+- Photos, videos and file attachments with a zoomable media viewer and tap-edges-to-browse
+- Voice and video calls
+- Places and live location sharing on a map
+- Sticker packs and embedded Webxdc mini-apps (with minimize support)
+
+### 🔑 Accounts and relays
+
+- Onboarding on a public chatmail relay, or linking as a second device of an existing profile
+- Multiple profiles with quick switching
+- Contacts and QR code invite scanner directly from New Contact
+- Deep links for `openpgp4fpr:`, `dcaccount:`, `dclogin:` and `mailto:`
 
 ## Build and run
 
-Needs Xcode 27 or newer and an iOS 26 simulator or device.
+Needs Xcode 27 or newer, with iOS 26 (simulator or device) or macOS 26 (Apple silicon)
 
 ```sh
 git clone https://github.com/mguellsegarra/digues.git
@@ -50,26 +122,36 @@ cd digues
 open Digues.xcodeproj
 ```
 
-Xcode fetches `chatmail-swift`, which downloads the prebuilt core (`CDeltaChat.xcframework`) from its release.
-Pick the `Digues` scheme and run. To sign for a device, set your own team and bundle identifier.
+Xcode fetches `chatmail-swift`, which downloads the prebuilt core (`CDeltaChat.xcframework`) from its release. Pick the `Digues` scheme for iPhone or `Digues Mac` for macOS, then run. To sign for a physical device, set your own team and bundle identifier
 
-Tests:
+Run the test suites from the command line:
 
 ```sh
-xcodebuild test -project Digues.xcodeproj -scheme Digues -destination 'platform=iOS Simulator,name=iPhone 17'
+# iPhone
+xcodebuild test -project Digues.xcodeproj -scheme Digues \
+  -destination 'platform=iOS Simulator,name=iPhone 17'
+
+# Mac
+xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' \
+  -destination 'platform=macOS,arch=arm64'
 ```
 
-[`scripts/test-peer`](scripts/test-peer) drives a second account from the command line, to test incoming messages
-in the simulator.
+Verify that all user-visible strings are translated in `Shared/Localizable.xcstrings`:
+
+```sh
+python3 scripts/check-strings.py
+```
+
+[`scripts/test-peer`](scripts/test-peer) drives a second account from the command line to test incoming messages in the simulator
 
 ## Credits
 
-Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla). Digues follows
-its features and its core model.
+Made by Marc Güell Segarra in Valls with ❤️ and the help of AI ([ondori.dev](https://ondori.dev/))
 
-The engine underneath is [chatmail core](https://github.com/chatmail/core) by the chatmail and
-[Delta Chat](https://delta.chat) contributors.
+Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla). Digues follows its features and core model
+
+The engine underneath is [chatmail core](https://github.com/chatmail/core) by the chatmail and [Delta Chat](https://delta.chat) contributors
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). The bundled chatmail core is MPL-2.0.
+GPL-3.0, see [LICENSE](LICENSE). The bundled chatmail core is MPL-2.0

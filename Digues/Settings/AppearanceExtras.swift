@@ -16,6 +16,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
     case rainbow = "Rainbow"
     case pixel = "Pixel"
     case neon = "Neon"
+    case minai = "Minai"
 
     var id: Self { self }
     /// What iOS calls the icon; nil is the primary one.
@@ -39,6 +40,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
         case .rainbow: LocalizedStringResource("Rainbow", comment: "App icon name")
         case .pixel: LocalizedStringResource("Pixel", comment: "App icon name")
         case .neon: LocalizedStringResource("Neon", comment: "App icon name")
+        case .minai: LocalizedStringResource("Minai", comment: "App icon name: the mascot, a sprite from Catalan folklore")
         }
     }
 }
