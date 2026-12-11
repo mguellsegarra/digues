@@ -532,6 +532,7 @@ final class AppModel {
         // What the app kept about the profile outside core goes with it.
         screens.forget(accountId: accountId, files: blobs.map { URL(filePath: $0) }, in: defaults)
         ChatListStore.forget(accountId: accountId, in: defaults)
+        ChatFolderStore.forget(accountId: accountId, in: defaults)
         await ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
         // A duplicate of another profile on this device, restored from a backup, takes no key with it.

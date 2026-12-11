@@ -1,3 +1,4 @@
+import Chatmail
 import SwiftUI
 import UIKit
 
@@ -30,8 +31,10 @@ struct ChatListCollection: UIViewControllerRepresentable {
     let rows: [ChatListStore.Row]
     /// A clear first row the search pill rides on.
     let showsSearchBand: Bool
+    var extraTopBandHeight: CGFloat = 0
     let archiveHidden: Bool
     let isEditing: Bool
+    var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     @Binding var selection: Set<String>
     let actions: ChatListRowActions
 
@@ -42,8 +45,8 @@ struct ChatListCollection: UIViewControllerRepresentable {
         controller.environment = context.environment
         controller.onSelectionChange = { selection = $0 }
         controller.update(
-            rows: rows, showsSearchBand: showsSearchBand, archiveHidden: archiveHidden,
-            theme: context.environment.diguesTheme)
+            rows: rows, showsSearchBand: showsSearchBand, extraTopBandHeight: extraTopBandHeight,
+            archiveHidden: archiveHidden, theme: context.environment.diguesTheme, tagsProvider: tagsProvider)
         controller.setEditing(isEditing, selection: selection)
     }
 }
@@ -62,11 +65,16 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var rows: [ChatListStore.Row] = []
     private var rowsById: [String: ChatListStore.Row] = [:]
     private var showsSearchBand = false
+    private var extraTopBandHeight: CGFloat = 0
     private var archiveHidden = false
     private var theme = DiguesTheme.classic
+    private var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
+    private var tagsByRowId: [String: [ChatFolder]] = [:]
     private var hasApplied = false
     /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
     private let pinnedBand = UIView()
+    private var emptyFolderHost: UIHostingController<AnyView>?
+    private var showsEmptyFolderState = false
 
     override func loadView() {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -87,8 +95,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         collectionView.backgroundView?.addSubview(pinnedBand)
         view = collectionView
 
-        let band = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { cell, _, _ in
-            cell.contentConfiguration = UIHostingConfiguration { Color.clear.frame(height: SearchPill.bandHeight) }
+        let band = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
+            let height = SearchPill.bandHeight + (self?.extraTopBandHeight ?? 0)
+            cell.contentConfiguration = UIHostingConfiguration { Color.clear.frame(height: height) }
                 .margins(.all, 0).minSize(width: 0, height: 0)
             cell.backgroundConfiguration = .clear()
             cell.isAccessibilityElement = false
@@ -122,10 +131,11 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
 
     private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
         let theme = theme, archiveHidden = archiveHidden, selfName = actions.selfName
+        let folderTags = row.chat.map { tagsProvider($0) } ?? []
         cell.contentConfiguration = UIHostingConfiguration {
             Group {
                 switch row {
-                case .chat(let item): ChatListRow(item: item, selfName: selfName)
+                case .chat(let item): ChatListRow(item: item, selfName: selfName, folderTags: folderTags)
                 case .archive(let unread, let names): ArchivedChatsRow(unread: unread, names: names, isHidden: archiveHidden)
                 }
             }
@@ -168,16 +178,40 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func update(
-        rows newRows: [ChatListStore.Row], showsSearchBand: Bool, archiveHidden: Bool, theme: DiguesTheme
+        rows newRows: [ChatListStore.Row], showsSearchBand: Bool, extraTopBandHeight: CGFloat = 0,
+        archiveHidden: Bool, showsEmptyFolderState: Bool = false, theme: DiguesTheme,
+        tagsProvider: @escaping (ChatListItem) -> [ChatFolder] = { _ in [] }
     ) {
+        let newTagsByRowId = Dictionary(
+            newRows.compactMap { row -> (String, [ChatFolder])? in
+                guard let chat = row.chat else { return nil }
+                return (row.id, tagsProvider(chat))
+            },
+            uniquingKeysWith: { _, last in last }
+        )
+        let bandChanged = extraTopBandHeight != self.extraTopBandHeight
         let restyle =
             theme != self.theme || archiveHidden != self.archiveHidden || Self.hasPinned(newRows) != Self.hasPinned(rows)
-        guard restyle || newRows != rows || showsSearchBand != self.showsSearchBand || !hasApplied else { return }
-        let changed = Set(newRows.filter { row in rowsById[row.id].map { $0 != row } ?? false }.map(\.id))
+        let tagsChanged = newTagsByRowId != tagsByRowId
+        let emptyChanged = showsEmptyFolderState != self.showsEmptyFolderState
+        guard
+            restyle || tagsChanged || bandChanged || emptyChanged || newRows != rows || showsSearchBand != self.showsSearchBand
+                || !hasApplied
+        else { return }
+        let changed = Set(
+            newRows.filter { row in
+                (rowsById[row.id].map { $0 != row } ?? false) || newTagsByRowId[row.id] != tagsByRowId[row.id]
+            }.map(\.id))
         let removedAbove = removedHeightAboveViewport(keeping: Set(newRows.map(\.id)))
         self.theme = theme
         self.archiveHidden = archiveHidden
         self.showsSearchBand = showsSearchBand
+        self.extraTopBandHeight = extraTopBandHeight
+        self.showsEmptyFolderState = showsEmptyFolderState
+        self.tagsProvider = tagsProvider
+        self.tagsByRowId = newTagsByRowId
+        collectionView.verticalScrollIndicatorInsets.top = showsSearchBand ? SearchPill.bandHeight + extraTopBandHeight : 0
+        updateEmptyFolderView(visible: showsEmptyFolderState && newRows.isEmpty)
         rows = newRows
         rowsById = Dictionary(newRows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
 
@@ -185,8 +219,12 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         snapshot.appendSections([0])
         if showsSearchBand { snapshot.appendItems([.band]) }
         snapshot.appendItems(newRows.map { .row($0.id) })
-        let kept = newRows.map(\.id).filter { dataSource.snapshot().itemIdentifiers.contains(.row($0)) }
-        snapshot.reconfigureItems((restyle ? kept : kept.filter(changed.contains)).map { .row($0) })
+        let existingItems = Set(dataSource.snapshot().itemIdentifiers)
+        var toReconfigure: [Item] = []
+        if bandChanged, showsSearchBand, existingItems.contains(.band) { toReconfigure.append(.band) }
+        let kept = newRows.map(\.id).filter { existingItems.contains(.row($0)) }
+        toReconfigure.append(contentsOf: (restyle ? kept : kept.filter(changed.contains)).map { .row($0) })
+        snapshot.reconfigureItems(toReconfigure)
         // A row leaving above the visible rows would pull them up by its height; keep them still instead.
         let animate = hasApplied && removedAbove == 0 && view.window != nil
         let offset = collectionView.contentOffset.y
@@ -201,6 +239,34 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         hasApplied = true
     }
 
+    private func updateEmptyFolderView(visible: Bool) {
+        if visible {
+            let content = AnyView(
+                ContentUnavailableView(
+                    "No chats in this folder",
+                    systemImage: "folder",
+                    description: Text("Add chats to this folder or change its filters in Chat Folders.")
+                )
+                .environment(\.diguesTheme, theme)
+            )
+            if let host = emptyFolderHost {
+                host.rootView = content
+                host.view.isHidden = false
+            } else {
+                let host = UIHostingController(rootView: content)
+                host.view.backgroundColor = .clear
+                host.view.isUserInteractionEnabled = false
+                addChild(host)
+                collectionView.backgroundView?.addSubview(host.view)
+                host.didMove(toParent: self)
+                host.view.frame = collectionView.bounds
+                emptyFolderHost = host
+            }
+        } else {
+            emptyFolderHost?.view.isHidden = true
+        }
+    }
+
     private func looksPinned(_ row: ChatListStore.Row) -> Bool {
         switch row {
         case .chat(let item): item.isPinned
@@ -212,6 +278,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     // Runs inside the list's update animation too, so the band moves with the rows.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        emptyFolderHost?.view.frame = collectionView.bounds
         padShortList()
         let frames = rows.lazy.filter(looksPinned).compactMap { [self] row in
             dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
@@ -224,23 +291,59 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         // Pinned chats at the top also fill everything above them: the search band, the bars and a pull-down.
         let minY =
             rows.first.map(looksPinned) == true
-            ? min(0, top - collectionView.contentOffset.y) : top - collectionView.contentOffset.y
+            ? min(-collectionView.bounds.height, top - collectionView.contentOffset.y)
+            : top - collectionView.contentOffset.y
         pinnedBand.frame = CGRect(
             x: 0, y: minY, width: collectionView.bounds.width, height: bottom - collectionView.contentOffset.y - minY)
     }
 
-    /// Like a long list, a short one can scroll the search band and a revealed hidden archive out of sight.
+    /// Current vertical scroll offset from the top of content (0 at rest, negative while pulled down).
+    var currentScrollOffset: CGFloat {
+        guard isViewLoaded else { return 0 }
+        return collectionView.contentOffset.y + collectionView.adjustedContentInset.top
+    }
+
+    /// Aligns this page's search-bar collapse state with the active page before a horizontal folder swipe or tap,
+    /// so the search bar and folder bar never jump or collide with rows during transitions.
+    func syncHeaderCollapse(searchHidden: Bool) {
+        guard isViewLoaded, showsSearchBand else { return }
+        collectionView.layoutIfNeeded()
+        padShortList()
+        let inset = collectionView.adjustedContentInset.top
+        let offset = collectionView.contentOffset.y + inset
+        if searchHidden {
+            if offset < SearchPill.bandHeight {
+                collectionView.contentOffset.y = SearchPill.bandHeight - inset
+            }
+        } else {
+            if offset > 0, offset <= SearchPill.bandHeight + 2 {
+                collectionView.contentOffset.y = -inset
+            }
+        }
+    }
+
+    /// Like a long list, a short one can scroll the search band and a revealed hidden archive out of sight,
+    /// without scrolling the first chat row underneath the pinned folder bar.
     private func padShortList() {
         var padding: CGFloat = 0
+        let bottomSafe = collectionView.adjustedContentInset.bottom - collectionView.contentInset.bottom
+        let visible = collectionView.bounds.height - collectionView.adjustedContentInset.top - bottomSafe
         if let first = rows.first(where: { $0.chat != nil || !archiveHidden }),
             let indexPath = dataSource.indexPath(for: .row(first.id)),
             let top = collectionView.layoutAttributesForItem(at: indexPath)?.frame.minY
         {
-            let bottomSafe = collectionView.adjustedContentInset.bottom - collectionView.contentInset.bottom
-            let visible = collectionView.bounds.height - collectionView.adjustedContentInset.top - bottomSafe
-            padding = max(0, top + visible - collectionView.contentSize.height)
+            let scrollableTop = max(0, top - extraTopBandHeight)
+            padding = max(0, scrollableTop + visible - collectionView.contentSize.height)
+        } else if showsSearchBand {
+            // Even an empty folder can hold the search-hidden offset without bouncing back.
+            padding = max(0, SearchPill.bandHeight + visible - collectionView.contentSize.height)
         }
         if collectionView.contentInset.bottom != padding { collectionView.contentInset.bottom = padding }
+        // Only show the vertical scrollbar when the rows themselves overflow the viewport, not when padded for Search.
+        let shouldShowIndicator = padding == 0
+        if collectionView.showsVerticalScrollIndicator != shouldShowIndicator {
+            collectionView.showsVerticalScrollIndicator = shouldShowIndicator
+        }
     }
 
     private static func hasPinned(_ rows: [ChatListStore.Row]) -> Bool { rows.contains { $0.chat?.isPinned == true } }

@@ -118,6 +118,7 @@ private struct MainTabView: View {
     let session: CoreSession
     @State private var chats: ChatListStore
     @State private var contacts: ContactsStore
+    @State private var folders: ChatFolderStore
     @State private var profile: SettingsProfile?
     @State private var keyboard = KeyboardHold()
     @State private var chatRouter: TabRouter
@@ -129,6 +130,8 @@ private struct MainTabView: View {
         let prepared = model.screens.prepared.flatMap { $0.accountId == accountId ? $0 : nil }
         _chats = State(initialValue: prepared?.chats ?? ChatListStore(client: session.client, accountId: accountId))
         _contacts = State(initialValue: prepared?.contacts ?? ContactsStore(client: session.client, accountId: accountId))
+        _folders = State(
+            initialValue: ChatFolderStore(accountId: accountId, profileAddress: prepared?.profile.address))
         _profile = State(initialValue: prepared?.profile)
         _chatRouter = State(initialValue: TabRouter(model: model, appearance: appearance))
     }
@@ -138,7 +141,7 @@ private struct MainTabView: View {
             if let profile = Binding($profile), contacts.isLoaded, chats.isLoaded || chats.error != nil {
                 VStack(spacing: 0) {
                     SystemTabs(
-                        session: session, chats: chats, contacts: contacts, profile: profile,
+                        session: session, chats: chats, contacts: contacts, folders: folders, profile: profile,
                         chatRouter: chatRouter, unread: chats.unread,
                         otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
                     )
@@ -174,10 +177,14 @@ private struct MainTabView: View {
         }
         // The share extension writes to the same profiles from its own process, without events reaching this one.
         .onChange(of: model.scenePhase) { _, phase in
-            if phase == .active { chats.reload() }
+            if phase == .active {
+                chats.reload()
+                folders.syncNow()
+            }
         }
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
+            folders.updateProfileAddress(profile?.address)
         }
     }
 }

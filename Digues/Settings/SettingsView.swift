@@ -9,6 +9,8 @@ struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
     let events: EventDispatcher
+    let chatListStore: ChatListStore
+    let folderStore: ChatFolderStore
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.tabRouter) private var router
@@ -221,6 +223,11 @@ struct SettingsView: View {
                 DataStorageView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(title: "Data and Storage", icon: "chart.pie.fill", color: .green)
+            }
+            TabNavigationLink {
+                ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore)
+            } label: {
+                SettingsRow(title: "Chat Folders", icon: "folder.fill", color: .blue)
             }
         } header: {
             Text("Chats")

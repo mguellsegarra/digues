@@ -1,0 +1,455 @@
+import Chatmail
+import CryptoKit
+import Foundation
+import SwiftUI
+
+/// Per-profile store for Chat Folders, tab ordering, folder tags display, and opt-in iCloud Drive sync.
+@MainActor @Observable
+final class ChatFolderStore {
+    let accountId: Int
+    /// Profile email/relay address used to key the synced file across devices; nil until known.
+    private(set) var profileAddress: String?
+
+    private(set) var folders: [ChatFolder] = []
+    private(set) var tabOrder: [ChatFolderTabId] = [.allChats]
+    var showFolderTags: Bool = false {
+        didSet {
+            guard showFolderTags != oldValue, !suppressSave else { return }
+            persist()
+        }
+    }
+
+    /// Opt-in iCloud Drive synchronization for this profile's folders.
+    var syncWithICloud: Bool {
+        didSet {
+            guard syncWithICloud != oldValue else { return }
+            defaults.set(syncWithICloud, forKey: Self.iCloudSyncKey(accountId))
+            if syncWithICloud {
+                startCloudSync()
+            } else {
+                stopCloudQuery()
+                cloudStatus = .off
+            }
+        }
+    }
+
+    enum CloudStatus: Equatable, Sendable {
+        case off
+        case syncing
+        case synced(Date)
+        case unavailable
+        case failed(String)
+    }
+
+    private(set) var cloudStatus: CloudStatus = .off
+    private(set) var updatedAt: Date = .distantPast
+
+    private let defaults: UserDefaults
+    private let localDirectory: URL
+    private let cloudDirectoryProvider: @Sendable () -> URL?
+    private var suppressSave = false
+    private var syncTask: Task<Void, Never>?
+    private var metadataQuery: NSMetadataQuery?
+    private var queryObserver: NSObjectProtocol?
+
+    init(
+        accountId: Int,
+        profileAddress: String? = nil,
+        defaults: UserDefaults = .standard,
+        localDirectory: URL = ChatFolderStore.defaultLocalDirectory(),
+        cloudDirectoryProvider: @escaping @Sendable () -> URL? = ChatFolderStore.defaultCloudDirectory
+    ) {
+        self.accountId = accountId
+        self.profileAddress = profileAddress
+        self.defaults = defaults
+        self.localDirectory = localDirectory
+        self.cloudDirectoryProvider = cloudDirectoryProvider
+        self.syncWithICloud = defaults.bool(forKey: Self.iCloudSyncKey(accountId))
+        loadLocalSync()
+        if syncWithICloud {
+            startCloudSync()
+        }
+    }
+
+    func updateProfileAddress(_ address: String?) {
+        let cleaned = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard let cleaned, !cleaned.isEmpty, cleaned != profileAddress else { return }
+        profileAddress = cleaned
+        if syncWithICloud {
+            startCloudSync()
+        }
+    }
+
+    static func iCloudSyncKey(_ accountId: Int) -> String { "chatFolders.iCloudSync.\(accountId)" }
+
+    static func forget(accountId: Int, in defaults: UserDefaults, localDirectory: URL = defaultLocalDirectory()) {
+        defaults.removeObject(forKey: iCloudSyncKey(accountId))
+        let file = localDirectory.appendingPathComponent("folders-\(accountId).json")
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    nonisolated static func defaultLocalDirectory() -> URL {
+        let base =
+            (try? FileManager.default.url(
+                for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("ChatFolders", isDirectory: true)
+    }
+
+    nonisolated static func defaultCloudDirectory() -> URL? {
+        FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+            .appendingPathComponent("Documents", isDirectory: true)
+            .appendingPathComponent("ChatFolders", isDirectory: true)
+    }
+
+    // MARK: Derived state
+
+    /// Always includes `.allChats` and every folder in `folders`, with no duplicates or orphans.
+    var orderedTabs: [ChatFolderTabId] {
+        Self.normalizedOrder(tabOrder, folders: folders)
+    }
+
+    var hasFolders: Bool { !folders.isEmpty }
+
+    var availableRecommended: [RecommendedChatFolder] {
+        let used = Set(folders.compactMap(\.presetKey))
+        return RecommendedChatFolder.allCases.filter { !used.contains($0.rawValue) }
+    }
+
+    func folder(id: UUID) -> ChatFolder? {
+        folders.first { $0.id == id }
+    }
+
+    func filteredRows(
+        from rows: [ChatListStore.Row], archivedChats: [ChatListItem] = [], for tab: ChatFolderTabId
+    ) -> [ChatListStore.Row] {
+        switch tab {
+        case .allChats:
+            return rows
+        case .folder(let id):
+            guard let folder = folder(id: id) else { return rows }
+            var matched: [ChatListItem] = []
+            var seen = Set<Int>()
+            for row in rows {
+                guard let chat = row.chat, folder.matches(chat), seen.insert(chat.id).inserted else { continue }
+                matched.append(chat)
+            }
+            for chat in archivedChats where folder.matches(chat) && seen.insert(chat.id).inserted {
+                matched.append(chat)
+            }
+            matched.sort { lhs, rhs in
+                if lhs.isPinned != rhs.isPinned { return lhs.isPinned }
+                return (lhs.lastUpdated ?? 0) > (rhs.lastUpdated ?? 0)
+            }
+            return matched.map { .chat($0) }
+        }
+    }
+
+    func unreadBadge(
+        in rows: [ChatListStore.Row], archivedChats: [ChatListItem] = [], for tab: ChatFolderTabId
+    ) -> (count: Int, hasUnmuted: Bool) {
+        switch tab {
+        case .allChats:
+            return (0, false)
+        case .folder(let id):
+            guard let folder = folder(id: id) else { return (0, false) }
+            var count = 0
+            var hasUnmuted = false
+            var seen = Set<Int>()
+            for row in rows {
+                guard let chat = row.chat, seen.insert(chat.id).inserted, chat.freshMessageCounter > 0, folder.matches(chat)
+                else { continue }
+                count += 1
+                if !chat.isMuted { hasUnmuted = true }
+            }
+            for chat in archivedChats where seen.insert(chat.id).inserted && chat.freshMessageCounter > 0 && folder.matches(chat)
+            {
+                count += 1
+                if !chat.isMuted { hasUnmuted = true }
+            }
+            return (count, hasUnmuted)
+        }
+    }
+
+    /// Matching folders with a tag color assigned, in tab order.
+    func tags(for item: ChatListItem) -> [ChatFolder] {
+        guard showFolderTags else { return [] }
+        return orderedTabs.compactMap { tab -> ChatFolder? in
+            guard case .folder(let id) = tab, let folder = folder(id: id), folder.color != nil, folder.matches(item) else {
+                return nil
+            }
+            return folder
+        }
+    }
+
+    func contains(_ item: ChatListItem, in folderId: UUID) -> Bool {
+        folder(id: folderId)?.matches(item) ?? false
+    }
+
+    // MARK: Mutations
+
+    func create(_ folder: ChatFolder) {
+        folders.append(folder)
+        tabOrder = Self.normalizedOrder(tabOrder + [.folder(folder.id)], folders: folders)
+        persist()
+    }
+
+    func update(_ folder: ChatFolder) {
+        guard let index = folders.firstIndex(where: { $0.id == folder.id }) else {
+            create(folder)
+            return
+        }
+        folders[index] = folder
+        persist()
+    }
+
+    func delete(_ folderId: UUID) {
+        folders.removeAll { $0.id == folderId }
+        tabOrder.removeAll { $0 == .folder(folderId) }
+        tabOrder = Self.normalizedOrder(tabOrder, folders: folders)
+        persist()
+    }
+
+    func addRecommended(_ preset: RecommendedChatFolder) {
+        guard !folders.contains(where: { $0.presetKey == preset.rawValue }) else { return }
+        create(preset.makeFolder())
+    }
+
+    func moveTabs(fromOffsets source: IndexSet, toOffset destination: Int) {
+        var order = orderedTabs
+        order.move(fromOffsets: source, toOffset: destination)
+        tabOrder = Self.normalizedOrder(order, folders: folders)
+        persist()
+    }
+
+    func toggleChat(_ item: ChatListItem, in folderId: UUID) {
+        guard let index = folders.firstIndex(where: { $0.id == folderId }) else { return }
+        if folders[index].matches(item) {
+            folders[index].exclude(item)
+        } else {
+            folders[index].include(item)
+        }
+        persist()
+    }
+
+    func removeChat(_ item: ChatListItem, from folderId: UUID) {
+        guard let index = folders.firstIndex(where: { $0.id == folderId }) else { return }
+        folders[index].exclude(item)
+        persist()
+    }
+
+    // MARK: Snapshot & Local Persistence
+
+    var snapshot: ChatFolderSnapshot {
+        ChatFolderSnapshot(
+            updatedAt: updatedAt,
+            folders: folders,
+            tabOrder: orderedTabs,
+            showFolderTags: showFolderTags
+        )
+    }
+
+    private var localFileURL: URL {
+        localDirectory.appendingPathComponent("folders-\(accountId).json")
+    }
+
+    /// Synchronous first-frame load so the folder bar never flickers on launch.
+    private func loadLocalSync() {
+        guard let data = try? Data(contentsOf: localFileURL),
+            let decoded = try? JSONDecoder().decode(ChatFolderSnapshot.self, from: data)
+        else { return }
+        apply(decoded)
+    }
+
+    private func apply(_ snap: ChatFolderSnapshot) {
+        suppressSave = true
+        defer { suppressSave = false }
+        folders = snap.folders
+        tabOrder = Self.normalizedOrder(snap.tabOrder, folders: snap.folders)
+        showFolderTags = snap.showFolderTags
+        updatedAt = snap.updatedAt
+    }
+
+    private func persist() {
+        updatedAt = Date()
+        let snap = snapshot
+        let url = localFileURL
+        let shouldSync = syncWithICloud
+        let cloudKey = cloudFileName
+        let provider = cloudDirectoryProvider
+        Task {
+            await Self.writeLocal(snap, to: url)
+            if shouldSync, let cloudKey {
+                await pushToCloud(snap, fileName: cloudKey, provider: provider)
+            }
+        }
+    }
+
+    // MARK: Opt-in iCloud Drive Sync
+
+    private var cloudFileName: String? {
+        guard let address = profileAddress, !address.isEmpty else {
+            return "profile-\(accountId).json"
+        }
+        let digest = SHA256.hash(data: Data(address.utf8))
+        let hex = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+        return "profile-\(hex).json"
+    }
+
+    func syncNow() {
+        guard syncWithICloud else { return }
+        startCloudSync()
+    }
+
+    private func startCloudSync() {
+        syncTask?.cancel()
+        guard let fileName = cloudFileName else { return }
+        cloudStatus = .syncing
+        let provider = cloudDirectoryProvider
+        let localSnap = snapshot
+        let localURL = localFileURL
+        syncTask = Task {
+            let outcome = await Self.reconcileWithCloud(
+                local: localSnap, fileName: fileName, provider: provider)
+            guard !Task.isCancelled else { return }
+            switch outcome {
+            case .unavailable:
+                cloudStatus = .unavailable
+            case .pulled(let remote):
+                apply(remote)
+                await Self.writeLocal(remote, to: localURL)
+                cloudStatus = .synced(remote.updatedAt)
+                startCloudQuery()
+            case .pushed(let date):
+                cloudStatus = .synced(date)
+                startCloudQuery()
+            case .failed(let message):
+                cloudStatus = .failed(message)
+            }
+        }
+    }
+
+    private func pushToCloud(
+        _ snap: ChatFolderSnapshot, fileName: String, provider: @escaping @Sendable () -> URL?
+    ) async {
+        let outcome = await Self.writeCloud(snap, fileName: fileName, provider: provider)
+        guard syncWithICloud else { return }
+        switch outcome {
+        case .pushed(let date): cloudStatus = .synced(date)
+        case .unavailable: cloudStatus = .unavailable
+        case .failed(let message): cloudStatus = .failed(message)
+        case .pulled: break
+        }
+    }
+
+    private func startCloudQuery() {
+        guard metadataQuery == nil else { return }
+        let query = NSMetadataQuery()
+        query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        query.predicate = NSPredicate(format: "%K LIKE '*.json'", NSMetadataItemFSNameKey)
+        queryObserver = NotificationCenter.default.addObserver(
+            forName: .NSMetadataQueryDidUpdate, object: query, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.syncNow()
+            }
+        }
+        query.start()
+        metadataQuery = query
+    }
+
+    private func stopCloudQuery() {
+        syncTask?.cancel()
+        syncTask = nil
+        if let queryObserver {
+            NotificationCenter.default.removeObserver(queryObserver)
+            self.queryObserver = nil
+        }
+        metadataQuery?.stop()
+        metadataQuery = nil
+    }
+
+    private enum CloudOutcome: Sendable {
+        case unavailable
+        case pulled(ChatFolderSnapshot)
+        case pushed(Date)
+        case failed(String)
+    }
+
+    @concurrent private static func writeLocal(_ snap: ChatFolderSnapshot, to url: URL) async {
+        do {
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(snap)
+            try data.write(to: url, options: .atomic)
+        } catch {
+            // Local cache write failed; in-memory state stays intact for this session.
+        }
+    }
+
+    @concurrent private static func writeCloud(
+        _ snap: ChatFolderSnapshot, fileName: String, provider: @Sendable () -> URL?
+    ) async -> CloudOutcome {
+        guard let directory = provider() else { return .unavailable }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let target = directory.appendingPathComponent(fileName)
+            let data = try JSONEncoder().encode(snap)
+            var coordinatorError: NSError?
+            var writeError: (any Error)?
+            let coordinator = NSFileCoordinator()
+            coordinator.coordinate(writingItemAt: target, options: .forReplacing, error: &coordinatorError) { url in
+                do { try data.write(to: url, options: .atomic) } catch { writeError = error }
+            }
+            if let error = writeError ?? coordinatorError { return .failed(error.localizedDescription) }
+            return .pushed(snap.updatedAt)
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    @concurrent private static func reconcileWithCloud(
+        local: ChatFolderSnapshot, fileName: String, provider: @Sendable () -> URL?
+    ) async -> CloudOutcome {
+        guard let directory = provider() else { return .unavailable }
+        let target = directory.appendingPathComponent(fileName)
+        var coordinatorError: NSError?
+        var remoteData: Data?
+        let coordinator = NSFileCoordinator()
+        if FileManager.default.fileExists(atPath: target.path) {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: target)
+            coordinator.coordinate(readingItemAt: target, options: [], error: &coordinatorError) { url in
+                remoteData = try? Data(contentsOf: url)
+            }
+        }
+        if let remoteData, let remote = try? JSONDecoder().decode(ChatFolderSnapshot.self, from: remoteData) {
+            // Remote wins if strictly newer, or if local has never been modified.
+            if remote.updatedAt > local.updatedAt || (local.folders.isEmpty && !remote.folders.isEmpty) {
+                return .pulled(remote)
+            }
+        }
+        return await writeCloud(local, fileName: fileName, provider: provider)
+    }
+
+    nonisolated static func normalizedOrder(_ order: [ChatFolderTabId], folders: [ChatFolder]) -> [ChatFolderTabId] {
+        let validIds = Set(folders.map(\.id))
+        var seen = Set<ChatFolderTabId>()
+        var result: [ChatFolderTabId] = []
+        for tab in order {
+            switch tab {
+            case .allChats:
+                if seen.insert(tab).inserted { result.append(tab) }
+            case .folder(let id):
+                if validIds.contains(id), seen.insert(tab).inserted { result.append(tab) }
+            }
+        }
+        if !seen.contains(.allChats) {
+            result.insert(.allChats, at: 0)
+        }
+        for folder in folders {
+            let tab = ChatFolderTabId.folder(folder.id)
+            if seen.insert(tab).inserted { result.append(tab) }
+        }
+        return result
+    }
+}

@@ -6,6 +6,7 @@ struct SystemTabs: UIViewControllerRepresentable {
     let session: CoreSession
     let chats: ChatListStore
     let contacts: ContactsStore
+    let folders: ChatFolderStore
     @Binding var profile: SettingsProfile
     let chatRouter: TabRouter
     let unread: Int
@@ -23,10 +24,12 @@ struct SystemTabs: UIViewControllerRepresentable {
             root: ContactsView(session: session, store: contacts))
         let messages = tab(
             String(localized: "Chats"), image: "TabChats", router: chatRouter,
-            root: ChatListView(session: session, store: chats, contacts: contacts))
+            root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
-            root: SettingsView(client: session.client, accountId: chats.accountId, events: session.events, profile: $profile))
+            root: SettingsView(
+                client: session.client, accountId: chats.accountId, events: session.events,
+                chatListStore: chats, folderStore: folders, profile: $profile))
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
             emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))

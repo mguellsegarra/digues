@@ -56,6 +56,15 @@ final class ChatListStore {
     private let reloader = Coalescer()
     /// Newest archived chats, for the Archived Chats row and its long-press preview.
     private(set) var archivedTop: [ChatListItem] = []
+    /// All archived chats for the active profile, so custom folders can show archived chats when not excluded.
+    private(set) var archivedChats: [ChatListItem] = []
+
+    /// All chats (active + archived), used by custom folders and the folder chat picker.
+    var allChatsIncludingArchived: [ChatListItem] {
+        let active = rows.compactMap(\.chat)
+        let activeIds = Set(active.map(\.id))
+        return active + archivedChats.filter { !activeIds.contains($0.id) }
+    }
     /// Bumped by each local edit of `rows`; a load that started before it is stale and dropped.
     private var edits = 0
     /// Chats a running archive or delete is taking out; loads leave them out until core is done with all of them.
@@ -151,13 +160,15 @@ final class ChatListStore {
             let items = try await client.request(
                 "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
             var archiveRow: Row?
+            var allArchived: [ChatListItem] = []
             var top: [ChatListItem] = []
             var chats: [Row] = []
             for id in entries {
                 switch items[id]?.entry {
                 case .chat(let item): if !leaving.contains(item.id) { chats.append(.chat(item)) }
                 case .archiveLink(let unread):
-                    top = try await archivedItems()
+                    allArchived = try await archivedItems()
+                    top = Array(allArchived.prefix(4))
                     archiveRow = .archive(unread: unread, names: top.map(\.name))
                 case .error, nil: break
                 }
@@ -166,6 +177,7 @@ final class ChatListStore {
             if !leaving.isEmpty, case .archive? = rows.first {
                 archiveRow = rows.first
                 top = archivedTop
+                allArchived = archivedChats
             }
             chats = await namingPlaces(in: chats)
             // Core appends the archive link; it goes on top of the list.
@@ -173,6 +185,7 @@ final class ChatListStore {
             guard edit == edits else { return }
             directContacts = items.compactMapValues(\.contactId)
             archivedTop = top
+            archivedChats = allArchived
             unread = Self.unread(chats)
             if newRows != rows {
                 withAnimation(isLoaded ? DiguesMotion.standardSpring : nil) { rows = newRows }
@@ -211,18 +224,25 @@ final class ChatListStore {
 
     private func archivedItems() async throws -> [ChatListItem] {
         let ids = try await client.getChatlistEntries(accountId: accountId, listFlags: 0x01)
-        let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: Array(ids.prefix(4)))
-        return ids.prefix(4).compactMap { if case .chat(let item) = items[$0] { item } else { nil } }
+        guard !ids.isEmpty else { return [] }
+        let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: ids)
+        return ids.compactMap { if case .chat(let item) = items[$0] { item } else { nil } }
     }
 
     /// Takes a chat out of the list at once, so a full swipe doesn't snap the row back while core works.
     private func remove(_ chatId: Int, archiving: Bool) {
-        guard rows.contains(where: { $0.chat?.id == chatId }) else { return }
+        guard let existing = rows.lazy.compactMap(\.chat).first(where: { $0.id == chatId }) else { return }
         edits += 1
         let (newRows, top) = Self.removing(
             chatId, from: rows, archivedTop: archivedTop,
             archiving: archiving)
         archivedTop = top
+        if archiving, let archivedItem = Self.patched(existing, ["isArchived": true]) {
+            archivedChats.removeAll { $0.id == chatId }
+            archivedChats.insert(archivedItem, at: 0)
+        } else if !archiving {
+            archivedChats.removeAll { $0.id == chatId }
+        }
         withAnimation(DiguesMotion.standardSpring) { rows = newRows }
         unread = Self.unread(newRows)
     }

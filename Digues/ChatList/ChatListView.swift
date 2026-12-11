@@ -13,6 +13,7 @@ struct ChatListView: View {
     let session: CoreSession
     let store: ChatListStore
     let contacts: ContactsStore
+    let folderStore: ChatFolderStore
     @Environment(AppModel.self) private var model
     @Environment(\.tabRouter) private var router
     @State private var editMode = EditMode.inactive
@@ -28,10 +29,11 @@ struct ChatListView: View {
     @State private var menuAvatars: [Int: UIImage] = [:]
     @Environment(\.diguesTheme) private var theme
 
-    init(session: CoreSession, store: ChatListStore, contacts: ContactsStore) {
+    init(session: CoreSession, store: ChatListStore, contacts: ContactsStore, folderStore: ChatFolderStore) {
         self.session = session
         self.store = store
         self.contacts = contacts
+        self.folderStore = folderStore
         _search = State(initialValue: ChatListSearch(client: store.client, accountId: store.accountId))
     }
 
@@ -40,7 +42,8 @@ struct ChatListView: View {
     var body: some View {
         ChatListContent(
             store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
-            searchActive: $searchActive, search: search, selfName: model.profiles.name(of: store.accountId), open: open
+            searchActive: $searchActive, search: search, folderStore: folderStore,
+            selfName: model.profiles.name(of: store.accountId), open: open
         )
         .environment(\.editMode, $editMode)
         .navigationTitle("Chats")
@@ -350,6 +353,8 @@ struct ChatListContent: View {
     /// Non-nil shows the search band above the rows.
     var searchActive: Binding<Bool>? = nil
     var search: ChatListSearch? = nil
+    /// Non-nil enables the folder tab bar, horizontal paging, folder tags, and folder context actions.
+    var folderStore: ChatFolderStore? = nil
     /// The profile's own name for `/me` previews; core calls the self contact "Me".
     var selfName: String? = nil
     let open: (ChatListRoute) -> Void
@@ -367,11 +372,14 @@ struct ChatListContent: View {
     @State private var toast: ArchiveToast?
     @State private var toastDismissal: Task<Void, Never>?
     @State private var pendingBlock: ChatListItem?
+    @State private var pager = ChatFolderPagerState()
+    @State private var editingFolder: ChatFolder?
 
     private static let archiveRevealPull: CGFloat = 60
 
     /// A hidden archive is left out of the rows until a pull reveals it.
     private var archiveCollapsed: Bool { store.archiveHidden && !archiveRevealed }
+    private var showsFolderBar: Bool { folderStore?.hasFolders == true && !store.archived }
 
     var body: some View {
         ZStack {
@@ -404,6 +412,12 @@ struct ChatListContent: View {
         .overlay(alignment: .top) {
             if let searchActive, let search { searchBand(searchActive, search: search) }
         }
+        .overlay(alignment: .top) {
+            if let folderStore, showsFolderBar, searchActive?.wrappedValue != true {
+                folderBarOverlay(folderStore)
+                    .transition(.opacity)
+            }
+        }
         .overlay(alignment: .bottom) {
             if searchActive?.wrappedValue != true, let toast {
                 ArchiveToastView(toast: toast)
@@ -412,6 +426,38 @@ struct ChatListContent: View {
         }
         .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
+        .onChange(of: folderStore?.orderedTabs ?? []) { _, tabs in
+            pager.syncSelection(tabs: tabs)
+        }
+        .sheet(item: $editingFolder) { folder in
+            if let folderStore {
+                ChatFolderEditorSheet(folderStore: folderStore, chatListStore: store, editing: folder)
+            }
+        }
+    }
+
+    private func folderBarOverlay(_ folderStore: ChatFolderStore) -> some View {
+        let tabs = folderStore.orderedTabs
+        let yOffset = max(ChatFolderTabBar.pinnedTopInset, SearchPill.bandHeight - scrollOffset + 7)
+        return ChatFolderTabBar(
+            tabs: tabs,
+            folderStore: folderStore,
+            rows: store.rows,
+            archivedChats: store.archivedChats,
+            pager: pager,
+            onEditFolder: { editingFolder = $0 },
+            onReorderFolders: {
+                router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: store, startEditing: true))
+            },
+            onDeleteFolder: { folder in
+                withAnimation(DiguesMotion.standardSpring) {
+                    folderStore.delete(folder.id)
+                }
+            }
+        )
+        .offset(y: yOffset)
+        .opacity(editMode?.wrappedValue.isEditing == true ? 0.5 : 1)
+        .allowsHitTesting(editMode?.wrappedValue.isEditing != true)
     }
 
     private func searchBand(_ active: Binding<Bool>, search: ChatListSearch) -> some View {
@@ -432,12 +478,40 @@ struct ChatListContent: View {
     }
 
     private var list: some View {
-        let rows = archiveCollapsed ? store.rows.filter { $0.chat != nil } : store.rows
-        return ChatListCollection(
-            rows: rows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
-            isEditing: editMode?.wrappedValue.isEditing == true, selection: $selection, actions: rowActions
-        )
+        let baseRows = archiveCollapsed ? store.rows.filter { $0.chat != nil } : store.rows
+        let tagsProvider: (ChatListItem) -> [ChatFolder] = { item in
+            folderStore?.tags(for: item) ?? []
+        }
+        return Group {
+            if let folderStore, showsFolderBar {
+                ChatFolderPager(
+                    tabs: folderStore.orderedTabs,
+                    rowsForTab: { tab in
+                        folderStore.filteredRows(from: baseRows, archivedChats: store.archivedChats, for: tab)
+                    },
+                    showsSearchBand: searchActive != nil,
+                    extraTopBandHeight: ChatFolderTabBar.bandHeight,
+                    archiveHidden: store.archiveHidden,
+                    isEditing: editMode?.wrappedValue.isEditing == true,
+                    tagsProvider: tagsProvider,
+                    selection: $selection,
+                    pager: pager,
+                    actionsForTab: { tab in rowActions(for: tab) },
+                    onActiveScrollOffset: { offset, dragging in
+                        scrollOffset = offset
+                        updateArchiveReveal(offset: offset, dragging: dragging)
+                    }
+                )
+            } else {
+                ChatListCollection(
+                    rows: baseRows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
+                    isEditing: editMode?.wrappedValue.isEditing == true, tagsProvider: tagsProvider,
+                    selection: $selection, actions: rowActions(for: .allChats)
+                )
+            }
+        }
         .ignoresSafeArea(.container, edges: .vertical)
+        .scrollEdgeEffectHidden(true, for: .top)
         .background(theme.chatList.background)
         .overlay {
             if !store.isLoaded, store.error != nil {
@@ -446,7 +520,7 @@ struct ChatListContent: View {
                 } actions: {
                     Button("Retry") { store.reload() }
                 }
-            } else if store.isLoaded, rows.isEmpty {
+            } else if store.isLoaded, baseRows.isEmpty, !showsFolderBar || pager.selectedTab == .allChats {
                 if store.archived {
                     ContentUnavailableView("No archived chats", systemImage: "archivebox")
                 } else {
@@ -508,7 +582,7 @@ struct ChatListContent: View {
         }
     }
 
-    private var rowActions: ChatListRowActions {
+    private func rowActions(for tab: ChatFolderTabId) -> ChatListRowActions {
         ChatListRowActions(
             selfName: selfName,
             open: { row in
@@ -534,7 +608,7 @@ struct ChatListContent: View {
             },
             menu: { row in
                 switch row {
-                case .chat(let item): rowMenu(item)
+                case .chat(let item): rowMenu(item, activeTab: tab)
                 case .archive(let unread, _): archiveMenu(unread: unread)
                 }
             },
@@ -577,9 +651,48 @@ struct ChatListContent: View {
     }
 
     /// Long-press: the chat's latest messages over a menu; tapping the preview opens the chat.
-    private func rowMenu(_ item: ChatListItem) -> RowContextMenu {
+    private func rowMenu(_ item: ChatListItem, activeTab: ChatFolderTabId) -> RowContextMenu {
         let unread = item.freshMessageCounter > 0
         let store = store, session = session, open = open, pendingDelete = $pendingDelete, pendingBlock = $pendingBlock
+        let folderStore = folderStore
+        let folderElements: [UIMenuElement]
+        if let folderStore, folderStore.hasFolders, !store.archived {
+            switch activeTab {
+            case .allChats:
+                let folderActions = folderStore.orderedTabs.compactMap { tab -> UIAction? in
+                    guard case .folder(let id) = tab, let folder = folderStore.folder(id: id) else { return nil }
+                    let included = folder.matches(item)
+                    return UIAction(
+                        title: folder.title,
+                        image: UIImage(systemName: "folder"),
+                        state: included ? .on : .off
+                    ) { _ in
+                        folderStore.toggleChat(item, in: id)
+                    }
+                }
+                folderElements =
+                    folderActions.isEmpty
+                    ? []
+                    : [
+                        UIMenu(
+                            title: String(localized: "Add to Folder"),
+                            image: UIImage(systemName: "folder.badge.plus"),
+                            children: folderActions
+                        )
+                    ]
+            case .folder(let folderId):
+                folderElements = [
+                    UIAction(
+                        title: String(localized: "Remove from Folder"),
+                        image: UIImage(systemName: "folder.badge.minus")
+                    ) { _ in
+                        folderStore.removeChat(item, from: folderId)
+                    }
+                ]
+            }
+        } else {
+            folderElements = []
+        }
         let request: [UIMenuElement] =
             item.isContactRequest
             ? [
@@ -593,7 +706,7 @@ struct ChatListContent: View {
         return RowContextMenu(
             menu: {
                 UIMenu(
-                    children: request + [
+                    children: folderElements + request + [
                         UIAction(
                             title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
                             image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
@@ -802,6 +915,7 @@ struct ChatListRow: View {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     let item: ChatListItem
     var selfName: String? = nil
+    var folderTags: [ChatFolder] = []
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -876,20 +990,70 @@ struct ChatListRow: View {
         // A draft, or a group's sender, gets a line of its own above a one-line message; a 1:1 chat shows the text bare.
         let header =
             action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group" || item.chatType == "Mailinglist")
+        let hasTags = !folderTags.isEmpty
         if let action {
-            Text(action).italic().foregroundStyle(theme.chatList.previewText)
-                .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(action).italic().foregroundStyle(theme.chatList.previewText)
+                    .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(hasTags ? 1 : 2)
+                if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+            }
         } else if header {
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.summaryText1)
-                    .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
-                Text(previewText).foregroundStyle(theme.chatList.previewText)
+                if !hasTags {
+                    Text(item.summaryText1)
+                        .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
+                }
+                Text(hasTags ? "\(item.summaryText1): \(previewText)" : previewText)
+                    .foregroundStyle(theme.chatList.previewText)
+                if hasTags { ChatFolderTagsStrip(tags: folderTags) }
             }
             .font(DiguesTypography.chatListPreview)
             .lineLimit(1)
         } else {
-            Text(previewText).foregroundStyle(theme.chatList.previewText)
-                .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(2)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(previewText).foregroundStyle(theme.chatList.previewText)
+                    .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(hasTags ? 1 : 2)
+                if hasTags { ChatFolderTagsStrip(tags: folderTags) }
+            }
+        }
+    }
+}
+
+/// Up to three colored uppercase folder tag pills plus a `+N` overflow badge on a chat list row.
+private struct ChatFolderTagsStrip: View {
+    let tags: [ChatFolder]
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        let visible = Array(tags.prefix(3))
+        let overflow = max(0, tags.count - visible.count)
+        HStack(spacing: 5) {
+            ForEach(visible) { folder in
+                if let color = folder.color {
+                    Text(folder.title.uppercased())
+                        .font(DiguesFont(size: 11, weight: .semibold))
+                        .foregroundStyle(color.color(isDark: theme.isDark))
+                        .lineLimit(1)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(
+                            color.tagBackground(isDark: theme.isDark),
+                            in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                        )
+                }
+            }
+            if overflow > 0 {
+                Text("+\(overflow)")
+                    .font(DiguesFont(size: 11, weight: .semibold))
+                    .foregroundStyle(theme.chatList.timestampText)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .padding(.vertical, 2)
+                    .background(
+                        theme.chatList.timestampText.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    )
+            }
         }
     }
 }
