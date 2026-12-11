@@ -9,6 +9,7 @@ struct PrivacySettingsView: View {
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     @AppStorage(PastedLinkCleaner.preferenceKey) private var cleanPastedLinks = false
+    @AppStorage(PastedLinkCleaner.receivedKey) private var cleanReceivedLinks = false
     @AppStorage(CallConnection.relayOnlyKey) private var relayCalls = false
     @AppStorage(PrivacyCover.key) private var hidesInAppSwitcher = false
     @AppStorage(SystemActions.inAppBrowserKey) private var opensLinksInApp = true
@@ -65,10 +66,14 @@ struct PrivacySettingsView: View {
             .onChange(of: linkPreviewsEnabled) { _, on in if !on { LinkPreviewStore.cancelAll() } }
             Section {
                 Toggle(isOn: $cleanPastedLinks.animation()) {
-                    SettingsRowText("Remove Tracking", detail: "Cleans links when you paste them")
+                    SettingsRowText("Pasted Links", detail: "Cleans links when you paste them")
                 }
                 .tint(theme.list.switchOn)
-                if cleanPastedLinks {
+                Toggle(isOn: $cleanReceivedLinks.animation()) {
+                    SettingsRowText("Received Links", detail: "Cleans links in messages you receive")
+                }
+                .tint(theme.list.switchOn)
+                if cleanPastedLinks || cleanReceivedLinks {
                     Button {
                         filterURL = TrackingFilterStore.shared.address
                         editingFilter = true
@@ -79,7 +84,9 @@ struct PrivacySettingsView: View {
                     if let filterError { Text(filterError).foregroundStyle(.secondary) }
                 }
             } header: {
-                Text("Pasted Links")
+                Text("Remove Tracking")
+            } footer: {
+                Text("Received messages are cleaned on this device only. The original stays in the message menu")
             }
             Section {
                 Toggle(isOn: $opensLinksInApp.animation()) {
@@ -121,7 +128,7 @@ struct PrivacySettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
     }
 
-    /// Which rules clean pasted links; the spinner takes the value's place while a list downloads.
+    /// Which rules clean pasted and received links; the spinner takes the value's place while a list downloads.
     private var filterListRow: some View {
         HStack {
             Text("Filter List").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)

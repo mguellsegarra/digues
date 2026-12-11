@@ -125,6 +125,13 @@ final class HistoryMessageMenu: UIViewController {
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
+        if PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
+            != nil
+        {
+            addRow(String(localized: "Show Original"), icon: "shield.lefthalf.filled") { [actions, message] in
+                actions.showOriginal(message)
+            }
+        }
         if MessageSpeech.shared.isReading(message, accountId: actions.accountId) {
             addRow(String(localized: "Stop Speaking"), icon: "speaker.slash") { MessageSpeech.shared.stop() }
         } else if !MessageSpeech.spokenText(message.text).isEmpty {

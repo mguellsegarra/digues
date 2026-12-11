@@ -56,6 +56,7 @@ private struct ChatScreenContent: View {
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
+    @State private var showingOriginal: ChatMessage?
     @State private var addingSticker: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
@@ -218,6 +219,7 @@ private struct ChatScreenContent: View {
                 Task { await store.forward([message.id], to: chatId, in: accountId) }
             }
         }
+        .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
         .quickLookPreview($quickLookURL)
         .onChange(of: theme, initial: true) { bindActions() }
         .onChange(of: presentsList) { _, visible in animateResultList(visible) }
@@ -386,7 +388,14 @@ private struct ChatScreenContent: View {
         actions.forward = {
             UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
         }
-        actions.copy = { MessageMarkup.copy($0.text) }
+        actions.copy = { message in
+            let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
+            MessageMarkup.copy(PastedLinkCleaner.cleanedReceived(message, enabled: cleans) ?? message.text)
+        }
+        let showingOriginal = $showingOriginal
+        actions.showOriginal = {
+            UIApplication.shared.dismissKeyboard(); showingOriginal.wrappedValue = $0
+        }
         actions.deleteForMe = { [weak store] message in Task { await store?.delete([message.id], forAll: false) } }
         actions.deleteForAll = { [weak store] message in Task { await store?.delete([message.id], forAll: true) } }
         // The viewer grows out of the bubble itself, so the cover must not slide up.
@@ -869,7 +878,8 @@ private struct ChatPinnedBar: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        let summary = message.pinnedSummary
+        let cleans = !message.isOutgoing && UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
+        let summary = PastedLinkCleaner.cleanedShown(message.pinnedSummary, enabled: cleans) ?? message.pinnedSummary
         Button(action: onTap) {
             HStack(spacing: 10) {
                 Capsule().fill(theme.accent).frame(width: 2.5, height: 30)

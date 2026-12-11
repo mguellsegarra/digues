@@ -7,13 +7,16 @@ extension ChatStore {
     /// Link previews come from the network and can't be waited for; they only start loading here.
     static func prepareMedia(_ messages: some Sequence<ChatMessage>) async {
         var links: [URL] = []
+        let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
         await withTaskGroup(of: Void.self) { group in
             var running = 0
             for message in messages {
                 guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
                     // Only plain text rows get a card; a picture still downloading doesn't.
                     if LinkPreviewStore.isEnabled, message.viewType == "Text", !message.text.isEmpty,
-                        let url = MessageLinks.firstWebURL(in: message.text), !LinkPreviewStore.isWarm(url)
+                        let url = MessageLinks.firstWebURL(
+                            in: PastedLinkCleaner.cleanedReceived(message, enabled: cleans) ?? message.text),
+                        !LinkPreviewStore.isWarm(url)
                     {
                         links.append(url)
                     }

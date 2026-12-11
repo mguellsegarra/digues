@@ -135,10 +135,12 @@ final class PeerInfoStore {
                 if case .message(let message) = found[$0] { message } else { nil }
             }
             if pane == .links {
+                let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
                 links = messages.flatMap { message in
-                    MessageLinks.webURLs(in: message.text).enumerated().map {
-                        (id: "\(message.id)-\($0.offset)", url: $0.element)
-                    }
+                    MessageLinks.webURLs(in: PastedLinkCleaner.cleanedReceived(message, enabled: cleans) ?? message.text)
+                        .enumerated().map {
+                            (id: "\(message.id)-\($0.offset)", url: $0.element)
+                        }
                 }
             } else {
                 if pane == .media { await ChatStore.prepareMedia(messages.prefix(Self.preparedThumbnails)) }

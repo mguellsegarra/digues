@@ -19,7 +19,12 @@ struct MessageRow: View {
     @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.chatActions) private var actions
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
+    @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     @State private var linkPreview: LinkPreview?
+
+    private var cleanedText: String? { PastedLinkCleaner.cleanedReceived(message, enabled: cleansReceivedLinks) }
+    /// The text as drawn: received links without tracking when that setting is on.
+    private var shownText: String { cleanedText ?? message.text }
 
     private var direction: BubbleDirection { message.isOutgoing ? .outgoing : .incoming }
     private var kind: BubbleContentKind { BubbleContentKind(message) }
@@ -212,7 +217,7 @@ struct MessageRow: View {
     }
 
     private var fileFooterInsets: EdgeInsets {
-        guard !message.text.isEmpty else { return EdgeInsets(top: 5, leading: 3, bottom: 0, trailing: 0) }
+        guard !shownText.isEmpty else { return EdgeInsets(top: 5, leading: 3, bottom: 0, trailing: 0) }
         let gap: CGFloat = message.viewType == "Audio" ? 5 : 12
         return EdgeInsets(top: gap + hairline, leading: textSideInset - 9, bottom: 0, trailing: textSideInset - 12)
     }
@@ -227,7 +232,7 @@ struct MessageRow: View {
 
     /// What follows `/me ` in a plain text message; such a message is drawn as a centred action pill.
     private var action: String? {
-        message.viewType == "Text" && quote == nil ? MessageMarkup.meAction(message.text) : nil
+        message.viewType == "Text" && quote == nil ? MessageMarkup.meAction(shownText) : nil
     }
 
     /// Core calls the self contact "Me"; an action reads with the profile's own name.
@@ -242,7 +247,7 @@ struct MessageRow: View {
         case .emoji:
             // Large emoji, no bubble, the date pill under it.
             VStack(alignment: .trailing, spacing: 2) {
-                let emoji = message.text.filter { !$0.isWhitespace }
+                let emoji = shownText.filter { !$0.isWhitespace }
                 AttributedString(emoji).markingSearch(searchQuery)
                     .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                     .font(DiguesTypography.standaloneEmoji)
@@ -256,12 +261,12 @@ struct MessageRow: View {
                 maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
                 clip: mediaClip,
                 showsHeader: hasHeader,
-                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
+                showsFooter: !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
                 status: status
             ) {
                 header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
             } footer: {
-                bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
+                bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
             }
             .padding(DiguesMetrics.Bubble.mediaInset)
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
@@ -272,12 +277,12 @@ struct MessageRow: View {
                 maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
                 clip: mediaClip,
                 showsHeader: hasHeader,
-                showsFooter: !message.text.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
+                showsFooter: !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
                 status: status
             ) {
                 header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
             } footer: {
-                bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
+                bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
             }
             .padding(DiguesMetrics.Bubble.mediaInset)
             // Keep media out of the tail gutter that BubbleShape reserves on the tail side.
@@ -295,29 +300,29 @@ struct MessageRow: View {
                         .fillsBubbleColumn()
                 }
                 if message.viewType == "Webxdc" {
-                    WebxdcBubbleRow(message: message, showsMeta: message.text.isEmpty && reactions.isEmpty) { meta }
+                    WebxdcBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
                         .fillsBubbleColumn()
                 } else {
                     FileBubbleRow(message: message) {
-                        if message.text.isEmpty && reactions.isEmpty { meta }
+                        if shownText.isEmpty && reactions.isEmpty { meta }
                     }
                     .fillsBubbleColumn()
                 }
-                if !message.text.isEmpty || !reactions.isEmpty {
-                    bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
+                if !shownText.isEmpty || !reactions.isEmpty {
+                    bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
                         .padding(fileFooterInsets)
                         .fillsBubbleColumn()
                 }
             }
             .padding(
                 EdgeInsets(
-                    top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
+                    top: 15, leading: 9, bottom: shownText.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
                     trailing: 12)
             )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
             .background(BubbleBackground(direction: direction, position: position))
         case .location:
-            let caption = message.isLiveLocationStart || message.text.isEmpty ? nil : message.text
+            let caption = message.isLiveLocationStart || shownText.isEmpty ? nil : shownText
             LocationBubbleContent(
                 message: message,
                 width: min(270, maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion),
@@ -344,15 +349,15 @@ struct MessageRow: View {
                     header.padding(.top, headerTop - 15).padding(.bottom, quote != nil ? 15 : 10).fillsBubbleColumn()
                 }
                 VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
-                if !message.text.isEmpty || !reactions.isEmpty {
-                    bodyAndFooter(text: message.text.isEmpty ? nil : message.text)
-                        .padding(message.text.isEmpty ? EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0) : fileFooterInsets)
+                if !shownText.isEmpty || !reactions.isEmpty {
+                    bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
+                        .padding(shownText.isEmpty ? EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0) : fileFooterInsets)
                         .fillsBubbleColumn()
                 }
             }
             .padding(
                 EdgeInsets(
-                    top: 15, leading: 9, bottom: message.text.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
+                    top: 15, leading: 9, bottom: shownText.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
                     trailing: 12)
             )
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
@@ -483,8 +488,8 @@ struct MessageRow: View {
     // MARK: Link preview
 
     private var previewURL: URL? {
-        linkPreviewsEnabled && message.viewType == "Text" && !message.text.isEmpty && !actions.hidesLinkPreview(message)
-            ? MessageLinks.firstWebURL(in: message.text) : nil
+        linkPreviewsEnabled && message.viewType == "Text" && !shownText.isEmpty && !actions.hidesLinkPreview(message)
+            ? MessageLinks.firstWebURL(in: shownText) : nil
     }
 
     /// The loaded preview, or the cached one so the sizing pass and the first frame already include it.
@@ -496,11 +501,12 @@ struct MessageRow: View {
 
     private var meta: some View {
         BubbleTimestampView(
-            date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status)
+            date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status,
+            isCleaned: cleanedText != nil)
     }
 
     private var bodyText: String {
-        message.text.isEmpty ? (message.fileName ?? "") : message.text
+        shownText.isEmpty ? (message.fileName ?? "") : shownText
     }
 
     /// Media corners: bubble corner minus 1 (15 / 7 by default), square where the media meets a header or caption,
@@ -509,7 +515,7 @@ struct MessageRow: View {
         let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition, mainRadius: cornerRadius)
         func corner(_ radius: CGFloat) -> CGFloat { radius - 1 }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
-        let bottomOpen = message.text.isEmpty && (reactions.isEmpty || reactionsOutsideBubble)
+        let bottomOpen = shownText.isEmpty && (reactions.isEmpty || reactionsOutsideBubble)
         let radii = RectangleCornerRadii(
             topLeading: top(r.topLeft),
             bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,

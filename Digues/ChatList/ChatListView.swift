@@ -799,6 +799,7 @@ extension ChatListItem {
 }
 
 struct ChatListRow: View {
+    @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     let item: ChatListItem
     var selfName: String? = nil
     @Environment(\.diguesTheme) private var theme
@@ -858,7 +859,12 @@ struct ChatListRow: View {
         .animation(DiguesMotion.standardSpring, value: item.freshMessageCounter)
     }
 
-    private var previewText: String { MessageMarkup.summaryPreview(item.summaryText2) }
+    private var previewText: String {
+        let received = !(20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
+        let cleans = received && cleansReceivedLinks
+        return MessageMarkup.summaryPreview(
+            PastedLinkCleaner.cleanedShown(item.summaryText2, enabled: cleans) ?? item.summaryText2)
+    }
 
     @ViewBuilder private var preview: some View {
         // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.

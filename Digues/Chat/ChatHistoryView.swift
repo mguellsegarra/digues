@@ -31,6 +31,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     /// The scroll-to-newest button was tapped.
     var onShowNewest: () -> Void = {}
     @AppStorage(MediaPreferences.largeEmoji) private var showsLargeEmoji = true
+    @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
 
@@ -45,6 +46,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
         controller.showsLargeEmoji = showsLargeEmoji
+        controller.cleansReceivedLinks = cleansReceivedLinks
+        controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
         controller.appOpenURL = context.environment.openURL
@@ -104,6 +107,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+    }
+    /// Cleaned received text changes the rows' text and height.
+    var cleansReceivedLinks = false {
+        didSet { if cleansReceivedLinks != oldValue { refreshPresentation = true } }
+    }
+    var filterRevision = 0 {
+        didSet { if filterRevision != oldValue { refreshPresentation = true } }
     }
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }

@@ -1,7 +1,92 @@
+import Chatmail
 import Foundation
 
 enum PastedLinkCleaner {
     static let preferenceKey = "cleanPastedLinks"
+    static let receivedKey = "cleanReceivedLinks"
+
+    /// Received text with tracking removed, or nil when nothing changes. Only the display changes; core keeps the original.
+    @MainActor static func cleanedReceived(_ message: ChatMessage, enabled: Bool) -> String? {
+        message.isOutgoing || message.isInfo ? nil : cleanedShown(message.text, enabled: enabled)
+    }
+
+    /// Received text for display (quotes, previews) without tracking, or nil when nothing changes. Code stays as sent.
+    @MainActor static func cleanedShown(_ text: String, enabled: Bool) -> String? {
+        guard enabled, text.contains("://"), text.contains("?") || text.contains("/ref=") else { return nil }
+        // A row reads this many times per pass; a new filter list empties the cache.
+        let key = text
+        if let cached = receivedCache[key] { return cached }
+        let cleaned = clean(text, filter: TrackingFilterStore.shared.filter, skipping: codeRanges(text))
+        let result = cleaned == text ? nil : cleaned
+        if receivedCache.count > 500 { receivedCache.removeAll() }
+        receivedCache.updateValue(result, forKey: key)
+        return result
+    }
+
+    @MainActor private static var receivedCache: [String: String?] = [:]
+
+    /// A refreshed list may clean differently, even at the same address.
+    @MainActor static func forgetReceived() { receivedCache.removeAll() }
+
+    /// Parts of `original`'s links that cleaning removes, for highlighting: whole `?name=value` / `&name=value` items.
+    /// A link that changed otherwise (an unwrapped redirect, a cut path) is marked whole.
+    static func removedRanges(in original: String, filter: TrackingFilter? = nil) -> [Range<String.Index>] {
+        let code = codeRanges(original)
+        return MessageLinks.matches(in: original).flatMap { match -> [Range<String.Index>] in
+            guard !code.contains(where: { NSIntersectionRange($0, match.range).length > 0 }),
+                let range = Range(match.range, in: original)
+            else { return [] }
+            let link = original[range]
+            let cleaned = clean(String(link), filter: filter)
+            guard cleaned != link else { return [] }
+            let kept = parts(cleaned[...])
+            var next = 0
+            var removed: [Range<String.Index>] = []
+            for part in parts(link) {
+                // The first kept item takes over the `?` of a removed one, so compare without the separator.
+                if next < kept.count,
+                    part.dropFirst(part.first == "?" || part.first == "&" ? 1 : 0)
+                        == kept[next].dropFirst(kept[next].first == "?" || kept[next].first == "&" ? 1 : 0)
+                {
+                    next += 1
+                } else {
+                    removed.append(part.startIndex..<part.endIndex)
+                }
+            }
+            return next == kept.count && removed.allSatisfy({ $0.lowerBound > link.startIndex }) ? removed : [range]
+        }
+    }
+
+    /// Inline code and fenced blocks, whose links are shown as sent.
+    static func codeRanges(_ text: String) -> [NSRange] {
+        guard text.contains("`") else { return [] }
+        var ranges = MessageMarkup.sourceStyles(text).styles.filter { $0.1.contains(.code) }.map(\.0)
+        let source = text as NSString
+        var fence: Int?
+        source.enumerateSubstrings(in: NSRange(location: 0, length: source.length), options: .byLines) { line, range, _, _ in
+            guard line?.trimmingCharacters(in: .whitespaces).hasPrefix("```") == true else { return }
+            if let start = fence {
+                ranges.append(NSRange(location: start, length: NSMaxRange(range) - start))
+                fence = nil
+            } else {
+                fence = range.location
+            }
+        }
+        if let fence { ranges.append(NSRange(location: fence, length: source.length - fence)) }
+        return ranges
+    }
+
+    /// The address, then each query item and the fragment, every one starting with its `?`, `&` or `#`.
+    private static func parts(_ link: Substring) -> [Substring] {
+        var parts: [Substring] = []
+        var start = link.startIndex
+        for index in link.indices where index > link.startIndex && "?&#".contains(link[index]) {
+            parts.append(link[start..<index])
+            start = index
+        }
+        parts.append(link[start...])
+        return parts
+    }
 
     private struct Rule {
         let domains: [String]
@@ -100,11 +185,12 @@ enum PastedLinkCleaner {
         return target + "#" + fragment
     }
 
-    static func clean(_ text: String, filter: TrackingFilter? = nil) -> String {
+    static func clean(_ text: String, filter: TrackingFilter? = nil, skipping: [NSRange] = []) -> String {
         guard text.contains("?") || text.contains("/ref=") else { return text }
         let source = text as NSString
         let result = NSMutableString(string: text)
-        for match in MessageLinks.matches(in: text).reversed() {
+        for match in MessageLinks.matches(in: text).reversed()
+        where !skipping.contains(where: { NSIntersectionRange($0, match.range).length > 0 }) {
             let original = source.substring(with: match.range)
             guard original.range(of: #"^https?://"#, options: [.regularExpression, .caseInsensitive]) != nil else { continue }
             var raw = original
