@@ -26,7 +26,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private var previewIndex = 0
     private var embeddedPreview: ChatQuickLookView?
     private let header = ChatHeaderView()
-    private let pinnedBar = ChatPinnedBar()
+    let pinnedBar = ChatPinnedBar()
     private let readError = NSTextField(labelWithString: "")
     private lazy var retry = NSButton(title: String(localized: "Retry"), target: self, action: #selector(retryRead))
     let history: ChatHistoryView
@@ -185,6 +185,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         }
         history.onAction = { [weak self] in self?.activate($0, $1) }
         history.onReply = { [weak composer] in composer?.reply($0) }
+        history.composerField = { [weak composer] in composer?.fieldInWindow }
         history.contextMenu = { [weak self] in self?.showMessageMenu(for: $0, link: $1, at: $2) }
         history.bind()
         await history.prepareWallpaper()
@@ -237,6 +238,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         }
         header.onFind = { [weak self] in self?.findInChat() }
         pinnedBar.onJump = { [weak history] in history?.jump(to: $0) }
+        pinnedBar.onUnpin = { [store] message in Task { await store.setPinned(message, false) } }
         search.onQuery = { [weak history] in history?.highlight($0, selection: $1) }
         search.onJump = { [weak history] in history?.jump(to: $0) }
         search.onClose = { [weak composer] in composer?.focus() }

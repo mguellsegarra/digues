@@ -1,3 +1,4 @@
+import AVFAudio
 import AppKit
 
 /// AppKit sends dragged/up to the view that received the press, including outside its bounds.
@@ -106,7 +107,11 @@ final class ChatVoicePanel: NSView {
             time.stringValue = Duration.seconds(recorder.elapsed).formatted(
                 .time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 2)))
             hint.stringValue =
-                phase == .requesting ? String(localized: "Connecting microphone…") : String(localized: "Slide to cancel")
+                phase != .requesting
+                ? String(localized: "Slide to cancel")
+                // The microphone prompt can open behind other windows.
+                : AVAudioApplication.shared.recordPermission == .undetermined
+                    ? String(localized: "Waiting for permission…") : String(localized: "Connecting microphone…")
         }
         dot.isHidden = preview
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {

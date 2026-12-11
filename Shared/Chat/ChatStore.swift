@@ -135,6 +135,8 @@ final class ChatStore {
     private(set) var hasNewer = false
     /// `call_info` of the loaded call messages, by message id.
     private(set) var calls: [Int: CallInfo] = [:]
+    /// Who reacted to the loaded messages whose chips show avatars, by message id.
+    private(set) var reactors: [Int: MessageReactors] = [:]
     private let client: any CoreClient
     private let reloader = Coalescer()
     private let prepare: @MainActor (ArraySlice<ChatMessage>) async -> Void
@@ -721,6 +723,34 @@ final class ChatStore {
         return full
     }
 
+    /// Reuses what was read for unchanged reactions; one contacts read for the rest. A message whose read fails shows
+    /// its counts.
+    private func readReactors(of loaded: [ChatMessage]) async -> [Int: MessageReactors] {
+        var result: [Int: MessageReactors] = [:]
+        var pending: [(message: ChatMessage, reactions: MessageReactions, ids: [String: [Int]])] = []
+        for message in loaded {
+            guard let reactions = message.reactions, reactions.reactions.contains(where: MessageReactors.showsAvatars)
+            else { continue }
+            if let cached = self.reactors[message.id], cached.reactions == reactions {
+                result[message.id] = cached
+            } else if let response = try? await client.request(
+                "get_message_reactions", [accountId, message.id], as: MessageReactors.Response?.self) ?? nil
+            {
+                pending.append((message, reactions, MessageReactors.contactIds(response)))
+            }
+        }
+        let wanted = Set(pending.flatMap { $0.ids.values.joined() })
+        guard !wanted.isEmpty,
+            let contacts = try? await client.request(
+                "get_contacts_by_ids", [accountId, wanted.sorted()], as: [Int: ContactInfo].self)
+        else { return result }
+        for item in pending {
+            let byEmoji = item.ids.mapValues { $0.compactMap { contacts[$0] } }
+            result[item.message.id] = MessageReactors(reactions: item.reactions, byEmoji: byEmoji)
+        }
+        return result
+    }
+
     private func load() async {
         let requestVersion = pageRevision
         do {
@@ -805,8 +835,10 @@ final class ChatStore {
                     calls[message.id] = self.calls[message.id]
                 }
             }
+            let reactors = await readReactors(of: loaded)
             guard generation == localGeneration, version == pageRevision, destination == includedId else { return reload() }
             self.calls = calls
+            self.reactors = reactors
             hasNewer = range.upperBound < ids.count
             hasOlder = range.lowerBound > 0
             pageIds = page

@@ -25,6 +25,8 @@ final class FakeChatCore: CoreClient {
         var seen: [Int] = []
         var texts: [Int: String] = [:]
         var summaries: [Int: String] = [:]
+        /// Emojis by contact id, by message id.
+        var reactions: [Int: [Int: [String]]] = [:]
         var holds: Set<String> = []
         var muted: Set<Int> = []
         var fresh: [Int: Int] = [:]
@@ -53,6 +55,8 @@ final class FakeChatCore: CoreClient {
             $0.summaries[id] = summary
         }
     }
+    /// Message `id` carries these reactions, emojis by contact id.
+    func setReactions(_ id: Int, _ byContact: [Int: [String]]) { state.withLock { $0.reactions[id] = byContact } }
     /// Banners skip a muted chat and one with nothing fresh left (read elsewhere); others hold one fresh message.
     func setMuted(_ chatId: Int) { state.withLock { _ = $0.muted.insert(chatId) } }
     func setFresh(_ chatId: Int, _ count: Int) { state.withLock { $0.fresh[chatId] = count } }
@@ -113,14 +117,31 @@ final class FakeChatCore: CoreClient {
                 {"id":\(singleContactId),"displayName":"Guest","address":"guest@example.org","status":"","isBlocked":false,
                  "isBot":false,"e2eeAvail":true,"lastSeen":0}
                 """
+        case "get_existing_msg_ids":
+            let ids = state.withLock { Set($0.ids) }
+            json = "[" + (params[1] as? [Int] ?? []).filter(ids.contains).map(String.init).joined(separator: ",") + "]"
         case "get_message_ids", "search_messages":
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            let (incoming, texts) = state.withLock { ($0.incoming, $0.texts) }
+            let (incoming, texts, reactions) = state.withLock { ($0.incoming, $0.texts, $0.reactions) }
             json =
                 "{"
-                + ids.map { "\"\($0)\":\(Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0]))" }
+                + ids.map {
+                    let message = Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0])
+                    return "\"\($0)\":" + Self.adding(reactions[$0], to: message)
+                }
+                .joined(separator: ",") + "}"
+        case "get_message_reactions":
+            let byContact = state.withLock { $0.reactions[params[1] as? Int ?? 0] }
+            json = byContact.map(Self.reactionsJSON) ?? "null"
+        case "get_contacts_by_ids":
+            let ids = params[1] as? [Int] ?? []
+            json =
+                "{"
+                + ids.map {
+                    ##""\##($0)":{"id":\##($0),"displayName":"C\##($0)","address":"c\##($0)@example.org","color":"#876492"}"##
+                }
                 .joined(separator: ",") + "}"
         case "get_message":
             let id = params[1] as? Int ?? 0
@@ -172,6 +193,30 @@ final class FakeChatCore: CoreClient {
 
     private static func jsonString(_ text: String) -> String {
         String(decoding: (try? JSONEncoder().encode(text)) ?? Data("\"\"".utf8), as: UTF8.self)
+    }
+
+    /// Core's reaction summary: counts by emoji and emojis by contact.
+    private static func reactionsJSON(_ byContact: [Int: [String]]) -> String {
+        var counts: [String: (count: Int, own: Bool)] = [:]
+        for (contact, emojis) in byContact {
+            for emoji in emojis {
+                counts[emoji, default: (0, false)].count += 1
+                if contact == 1 { counts[emoji]?.own = true }
+            }
+        }
+        let reactions = counts.sorted { $0.key < $1.key }.map {
+            ##"{"emoji":\##(jsonString($0.key)),"count":\##($0.value.count),"isFromSelf":\##($0.value.own)}"##
+        }
+        let contacts = byContact.sorted { $0.key < $1.key }.map {
+            "\"\($0.key)\":[" + $0.value.map(jsonString).joined(separator: ",") + "]"
+        }
+        return
+            ##"{"reactionsByContact":{\##(contacts.joined(separator: ","))},"reactions":[\##(reactions.joined(separator: ","))]}"##
+    }
+
+    private static func adding(_ reactions: [Int: [String]]?, to message: String) -> String {
+        guard let reactions else { return message }
+        return String(message.dropLast()) + ##","reactions":\##(reactionsJSON(reactions))}"##
     }
 
     private static func message(_ id: Int, kind: Bool, incoming: Bool = false, text: String? = nil) -> String {

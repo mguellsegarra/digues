@@ -35,6 +35,8 @@ final class QRCodeSheetController: NSViewController {
     private let spinner = NSProgressIndicator()
     private let statusIcon = NSImageView()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
+    /// The Touch ID or password prompt can open behind other windows.
+    private let waitingLabel = NSTextField(labelWithString: String(localized: "Waiting for permission…"))
     private let footerLabel = NSTextField(wrappingLabelWithString: "")
     private let copyButton = NSButton()
     private let saveButton = NSButton()
@@ -91,7 +93,12 @@ final class QRCodeSheetController: NSViewController {
         errorLabel.alignment = .center
         errorLabel.isHidden = true
 
-        for child in [spinner, statusIcon, errorLabel] as [NSView] {
+        waitingLabel.font = .systemFont(ofSize: 12)
+        waitingLabel.textColor = .secondaryLabelColor
+        waitingLabel.alignment = .center
+        waitingLabel.isHidden = true
+
+        for child in [spinner, statusIcon, errorLabel, waitingLabel] as [NSView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             qrCard.addSubview(child)
         }
@@ -101,6 +108,8 @@ final class QRCodeSheetController: NSViewController {
             statusIcon.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
             statusIcon.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
             errorLabel.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
+            waitingLabel.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
+            waitingLabel.topAnchor.constraint(equalTo: spinner.bottomAnchor, constant: 10),
             errorLabel.leadingAnchor.constraint(equalTo: qrCard.leadingAnchor, constant: 16),
             errorLabel.trailingAnchor.constraint(equalTo: qrCard.trailingAnchor, constant: -16),
         ])
@@ -234,7 +243,7 @@ final class QRCodeSheetController: NSViewController {
                 applyState()
             case .linkDevice(let model):
                 do {
-                    try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
+                    try await confirmOwner()
                     try Task.checkCancellation()
                     try await model.withDeviceLink(accountId: accountId) { try await self.offerBackup() }
                 } catch {
@@ -244,6 +253,12 @@ final class QRCodeSheetController: NSViewController {
                 }
             }
         }
+    }
+
+    private func confirmOwner() async throws {
+        waitingLabel.isHidden = false
+        defer { waitingLabel.isHidden = true }
+        try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
     }
 
     private func offerBackup() async throws {

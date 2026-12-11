@@ -34,6 +34,7 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
     private var infos: [Key: WebxdcInfo] = [:]
     private var icons: [Key: ChatThumbnailImage] = [:]
     @ObservationIgnored private var loads: [Key: Coalescer] = [:]
+    @ObservationIgnored private var sweeps: [Int: Coalescer] = [:]
     @ObservationIgnored private var client: (any CoreClient)?
     @ObservationIgnored private var events: EventDispatcher?
     @ObservationIgnored private var token: UUID?
@@ -122,13 +123,14 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         }.value
     }
 
-    /// A deleted instance takes its storage. Chatmail decodes MsgDeleted without ids, so the caller reads the raw event.
-    // shortcut: only the Mac reads the raw event, the iPhone keeps a deleted app's storage until its profile goes.
-    func remove(_ key: Key) {
+    /// A deleted instance takes its storage. Chatmail decodes MsgDeleted without ids: the Mac reads the raw event,
+    /// the iPhone sweeps the profile's stores (`sweepDeleted`).
+    @discardableResult
+    func remove(_ key: Key) -> Task<Void, Never> {
         loads[key] = nil
         infos[key] = nil
         icons[key] = nil
-        Task {
+        return Task {
             let id = Self.dataStore(accountId: key.accountId, messageId: key.messageId)
             // Opening a store creates it, so a deleted message that was never an open app gets none.
             _ = WKWebsiteDataStore.default()
@@ -137,8 +139,39 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         }
     }
 
+    /// Empties the stores of this profile's apps whose message core no longer has. A failed check removes nothing.
+    @discardableResult
+    func sweepDeleted(accountId: Int, client: any CoreClient) -> Task<Void, Never> {
+        let sweep = sweeps[accountId] ?? Coalescer()
+        sweeps[accountId] = sweep
+        return sweep.run { [weak self] in
+            // The identifier list crashes WebKit until something has started it.
+            _ = WKWebsiteDataStore.default()
+            let ids = await WKWebsiteDataStore.allDataStoreIdentifiers.compactMap {
+                Self.messageId(inStore: $0, accountId: accountId)
+            }
+            guard !ids.isEmpty,
+                let existing = try? await client.request("get_existing_msg_ids", [accountId, ids], as: [Int].self)
+            else { return }
+            for id in Set(ids).subtracting(existing) { await self?.remove(Key(accountId: accountId, messageId: id)).value }
+        }
+    }
+
+    /// The message id a `dataStore(accountId:messageId:)` identifier was made for; nil for another profile's store.
+    nonisolated static func messageId(inStore id: UUID, accountId: Int) -> Int? {
+        let text = id.uuidString
+        guard text.hasPrefix(storePrefix(accountId: accountId) + "4000-8000-") else { return nil }
+        return Int(text.suffix(12), radix: 16)
+    }
+
     /// A summary or name change reaches core as a message change on the instance.
     private func handle(_ event: CoreEvent) {
+        #if os(iOS)
+            if event.kind == .unknown("MsgDeleted") || event.kind == .unknown("ChatDeleted"), let client {
+                sweepDeleted(accountId: event.contextId, client: client)
+                return
+            }
+        #endif
         guard let messageId = event.msgId else { return }
         let key = Key(accountId: event.contextId, messageId: messageId)
         guard event.kind == .msgsChanged else { return }

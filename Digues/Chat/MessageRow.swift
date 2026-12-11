@@ -451,7 +451,9 @@ struct MessageRow: View {
 
     private var reactionChips: some View {
         ForEach(reactions) { item in
-            ReactionChip(reaction: item.reaction, isOutgoing: message.isOutgoing) {
+            ReactionChip(
+                reaction: item.reaction, isOutgoing: message.isOutgoing, reactors: actions.reactors(item.owner)
+            ) {
                 actions.react(item.owner, item.reaction.isFromSelf ? nil : item.reaction.emoji)
             }
         }

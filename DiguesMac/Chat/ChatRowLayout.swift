@@ -496,6 +496,8 @@ struct ChatRowOptions: Equatable {
 
     var webxdc: WebxdcBubble?
     var call: CallInfo?
+    /// Who reacted, by message id, for chips that show avatars.
+    var reactors: [Int: MessageReactors] = [:]
     var preview: URL?
     var quotedMedia: QuotedMedia?
     var quotedSelfName: String?
@@ -533,6 +535,8 @@ struct ChatRowLayout {
         let action: ChatRowAction
         var owner: ChatMessage? = nil
         var ownReaction: String?
+        /// The reactors a reaction chip shows instead of its count, for VoiceOver.
+        var reactors: String?
     }
 
     let entry: ChatHistoryEntry
@@ -547,6 +551,11 @@ struct ChatRowLayout {
     var bodyText: String? { body?.layout.text.string }
     var panels: [(rect: CGRect, color: NSColor, radius: CGFloat)] = []
     var targets: [Target] = []
+    /// Reactor avatars on reaction chips, left to right, in bubble coordinates.
+    var reactorAvatars: [(contact: ContactInfo, rect: CGRect)] = []
+    nonisolated static let reactorAvatarSize: CGFloat = 18
+    /// Each reactor avatar after the first covers the previous one's trailing third.
+    nonisolated static let reactorAvatarStep: CGFloat = 12
     var editColor: NSColor?
     var selectionColor: NSColor?
     /// The reply panel with its stripe colour, and the quoted message's picture inside it.
@@ -834,7 +843,9 @@ struct ChatRowLayout {
                 var rx: CGFloat = 0
                 y += 7
                 for (owner, reaction) in reactions {
-                    let chip = Self.reactionChip(reaction, ink: ink, idle: idle, inverted: inverted)
+                    let chip = Self.reactionChip(
+                        reaction, avatars: options.reactors[owner.id]?.avatars(for: reaction), ink: ink, idle: idle,
+                        inverted: inverted)
                     if rx > 0, rx + chip.size.width > captionWidth { y += 31; rx = 0 }
                     lastReaction = place(chip, reaction, at: CGPoint(x: x + rx, y: y), tint: tint, owner: owner)
                     used = max(used, rx + chip.size.width)
@@ -932,7 +943,11 @@ struct ChatRowLayout {
         let reactions = message.reactions?.reactions ?? []
         let ink = style.incomingText
         let idle = style.isDark ? ink : style.accent
-        let chips = reactions.map { Self.reactionChip($0, ink: ink, idle: idle, inverted: style.accent.reactionCountColor) }
+        let chips = reactions.map {
+            Self.reactionChip(
+                $0, avatars: options.reactors[message.id]?.avatars(for: $0), ink: ink, idle: idle,
+                inverted: style.accent.reactionCountColor)
+        }
         // Chips wrap at the pill's widest and each row is centred.
         var rows: [[Int]] = []
         var rowWidth: CGFloat = 0
@@ -973,22 +988,30 @@ struct ChatRowLayout {
         height = gap + size.height + 4
     }
 
-    /// A reaction capsule's emoji and count, and its size.
-    private static func reactionChip(_ reaction: MessageReactions.Reaction, ink: NSColor, idle: NSColor, inverted: NSColor)
-        -> (emoji: ChatTextLayout, count: ChatTextLayout, size: CGSize)
-    {
+    typealias ReactionChip = (emoji: ChatTextLayout, count: ChatTextLayout, avatars: [ContactInfo]?, size: CGSize)
+
+    /// A reaction capsule's emoji and count, or up to three reactors' avatars in place of the count, and its size.
+    private static func reactionChip(
+        _ reaction: MessageReactions.Reaction, avatars: [ContactInfo]?, ink: NSColor, idle: NSColor, inverted: NSColor
+    ) -> ReactionChip {
         let emoji = ChatTextLayout(string(reaction.emoji, reactionFont, ink), width: 100)
         let count = ChatTextLayout(
-            string(BubbleFormat.compactCount(reaction.count), MacTypography.body, reaction.isFromSelf ? inverted : idle),
+            string(
+                avatars == nil ? BubbleFormat.compactCount(reaction.count) : "", MacTypography.body,
+                reaction.isFromSelf ? inverted : idle),
             width: 100)
-        return (emoji, count, CGSize(width: max(34, 10 + 16 + 5 + count.size.width + 10), height: 26))
+        if let avatars {
+            let stack = reactorAvatarSize + CGFloat(avatars.count - 1) * reactorAvatarStep
+            return (emoji, count, avatars, CGSize(width: 10 + 16 + 5 + stack + 4, height: 26))
+        }
+        return (emoji, count, nil, CGSize(width: max(34, 10 + 16 + 5 + count.size.width + 10), height: 26))
     }
 
-    /// Adds a reaction capsule at `origin`: its fill, emoji, count and tap target.
+    /// Adds a reaction capsule at `origin`: its fill, emoji, count or avatars, and tap target.
     @discardableResult
     private mutating func place(
-        _ chip: (emoji: ChatTextLayout, count: ChatTextLayout, size: CGSize), _ reaction: MessageReactions.Reaction,
-        at origin: CGPoint, tint: NSColor, owner: ChatMessage? = nil
+        _ chip: ReactionChip, _ reaction: MessageReactions.Reaction, at origin: CGPoint, tint: NSColor,
+        owner: ChatMessage? = nil
     ) -> CGRect {
         let box = CGRect(origin: origin, size: chip.size)
         panels.append((box, reaction.isFromSelf ? tint : tint.withAlphaComponent(0.15), 13))
@@ -997,12 +1020,24 @@ struct ChatRowLayout {
                 layout: chip.emoji,
                 origin: CGPoint(
                     x: box.minX + 10 + floor((16 - chip.emoji.size.width) / 2), y: box.midY - chip.emoji.size.height / 2)))
-        parts.append(
-            TextPart(layout: chip.count, origin: CGPoint(x: box.minX + 31, y: box.midY - chip.count.size.height / 2)))
+        var spoken: String?
+        if let avatars = chip.avatars {
+            let side = Self.reactorAvatarSize
+            for (index, contact) in avatars.enumerated() {
+                let rect = CGRect(
+                    x: box.minX + 31 + CGFloat(index) * Self.reactorAvatarStep, y: box.midY - side / 2, width: side,
+                    height: side)
+                reactorAvatars.append((contact, rect))
+            }
+            spoken = MessageReactors.spokenLabel(avatars, emoji: reaction.emoji)
+        } else {
+            parts.append(
+                TextPart(layout: chip.count, origin: CGPoint(x: box.minX + 31, y: box.midY - chip.count.size.height / 2)))
+        }
         targets.append(
             Target(
                 rect: box, action: .react(reaction.isFromSelf ? nil : reaction.emoji), owner: owner,
-                ownReaction: reaction.isFromSelf ? reaction.emoji : nil))
+                ownReaction: reaction.isFromSelf ? reaction.emoji : nil, reactors: spoken))
         return box
     }
 

@@ -128,6 +128,15 @@ struct ChatComposerViewTests {
             ChatAutocompleteView.Content.forInput(text, selection: selection, roster: MentionRoster(), allowsSearch: true) == nil)
     }
 
+    @Test(arguments: [true, false])
+    func matchingStickersShowOnlyWhereASearchCouldSend(_ allowsSearch: Bool) throws {
+        let sticker = try #require(Sticker(fileName: "Cats__👍__a.webp"))
+        let selection = NSRange(location: "👍".utf16.count, length: 0)
+        let content = ChatAutocompleteView.Content.forInput(
+            "👍", selection: selection, roster: MentionRoster(), allowsSearch: allowsSearch, stickers: [sticker])
+        #expect(content == (allowsSearch ? .stickers([sticker]) : nil))
+    }
+
     @Test func emojiCompletionReplacesOnlyTheColonTokenAtTheCaret() async throws {
         try await withChat { chat in
             chat.composer.focus()

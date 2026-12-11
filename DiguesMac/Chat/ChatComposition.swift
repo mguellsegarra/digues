@@ -228,17 +228,19 @@ final class ChatComposition {
         }
     }
 
-    func sendSticker(_ item: OutgoingAttachment) {
+    /// `clearsText`: the sticker stands for the typed emoji, which goes once it is sent and still unchanged.
+    func sendSticker(_ item: OutgoingAttachment, clearsText: Bool = false) {
         guard canSend, edit == nil, attachments.isEmpty else { return }
-        let destination = store, quote = reply, fragment = replyFragment
+        let destination = store, quote = reply, fragment = replyFragment, version = revision
         sending = true
         error = nil
         _ = enqueue { [self] in
             let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
             if !remaining.isEmpty {
                 error = String(localized: "Couldn't send")
-            } else if reply == quote && replyFragment == fragment {
-                reply = nil; changed()
+            } else {
+                if clearsText && revision == version { text = ""; changed() }
+                if reply == quote && replyFragment == fragment { reply = nil; changed() }
             }
             sending = false
             _ = save()
@@ -314,6 +316,17 @@ final class ChatComposition {
         let removed = attachments.remove(at: index)
         Task { await ChatAttachmentSource.discard([removed]) }
         if attachments.isEmpty { discardAttachments() }
+    }
+
+    /// An edited picture takes the original's place; the original's files go.
+    func replaceAttachment(_ id: UUID, with item: OutgoingAttachment) {
+        guard !sending, let index = attachments.firstIndex(where: { $0.id == id }) else {
+            Task { await ChatAttachmentSource.discard([item]) }
+            return
+        }
+        let original = attachments[index]
+        attachments[index] = item
+        Task { await ChatAttachmentSource.discard([original]) }
     }
 
     func discardAttachments() {

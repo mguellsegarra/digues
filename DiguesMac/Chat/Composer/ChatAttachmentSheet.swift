@@ -7,11 +7,17 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
     private var listHeight: NSLayoutConstraint?
     private let caption = NSTextField(wrappingLabelWithString: "")
     private var items: [OutgoingAttachment]
+    private let theme: DiguesTheme
+    private let accent: NSColor
+    private var editing: Task<Void, Never>?
     var onRemove: ((UUID) -> Void)?
     var onCaption: ((String) -> Void)?
+    var onReplace: ((UUID, OutgoingAttachment) -> Void)?
 
     init(items: [OutgoingAttachment], caption text: String, theme: DiguesTheme, accent: NSColor) {
         self.items = items
+        self.theme = theme
+        self.accent = accent
         let height = min(5, items.count) * 52
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 420, height: height + 140), styleMask: [.titled, .fullSizeContentView],
@@ -116,7 +122,33 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
         let cell = tableView.makeView(withIdentifier: AttachmentRow.identifier, owner: self) as? AttachmentRow ?? AttachmentRow()
         cell.show(item)
         cell.onRemove = { [weak self] in self?.remove(item.id) }
+        cell.onEdit = item.viewtype == "Image" ? { [weak self] in self?.edit(item.id) } : nil
         return cell
+    }
+
+    private func edit(_ id: UUID) {
+        guard editing == nil, attachedSheet == nil, let item = items.first(where: { $0.id == id }) else { return }
+        editing = Task { [weak self] in
+            defer { self?.editing = nil }
+            guard let image = await ChatAttachmentSource.editableImage(item), let self, !Task.isCancelled else { return }
+            let editor = ChatImageEditor(image: image, theme: theme, accent: accent)
+            guard await beginSheet(editor) == .OK, let result = editor.result,
+                result.quarterTurns != 0 || result.crop != CGRect(x: 0, y: 0, width: 1, height: 1)
+            else { return }
+            do {
+                let edited = try await ChatAttachmentSource.edit(item, quarterTurns: result.quarterTurns, crop: result.crop)
+                guard !Task.isCancelled, let index = items.firstIndex(where: { $0.id == id }) else {
+                    await ChatAttachmentSource.discard([edited])
+                    return
+                }
+                items[index] = edited
+                onReplace?(id, edited)
+                table.reloadData(forRowIndexes: [index], columnIndexes: [0])
+            } catch {
+                // The original stays staged as it was.
+                NSAlert(error: error).beginSheetModal(for: self, completionHandler: nil)
+            }
+        }
     }
 
     private func remove(_ id: UUID) {
@@ -130,10 +162,16 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
     }
 
     @objc private func submit() {
+        editing?.cancel()
         onCaption?(caption.stringValue)
         sheetParent?.endSheet(self, returnCode: .OK)
     }
-    @objc private func cancelSheet() { sheetParent?.endSheet(self, returnCode: .cancel) }
+    @objc private func cancelSheet() {
+        editing?.cancel()
+        sheetParent?.endSheet(self, returnCode: .cancel)
+    }
+
+    isolated deinit { editing?.cancel() }
 
     private final class AttachmentRow: NSView {
         static let identifier = NSUserInterfaceItemIdentifier("attachmentRow")
@@ -142,8 +180,11 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
         private let name = NSTextField(labelWithString: "")
         private lazy var remove = chatButton(
             "xmark.circle", String(localized: "Remove"), target: self, action: #selector(removeItem))
+        private lazy var editButton = chatButton(
+            "crop.rotate", String(localized: "Edit"), target: self, action: #selector(editItem))
         private var loading: Task<Void, Never>?
         var onRemove: (() -> Void)?
+        var onEdit: (() -> Void)? { didSet { editButton.isHidden = onEdit == nil; needsLayout = true } }
 
         override init(frame: NSRect) {
             super.init(frame: frame)
@@ -155,7 +196,9 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
             thumbnail.layer?.contentsGravity = .resizeAspectFill
             name.lineBreakMode = .byTruncatingMiddle
             remove.contentTintColor = .secondaryLabelColor
-            for child in [thumbnail, icon, name, remove] { addSubview(child) }
+            editButton.contentTintColor = .secondaryLabelColor
+            editButton.isHidden = true
+            for child in [thumbnail, icon, name, remove, editButton] { addSubview(child) }
         }
         required init?(coder: NSCoder) { nil }
 
@@ -183,11 +226,14 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
             thumbnail.frame = CGRect(x: 0, y: 4, width: 44, height: 44)
             icon.frame = thumbnail.frame.insetBy(dx: 4, dy: 4)
             let h = ceil(name.intrinsicContentSize.height)
-            name.frame = CGRect(x: 56, y: floor((bounds.height - h) / 2), width: max(1, bounds.width - 92), height: h)
+            let trailing: CGFloat = editButton.isHidden ? 92 : 124
+            name.frame = CGRect(x: 56, y: floor((bounds.height - h) / 2), width: max(1, bounds.width - trailing), height: h)
             remove.frame = CGRect(x: bounds.width - 32, y: (bounds.height - 32) / 2, width: 32, height: 32)
+            editButton.frame = remove.frame.offsetBy(dx: -32, dy: 0)
         }
 
         @objc private func removeItem() { onRemove?() }
+        @objc private func editItem() { onEdit?() }
         isolated deinit { loading?.cancel() }
     }
 }

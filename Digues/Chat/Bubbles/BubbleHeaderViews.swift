@@ -82,22 +82,30 @@ struct ForwardedHeaderView: View {
     }
 }
 
-/// Reaction button: 30pt capsule, 20pt emoji, medium 11 count.
+/// Reaction button: 30pt capsule, 20pt emoji, then up to three reactors' avatars or a medium 11 count.
 struct ReactionChip: View {
     let reaction: MessageReactions.Reaction
     let isOutgoing: Bool
+    var reactors: MessageReactors?
     let action: () -> Void
     @Environment(\.diguesTheme) private var theme
 
+    private static let avatarSize: CGFloat = 20
+    /// Each avatar after the first covers the previous one's trailing third.
+    private static let avatarStep: CGFloat = 14
+
     var body: some View {
+        let avatars = reactors?.avatars(for: reaction)
         Button(action: action) {
-            HStack(spacing: 2) {
+            HStack(spacing: avatars == nil ? 2 : 4) {
                 Text(reaction.emoji)
                     .font(.system(size: 17))
                     // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
                     .fixedSize()
                     .frame(width: 20, height: 20)
-                if reaction.count > 0 {
+                if let avatars {
+                    avatarStack(avatars)
+                } else if reaction.count > 0 {
                     Text(BubbleFormat.compactCount(Int(reaction.count)))
                         .font(DiguesTypography.reactionCount)
                         .monospacedDigit()
@@ -105,14 +113,44 @@ struct ReactionChip: View {
                 }
             }
             .padding(.leading, 11)
-            // Without a count the chip is 41pt wide.
-            .padding(.trailing, reaction.count > 0 ? 11 : 10)
+            // Without a count the chip is 41pt wide; avatars sit 5pt from the end, like the emoji's optical inset.
+            .padding(.trailing, avatars != nil ? 5 : reaction.count > 0 ? 11 : 10)
             .frame(height: 30)
             .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: "\(reaction.emoji) \(reaction.count.formatted())"))
+        .accessibilityLabel(
+            Text(
+                verbatim: avatars.map { MessageReactors.spokenLabel($0, emoji: reaction.emoji) }
+                    ?? "\(reaction.emoji) \(reaction.count.formatted())")
+        )
         .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
+    }
+
+    /// Overlapping avatars; each one cuts a gap into the one before it, so the chip shows through on any fill.
+    private func avatarStack(_ contacts: [ContactInfo]) -> some View {
+        let size = Self.avatarSize, step = Self.avatarStep
+        return ZStack(alignment: .leading) {
+            ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
+                AvatarView(
+                    id: contact.id, name: contact.displayName, coreColor: contact.color,
+                    image: contact.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 60) },
+                    size: size
+                )
+                .mask {
+                    Rectangle()
+                        .overlay {
+                            if index < contacts.count - 1 {
+                                Circle().frame(width: size + 3, height: size + 3).offset(x: step).blendMode(.destinationOut)
+                            }
+                        }
+                        .compositingGroup()
+                }
+                .offset(x: CGFloat(index) * step)
+            }
+        }
+        .frame(width: size + CGFloat(contacts.count - 1) * step, height: size, alignment: .leading)
+        .accessibilityHidden(true)
     }
 
     private var colors: DiguesTheme.BubbleColors.ReactionColors {

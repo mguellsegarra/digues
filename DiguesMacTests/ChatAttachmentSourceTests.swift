@@ -76,4 +76,88 @@ struct ChatAttachmentSourceTests {
         editor.paste(nil)
         #expect(imported.count == 1)
     }
+
+    @Test func aFolderHoldingTheAppsContainerIsRefused() {
+        let home = URL(filePath: NSHomeDirectory())
+        #expect(ChatAttachmentSource.holdsOwn(home.deletingLastPathComponent()))
+        #expect(ChatAttachmentSource.holdsOwn(home))
+        #expect(!ChatAttachmentSource.holdsOwn(FileManager.default.temporaryDirectory.appending(path: "Notes")))
+    }
+
+    @Test func aDroppedFolderGoesAsAZipAndDiscardRemovesIt() async throws {
+        let parent = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let folder = parent.appending(path: "Notes")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        try Data("hello".utf8).write(to: folder.appending(path: "a.txt"))
+
+        let items = try await ChatAttachmentSource.stage([.file(folder)], mode: .file)
+        let item = try #require(items.first)
+        #expect(item.viewtype == "File")
+        #expect(item.filename == "Notes.zip")
+        #expect(try Data(contentsOf: item.url).prefix(2) == Data("PK".utf8))
+
+        await ChatAttachmentSource.discard(items)
+        #expect(!FileManager.default.fileExists(atPath: item.url.deletingLastPathComponent().path))
+        #expect(FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    /// A 4×2 picture, left half red and right half blue.
+    private static func halves() throws -> CGImage {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 4, height: 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 2, y: 0, width: 2, height: 2))
+        return try #require(context.makeImage())
+    }
+
+    /// Whether every pixel is mostly red (`true`) or mostly blue (`false`); nil for a mix.
+    private static func isRed(_ image: CGImage) throws -> Bool? {
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(
+            CGContext(
+                data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let reds = stride(from: 0, to: pixels.count, by: 4).map { pixels[$0] > pixels[$0 + 2] }
+        return reds.allSatisfy { $0 } ? true : reds.allSatisfy { !$0 } ? false : nil
+    }
+
+    @Test(arguments: [
+        (0, CGRect(x: 0, y: 0, width: 0.5, height: 1), 2, 2, true),
+        (0, CGRect(x: 0.5, y: 0, width: 0.5, height: 1), 2, 2, false),
+        // Turned left, the right (blue) half is on top.
+        (1, CGRect(x: 0, y: 0, width: 1, height: 0.5), 2, 2, false),
+        (1, CGRect(x: 0, y: 0.5, width: 1, height: 0.5), 2, 2, true),
+        (2, CGRect(x: 0, y: 0, width: 0.5, height: 1), 2, 2, false),
+        (3, CGRect(x: 0, y: 0, width: 1, height: 0.5), 2, 2, true),
+    ])
+    func editingTurnsLeftThenCropsFromTheTopLeft(turns: Int, crop: CGRect, width: Int, height: Int, red: Bool) throws {
+        let edited = try #require(ChatAttachmentSource.edited(try Self.halves(), quarterTurns: turns, crop: crop))
+        #expect(edited.width == width && edited.height == height)
+        #expect(try Self.isRed(edited) == red)
+    }
+
+    @Test func anEditedPhotoIsStagedApartFromTheOriginal() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = folder.appending(path: "halves.png")
+        let destination = try #require(CGImageDestinationCreateWithURL(png as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try Self.halves(), nil)
+        try #require(CGImageDestinationFinalize(destination))
+        let original = try #require(try await ChatAttachmentSource.stage([.file(png)]).first)
+        defer { Task { await ChatAttachmentSource.discard([original]) } }
+
+        let edited = try await ChatAttachmentSource.edit(original, quarterTurns: 1, crop: CGRect(x: 0, y: 0, width: 1, height: 1))
+        defer { Task { await ChatAttachmentSource.discard([edited]) } }
+        #expect(edited.viewtype == "Image" && edited.filename == "halves.jpg")
+        #expect(edited.url.deletingLastPathComponent() != original.url.deletingLastPathComponent())
+        let image = try #require(await ChatAttachmentSource.editableImage(edited))
+        #expect(image.width == 2 && image.height == 4)
+    }
 }

@@ -6,6 +6,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     static let reuse = NSUserInterfaceItemIdentifier("chatHistoryRow")
     private(set) var row: ChatRowLayout?
     private var avatar: AvatarView?
+    private var reactorViews: [AvatarView] = []
     weak var locations: ChatLocations?
     private var locationCard: ChatLocationCard?
     weak var player: ChatVoicePlayer?
@@ -162,6 +163,16 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             image.show(sender)
         }
         avatar?.isHidden = row.avatar == nil
+        while reactorViews.count < row.reactorAvatars.count {
+            let view = AvatarView()
+            view.layer?.mask = CAShapeLayer()
+            reactorViews.append(view)
+            addSubview(view)
+        }
+        for (index, view) in reactorViews.enumerated() {
+            view.isHidden = index >= row.reactorAvatars.count
+            if !view.isHidden { view.show(row.reactorAvatars[index].contact) }
+        }
         setAccessibilityHelp(row.editColor == nil ? nil : String(localized: "Editing message"))
         updateAccessibility(row)
         needsLayout = true
@@ -284,6 +295,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             let control = ChatRowElement(view: self, box: target.rect, role: role, label: label, action: action, message: owner)
             if case .voice = action { voiceControl = control }
             if case .voiceSpeed = action { control.setAccessibilityValue(row.voice?.options.speedLabel) }
+            if let reactors = target.reactors { control.setAccessibilityValue(reactors) }
             controls.append(control)
         }
         for part in row.parts {
@@ -330,6 +342,31 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         let side = ChatRowLayout.avatarSize
         if let row {
             avatar?.frame = CGRect(x: ChatRowLayout.margin, y: row.height - row.gap - side, width: side, height: side)
+            layoutReactors(row)
+        }
+    }
+
+    /// Places the reactor avatars; each one cuts a gap into the one before it, so the chip shows through.
+    private func layoutReactors(_ row: ChatRowLayout) {
+        let origin = row.origin(in: bounds.width)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        for (index, item) in row.reactorAvatars.enumerated() where index < reactorViews.count {
+            let view = reactorViews[index]
+            view.frame = item.rect.offsetBy(dx: origin.x, dy: origin.y)
+            let path = CGMutablePath()
+            path.addRect(view.bounds)
+            if index + 1 < row.reactorAvatars.count,
+                row.reactorAvatars[index + 1].rect.minX - item.rect.minX == ChatRowLayout.reactorAvatarStep
+            {
+                let next = row.reactorAvatars[index + 1].rect.offsetBy(dx: -item.rect.minX, dy: -item.rect.minY)
+                path.addEllipse(in: next.insetBy(dx: -1.5, dy: -1.5))
+            }
+            let mask = view.layer?.mask as? CAShapeLayer
+            mask?.frame = view.bounds
+            mask?.fillRule = .evenOdd
+            mask?.path = path
         }
     }
 
@@ -759,31 +796,34 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         return below.y >= top.y ? 1 : -1
     }
 
-    func animateDisplacement(from offset: CGFloat) {
+    /// Glides the row back from `offset` (down is positive): the send curve while our bubble flies, else the list spring.
+    func animateDisplacement(from offset: CGFloat, sent: Bool) {
         guard abs(offset) > 0.5, let layer else { return }
-        let slide = spring("position.y")
-        slide.isAdditive = true
-        slide.fromValue = offset * layerDown
-        slide.toValue = 0
-        layer.add(slide, forKey: "displacement")
+        let from = offset * layerDown
+        let motion =
+            sent
+            ? DiguesHistoryMotion.curve(
+                keyPath: "position.y", from: from, duration: DiguesHistoryMotion.sendDuration,
+                timing: DiguesHistoryMotion.sendVertical)
+            : DiguesHistoryMotion.listSpring(keyPath: "position.y", from: from, duration: DiguesHistoryMotion.insertionDuration)
+        layer.add(motion, forKey: "displacement")
     }
 
-    func animateArrival() {
+    /// A bubble we sent leaves the composer `field` (window coordinates); any other new row rises from below its slot.
+    func animateArrival(shift: CGFloat, sent: Bool, field: CGRect?) {
         guard let row, let layer, !PowerSaving.reducesMotion else { return }
-        let x = (row.isOutgoing ? bounds.width - 20 : row.origin(in: bounds.width).x) - layer.anchorPoint.x * bounds.width
-        let y = bounds.height / 2 - layer.anchorPoint.y * bounds.height
-        var start = CATransform3DMakeTranslation(x, y, 0)
-        start = CATransform3DScale(start, 0.1, 0.1, 1)
-        start = CATransform3DTranslate(start, -x, -y, 0)
-        let grow = spring("transform")
-        grow.fromValue = NSValue(caTransform3D: start)
-        grow.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0
-        fade.toValue = 1
-        fade.duration = 0.35
-        layer.add(grow, forKey: "arrival")
-        layer.add(fade, forKey: "arrivalFade")
+        guard let field else {
+            animateDisplacement(
+                from: sent ? shift : max(shift, bounds.height * DiguesHistoryMotion.insertionOffsetFactor), sent: sent)
+            return
+        }
+        let bubble = convert(CGRect(origin: row.origin(in: bounds.width), size: row.size), to: nil)
+        animateDisplacement(from: bubble.minY - field.minY, sent: true)
+        layer.add(
+            DiguesHistoryMotion.curve(
+                keyPath: "position.x", from: field.minX - bubble.minX, duration: DiguesHistoryMotion.sendDuration,
+                timing: DiguesHistoryMotion.sendHorizontal),
+            forKey: "arrival")
     }
 
     private func popReaction(_ chip: CGRect, in row: ChatRowLayout) {

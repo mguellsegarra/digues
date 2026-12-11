@@ -8,12 +8,17 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         case suggestions(MentionRoster.Query, [ComposerSuggestion])
         case inline(InlineQuery)
         case emoji(NSRange, [String])
+        /// The user's stickers tagged with the emoji that is the whole text.
+        case stickers([Sticker])
 
         private static var emojiToken: Regex<(Substring, Substring, Substring)> { /(?:^|\s)(:([\p{L}]{2,}))$/ }
 
-        static func forInput(_ text: String, selection: NSRange, roster: MentionRoster, allowsSearch: Bool) -> Self? {
+        static func forInput(
+            _ text: String, selection: NSRange, roster: MentionRoster, allowsSearch: Bool, stickers: [Sticker] = []
+        ) -> Self? {
             guard selection.length == 0 else { return nil }
             if allowsSearch, let query = InlineQuery.parse(text) { return .inline(query) }
+            if allowsSearch, !stickers.isEmpty { return .stickers(stickers) }
             if let caret = Range(selection, in: text)?.lowerBound,
                 caret == text.endIndex || !text[caret].isLetter,
                 let token = text[..<caret].firstMatch(of: emojiToken)
@@ -31,6 +36,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     var onSuggestion: ((MentionRoster.Query, ComposerSuggestion) -> Void)?
     var onEmoji: ((NSRange, String) -> Void)?
     var onResult: ((InlineQuery, InlineResult) -> Void)?
+    var onSticker: ((Sticker) -> Void)?
     var onResize: (() -> Void)?
     private let search: @Sendable (InlineQuery, Int) async throws -> InlinePage
     private let preview: @Sendable (URL) async throws -> Data
@@ -173,6 +179,14 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
                 if tiles.isEmpty { showStatus(String(localized: "Searching")) }
                 load(query, page: InlineSearch.firstPage(for: query.kind), first: true)
             }
+        case .stickers(let items):
+            clearTiles()
+            scroll.hasVerticalScroller = false
+            scroll.hasHorizontalScroller = true
+            scroll.documentView = strip
+            scroll.contentView.scroll(to: .zero)
+            status.isHidden = true
+            showStickers(items)
         case nil:
             clearTiles()
         }
@@ -198,7 +212,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         case .suggestions:
             width = min(field.width, 420)
             height = CGFloat(min(5, options.count)) * Self.rowHeight + 2 * inset
-        case .inline:
+        case .inline, .stickers:
             width = field.width
             height = Self.tileHeight + 2 * inset + (attribution.isHidden ? 0 : 18)
         case nil: return
@@ -223,7 +237,9 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     }
 
     func handle(_ command: Selector) -> Bool {
+        // Return and the arrows keep working on the emoji itself; a sticker is picked with the pointer.
         guard content != nil else { return false }
+        if case .stickers = content { return false }
         switch command {
         case #selector(NSResponder.moveUp(_:)): select(selection - 1)
         case #selector(NSResponder.moveDown(_:)): select(selection + 1)
@@ -243,6 +259,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         case .emoji(let range, let items) where items.indices.contains(index): onEmoji?(range, items[index])
         case .suggestions(let query, let items) where items.indices.contains(index): onSuggestion?(query, items[index])
         case .inline(let query) where loadedQuery == query && results.indices.contains(index): onResult?(query, results[index])
+        case .stickers(let items) where items.indices.contains(index): onSticker?(items[index])
         default: break
         }
     }
@@ -335,7 +352,9 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
     private func append(_ batch: [InlineResult], kind: InlineQuery.Kind, first: Bool) {
         var ids = Set(results.map(\.id))
         for result in batch where ids.insert(result.id).inserted {
-            let tile = ChatResultTile(target: self, action: #selector(clickResult(_:)), kind: kind)
+            let tile = ChatResultTile(
+                target: self, action: #selector(clickResult(_:)),
+                label: kind == .gif ? String(localized: "GIF") : String(localized: "Photo"))
             tile.layer?.borderColor = accent.cgColor
             let side = Self.tileHeight
             let aspect = result.size.height > 0 && result.size.width > 0 ? result.size.width / result.size.height : 1
@@ -356,6 +375,30 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         }
         needsLayout = true
         onResize?()
+    }
+
+    private func showStickers(_ items: [Sticker]) {
+        let side = Self.tileHeight
+        let paths = items.map(StickerLibrary.shared.path)
+        for (index, path) in paths.enumerated() {
+            let tile = ChatResultTile(target: self, action: #selector(clickResult(_:)), label: String(localized: "Sticker"))
+            tile.layer?.borderColor = accent.cgColor
+            tile.layer?.backgroundColor = nil
+            tile.picture.contentsGravity = .resizeAspect
+            tile.picture.contents = ChatThumbnails.cached(path)
+            tile.frame = CGRect(x: CGFloat(index) * (side + 4), y: 0, width: side, height: side)
+            tile.tag = index
+            strip.addSubview(tile)
+            tiles.append(tile)
+        }
+        strip.setFrameSize(CGSize(width: tiles.last?.frame.maxX ?? 0, height: side))
+        previewTask = Task { [weak self] in
+            for (index, path) in paths.enumerated() where ChatThumbnails.cached(path) == nil {
+                let pixels = await ChatThumbnails.load(path, video: false)
+                guard !Task.isCancelled, let self, case .stickers = content, tiles.indices.contains(index) else { return }
+                tiles[index].picture.contents = pixels
+            }
+        }
     }
 
     private func loadPreviews() {
@@ -411,7 +454,7 @@ private final class SuggestionTable: NSTableView {
 private final class ChatResultTile: NSButton {
     let picture = CALayer()
 
-    init(target: AnyObject, action: Selector, kind: InlineQuery.Kind) {
+    init(target: AnyObject, action: Selector, label: String) {
         super.init(frame: .zero)
         self.target = target
         self.action = action
@@ -424,7 +467,7 @@ private final class ChatResultTile: NSButton {
         layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
         picture.contentsGravity = .resizeAspectFill
         layer?.addSublayer(picture)
-        setAccessibilityLabel(kind == .gif ? String(localized: "GIF") : String(localized: "Photo"))
+        setAccessibilityLabel(label)
     }
 
     required init?(coder: NSCoder) { nil }

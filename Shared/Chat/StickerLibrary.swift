@@ -89,6 +89,20 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return recent.compactMap { all[$0] }
     }
 
+    /// Stickers tagged with `text` when it is a single emoji, in pack order; skin tones and presentation selectors aside.
+    func stickers(matching text: String) -> [Sticker] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count == 1, BubbleContentKind.isLargeEmoji(trimmed) else { return [] }
+        let key = Self.emojiKey(trimmed)
+        return packs.flatMap(\.stickers).filter { sticker in sticker.emoji.contains { Self.emojiKey(String($0)) == key } }
+    }
+
+    nonisolated private static func emojiKey(_ emoji: String) -> String {
+        String(
+            String.UnicodeScalarView(
+                emoji.unicodeScalars.filter { $0.value != 0xFE0F && !(0x1F3FB...0x1F3FF).contains($0.value) }))
+    }
+
     private var storedOrder: [String] { defaults.stringArray(forKey: Self.orderKey) ?? [] }
 
     /// Remembers a sent sticker. It shows the next time the panel opens (`applyStoredOrder`), so the grid never moves

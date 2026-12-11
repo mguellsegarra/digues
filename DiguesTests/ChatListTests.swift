@@ -67,6 +67,13 @@ struct ChatListTests {
         #expect(ChatListStore.patching([1, 2], in: rows, ["freshMessageCounter": 0]).map(\.chat?.freshMessageCounter) == [0, 0])
     }
 
+    @Test func aPlaceSentWithoutTextReadsLocationInTheList() async {
+        let store = ChatListStore(client: PlaceCore(), accountId: 7)
+        await store.load()
+        // Chat 1's last message is a place; chat 2's is an empty non-place, which stays as core gave it.
+        #expect(store.rows.map(\.chat?.summaryText2) == [String(localized: "Location"), ""])
+    }
+
     @Test func pinningMovesTheChatWhereCoreListsIt() throws {
         let rows = [
             ChatListStore.Row.archive(unread: 0, names: []), try chat(1, pinned: true, updated: 5),
@@ -378,5 +385,43 @@ private struct HomeSearchCore: CoreClient {
         default:
             return try await list.request(method, params, as: R.self)
         }
+    }
+}
+
+/// Core double for two chats whose summaries are empty: chat 1 ends with a place (message 11), chat 2 with message 12.
+private struct PlaceCore: CoreClient {
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        let json: String
+        switch method {
+        case "get_chatlist_entries":
+            json = "[1,2]"
+        case "get_chatlist_items_by_entries":
+            json =
+                "{"
+                + [1, 2].map { id in
+                    """
+                    "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single",\
+                    "summaryText1":"","summaryText2":"","summaryStatus":20,"freshMessageCounter":0,"lastUpdated":0,"isGroup":false,\
+                    "isDeviceTalk":false,"isSelfTalk":true,"isArchived":false,"isPinned":false,"isMuted":false,\
+                    "isContactRequest":false,"lastMessageId":\(id + 10)}
+                    """
+                }.joined(separator: ",") + "}"
+        case "get_messages":
+            json =
+                "{"
+                + (params[1] as? [Int] ?? []).map { id in
+                    """
+                    "\(id)":{"kind":"message","id":\(id),"chatId":\(id - 10),"fromId":1,"text":"","state":20,"timestamp":1,\
+                    "sortTimestamp":1,"receivedTimestamp":1,"hasLocation":\(id == 11),\
+                    "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
+                    "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+                    """
+                }.joined(separator: ",") + "}"
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
     }
 }

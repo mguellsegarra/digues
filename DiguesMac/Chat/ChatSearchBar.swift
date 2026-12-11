@@ -18,6 +18,11 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         "chevron.up", String(localized: "Previous result"), target: self, action: #selector(previous))
     private lazy var newer = chatButton("chevron.down", String(localized: "Next result"), target: self, action: #selector(next))
     private lazy var close = chatButton("xmark", String(localized: "Close search"), target: self, action: #selector(hide))
+    private lazy var senders = chatButton(
+        "person.crop.circle.badge.magnifyingglass", String(localized: "Search by Sender"), target: self,
+        action: #selector(pickSender))
+    private var membersTask: Task<Void, Never>?
+    private var buttons: [NSButton] { [senders, calendar, older, newer, close].filter { !$0.isHidden } }
     private var selectedId: Int?
     private var selectedFilter: ChatSearch.Filter?
     var onJump: ((Int) -> Void)?
@@ -36,7 +41,7 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         count.alignment = .right
         count.lineBreakMode = .byTruncatingTail
         glass.cornerRadius = 20
-        for child in [glass, field, count, calendar, older, newer, close] { addSubview(child) }
+        for child in [glass, field, count, senders, calendar, older, newer, close] { addSubview(child) }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -45,18 +50,19 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         super.layout()
         // A floating glass bar 12 from the sides, under the header capsules.
         glass.frame = CGRect(x: 12, y: (bounds.height - 40) / 2, width: bounds.width - 24, height: 40)
-        let buttons = CGFloat(4 * 28) + 22
+        let buttons = CGFloat(self.buttons.count * 28) + 22
         let reserved = min(count.intrinsicContentSize.width + 12, max(0, bounds.width - buttons - 118))
         field.frame = CGRect(
             x: 22, y: (bounds.height - 24) / 2, width: max(80, bounds.width - buttons - reserved - 38), height: 24)
         count.frame = CGRect(x: field.frame.maxX + 4, y: (bounds.height - 16) / 2, width: reserved, height: 16)
-        for (i, button) in [calendar, older, newer, close].enumerated() {
+        for (i, button) in self.buttons.enumerated() {
             button.frame = CGRect(x: bounds.width - buttons + CGFloat(i * 28), y: (bounds.height - 28) / 2, width: 28, height: 28)
         }
     }
 
     func show() {
         isHidden = false
+        senders.isHidden = store.chat?.chatType != "Group"
         superview?.needsLayout = true
         window?.makeFirstResponder(field)
         field.selectText(nil)
@@ -68,10 +74,12 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
     func closeSearch(restoresFocus: Bool) {
         guard !isHidden else { return }
         work?.cancel()
+        membersTask?.cancel()
         popover.performClose(nil)
         selectedFilter = nil
         selectedId = nil
         search.query = ""
+        setSender(nil)
         field.stringValue = ""
         isHidden = true
         onQuery?("", nil)
@@ -145,6 +153,46 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
         }
     }
 
+    @objc private func pickSender() {
+        membersTask?.cancel()
+        membersTask = Task { [weak self, client, store] in
+            do {
+                let members = try await client.chatMembers(accountId: store.accountId, chatId: store.chatId)
+                guard !Task.isCancelled, let self, !isHidden else { return }
+                let menu = NSMenu()
+                let anyone = menu.addItem(
+                    withTitle: String(localized: "Any Sender"), action: #selector(chooseSender(_:)), keyEquivalent: "")
+                anyone.state = search.sender == nil ? .on : .off
+                menu.addItem(.separator())
+                for member in members {
+                    let name = member.id == 1 ? String(localized: "You") : member.displayName
+                    let item = menu.addItem(withTitle: name, action: #selector(chooseSender(_:)), keyEquivalent: "")
+                    item.representedObject = member
+                    item.state = search.sender?.id == member.id ? .on : .off
+                }
+                for item in menu.items { item.target = self }
+                menu.popUp(positioning: nil, at: NSPoint(x: senders.bounds.minX, y: senders.bounds.maxY), in: senders)
+            } catch {
+                guard !Task.isCancelled, let self, !isHidden else { return }
+                count.stringValue = error.localizedDescription
+                needsLayout = true
+            }
+        }
+    }
+
+    @objc private func chooseSender(_ item: NSMenuItem) {
+        setSender(item.representedObject as? PeerContact)
+        resolve()
+    }
+
+    private func setSender(_ sender: PeerContact?) {
+        search.sender = sender
+        senders.contentTintColor = sender == nil ? nil : .controlAccentColor
+        let name = sender.map { $0.id == 1 ? String(localized: "You") : $0.displayName }
+        field.placeholderString =
+            name.map { String(localized: "Search messages from \($0)") } ?? String(localized: "Search in chat")
+    }
+
     private func resolve() {
         work?.cancel()
         if selectedFilter != search.filter { onQuery?(search.filter.query, nil) }
@@ -188,5 +236,8 @@ final class ChatSearchBar: NSView, NSSearchFieldDelegate {
 
     @objc private func previous() { select(search.index + 1) }
     @objc private func next() { select(search.index - 1) }
-    isolated deinit { work?.cancel() }
+    isolated deinit {
+        work?.cancel()
+        membersTask?.cancel()
+    }
 }

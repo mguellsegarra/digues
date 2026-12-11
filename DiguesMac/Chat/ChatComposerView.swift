@@ -148,6 +148,16 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             focus()
             update()
         }
+        autocomplete.onSticker = { [weak self] sticker in
+            guard let self, let buffer, canStage, editor.isEditable, buffer.attachments.isEmpty else { return }
+            let file = URL(fileURLWithPath: StickerLibrary.shared.path(sticker))
+            buffer.sendSticker(
+                OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.displayName), clearsText: true)
+            onSend?()
+            focus()
+            update()
+        }
+        if StickerLibrary.shared.packs.isEmpty { StickerLibrary.shared.reload() }
         editor.complete = { [weak self] in self?.autocomplete.handle($0) ?? false }
         editor.send = { [weak self] in self?.sendText() }
         editor.escape = { [weak self] in self?.escape() ?? false }
@@ -423,6 +433,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             height: capsuleSize.height)
     }
 
+    /// The text field in window coordinates, where a sent bubble starts its flight.
+    var fieldInWindow: CGRect? {
+        fieldGlass.window == nil || isHiddenOrHasHiddenAncestor ? nil : fieldGlass.convert(fieldGlass.bounds, to: nil)
+    }
+
     func layoutAutocomplete(above frame: CGRect, availableTop: CGFloat) {
         let field = CGRect(
             x: frame.minX + Self.edge + Self.button + Self.gap, y: frame.minY,
@@ -437,10 +452,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             autocomplete.update(nil)
             return
         }
+        let allowsSearch = buffer.edit == nil && buffer.attachments.isEmpty
         autocomplete.update(
             .forInput(
-                editor.string, selection: editor.selectedRange(), roster: mentions,
-                allowsSearch: buffer.edit == nil && buffer.attachments.isEmpty))
+                editor.string, selection: editor.selectedRange(), roster: mentions, allowsSearch: allowsSearch,
+                stickers: allowsSearch ? StickerLibrary.shared.stickers(matching: editor.string) : []))
     }
 
     func textDidBeginEditing(_ notification: Notification) { updateAutocomplete() }
@@ -776,6 +792,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             theme: AppearanceStore.shared.theme(isDark: dark, chat: key), accent: accent)
         sheet.onRemove = { [weak buffer] in buffer?.removeAttachment($0) }
         sheet.onCaption = { [weak buffer] in buffer?.setCaption($0) }
+        sheet.onReplace = { [weak buffer] in buffer?.replaceAttachment($0, with: $1) }
         attachmentSheet = sheet
         update()
         window.beginSheet(sheet) { [weak self] response in

@@ -292,6 +292,100 @@
         }
       }
     },
+    "%@ from %@" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$@)"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ da %2$@"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de la %2$@"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ de %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ von %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@：%1$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@：%1$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ від %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ от %2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%2$@: %1$@"
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "comment" : "VoiceOver: remaining time of total duration",
       "localizations" : {
@@ -3975,100 +4069,6 @@
         }
       }
     },
-    "All Pinned Messages" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tots els missatges fixats"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todos los mensajes fijados"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ainguratutako mezu guztiak"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todas as mensaxes fixadas"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Totes es messatges fixats"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tous les messages épinglés"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutti i messaggi fissati"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toate mesajele fixate"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todas as mensagens afixadas"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Alle angehefteten Nachrichten"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所有置顶消息"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ピン留めされたすべてのメッセージ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Усі закріплені повідомлення"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Все закреплённые сообщения"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "고정된 모든 메시지"
-          }
-        }
-      }
-    },
     "Any Sender" : {
       "localizations" : {
         "ca" : {
@@ -4363,60 +4363,60 @@
         }
       }
     },
-    "Block User…" : {
+    "Block Contact…" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloqueja l'usuari…"
+            "value" : "Bloqueja el contacte…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear usuario…"
+            "value" : "Bloquear contacto…"
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blokeatu erabiltzailea…"
+            "value" : "Blokeatu kontaktua…"
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear usuario…"
+            "value" : "Bloquear contacto…"
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocar er usatgèr…"
+            "value" : "Blocar eth contacte…"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquer l’utilisateur…"
+            "value" : "Bloquer le contact…"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blocca utente…"
+            "value" : "Blocca contatto…"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Blochează utilizatorul…"
+            "value" : "Blochează contactul…"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bloquear utilizador…"
+            "value" : "Bloquear contacto…"
           }
         },
         "de" : {
@@ -4428,31 +4428,31 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "阻止用户…"
+            "value" : "屏蔽联系人…"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ユーザをブロック…"
+            "value" : "連絡先をブロック…"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Заблокувати користувача…"
+            "value" : "Заблокувати контакт…"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Заблокировать пользователя…"
+            "value" : "Заблокировать контакт…"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "사용자 차단…"
+            "value" : "연락처 차단…"
           }
         }
       }
@@ -5027,96 +5027,96 @@
         }
       }
     },
-    "Download this language in System Settings › General › Language & Region › Translation Languages." : {
+    "Download this language in System Settings > General > Language & Region > Translation Languages." : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Baixa aquest idioma a Configuració del Sistema › General › Idioma i regió › Idiomes de traducció."
+            "value" : "Baixa aquest idioma a Configuració del Sistema > General > Idioma i regió > Idiomes de traducció."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarga este idioma en Ajustes del Sistema › General › Idioma y región › Idiomas de traducción."
+            "value" : "Descarga este idioma en Ajustes del Sistema > General > Idioma y región > Idiomas de traducción."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deskargatu hizkuntza hau Sistemaren ezarpenak › Orokorra › Hizkuntza eta eskualdea › Itzulpen-hizkuntzak atalean."
+            "value" : "Deskargatu hizkuntza hau Sistemaren ezarpenak > Orokorra > Hizkuntza eta eskualdea > Itzulpen-hizkuntzak atalean."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarga este idioma en Axustes do Sistema › Xeral › Idioma e rexión › Idiomas de tradución."
+            "value" : "Descarga este idioma en Axustes do Sistema > Xeral > Idioma e rexión > Idiomas de tradución."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarga aguesta lengua en Paramètres deth sistèma › Generau › Lengua e region › Lengües de traduccion."
+            "value" : "Descarga aguesta lengua en Paramètres deth sistèma > Generau > Lengua e region > Lengües de traduccion."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Téléchargez cette langue dans Réglages Système › Général › Langue et région › Langues de traduction."
+            "value" : "Téléchargez cette langue dans Réglages Système > Général > Langue et région > Langues de traduction."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scarica questa lingua in Impostazioni di Sistema › Generali › Lingua e zona › Lingue di traduzione."
+            "value" : "Scarica questa lingua in Impostazioni di Sistema > Generali > Lingua e zona > Lingue di traduzione."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarcă această limbă în Configurări sistem › General › Limbă și regiune › Limbi de traducere."
+            "value" : "Descarcă această limbă în Configurări sistem > General > Limbă și regiune > Limbi de traducere."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descarregue este idioma em Definições do Sistema › Geral › Idioma e região › Idiomas de tradução."
+            "value" : "Descarregue este idioma em Definições do Sistema > Geral > Idioma e região > Idiomas de tradução."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lade diese Sprache in den Systemeinstellungen › Allgemein › Sprache & Region › Übersetzungssprachen."
+            "value" : "Lade diese Sprache in den Systemeinstellungen > Allgemein > Sprache & Region > Übersetzungssprachen."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在“系统设置” › “通用” › “语言与地区” › “翻译语言”中下载此语言。"
+            "value" : "请在“系统设置” > “通用” > “语言与地区” > “翻译语言”中下载此语言。"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "「システム設定」›「一般」›「言語と地域」›「翻訳言語」でこの言語をダウンロードしてください。"
+            "value" : "「システム設定」>「一般」>「言語と地域」>「翻訳言語」でこの言語をダウンロードしてください。"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Завантажте цю мову в Системних параметрах › Загальні › Мова й регіон › Мови перекладу."
+            "value" : "Завантажте цю мову в Системних параметрах > Загальні > Мова й регіон > Мови перекладу."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Загрузите этот язык в Системных настройках › Основные › Язык и регион › Языки перевода."
+            "value" : "Загрузите этот язык в Системных настройках > Основные > Язык и регион > Языки перевода."
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시스템 설정 › 일반 › 언어 및 지역 › 번역 언어에서 이 언어를 다운로드하세요."
+            "value" : "시스템 설정 > 일반 > 언어 및 지역 > 번역 언어에서 이 언어를 다운로드하세요."
           }
         }
       }
@@ -6734,6 +6734,100 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "보낸 시간: %@"
+          }
+        }
+      }
+    },
+    "Show All Pinned Messages" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra tots els missatges fixats"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todos los mensajes fijados"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erakutsi ainguratutako mezu guztiak"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas as mensaxes fixadas"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar totes es messatges fixats"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher tous les messages épinglés"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra tutti i messaggi fissati"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afișează toate mesajele fixate"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar todas as mensagens afixadas"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle angehefteten Nachrichten anzeigen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示所有置顶消息"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ピン留めされたすべてのメッセージを表示"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати всі закріплені повідомлення"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать все закреплённые сообщения"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "고정된 모든 메시지 보기"
           }
         }
       }

@@ -112,15 +112,7 @@ public struct CheckmarksView: View {
         }
     }
 
-    private var accessibilityLabel: String {
-        switch status {
-        case .sending: String(localized: "Sending")
-        case .sent: String(localized: "Sent")
-        case .delivered: String(localized: "Delivered")
-        case .read: String(localized: "delivery.read", defaultValue: "Read", comment: "Message status: it was read")
-        case .failed: String(localized: "Failed to send")
-        }
-    }
+    private var accessibilityLabel: String { status.label }
 }
 
 private struct SendingClockView: View {

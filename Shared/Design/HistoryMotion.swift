@@ -1,5 +1,4 @@
 import QuartzCore
-import UIKit
 
 /// Chat history motion (bubble send transition and list insertion).
 @MainActor

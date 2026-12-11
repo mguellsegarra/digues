@@ -28,6 +28,27 @@ struct StickerLibraryTests {
         #expect(Sticker.sanitizedPack("   ") == nil)
     }
 
+    @Test(arguments: [
+        ("👍", ["a.webp", "c.webp"]),
+        ("👍🏽", ["a.webp", "c.webp"]),
+        (" ❤️ ", ["b.webp"]),
+        ("😺", []),
+        ("👍👍", []),
+        ("ok", []),
+        ("1", []),
+    ])
+    func suggestsStickersTaggedWithTheTypedEmoji(_ text: String, _ expected: [String]) async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for name in ["Cats__👍__a.webp", "Cats__❤️__b.webp", "Dogs__👍🏽__c.webp", "Dogs____d.webp", "Dogs__1__e.webp"] {
+            try Data([1]).write(to: root.appending(path: name))
+        }
+        let library = StickerLibrary(directory: root, defaults: try Self.defaults())
+        await library.reload().value
+        #expect(library.stickers(matching: text).map(\.displayName) == expected)
+    }
+
     @Test func addsAReceivedStickerOncePerPackAndRemovesIt() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }

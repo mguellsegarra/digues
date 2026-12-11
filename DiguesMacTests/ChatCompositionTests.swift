@@ -219,6 +219,25 @@ struct ChatCompositionTests {
         await buffer.save()?.value
     }
 
+    @Test func aStickerSuggestedForTheTypedEmojiReplacesIt() async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        buffer.setInput("👍")
+        let fixture = try stagedFile(filename: "thumb.webp")
+        defer { try? FileManager.default.removeItem(at: fixture.url.deletingLastPathComponent()) }
+        buffer.sendSticker(OutgoingAttachment(url: fixture.url, viewtype: "Sticker", filename: "thumb.webp"), clearsText: true)
+        await buffer.save()?.value
+        #expect(core.sent.first?.viewtype == "Sticker")
+        #expect(buffer.input.isEmpty)
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
     @Test func aFailedGIFStaysWithItsQuoteForRetry() async throws {
         defer {
             defaults.removePersistentDomain(forName: suite)

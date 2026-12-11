@@ -10,6 +10,7 @@ private final class ChatMenuItem: NSMenuItem {
         super.init(title: title, action: #selector(invoke), keyEquivalent: "")
         target = self
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }
     }
 
     required init(coder: NSCoder) { perform = {}; super.init(coder: coder) }
@@ -51,6 +52,14 @@ extension ChatViewController {
                 add(String(localized: "Read Aloud"), "speaker.wave.2") { MessageSpeech.shared.read(text) }
             }
         }
+        if !message.text.isEmpty, case let text = fragment ?? MessageMarkup.plainText(message.text),
+            let source = ChatMessageTranslation.foreignLanguage(of: text)
+        {
+            add(String(localized: "Translate"), "translate") { [weak self] in
+                guard let window = self?.view.window else { return }
+                Task { await ChatMessageTranslation.translate(text, from: source, in: window) }
+            }
+        }
         if let link {
             let original: URL? =
                 switch MessageTextAction(link) {
@@ -80,6 +89,7 @@ extension ChatViewController {
             }
             add(String(localized: "Show in Finder"), "folder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         }
+        add(String(localized: "Info"), "info.circle") { [weak self] in self?.showInfo(for: message) }
         groups.append(rows)
         rows = []
         add(String(localized: "Select"), "checkmark.circle") { [weak self] in self?.history.select(message) }
@@ -95,6 +105,19 @@ extension ChatViewController {
         menu.accent = composer.accent
         messageMenu = menu
         menu.present(in: host, at: point)
+    }
+
+    private func showInfo(for message: ChatMessage) {
+        guard let window = view.window else { return }
+        Task { [weak self, client = session.client, account = store.accountId] in
+            do {
+                let details = try await client.request("get_message_info", [account, message.id], as: String.self)
+                guard self?.view.window === window, window.attachedSheet == nil else { return }
+                ChatMessageInfo.present(message, details: details, in: window)
+            } catch {
+                self?.showError(error)
+            }
+        }
     }
 
     func react(to message: ChatMessage, with emoji: String?) {
@@ -147,22 +170,54 @@ extension ChatViewController {
 
     func chatOptionsMenu() -> NSMenu {
         let menu = NSMenu()
-        func add(_ title: String, _ symbol: String, _ action: @escaping @MainActor () -> Void) {
+        func add(_ title: String, _ symbol: String, to menu: NSMenu = menu, _ action: @escaping @MainActor () -> Void) {
             menu.addItem(ChatMenuItem(title, symbol: symbol, action: action))
         }
-        if let chat = store.chat {
-            add(
-                chat.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                chat.isMuted ? "bell" : "bell.slash"
-            ) { [weak self] in self?.performChatChange(.mute(!chat.isMuted)) }
-        }
         add(String(localized: "Search in chat"), "magnifyingglass") { [weak self] in self?.findInChat() }
+        if let chat = store.chat {
+            if chat.isMuted {
+                add(String(localized: "Unmute"), "speaker.wave.2") { [weak self] in self?.performChatChange(.mute(0)) }
+            } else {
+                let mute = NSMenuItem(title: String(localized: "Mute"), action: nil, keyEquivalent: "")
+                mute.image = NSImage(systemSymbolName: "speaker.slash", accessibilityDescription: nil)
+                if #available(macOS 27, *) { mute.preferredImageVisibility = .visible }
+                let durations = NSMenu(title: String(localized: "Mute"))
+                for (title, seconds) in [
+                    (String(localized: "Mute for 1 Hour"), 3600), (String(localized: "Mute for 8 Hours"), 8 * 3600),
+                    (String(localized: "Mute for 3 Days"), 3 * 86400),
+                ] as [(String, Int64)] {
+                    add(title, "clock", to: durations) { [weak self] in self?.performChatChange(.mute(seconds)) }
+                }
+                durations.addItem(.separator())
+                add(String(localized: "Mute Forever"), "infinity", to: durations) { [weak self] in
+                    self?.performChatChange(.mute(nil))
+                }
+                mute.submenu = durations
+                menu.addItem(mute)
+            }
+        }
+        if !store.pinned.isEmpty {
+            add(String(localized: "Pinned Messages"), "pin") { [weak self] in self?.pinnedBar.showList() }
+        }
         if store.chat?.canSend == true || LocationSharing.shared.until(accountId: store.accountId, chatId: store.chatId) != nil {
             add(String(localized: "Location"), "location") { [weak self] in self?.shareLocation() }
         }
         if onShowInfo != nil { add(String(localized: "Chat Info"), "info.circle") { [weak self] in self?.onShowInfo?() } }
         guard let chat = store.chat else { return menu }
         menu.addItem(.separator())
+        if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat, let peer = store.peer {
+            if peer.isBlocked {
+                add(String(localized: "Unblock User"), "hand.raised.slash") { [weak self] in
+                    self?.performChatChange(.block(peer.id, false))
+                }
+            } else {
+                add(String(localized: "Block Contact…"), "hand.raised") { [weak self] in
+                    self?.confirmChatChange(
+                        .block(peer.id, true), question: String(localized: "Block \(peer.displayName)?"),
+                        action: String(localized: "Block User"))
+                }
+            }
+        }
         add(String(localized: "Clear History…"), "eraser") { [weak self] in
             self?.confirmChatChange(
                 .clear, question: String(localized: "Delete all messages in this chat?"),
@@ -182,7 +237,7 @@ extension ChatViewController {
         return menu
     }
 
-    private enum ChatChange { case clear, leave, delete, mute(Bool) }
+    private enum ChatChange { case clear, leave, delete, mute(Int64?), block(Int, Bool) }
 
     private func confirmChatChange(_ change: ChatChange, question: String, action: String) {
         history.cancelSelection()
@@ -197,9 +252,13 @@ extension ChatViewController {
                 case .clear:
                     let ids = try await client.getMessageIds(accountId: account, chatId: chat)
                     if !ids.isEmpty { try await client.deleteMessages(accountId: account, messageIds: ids) }
-                case .mute(let muted):
+                case .mute(let seconds):
                     _ = try await client.request(
-                        "set_chat_mute_duration", [account, chat, ["kind": muted ? "Forever" : "NotMuted"]], as: CoreNull.self)
+                        "set_chat_mute_duration", [account, chat, ChatListStore.MuteDuration(seconds: seconds)],
+                        as: CoreNull.self)
+                case .block(let contact, let blocked):
+                    _ = try await client.request(
+                        blocked ? "block_contact" : "unblock_contact", [account, contact], as: CoreNull.self)
                 case .leave:
                     _ = try await client.request("leave_group", [account, chat], as: CoreNull.self)
                 case .delete:

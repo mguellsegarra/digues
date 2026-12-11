@@ -101,10 +101,12 @@ final class ChatCameraSheet: NSPanel {
             status.stringValue = String(localized: "No camera available.")
             return
         }
+        showWaiting(for: .video)
         permission = Task { [weak self] in
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
             guard let self, !Task.isCancelled, !closed else { return }
             if allowed {
+                status.stringValue = ""
                 camera.start()
             } else {
                 status.stringValue = String(
@@ -128,11 +130,19 @@ final class ChatCameraSheet: NSPanel {
         } else if mode.selectedSegment == 0 {
             camera.takePhoto()
         } else {
+            showWaiting(for: .audio)
             permission = Task { [weak self] in
                 let microphone = await AVCaptureDevice.requestAccess(for: .audio)
                 guard let self, !Task.isCancelled, !closed else { return }
                 camera.startRecording(audio: microphone)
             }
+        }
+    }
+
+    /// The system prompt can open behind other windows.
+    private func showWaiting(for media: AVMediaType) {
+        if AVCaptureDevice.authorizationStatus(for: media) == .notDetermined {
+            status.stringValue = String(localized: "Waiting for permission…")
         }
     }
 

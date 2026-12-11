@@ -46,6 +46,37 @@ struct ChatStoreTests {
         #expect(core.calls("get_message_summary_text") == asked)  // cached for the first frame
     }
 
+    @Test func reactionChipsShowUpToThreeReactorsAndReadThemOncePerReactionSet() async throws {
+        let core = FakeChatCore()
+        core.setIds([1, 2])
+        core.setReactions(1, [7: ["👍", "❤️"], 5: ["👍"], 1: ["❤️"], 6: ["❤️"], 8: ["❤️"]])
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let message = try #require(store.messages.first { $0.id == 1 })
+        let reactors = try #require(store.reactors[1])
+        let reactions = try #require(message.reactions?.reactions)
+        let thumbs = try #require(reactions.first { $0.emoji == "👍" })
+        let heart = try #require(reactions.first { $0.emoji == "❤️" })
+        #expect(reactors.avatars(for: thumbs)?.map(\.id) == [5, 7])  // in contact order
+        #expect(reactors.avatars(for: heart) == nil)  // four reactors: the count
+        #expect(store.reactors[2] == nil)
+        #expect(core.calls("get_message_reactions") == 1)
+        #expect(core.calls("get_contacts_by_ids") == 1)
+
+        store.reload()
+        await store.loadNow()
+        #expect(store.reactors[1] == reactors)
+        #expect(core.calls("get_message_reactions") == 1)  // unchanged reactions reuse the read
+
+        core.setReactions(1, [7: ["👍"], 5: ["👍"], 6: ["👍"]])
+        store.reload()
+        await store.loadNow()
+        let three = try #require(store.messages.first { $0.id == 1 }?.reactions?.reactions.first)
+        #expect(store.reactors[1]?.avatars(for: three)?.map(\.displayName) == ["C5", "C6", "C7"])
+        #expect(core.calls("get_message_reactions") == 2)
+    }
+
     @Test func partialAttachmentSendReturnsOnlyTheUnsentOnes() async throws {
         let core = FakeChatCore()
         core.failSend(call: 2)

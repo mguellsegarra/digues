@@ -8,11 +8,14 @@ final class ChatPinnedBar: NSButton {
     private let rule = NSBox()
     private let heading = NSTextField(labelWithString: "")
     private let preview = NSTextField(labelWithString: "")
-    private let icon = NSImageView()
+    private lazy var icon = chatButton(
+        "list.bullet", String(localized: "Show All Pinned Messages"), target: self, action: #selector(showList))
+    let list = NSPopover()
     private var pins: [ChatMessage] = []
     private var shownId: Int?
     private var transition = 0
     var onJump: ((Int) -> Void)?
+    var onUnpin: ((ChatMessage) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -36,7 +39,7 @@ final class ChatPinnedBar: NSButton {
             label.lineBreakMode = .byTruncatingTail
             label.maximumNumberOfLines = 1
         }
-        icon.image = NSImage(systemSymbolName: "pin", accessibilityDescription: nil)
+        list.behavior = .transient
         icon.symbolConfiguration = .init(pointSize: 17, weight: .regular)
         icon.contentTintColor = .secondaryLabelColor
         for child in [rule, heading, preview, icon] { content.addSubview(child) }
@@ -54,7 +57,7 @@ final class ChatPinnedBar: NSButton {
         super.layout()
         glass.frame = bounds
         rule.frame = CGRect(x: 18, y: (bounds.height - 30) / 2, width: 2.5, height: 30)
-        icon.frame = CGRect(x: bounds.width - 36, y: (bounds.height - 20) / 2, width: 20, height: 20)
+        icon.frame = CGRect(x: bounds.width - 40, y: (bounds.height - 28) / 2, width: 28, height: 28)
         let x = rule.frame.maxX + 10, width = max(0, icon.frame.minX - 10 - x)
         let first = ceil(heading.intrinsicContentSize.height), second = ceil(preview.intrinsicContentSize.height)
         let y = floor((bounds.height - first - second) / 2)
@@ -63,7 +66,8 @@ final class ChatPinnedBar: NSButton {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        !pins.isEmpty && super.hitTest(point) != nil ? self : nil
+        guard !pins.isEmpty, let hit = super.hitTest(point) else { return nil }
+        return hit === icon ? icon : self
     }
 
     func show(_ messages: [ChatMessage]) {
@@ -71,6 +75,7 @@ final class ChatPinnedBar: NSButton {
         if messages.last?.id != pins.last?.id { shownId = nil }
         pins = messages
         updateText()
+        if list.isShown { pins.isEmpty ? list.performClose(nil) : fillList() }
         guard pins.isEmpty != wasEmpty else { return }
         let visible = !pins.isEmpty
         transition += 1
@@ -117,4 +122,86 @@ final class ChatPinnedBar: NSButton {
         updateText()
         onJump?(id)
     }
+
+    @objc func showList() {
+        guard !pins.isEmpty, window != nil else { return }
+        fillList()
+        if !list.isShown { list.show(relativeTo: icon.bounds, of: icon, preferredEdge: .minY) }
+    }
+
+    /// Newest first, like the bar; a row jumps to its message, its pin button unpins it.
+    private func fillList() {
+        let width: CGFloat = 320, height = CGFloat(pins.count) * PinnedListRow.height
+        let document = FlippedView(frame: CGRect(x: 0, y: 0, width: width, height: height))
+        for (index, message) in pins.reversed().enumerated() {
+            let row = PinnedListRow(message) { [weak self] in
+                self?.list.performClose(nil)
+                self?.onJump?(message.id)
+            } unpin: { [weak self] in
+                self?.onUnpin?(message)
+            }
+            row.frame = CGRect(x: 0, y: CGFloat(index) * PinnedListRow.height, width: width, height: PinnedListRow.height)
+            document.addSubview(row)
+        }
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = document
+        let controller = NSViewController()
+        controller.view = scroll
+        controller.preferredContentSize = CGSize(width: width, height: min(height, 6 * PinnedListRow.height) + 8)
+        scroll.contentInsets = NSEdgeInsets(top: 4, left: 0, bottom: 4, right: 0)
+        list.contentViewController = controller
+    }
+}
+
+@MainActor
+private final class PinnedListRow: NSButton {
+    static let height: CGFloat = 48
+    private let sender = NSTextField(labelWithString: "")
+    private let summary = NSTextField(labelWithString: "")
+    private let open: () -> Void
+    private let unpin: () -> Void
+    private lazy var unpinButton = chatButton(
+        "pin.slash", String(localized: "Unpin"), target: self, action: #selector(unpinTapped))
+
+    init(_ message: ChatMessage, open: @escaping () -> Void, unpin: @escaping () -> Void) {
+        self.open = open
+        self.unpin = unpin
+        super.init(frame: .zero)
+        title = ""
+        isBordered = false
+        target = self
+        action = #selector(openTapped)
+        sender.stringValue = message.overrideSenderName ?? message.sender.displayName
+        sender.font = MacTypography.chatListDate
+        sender.textColor = .secondaryLabelColor
+        summary.stringValue = message.pinnedSummary
+        summary.font = MacTypography.body
+        for label in [sender, summary] {
+            label.lineBreakMode = .byTruncatingTail
+            label.maximumNumberOfLines = 1
+            addSubview(label)
+        }
+        unpinButton.contentTintColor = .secondaryLabelColor
+        addSubview(unpinButton)
+        setAccessibilityLabel("\(sender.stringValue): \(summary.stringValue)")
+    }
+
+    required init?(coder: NSCoder) { nil }
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        unpinButton.frame = CGRect(x: bounds.width - 40, y: (bounds.height - 28) / 2, width: 28, height: 28)
+        let width = max(0, unpinButton.frame.minX - 8 - 14)
+        let first = ceil(sender.intrinsicContentSize.height), second = ceil(summary.intrinsicContentSize.height)
+        let y = floor((bounds.height - first - second) / 2)
+        sender.frame = CGRect(x: 14, y: y, width: width, height: first)
+        summary.frame = CGRect(x: 14, y: y + first, width: width, height: second)
+    }
+
+    @objc private func openTapped() { open() }
+    @objc private func unpinTapped() { unpin() }
 }

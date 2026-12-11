@@ -119,7 +119,12 @@ private final class ChatLocationSharingController: NSViewController {
     private func locate() async throws -> CLLocation {
         feedback = String(localized: "Locating…")
         update()
-        let fix = try await Self.currentLocation()
+        let fix = try await Self.currentLocation { [weak self] waiting in
+            guard let self else { return }
+            // The location prompt can open behind other windows.
+            feedback = waiting ? String(localized: "Waiting for permission…") : String(localized: "Locating…")
+            update()
+        }
         try Task.checkCancellation()
         return fix
     }
@@ -144,9 +149,9 @@ private final class ChatLocationSharingController: NSViewController {
     }
 
     /// Gives up after a minute so the sheet never stays on "Locating…"; the permission prompt counts toward it.
-    private static func currentLocation() async throws -> CLLocation {
+    private static func currentLocation(waiting: @escaping @MainActor @Sendable (Bool) -> Void) async throws -> CLLocation {
         try await withThrowingTaskGroup(of: CLLocation.self) { group in
-            group.addTask { try await firstFix() }
+            group.addTask { try await firstFix(waiting: waiting) }
             group.addTask {
                 try await Task.sleep(for: .seconds(60))
                 throw CLError(.locationUnknown)
@@ -157,9 +162,14 @@ private final class ChatLocationSharingController: NSViewController {
         }
     }
 
-    private static func firstFix() async throws -> CLLocation {
+    private static func firstFix(waiting: @MainActor (Bool) -> Void) async throws -> CLLocation {
+        var asking = false
         for try await update in CLLocationUpdate.liveUpdates() {
             try Task.checkCancellation()
+            if update.authorizationRequestInProgress != asking {
+                asking.toggle()
+                waiting(asking)
+            }
             if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
                 throw CLError(.denied)
             }

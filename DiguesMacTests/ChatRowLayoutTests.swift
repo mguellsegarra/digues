@@ -1,4 +1,5 @@
 import AppKit
+import Chatmail
 import Testing
 
 @testable import Digues
@@ -128,5 +129,42 @@ struct ChatRowLayoutTests {
         #expect(chip.rect.minY == pill.rect.maxY + 4 && abs(chip.rect.midX - pill.rect.midX) <= 1)
         #expect(layout.height == layout.gap + layout.size.height + 4 && layout.size.height == chip.rect.maxY)
         #expect(layout.origin(in: 900).x == floor((900 - layout.size.width) / 2))
+    }
+
+    @Test func fewReactorsShowTheirAvatarsInPlaceOfTheCount() throws {
+        let layout = try ReactorChipFixture.layout()
+        #expect(layout.reactorAvatars.map(\.contact.id) == [5, 7])
+        #expect(layout.reactorAvatars.map(\.rect.size) == Array(repeating: CGSize(width: 18, height: 18), count: 2))
+        #expect(layout.reactorAvatars[1].rect.minX - layout.reactorAvatars[0].rect.minX == 12)
+        let counts = layout.parts.map { String($0.layout.text.string) }
+        #expect(counts.contains("4") && !counts.contains("2"))  // four reactors keep the count
+        let chips = layout.targets.filter { if case .react = $0.action { true } else { false } }
+        #expect(chips.map(\.reactors) == ["👍 from Ann and Ben", nil])
+        let first = try #require(chips.first)
+        #expect(first.rect.width == 65)  // 10 + emoji 16 + 5 + two avatars 18 + 12 + 4
+    }
+}
+
+/// A two-reactor 👍 chip and a four-reactor ❤️ chip.
+@MainActor
+enum ReactorChipFixture {
+    static func layout(style: ChatRowStyle = ChatRowStyle()) throws -> ChatRowLayout {
+        let reactions: [String: Any] = [
+            "reactions": [
+                ["emoji": "👍", "count": 2, "isFromSelf": false], ["emoji": "❤️", "count": 4, "isFromSelf": true],
+            ]
+        ]
+        let message = try ChatHistoryFixture.message(10, text: "Lunch at one?", from: 12, fields: ["reactions": reactions])
+        let contacts = try JSONDecoder().decode(
+            [ContactInfo].self,
+            from: Data(
+                (##"[{"id":5,"displayName":"Ann","address":"a@example.org","color":"#C94C4C"},"##
+                    + ##"{"id":7,"displayName":"Ben","address":"b@example.org","color":"#4C7BC9"}]"##).utf8))
+        var options = ChatRowOptions()
+        options.reactors[10] = MessageReactors(
+            reactions: try #require(message.reactions), byEmoji: ["👍": contacts, "❤️": contacts])
+        let item = HistoryItem.message(
+            message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: 10)
+        return ChatRowLayout(entry: .item(item), width: 300, style: style, options: options)
     }
 }

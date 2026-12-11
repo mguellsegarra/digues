@@ -64,6 +64,9 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private var pendingJump: Int?
     private var flashOnDisplay: Int?
     private var arrivalsOnDisplay: Set<String> = []
+    private var arrivalMotion: (shift: CGFloat, sent: Bool) = (0, false)
+    /// The composer's text field in window coordinates, where a sent bubble starts its flight.
+    var composerField: () -> CGRect? = { nil }
     private var scrollMotion: (start: CGFloat, end: CGFloat, began: CFTimeInterval, message: Int?)?
     private var scrollTimer: Timer?
     private var followsLatest = false
@@ -416,11 +419,14 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         } else {
             appended = []
         }
+        let nextIds = Set(next.map(\.id))
+        // Rows only went away (a deletion): the rest glide into the gap.
+        let removal = !old.isEmpty && nextIds.isSubset(of: old.map(\.id)) && nextIds.count < old.count
         let animate =
-            !appended.isEmpty && !needsOpeningPosition && pendingJump == nil && scrollMotion == nil
-            && window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            (!appended.isEmpty || removal) && !needsOpeningPosition && pendingJump == nil && scrollMotion == nil
+            && window != nil && !PowerSaving.reducesMotion
         var oldPositions: [String: CGFloat] = [:]
-        if animate, case .bottom = anchor {
+        if animate {
             for index in visibleRows() {
                 let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
                 oldPositions[old[index].id] = table.rect(ofRow: index).minY - visibleHistory.minY + (cell?.arrivalOffset ?? 0)
@@ -434,6 +440,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         let largeEmoji = MediaPreferences.showsLargeEmoji
         let previews = LinkPreviewStore.isEnabled
         let calls = store.calls
+        let reactors = store.reactors
         // shortcut: a quote of our own message outside the loaded page keeps core's "Me", until quotes carry a sender id.
         let ownIds = Set(store.messages.lazy.filter { $0.sender.id == 1 }.map(\.id))
         let media = Dictionary(
@@ -454,6 +461,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                     options.voice = ChatBubbleVoice.Options(file: file, id: message.id, speed: player.speed)
                 }
                 options.call = calls[message.id]
+                for id in entry.messageIds { options.reactors[id] = reactors[id] }
                 options.editing = editingId.map { entry.messageIds.contains($0) } ?? false
                 options.revealed = revealed.contains(message.id)
                 options.query = !searchQuery.isEmpty && message.text.localizedStandardContains(searchQuery) ? searchQuery : ""
@@ -550,7 +558,15 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         if let landed { flash(landed) }
         if animate {
             let inserted = Set(appended.filter { $0.message != nil }.map(\.id)).subtracting(oldIds)
-            for index in rows(in: visibleHistory) {
+            let sent = appended.contains { $0.message?.isOutgoing == true && inserted.contains($0.id) }
+            let visible = rows(in: visibleHistory)
+            let moved = visible.lazy.compactMap { index in
+                oldPositions[ids[index]].map { $0 - (self.table.rect(ofRow: index).minY - self.visibleHistory.minY) }
+            }
+            .first
+            let shift = moved ?? next.indices.filter { inserted.contains(ids[$0]) }.reduce(0) { $0 + heights[$1] }
+            arrivalMotion = (shift, sent)
+            for index in visible {
                 let id = ids[index]
                 if inserted.contains(id) {
                     arrivalsOnDisplay.insert(id)
@@ -558,7 +574,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                 } else if let y = oldPositions[id],
                     let cell = table.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatRowView
                 {
-                    cell.animateDisplacement(from: y - (table.rect(ofRow: index).minY - visibleHistory.minY))
+                    cell.animateDisplacement(from: y - (table.rect(ofRow: index).minY - visibleHistory.minY), sent: sent)
                 }
             }
         }
@@ -717,7 +733,12 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             !cell.isHiddenOrHasHiddenAncestor,
             visibleHistory.intersects(cell.convert(cell.bounds, to: table))
         else { return }
-        if arrivalsOnDisplay.remove(entry.id) != nil { cell.animateArrival() }
+        if arrivalsOnDisplay.remove(entry.id) != nil {
+            let sent = arrivalMotion.sent
+            cell.animateArrival(
+                shift: arrivalMotion.shift, sent: sent,
+                field: sent && entry.message?.isOutgoing == true ? composerField() : nil)
+        }
         if let flashOnDisplay, entry.messageIds.contains(flashOnDisplay) {
             self.flashOnDisplay = nil
             cell.flash(MacPalette.focus)

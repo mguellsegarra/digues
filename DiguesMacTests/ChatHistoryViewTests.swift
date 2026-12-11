@@ -223,11 +223,14 @@ struct ChatHistoryViewTests {
         #expect(target.layer?.animation(forKey: "arrival") == nil)
     }
 
-    @Test(arguments: [false, true])
-    func anAppendAnimatesOnlyTheNewBubbleAndLeavesTheTableAtItsFinalGeometry(alreadyPresented: Bool) async throws {
+    @Test(arguments: [false, true], [false, true])
+    func anAppendAnimatesOnlyTheNewBubbleAndLeavesTheTableAtItsFinalGeometry(alreadyPresented: Bool, incoming: Bool) async throws
+    {
         let core = FakeChatCore()
         core.setIds(Array(1...30))
+        if incoming { core.setIncoming([31]) }
         let pane = try await pane(core)
+        pane.history.composerField = { CGRect(x: 10, y: 5, width: 300, height: 36) }
         if alreadyPresented { try pane.present() }
         defer { pane.window.orderOut(nil) }
         let previous = pane.table.numberOfRows - 1
@@ -242,10 +245,32 @@ struct ChatHistoryViewTests {
         #expect(last.row?.entry.messageId == 31)
         #expect(pane.table.rect(ofRow: previous).minY == before.minY)
         #expect(try pane.displayedCell(previous).layer?.animation(forKey: "arrival") == nil)
-        #expect(pane.history.lastVisibleEditableMessage?.id == 31)
+        // A received message can't be edited, so the last editable one stays the previous sent message.
+        #expect(pane.history.lastVisibleEditableMessage?.id == (incoming ? 30 : 31))
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            #expect(last.layer?.animation(forKey: "arrival") is CASpringAnimation)
-            #expect(last.layer?.animation(forKey: "arrivalFade")?.duration == 0.35)
+            // A sent bubble flies from the composer field on the send curve; a received one rises on the list spring.
+            let rise = try #require(last.layer?.animation(forKey: "displacement") as? CABasicAnimation)
+            #expect((rise is CASpringAnimation) == incoming)
+            #expect((last.layer?.animation(forKey: "arrival") != nil) == !incoming)
+            if !incoming { #expect(rise.duration == DiguesHistoryMotion.sendDuration) }
+        }
+    }
+
+    @Test func aDeletionGlidesTheRowsAboveIntoTheGap() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...30))
+        let pane = try await pane(core)
+        try pane.present()
+        defer { pane.window.orderOut(nil) }
+        core.setIds(Array(1...28) + [30])
+        await pane.store.loadNow()
+        let index = try #require(
+            (0..<pane.table.numberOfRows).last { row in
+                (pane.table.view(atColumn: 0, row: row, makeIfNecessary: false) as? ChatRowView)?.row?.entry.messageId == 28
+            })
+        let above = try pane.displayedCell(index)
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            #expect(above.layer?.animation(forKey: "displacement") is CASpringAnimation)
         }
     }
 

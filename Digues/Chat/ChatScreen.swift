@@ -448,6 +448,7 @@ private struct ChatScreenContent: View {
             return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)
         }
         actions.callInfo = { [weak store] message in store?.calls[message.id] }
+        actions.reactors = { [weak store] message in store?.reactors[message.id] }
         actions.call = { [weak store, model] message in
             guard let store, let chat = store.chat else { return }
             model.calls.start(accountId: store.accountId, chat: chat, video: store.calls[message.id]?.hasVideo ?? false)

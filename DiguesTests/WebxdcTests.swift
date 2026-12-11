@@ -143,30 +143,51 @@ extension WebxdcTests {
         #expect(report.allSatisfy { $0 == (hardened ? "undefined" : "function") })
     }
 
+    /// Opens message `messageId`'s app in its own store; the page reports whether it found its saved value.
+    @MainActor private static func visit(_ messageId: Int, accountId: Int) async throws -> String {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore(
+            forIdentifier: WebxdcStore.dataStore(accountId: accountId, messageId: messageId))
+        let probe = WebxdcProbe()
+        config.setURLSchemeHandler(probe, forURLScheme: "webxdc")
+        config.userContentController.add(probe, name: "result")
+        let page = WKWebView(frame: .zero, configuration: config)
+        var reports = probe.reports.makeAsyncIterator()
+        let host = WebxdcInfo.host(accountId: accountId, messageId: messageId)
+        page.load(URLRequest(url: try #require(URL(string: "webxdc://\(host)/index.html"))))
+        let report = try #require(await reports.next())
+        config.userContentController.removeAllScriptMessageHandlers()
+        return report
+    }
+
     @MainActor @Test(.timeLimit(.minutes(1))) func deletingAMessageClearsOnlyThatAppsStorage() async throws {
         // A profile id no real profile uses: the test runs inside the app.
         let accountId = 0xFFFF
-        func visit(_ messageId: Int) async throws -> String {
-            let config = WKWebViewConfiguration()
-            config.websiteDataStore = WKWebsiteDataStore(
-                forIdentifier: WebxdcStore.dataStore(accountId: accountId, messageId: messageId))
-            let probe = WebxdcProbe()
-            config.setURLSchemeHandler(probe, forURLScheme: "webxdc")
-            config.userContentController.add(probe, name: "result")
-            let page = WKWebView(frame: .zero, configuration: config)
-            var reports = probe.reports.makeAsyncIterator()
-            let host = WebxdcInfo.host(accountId: accountId, messageId: messageId)
-            page.load(URLRequest(url: try #require(URL(string: "webxdc://\(host)/index.html"))))
-            let report = try #require(await reports.next())
-            config.userContentController.removeAllScriptMessageHandlers()
-            return report
-        }
+        func visit(_ messageId: Int) async throws -> String { try await Self.visit(messageId, accountId: accountId) }
         _ = try await visit(1)
         _ = try await visit(2)
         await WebxdcStore.removeStore(WebxdcStore.dataStore(accountId: accountId, messageId: 1))
         #expect(try await visit(1).hasPrefix("empty:"))
         #expect(try await visit(2).hasPrefix("saved:"))
         WebxdcStore.shared.forget(accountId: accountId)
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func sweepClearsTheStorageOfAppsCoreNoLongerHas() async throws {
+        let accountId = 0xFFFE
+        _ = try await Self.visit(1, accountId: accountId)
+        _ = try await Self.visit(2, accountId: accountId)
+        let core = FakeChatCore()
+        core.setIds([2])
+        await WebxdcStore.shared.sweepDeleted(accountId: accountId, client: core).value
+        #expect(try await Self.visit(1, accountId: accountId).hasPrefix("empty:"))
+        #expect(try await Self.visit(2, accountId: accountId).hasPrefix("saved:"))
+        WebxdcStore.shared.forget(accountId: accountId)
+    }
+
+    @Test func storeIdentifiersGiveBackTheirMessage() {
+        let id = WebxdcStore.dataStore(accountId: 3, messageId: 0x1234_5678)
+        #expect(WebxdcStore.messageId(inStore: id, accountId: 3) == 0x1234_5678)
+        #expect(WebxdcStore.messageId(inStore: id, accountId: 4) == nil)
     }
 
     @MainActor @Test func minimizingAnotherAppKeepsBothInstancesUntilClosed() {

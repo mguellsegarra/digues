@@ -37,6 +37,8 @@ import SwiftUI
     var hidesLinkPreview: (ChatMessage) -> Bool = { _ in false }
     /// How a call message's call went, once loaded.
     var callInfo: (ChatMessage) -> CallInfo? = { _ in nil }
+    /// Who reacted, for chips that show avatars.
+    var reactors: (ChatMessage) -> MessageReactors? = { _ in nil }
     /// Calls the chat's peer back, by voice or video like the call message.
     var call: (ChatMessage) -> Void = { _ in }
     /// Places and live points of the chat, for location bubbles.
