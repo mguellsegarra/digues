@@ -102776,6 +102776,12 @@
             "value" : "Digues no pot llegir el porta-retalls. Permet que Digues enganxi als Ajustos."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues kann die Zwischenablage nicht lesen. Erlaube Digues das Einsetzen in den Einstellungen."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -102788,22 +102794,16 @@
             "value" : "Diguesek ezin du arbela irakurri. Baimendu Diguesi itsastea Ezarpenetan."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non pode ler o portapapeis. Permite que Digues pegue en Axustes."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non pòt liéger eth pòrta-retalhs. Permet a Digues de pegar en Ajustaments."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues ne peut pas lire le presse-papiers. Autorise Digues à coller dans Réglages."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non pode ler o portapapeis. Permite que Digues pegue en Axustes."
           }
         },
         "it" : {
@@ -102812,10 +102812,22 @@
             "value" : "Digues non può leggere gli appunti. Consenti a Digues di incollare in Impostazioni."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues nu poate citi clipboardul. Permite-i lui Digues să lipească în Configurări."
+            "value" : "Diguesはクリップボードを読み取れません。「設定」でDiguesのペーストを許可してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues가 클립보드를 읽을 수 없습니다. 설정에서 Digues의 붙여넣기를 허용하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non pòt liéger eth pòrta-retalhs. Permet a Digues de pegar en Ajustaments."
           }
         },
         "pt" : {
@@ -102824,28 +102836,10 @@
             "value" : "O Digues não consegue ler a área de transferência. Permite que o Digues cole nas Definições."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues kann die Zwischenablage nicht lesen. Erlaube Digues das Einsetzen in den Einstellungen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 无法读取剪贴板。请在“设置”中允许 Digues 粘贴。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diguesはクリップボードを読み取れません。「設定」でDiguesのペーストを許可してください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues не може прочитати буфер обміну. Дозволь Digues вставляти в Параметрах."
+            "value" : "Digues nu poate citi clipboardul. Permite-i lui Digues să lipească în Configurări."
           }
         },
         "ru" : {
@@ -102854,10 +102848,392 @@
             "value" : "Digues не может прочитать буфер обмена. Разреши Digues вставлять в Настройках."
           }
         },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues не може прочитати буфер обміну. Дозволь Digues вставляти в Параметрах."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 无法读取剪贴板。请在“设置”中允许 Digues 粘贴。"
+          }
+        }
+      }
+    },
+    "Anyone with this code gets your profile, chats and keys." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amb aquest codi, qualsevol persona accedeix al teu perfil, als xats i a les claus."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wer diesen Code hat, erhält Zugriff auf dein Profil, deine Chats und deine Schlüssel."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cualquiera con este código tendrá acceso a tu perfil, tus chats y tus claves."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kode hau duen edonork zure profila, txatak eta gakoak eskuratuko ditu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toute personne ayant ce code accède à ton profil, tes discussions et tes clés."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calquera con este código terá acceso ao teu perfil, ás túas conversas e ás túas chaves."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiunque abbia questo codice avrà accesso al tuo profilo, alle tue chat e alle tue chiavi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このコードを持つ人は誰でもあなたのプロフィール、チャット、鍵にアクセスできます。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues가 클립보드를 읽을 수 없습니다. 설정에서 Digues의 붙여넣기를 허용하세요."
+            "value" : "이 코드가 있는 사람은 누구나 내 프로필, 채팅 및 키에 접근할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Qui age aguest còdi aurà accès ath tòn perfil, as tues convèrses e as tues claus."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quem tiver este código terá acesso ao teu perfil, às tuas conversas e às tuas chaves."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oricine are acest cod va avea acces la profilul, conversațiile și cheile tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любой, у кого есть этот код, получит доступ к твоему профилю, чатам и ключам."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Кожен, хто має цей код, отримає доступ до твого профілю, чатів і ключів."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "任何持有此代码的人都能访问你的个人资料、聊天记录和密钥。"
+          }
+        }
+      }
+    },
+    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dispositiu nou, tria «Ja tinc un perfil» i escaneja o enganxa aquest codi. Deixa aquesta pantalla oberta fins que acabi la transferència."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass diesen Bildschirm geöffnet, bis die Übertragung abgeschlossen ist."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta pantalla abierta hasta que termine la transferencia."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu pantaila hau irekita transferentzia amaitu arte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cet écran ouvert jusqu’à la fin du transfert."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta pantalla aberta ata que remate a transferencia."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa schermata fino alla fine del trasferimento."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこの画面を開いたままにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 화면을 열어 두세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta pantalha dubèrta enquia qu’acabe era transferéncia."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém este ecrã aberto até a transferência terminar."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă ecranul deschis până la finalizarea transferului."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь этот экран открытым до завершения переноса."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай цей екран до завершення перенесення."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此屏幕打开。"
+          }
+        }
+      }
+    },
+    "Pastes only on this iPhone, for 2 minutes." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Només s’enganxa en aquest iPhone, durant 2 minuts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solo se pega en este iPhone, durante 2 minutos."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone honetan bakarrik itsats daiteke, 2 minutuz."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só se pega neste iPhone, durante 2 minutos."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sonque se pega en aguest iPhone, pendent 2 menutes."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se colle uniquement sur cet iPhone, pendant 2 minutes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si incolla solo su questo iPhone, per 2 minuti."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se lipește doar pe acest iPhone, timp de 2 minute."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Só se cola neste iPhone, durante 2 minutos."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lässt sich nur auf diesem iPhone einfügen, 2 Minuten lang."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅可在此 iPhone 上粘贴，有效期 2 分钟。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneでのみ、2分間ペーストできます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставляється лише на цьому iPhone, протягом 2 хвилин."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вставляется только на этом iPhone, в течение 2 минут."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone에서만 2분 동안 붙여넣을 수 있습니다."
+          }
+        }
+      }
+    },
+    "Try Again" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Torna-ho a provar"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a intentarlo"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saiatu berriro"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar de novo"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tornar a provar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riprova"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Încearcă din nou"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tentar novamente"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erneut versuchen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重试"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "もう一度試す"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Спробувати ще раз"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повторить"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 시도"
           }
         }
       }

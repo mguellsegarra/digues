@@ -183,6 +183,14 @@ struct SettingsView: View {
             Text("Personalization")
         }
         Section {
+            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
+                Label {
+                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
             TabNavigationLink {
                 PrivacySettingsView()
             } label: {
@@ -193,14 +201,6 @@ struct SettingsView: View {
             } label: {
                 SettingsRow(title: "Power Saving", icon: "bolt.fill", color: .red, detail: powerSavingValue)
             }
-            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
-                Label {
-                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                } icon: {
-                    SettingsIconBadge(systemName: "airplane", color: .orange)
-                }
-            }
-            .tint(theme.list.switchOn)
             TabNavigationLink {
                 LanguageSettingsView()
             } label: {

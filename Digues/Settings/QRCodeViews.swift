@@ -1,4 +1,5 @@
 import Chatmail
+import LocalAuthentication
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -34,77 +35,6 @@ private enum QRCodeState: Equatable {
     case loading, code(String), finished, failed(String)
 
     var code: String? { if case .code(let code) = self { code } else { nil } }
-}
-
-/// A code that unlocks the whole profile: a QR, a warning under Copy, and a copy that stays on this device for two
-/// minutes. No Share.
-private struct QRCodeScreen: View {
-    let title: LocalizedStringKey
-    let footer: LocalizedStringKey
-    let state: QRCodeState
-    @State private var copied = false
-    @State private var copiedReset: Task<Void, Never>?
-    @Environment(\.diguesTheme) private var theme
-
-    var body: some View {
-        List {
-            Section {
-                Group {
-                    switch state {
-                    case .loading: ProgressView()
-                    case .code(let code): QRCodeImage(text: code)
-                    case .finished:  // the footer says it in words
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 72))
-                            .foregroundStyle(.green)
-                            .accessibilityHidden(true)
-                    case .failed(let message): Text(message).foregroundStyle(.red)
-                    }
-                }
-                .frame(maxWidth: 280, minHeight: 280)
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-            } footer: {
-                Text(footer).frame(maxWidth: .infinity)
-            }
-            // Always laid out (disabled while loading) so the row doesn't pop in when the code arrives.
-            Section {
-                Button {
-                    guard let code = state.code else { return }
-                    UIPasteboard.general.setItems(
-                        [[UTType.utf8PlainText.identifier: code]],
-                        options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
-                    DiguesHaptics.success()
-                    copied = true
-                    copiedReset?.cancel()
-                    copiedReset = Task {
-                        do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-                        copied = false
-                    }
-                } label: {
-                    Label {
-                        SettingsRowText(
-                            copied ? "Copied" : "Copy Code",
-                            detail: "Anyone with this code gets your profile, chats and keys",
-                            titleColor: actionColor)
-                    } icon: {
-                        Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                    }
-                }
-            }
-            // Icon and title dim together while there is nothing to copy.
-            .foregroundStyle(actionColor)
-            .disabled(state.code == nil)
-        }
-        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(theme.list.blocksBackground)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .onDisappear { copiedReset?.cancel() }
-    }
-
-    private var actionColor: Color { state.code == nil ? theme.list.secondaryText : theme.accent }
 }
 
 /// Add Contact: this profile's QR code and link on top, someone else's code or link below.
@@ -272,51 +202,178 @@ struct AddContactView: View {
     }
 }
 
-/// Offers this profile to a new device; the transfer runs while the screen stays open.
+/// Offers this profile to a new device; the transfer runs while the screen stays open. The code unlocks the whole
+/// profile: a warning under Copy, a copy that stays on this iPhone for two minutes, and no Share.
 struct AddSecondDeviceView: View {
     let client: RPCClient
     let accountId: Int
     @State private var state = QRCodeState.loading
+    @State private var attempt = 0
+    // Set once the owner check passed, so leaving never stops a process this screen didn't start.
+    @State private var started = false
+    @State private var copied = false
+    @State private var copiedReset: Task<Void, Never>?
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    private static let instructions: LocalizedStringKey =
+        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends."
 
     var body: some View {
-        QRCodeScreen(
-            title: "Link a Device",
-            footer: state == .finished
-                ? "Transfer finished. The new device is ready"
-                : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends",
-            state: state
-        )
-        .task {
-            do {
-                try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
-                // Left the screen during the prompt: no transfer may start after its cleanup ran.
-                try Task.checkCancellation()
-            } catch {
-                state = .failed(error.localizedDescription)
-                return
-            }
-            // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
-            async let qr: Void = { @MainActor in
-                // A code or error that arrives after the transfer ended is ignored.
-                do {
-                    let code = try await client.request("get_backup_qr", [accountId], as: String.self)
-                    if state == .loading { state = .code(code) }
-                } catch {
-                    if state == .loading { state = .failed(error.localizedDescription) }
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 16)
+                    VStack(spacing: 12) {
+                        code.frame(width: 280, height: 280)
+                        // The instructions keep their room in every state, so nothing moves.
+                        ZStack {
+                            Text(Self.instructions).hidden()
+                            footer
+                        }
+                        .font(DiguesTypography.listSectionFooter)
+                        .foregroundStyle(theme.list.secondaryText)
+                        .multilineTextAlignment(.center)
+                    }
+                    Spacer(minLength: 24)
+                    ZStack(alignment: .top) {
+                        copyBlock
+                            .opacity(state == .finished || isFailed ? 0 : 1)
+                            .accessibilityHidden(state == .finished || isFailed)
+                        if state == .finished {
+                            Button("Done") { dismiss() }.buttonStyle(.primary)
+                        } else if isFailed {
+                            Button("Try Again") { attempt += 1 }.buttonStyle(.primary)
+                        }
+                    }
+                    Spacer(minLength: 16)
                 }
-            }()
-            do {
-                _ = try await client.request("provide_backup", [accountId], as: String?.self)
-                state = .finished
-            } catch {
-                if !Task.isCancelled { state = .failed(error.localizedDescription) }
+                .padding(.horizontal, DiguesMetrics.List.insetGroupedMargin)
+                .frame(minHeight: geometry.size.height)
             }
-            await qr
+            .scrollBounceBehavior(.basedOnSize)
         }
+        .background(theme.list.blocksBackground)
+        .navigationTitle("Link a Device")
+        .navigationBarTitleDisplayMode(.inline)
+        // The transfer dies if the phone locks while the person is busy with the other device.
+        .onChange(of: state, initial: true) { _, state in
+            UIApplication.shared.isIdleTimerDisabled = state == .loading || state.code != nil
+            if state == .finished {
+                DiguesHaptics.success()
+                AccessibilityNotification.Announcement(String(localized: "Transfer finished. The new device is ready.")).post()
+            }
+        }
+        .task(id: attempt) { await transfer() }
         .onDisappear {
-            if state != .finished {
+            UIApplication.shared.isIdleTimerDisabled = false
+            copiedReset?.cancel()
+            if started, state != .finished {
                 Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
             }
         }
+    }
+
+    private var isFailed: Bool { if case .failed = state { true } else { false } }
+
+    @ViewBuilder private var code: some View {
+        switch state {
+        case .loading:
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white).overlay { ProgressView() }
+        case .code(let code): QRCodeImage(text: code)
+        case .finished:  // the footer says it in words
+            Image(systemName: "checkmark.circle.fill")
+                .font(DiguesFont(size: 72))
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+        case .failed(let message):
+            Text(message)
+                .font(DiguesTypography.listSectionFooter)
+                .foregroundStyle(theme.list.destructive)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        switch state {
+        case .loading, .code: Text(Self.instructions)
+        case .finished: Text("Transfer finished. The new device is ready.")
+        case .failed: EmptyView()  // the message in the code's place says it
+        }
+    }
+
+    private var copyBlock: some View {
+        VStack(spacing: 12) {
+            Button(action: copyCode) {
+                Label(copied ? "Copied" : "Copy Code", systemImage: copied ? "checkmark" : "doc.on.doc")
+                    .font(DiguesTypography.primaryButton)
+                    .foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                    .background(
+                        theme.accent.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
+                    )
+            }
+            .buttonStyle(.pressDim)
+            .disabled(state.code == nil)
+            .opacity(state.code == nil ? 0.5 : 1)
+            VStack(spacing: 4) {
+                Text("Anyone with this code gets your profile, chats and keys.")
+                Text("Pastes only on this iPhone, for 2 minutes.")
+            }
+            .font(DiguesTypography.listSectionFooter)
+            .foregroundStyle(theme.list.secondaryText)
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    private func copyCode() {
+        guard let code = state.code else { return }
+        UIPasteboard.general.setItems(
+            [[UTType.utf8PlainText.identifier: code]],
+            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
+        DiguesHaptics.success()
+        copied = true
+        copiedReset?.cancel()
+        copiedReset = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copied = false
+        }
+    }
+
+    private func transfer() async {
+        // A retry after a failed code request: the earlier provide_backup may still be waiting.
+        if started { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
+        state = .loading
+        started = false
+        do {
+            try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
+            // Left the screen during the prompt: no transfer may start after its cleanup ran.
+            try Task.checkCancellation()
+        } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
+            dismiss()  // the person said no: back to Settings, not an error
+            return
+        } catch {
+            if !Task.isCancelled { state = .failed(error.localizedDescription) }
+            return
+        }
+        started = true
+        // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
+        async let qr: Void = { @MainActor in
+            // A code or error that arrives after the transfer ended is ignored.
+            do {
+                let code = try await client.request("get_backup_qr", [accountId], as: String.self)
+                if state == .loading { state = .code(code) }
+            } catch {
+                if state == .loading { state = .failed(error.localizedDescription) }
+            }
+        }()
+        do {
+            _ = try await client.request("provide_backup", [accountId], as: String?.self)
+            state = .finished
+        } catch {
+            if !Task.isCancelled { state = .failed(error.localizedDescription) }
+        }
+        await qr
     }
 }
