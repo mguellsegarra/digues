@@ -17,6 +17,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @Binding var jumpTarget: Int?
     /// The items stop short of the newest message (a jump into older history).
     var hasNewer = false
+    /// Incremented when the user sends a new message so the list scrolls back to the newest end.
+    var scrollToNewestRevision = 0
     var searchQuery: String?
     var matchedIds: Set<Int> = []
     struct SearchJump {
@@ -55,8 +57,9 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.onShowNewest = onShowNewest
         controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
         controller.apply(
-            items, hasNewer: hasNewer, searchQuery: searchQuery, matchedIds: matchedIds,
-            searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump, jumpTarget: $jumpTarget)
+            items, hasNewer: hasNewer, scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery,
+            matchedIds: matchedIds, searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump,
+            jumpTarget: $jumpTarget)
     }
 }
 
@@ -91,6 +94,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var centeredSearchRow: String?
     /// The button was tapped on a page that stops short: pin to the newest once it arrives.
     private var returningToNewest = false
+    private var lastScrollToNewestRevision = 0
     var onReachEnd: () -> Void = {}
     var onShowNewest: () -> Void = {}
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
@@ -464,16 +468,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else if pinned {
             scrollToNewest()
             if !before.isEmpty { glideWithFlight(from: before) }
+        } else if scrollingToNewest, !collectionView.isTracking {
+            scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled)
         } else if shift != 0, !collectionView.isTracking {
             collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
         }
     }
 
     func apply(
-        _ items: [HistoryItem], hasNewer: Bool = false, searchQuery: String? = nil, matchedIds: Set<Int> = [],
-        searchJump: ChatHistoryView.SearchJump? = nil,
+        _ items: [HistoryItem], hasNewer: Bool = false, scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
+        matchedIds: Set<Int> = [], searchJump: ChatHistoryView.SearchJump? = nil,
         jumpTarget: Binding<Int?>
     ) {
+        let requestedNewest = didInitialApply && scrollToNewestRevision != lastScrollToNewestRevision
+        lastScrollToNewestRevision = scrollToNewestRevision
+        if requestedNewest {
+            flashAfterScroll = nil
+            centeredSearchRow = nil
+            if hasNewer { returningToNewest = true }
+        }
         let changedSearch = (self.searchQuery ?? "") != (searchQuery ?? "") || self.matchedIds != matchedIds
         self.matchedIds = matchedIds
         self.searchQuery = searchQuery
@@ -547,6 +560,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 scrollToNewest()
             } else {
                 restoreAnchor()
+                if !hasNewer, requestedNewest || (scrollingToNewest && existing != ids) {
+                    scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled)
+                }
             }
             if animate {
                 collectionView.layoutIfNeeded()
@@ -559,10 +575,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 if !changes.isEmpty { animateHeightChanges(changes, previous: bottomsBefore) }
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
-        } else if returningToNewest && !hasNewer {
-            // The newest page came back with the same rows: nothing to re-apply, but the reader still asked to go down.
+        } else if (returningToNewest || requestedNewest) && !hasNewer {
+            // The newest page came back with the same rows, or a send started before its row landed.
             returningToNewest = false
-            scrollToNewest(animated: true)
+            if !isAtNewest { scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled) }
         }
         if changedSearch {
             var snapshot = dataSource.snapshot()

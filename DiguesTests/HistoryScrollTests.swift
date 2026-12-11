@@ -1,0 +1,121 @@
+import Chatmail
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import Digues
+
+@MainActor
+struct HistoryScrollTests {
+    private func makeMessage(id: Int, outgoing: Bool) throws -> ChatMessage {
+        let fromId = outgoing ? 1 : 12
+        let state = outgoing ? 26 : 10
+        let data = Data(
+            #"""
+            {"id":\#(id),"chatId":10,"fromId":\#(fromId),"text":"Message \#(id) with enough text to occupy vertical space",
+             "state":\#(state),"timestamp":\#(1_700_000_000 + id * 60),"sortTimestamp":\#(1_700_000_000 + id * 60),
+             "receivedTimestamp":\#(1_700_000_000 + id * 60),
+             "sender":{"id":\#(fromId),"displayName":"User","address":"u@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """#.utf8)
+        return try JSONDecoder().decode(ChatMessage.self, from: data)
+    }
+
+    private func makeItems(ids: [Int], outgoing: Set<Int> = []) throws -> [HistoryItem] {
+        let messages = try ids.map { try makeMessage(id: $0, outgoing: outgoing.contains($0)) }
+        return HistoryItem.build(messages, isGroup: false)
+    }
+
+    private func makeHostedController() throws -> (UIWindow, ChatHistoryViewController, UICollectionView) {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let controller = ChatHistoryViewController()
+        window.rootViewController = controller
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        window.isHidden = false
+        controller.loadViewIfNeeded()
+        controller.view.frame = window.bounds
+        controller.setInsets(top: 80, bottom: 60)
+        controller.view.layoutIfNeeded()
+        let collectionView = try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        return (window, controller, collectionView)
+    }
+
+    @Test func sendingWhileScrolledUpScrollsToNewest() async throws {
+        let (window, controller, collectionView) = try makeHostedController()
+        defer { window.isHidden = true }
+
+        var jump: Int?
+        let binding = Binding(get: { jump }, set: { jump = $0 })
+        let initial = try makeItems(ids: Array(1...30))
+        controller.apply(initial, scrollToNewestRevision: 0, jumpTarget: binding)
+        collectionView.layoutIfNeeded()
+        let newestOffset = -collectionView.contentInset.top
+        #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
+
+        // Scroll up away from the newest message.
+        let scrolledUp = newestOffset + 400
+        collectionView.contentOffset.y = scrolledUp
+        collectionView.layoutIfNeeded()
+        #expect(collectionView.contentOffset.y > newestOffset + 100)
+
+        // Sending a new outgoing message must scroll back down to the newest end.
+        let afterSend = try makeItems(ids: Array(1...31), outgoing: [31])
+        controller.apply(afterSend, scrollToNewestRevision: 1, jumpTarget: binding)
+
+        // Wait for the UIKit scroll animation to finish (no animation when Reduce Motion is on).
+        let deadline = ContinuousClock.now + .seconds(2)
+        while abs(collectionView.contentOffset.y - newestOffset) > 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
+    }
+
+    @Test func incomingMessageWhileScrolledUpKeepsPosition() async throws {
+        let (window, controller, collectionView) = try makeHostedController()
+        defer { window.isHidden = true }
+
+        var jump: Int?
+        let binding = Binding(get: { jump }, set: { jump = $0 })
+        let initial = try makeItems(ids: Array(1...30))
+        controller.apply(initial, scrollToNewestRevision: 0, jumpTarget: binding)
+        collectionView.layoutIfNeeded()
+        let newestOffset = -collectionView.contentInset.top
+
+        collectionView.contentOffset.y = newestOffset + 400
+        collectionView.layoutIfNeeded()
+
+        let afterIncoming = try makeItems(ids: Array(1...31))
+        controller.apply(afterIncoming, scrollToNewestRevision: 0, jumpTarget: binding)
+        collectionView.layoutIfNeeded()
+
+        #expect(collectionView.contentOffset.y > newestOffset + 200)
+    }
+
+    @Test func insetChangeWhileScrollingToNewestDoesNotCancelScroll() async throws {
+        let (window, controller, collectionView) = try makeHostedController()
+        defer { window.isHidden = true }
+
+        var jump: Int?
+        let binding = Binding(get: { jump }, set: { jump = $0 })
+        let initial = try makeItems(ids: Array(1...30))
+        controller.apply(initial, scrollToNewestRevision: 0, jumpTarget: binding)
+        collectionView.layoutIfNeeded()
+        let newestOffset = -collectionView.contentInset.top
+
+        collectionView.contentOffset.y = newestOffset + 400
+        collectionView.layoutIfNeeded()
+
+        let afterSend = try makeItems(ids: Array(1...31), outgoing: [31])
+        controller.apply(afterSend, scrollToNewestRevision: 1, jumpTarget: binding)
+        // Composer shrinks (reply bar dismissed or multiline draft cleared) while scrolling down.
+        controller.setInsets(top: 80, bottom: 20)
+        let updatedNewestOffset = -collectionView.contentInset.top
+
+        let deadline = ContinuousClock.now + .seconds(2)
+        while abs(collectionView.contentOffset.y - updatedNewestOffset) > 2, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(abs(collectionView.contentOffset.y - updatedNewestOffset) <= 2)
+    }
+}

@@ -237,6 +237,8 @@ final class FakeChatCore: CoreClient {
         case "markseen_msgs":
             state.withLock { $0.seen += params[1] as? [Int] ?? [] }
             json = "null"
+        case "send_edit_request":
+            json = "null"
         case "send_msg":
             if state.withLock({ $0.failingSends.contains(call) }) { throw CoreError.rpc(code: -1, message: "send failed") }
             json = String(

@@ -480,4 +480,21 @@ struct ChatStoreTests {
         #expect(store.messages.map(\.id) == [1])
         #expect(store.error != nil)
     }
+
+    @Test func sendingRequestsScrollToNewestButEditingDoesNot() async throws {
+        let core = FakeChatCore()
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        let existing = try #require(store.messages.first)
+        #expect(store.scrollToNewestRevision == 0)
+
+        #expect(await store.send("edited", mode: .edit(existing)))
+        #expect(store.scrollToNewestRevision == 0)
+
+        #expect(await store.send("new message"))
+        #expect(store.scrollToNewestRevision == 1)
+
+        #expect(await store.sendLocation(latitude: 41.387, longitude: 2.17))
+        #expect(store.scrollToNewestRevision == 2)
+    }
 }
