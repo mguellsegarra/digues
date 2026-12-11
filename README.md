@@ -1,12 +1,24 @@
-<p align="center">
-  <img src="assets/icon.png" width="112" height="112" alt="Digues app icon">
+<p align="center" id="meet-minai">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-sprites-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/minai-sprites-light.png">
+    <img src="assets/minai-sprites-light.png" width="760" alt="Four tiny minairons in Digues purple hooded tunics">
+  </picture>
 </p>
 
-<h1 align="center">Digues</h1>
+<h1 align="center"><img src="assets/icon.png" width="56" height="56" align="absmiddle" alt="Digues app icon">&nbsp; Digues</h1>
 
 <p align="center">
   A native <a href="https://delta.chat">Delta Chat</a> client for iPhone and Mac<br>
   Encrypted messaging over email, on <a href="https://chatmail.at">chatmail</a> relays
+</p>
+
+<p align="center">
+  <sub><strong>"Digues"</strong> means <em>"say"</em> in <a href="https://en.wikipedia.org/wiki/Catalan_language">Catalan</a>. The mascot is <strong>Minai</strong>, a <a href="https://en.wikipedia.org/wiki/Minair%C3%B3"><em>minairó</em></a> from Pyrenean Catalan folklore: tiny, tireless sprites that live packed inside a small tube (<em>canut</em>) and burst out the moment it is opened asking <em>"Què farem, què direm?"</em> ("What shall we do, what shall we say?"), as retold in <a href="https://en.wikipedia.org/wiki/Pep_Coll">Pep Coll</a>'s novel <a href="https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F"><em>Què farem, què direm?</em></a></sub>
+</p>
+
+<p align="center" id="download">
+  <a href="https://testflight.apple.com/join/54qKKrTZ"><img src="assets/badge-testflight.svg" height="44" alt="Download on TestFlight"></a>&nbsp;&nbsp;<a href="https://github.com/mguellsegarra/digues/releases/latest"><img src="assets/badge-macos.svg" height="44" alt="Download for macOS"></a>
 </p>
 
 <p align="center">
@@ -22,25 +34,6 @@
   <a href="#appearance-and-customization">Customization</a> &nbsp; · &nbsp;
   <a href="#build-and-run">Build &amp; Run</a> &nbsp; · &nbsp;
   <a href="#credits">Credits</a>
-</p>
-
-<p align="center" id="download">
-  <a href="https://testflight.apple.com/join/54qKKrTZ"><img src="assets/badge-testflight.svg" height="44" alt="Download on TestFlight"></a>&nbsp;&nbsp;<a href="https://github.com/mguellsegarra/digues/releases/latest"><img src="assets/badge-macos.svg" height="44" alt="Download for macOS"></a>
-</p>
-
-<h3 align="center" id="meet-minai"><strong>Meet Minai</strong></h3>
-
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-sprites-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/minai-sprites-light.png">
-    <img src="assets/minai-sprites-light.png" width="760" alt="Four tiny minairons in Digues purple hooded tunics">
-  </picture>
-</p>
-
-<p align="center">
-  <strong>"Digues"</strong> means <em>"say"</em> in <a href="https://en.wikipedia.org/wiki/Catalan_language">Catalan</a>. The mascot is <strong>Minai</strong>, a <a href="https://en.wikipedia.org/wiki/Minair%C3%B3"><em>minairó</em></a> from Pyrenean Catalan folklore: tiny, tireless sprites that live packed inside a small tube (<em>canut</em>) and burst out the moment it is opened asking <em>"Què farem, què direm?"</em> ("What shall we do, what shall we say?"), as retold in <a href="https://en.wikipedia.org/wiki/Pep_Coll">Pep Coll</a>'s novel <a href="https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F"><em>Què farem, què direm?</em></a><br>
-  On iPhone, Minai is also available as an alternate app icon in <strong>Settings → Appearance</strong> (light and dark)
 </p>
 
 ## About
