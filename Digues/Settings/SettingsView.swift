@@ -141,6 +141,16 @@ struct SettingsView: View {
                         .frame(width: DiguesMetrics.List.settingsIconSize)
                 }
             }
+            Button {
+                router?.push(InviteQRView(client: client, accountId: accountId))
+            } label: {
+                Label {
+                    Text("My Invite").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                } icon: {
+                    Image(systemName: "qrcode").font(.system(size: 20)).foregroundStyle(theme.accent)
+                        .frame(width: DiguesMetrics.List.settingsIconSize)
+                }
+            }
         }
         ProfilesSection(accountId: accountId) { removal = $0 }
         Section {

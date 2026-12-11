@@ -11126,97 +11126,97 @@
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Posa't en contacte amb algú!\n\n🙌 Toca \"Codi QR\" a la pantalla principal de tots dos dispositius. En un dels dos, tria \"Escaneja el codi QR\" i enfoca el codi de l'altre amb la càmera.\n\n🌍 Si no ets al mateix lloc que l'altra persona, pots escanejar el seu codi durant una videotrucada o compartir un enllaç d'invitació des de l'opció \"Escaneja el codi QR\".\n\nJa pots xatejar en una xarxa descentralitzada. A diferència d'altres apps populars, aquí no hi ha control central ni seguiment de l'activitat. Tampoc no es venen a grans organitzacions les teves dades ni les dels teus amics, companys de feina o familiars."
+            "value" : "Et donem la benvinguda a Digues! 👋\n\nPer xatejar amb algú, ves a Ajustos, toca «Convida algú» i envia-li la teva invitació.\n\nSou al mateix lloc? Ves a Ajustos i toca «La meva invitació» per ensenyar el teu codi o escanejar el seu."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nimm Kontakt auf!\n\n🙌 Tippe auf beiden Geräten auf dem Hauptbildschirm auf „QR-Code“. Wähle auf einem Gerät „QR-Code scannen“ und richte die Kamera auf das andere Gerät.\n\n🌍 Seid ihr nicht im selben Raum, scanne den Code bei einem Videoanruf oder teile einen Einladungslink über „QR-Code scannen“.\n\nViel Spaß beim dezentralen Chatten! Anders als bei vielen anderen Apps gibt es keine zentrale Kontrolle, kein Tracking und keinen Verkauf von Daten über dich, deinen Freundeskreis, dein Kollegium oder deine Familie an große Organisationen."
+            "value" : "Willkommen bei Digues! 👋\n\nUm mit jemandem zu chatten, öffne die Einstellungen, tippe auf „Jemanden einladen“ und sende deine Einladung.\n\nSeid ihr persönlich zusammen? Öffne die Einstellungen und tippe auf „Meine Einladung“, um deinen Code zu zeigen oder den anderen Code zu scannen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Get in contact!\n\n🙌 Tap \"QR code\" on the main screen of both devices. Choose \"Scan QR Code\" on one device, and point it at the other\n\n🌍 If not in the same room, scan via video call or share an invite link from \"Scan QR code\"\n\nThen: Enjoy your decentralized messenger experience. In contrast to other popular apps, without central control or tracking or selling you, friends, colleagues or family out to large organizations."
+            "value" : "Welcome to Digues! 👋\n\nTo chat with someone, go to Settings, tap “Invite Someone”, and send them your invite.\n\nTogether in person? Go to Settings and tap “My Invite” to show your code or scan theirs."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¡Ponte en contacto!\n\n🙌 Toca \"Código QR\" en la pantalla principal de ambos dispositivos. Elige \"Escanear código QR\" en uno y apunta al otro.\n\n🌍 Si no estáis en el mismo sitio, escanea el código por videollamada o comparte un enlace de invitación desde \"Escanear código QR\".\n\nDisfruta de la mensajería descentralizada. A diferencia de otras apps populares, nadie tiene el control central ni os rastrea o vende vuestros datos a grandes organizaciones, sean tuyos, de tus amigos, de tus compañeros o de tu familia."
+            "value" : "¡Te damos la bienvenida a Digues! 👋\n\nPara chatear con alguien, ve a Ajustes, toca «Invitar a alguien» y envíale tu invitación.\n\n¿Estás con esa persona? Ve a Ajustes y toca «Mi invitación» para enseñar tu código o escanear el suyo."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jarri harremanetan!\n\n🙌 Sakatu «QR kodea» bi gailuen pantaila nagusian. Aukeratu «Eskaneatu QR kodea» batean eta zuzendu bestera.\n\n🌍 Gela berean ez bazaudete, eskaneatu bideo-dei baten bidez edo partekatu gonbidapen-esteka bat «Eskaneatu QR kodea» aukeratik.\n\nGozatu mezularitza deszentralizatuaz. Beste aplikazio ezagun batzuetan ez bezala, ez dago kontrol zentralik. Inork ez zaituzte zu, zure lagunak, lankideak edo senideak zelatatuko, ezta zuen datuak erakunde handiei salduko ere."
+            "value" : "Ongi etorri Diguesera! 👋\n\nNorbaitekin txateatzeko, joan Ezarpenak atalera, sakatu «Gonbidatu norbait» eta bidali zure gonbidapena.\n\nElkarrekin zaudete? Joan Ezarpenak atalera eta sakatu «Nire gonbidapena» zure kodea erakusteko edo harena eskaneatzeko."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prends contact !\n\n🙌 Touche « Code QR » sur l’écran principal des deux appareils. Choisis « Scanner le code QR » sur l’un et pointe-le vers l’autre.\n\n🌍 Si vous n’êtes pas au même endroit, scanne le code par appel vidéo ou partage un lien d’invitation depuis « Scanner le code QR ».\n\nProfite d’une messagerie décentralisée. Contrairement à d’autres apps populaires, il n’y a pas de contrôle central. Personne ne te piste ni ne vend tes données ou celles de tes proches, amis ou collègues à de grandes organisations."
+            "value" : "Bienvenue dans Digues ! 👋\n\nPour discuter avec quelqu’un, va dans Réglages, touche « Inviter quelqu’un » et envoie-lui ton invitation.\n\nTu es avec cette personne ? Va dans Réglages et touche « Mon invitation » pour montrer ton code ou scanner le sien."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ponte en contacto!\n\n🙌 Toca «Código QR» na pantalla principal dos dous dispositivos. Escolle «Escanear código QR» nun deles e apunta ao outro.\n\n🌍 Se non estades no mesmo lugar, escanea o código por videochamada ou comparte unha ligazón de convite desde «Escanear código QR».\n\nGoza da mensaxería descentralizada. A diferenza doutras apps populares, non hai control central, nin seguimento, nin venda a grandes organizacións dos teus datos nin dos das túas amizades, colegas ou familiares."
+            "value" : "Dámosche a benvida a Digues! 👋\n\nPara chatear con alguén, vai a Axustes, toca «Convidar alguén» e envíalle o teu convite.\n\nEstades no mesmo sitio? Vai a Axustes e toca «O meu convite» para amosar o teu código ou escanear o seu."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entra in contatto!\n\n🙌 Tocca “Codice QR” nella schermata principale di entrambi i dispositivi. Scegli “Scansiona codice QR” su uno e inquadra l’altro.\n\n🌍 Se non siete nella stessa stanza, scansiona il codice in videochiamata o condividi un link d’invito da “Scansiona codice QR”.\n\nGoditi la messaggistica decentralizzata. A differenza di altre app popolari, non c’è un controllo centrale. Nessuno traccia te, i tuoi amici, colleghi o familiari né vende i vostri dati a grandi organizzazioni."
+            "value" : "Ti diamo il benvenuto in Digues! 👋\n\nPer chattare con qualcuno, vai in Impostazioni, tocca “Invita qualcuno” e manda il tuo invito.\n\nSiete nello stesso posto? Vai in Impostazioni e tocca “Il mio invito” per mostrare il tuo codice o scansionare il suo."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "連絡先を追加しましょう！\n\n🙌 両方のデバイスのメイン画面で「QRコード」をタップします。一方で「QRコードをスキャン」を選び、もう一方にカメラを向けてください。\n\n🌍 離れた場所にいる場合は、ビデオ通話でスキャンするか、「QRコードをスキャン」から招待リンクを共有してください。\n\n分散型メッセンジャーでのやり取りをお楽しみください。多くの人気アプリと違い、中央管理や追跡はなく、あなたや友達、同僚、家族のデータが大きな組織に売られることもありません。"
+            "value" : "Diguesへようこそ！👋\n\n誰かとチャットするには、「設定」で「相手を招待」をタップして、招待を送ってください。\n\n一緒にいるときは、「設定」で「自分の招待」をタップすると、自分のコードを見せたり、相手のコードを読み取ったりできます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "대화를 시작해 보세요!\n\n🙌 두 기기의 메인 화면에서 ‘QR 코드’를 탭하세요. 한 기기에서 ‘QR 코드 스캔’을 선택하고 다른 기기를 향해 카메라를 맞추세요.\n\n🌍 같은 장소에 있지 않다면 영상 통화로 스캔하거나 ‘QR 코드 스캔’에서 초대 링크를 공유하세요.\n\n이제 탈중앙화 메신저로 대화를 나누세요. 다른 인기 앱과 달리 중앙에서 통제하거나 추적하지 않으며 나와 친구, 동료, 가족의 정보를 대형 기관에 팔지도 않습니다."
+            "value" : "Digues에 오신 것을 환영합니다! 👋\n\n다른 사람과 채팅하려면 설정에서 ‘사람 초대’를 탭하고 초대를 보내세요.\n\n함께 있나요? 설정에서 ‘내 초대’를 탭해 내 코드를 보여 주거나 상대방 코드를 스캔하세요."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Met-te en contacte!\n\n🙌 Tòca «Còdi QR» ena pantalha principau des dus dispositius. Triga «Escanejar eth còdi QR» en un e dreça-lo cap ar aute.\n\n🌍 Se non ètz ena madeisha sala, escanèja eth còdi per videoaperada o compartís un ligam d’invitacion des de «Escanejar eth còdi QR».\n\nGaudís dera messatgeria descentralizada. A diferéncia d’autes aplicacions populares, non i a contraròtle centrau, e arrés non seguís ne ven a granes organizacions es tues donades ne es des tòns amics, collègas o familha."
+            "value" : "Benvenguda a Digues! 👋\n\nEntà conversar damb quauquarrés, vè a Ajustaments, tòca «Convidar a quauquarrés» e envia-li era tua invitacion.\n\nSètz amassa? Vè a Ajustaments e tòca «Era mia invitacion» entà mostrar eth tòn còdi o escanejar eth sòn."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Entra em contacto!\n\n🙌 Toca em “Código QR” no ecrã principal dos dois dispositivos. Escolhe “Ler código QR” num deles e aponta-o ao outro.\n\n🌍 Se não estiverem no mesmo local, lê o código por videochamada ou partilha uma ligação de convite a partir de “Ler código QR”.\n\nDesfruta da troca de mensagens descentralizada. Ao contrário de outras aplicações populares, não há controlo central. Ninguém te segue a ti, aos teus amigos, colegas ou familiares, nem vende os vossos dados a grandes organizações."
+            "value" : "Damos-te as boas-vindas ao Digues! 👋\n\nPara conversar com alguém, vai a Definições, toca em «Convidar alguém» e envia-lhe o teu convite.\n\nEstão no mesmo sítio? Vai a Definições e toca em «O meu convite» para mostrar o teu código ou ler o da outra pessoa."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ia legătura cu cineva!\n\n🙌 Atinge „Cod QR” pe ecranul principal al ambelor dispozitive. Alege „Scanează codul QR” pe unul și îndreaptă-l spre celălalt.\n\n🌍 Dacă nu sunteți în aceeași încăpere, scanează codul prin apel video sau partajează un link de invitație din „Scanează codul QR”.\n\nBucură-te de mesageria descentralizată. Spre deosebire de alte aplicații populare, nu există control central. Nimeni nu te urmărește pe tine, pe prieteni, colegi sau familie și nu vă vinde datele marilor organizații."
+            "value" : "Bine ai venit în Digues! 👋\n\nCa să vorbești cu cineva, mergi la Configurări, atinge „Invită pe cineva” și trimite-i invitația ta.\n\nSunteți față în față? Mergi la Configurări și atinge „Invitația mea” ca să-ți arăți codul sau să scanezi codul celeilalte persoane."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Начни общаться!\n\n🙌 Нажми «QR-код» на главном экране обоих устройств. На одном выбери «Сканировать QR-код» и наведи камеру на другое.\n\n🌍 Если вы в разных местах, отсканируй код во время видеозвонка или поделись ссылкой-приглашением с экрана «Сканировать QR-код».\n\nОбщайся в децентрализованном мессенджере. В отличие от многих популярных приложений, здесь нет централизованного контроля и слежки, а данные о тебе, твоих друзьях, коллегах и семье никто не продаёт крупным организациям."
+            "value" : "Добро пожаловать в Digues! 👋\n\nЧтобы начать чат с кем-то, откройте «Настройки», коснитесь «Пригласить человека» и отправьте приглашение.\n\nВы рядом? Откройте «Настройки» и коснитесь «Моё приглашение», чтобы показать свой код или отсканировать другой код."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Почни спілкуватися!\n\n🙌 Торкнися «QR-код» на головному екрані обох пристроїв. На одному вибери «Сканувати QR-код» і наведи камеру на інший.\n\n🌍 Якщо ви в різних місцях, зіскануй код під час відеодзвінка або поділися посиланням для запрошення з екрана «Сканувати QR-код».\n\nСпілкуйся у децентралізованому месенджері. На відміну від багатьох популярних застосунків, тут немає централізованого контролю чи стеження, і ніхто не продає великим організаціям дані про тебе, твоїх друзів, колег чи рідних."
+            "value" : "Вітаємо в Digues! 👋\n\nЩоб почати чат із кимось, відкрийте «Параметри», торкніться «Запросити людину» й надішліть запрошення.\n\nВи поруч? Відкрийте «Параметри» й торкніться «Моє запрошення», щоб показати свій код або відсканувати інший код."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开始联系吧！\n\n🙌 在两台设备的主屏幕上轻点“QR 码”。在其中一台上选取“扫描 QR 码”，然后将相机对准另一台。\n\n🌍 如果不在同一个房间，可以通过视频通话扫描，也可以从“扫描 QR 码”共享邀请链接。\n\n现在就来体验去中心化的聊天吧。与许多热门应用不同，这里没有集中控制或跟踪，也不会把你、朋友、同事或家人的数据卖给大型机构。"
+            "value" : "欢迎使用 Digues！👋\n\n要和别人聊天，请前往“设置”，轻点“邀请他人”，然后发送你的邀请。\n\n你们在同一个地方？前往“设置”，轻点“我的邀请”，即可出示你的二维码或扫描对方的二维码。"
           }
         }
       }

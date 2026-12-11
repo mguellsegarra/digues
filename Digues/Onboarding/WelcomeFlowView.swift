@@ -254,7 +254,7 @@ struct WelcomeDoneView: View {
                 .multilineTextAlignment(.center)
             Group {
                 if let invite {
-                    QRCodeImage(text: invite)
+                    QRCodeImage(text: DeepLink.shareable(invite))
                 } else {
                     // Same size and card while loading, so nothing moves when the code arrives.
                     RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white)

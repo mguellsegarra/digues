@@ -19,9 +19,12 @@ nonisolated enum StockStrings {
             })
     }
 
+    /// Texts Digues writes itself instead of core's English, so they go to core in English too: the welcome message.
+    static let rewritten: Set<Int> = [71]
+
     /// What differs from core's English; missing texts stay as core has them.
     static func translations(_ texts: [Int: String], english: [Int: String]) -> [Int: String] {
-        texts.filter { id, text in !text.isEmpty && text != english[id] }
+        texts.filter { id, text in !text.isEmpty && (text != english[id] || rewritten.contains(id)) }
     }
 
     static func apply(to client: any CoreClient) async {

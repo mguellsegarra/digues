@@ -104,7 +104,7 @@ struct InviteQRView: View {
             // Same size while loading, so nothing moves when the code arrives.
             Group {
                 switch state {
-                case .code(let code): QRCodeImage(text: code)
+                case .code(let code): QRCodeImage(text: DeepLink.shareable(code))
                 case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
                 case .loading, .finished: ProgressView()
                 }

@@ -225,7 +225,7 @@ final class QRCodeSheetController: NSViewController {
                 do {
                     let code = try await client.getChatSecurejoinQRCode(accountId: accountId, chatId: nil)
                     guard !Task.isCancelled else { return }
-                    state = .code(code)
+                    state = .code(DeepLink.shareable(code))
                 } catch {
                     guard !Task.isCancelled else { return }
                     state = .failed(error.localizedDescription)

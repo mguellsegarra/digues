@@ -41,6 +41,11 @@ struct LocalizationTests {
         #expect(StockStrings.translations([1: "Cap missatge.", 2: "Me", 3: ""], english: english) == [1: "Cap missatge."])
     }
 
+    @Test func theWelcomeMessageGoesToCoreInEnglishToo() throws {
+        let english = StockStrings.texts("en")
+        #expect(StockStrings.translations(english, english: english) == [71: try #require(english[71])])
+    }
+
     @Test func theLanguageOverridePersistsAndSystemRemovesIt() throws {
         let domain = "LocalizationTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: domain))
