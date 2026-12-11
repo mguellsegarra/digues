@@ -167,9 +167,16 @@ nonisolated enum ICloudProfile {
 extension ICloudProfile {
     /// Shown when the Keychain refuses the item, usually because iCloud Keychain is off.
     static var refusedMessage: String {
-        String(
-            localized:
-                "Digues couldn't save your profile to iCloud. Check that you're signed in to iCloud and that Passwords is turned on in Settings, then try again."
-        )
+        #if os(macOS)
+            String(
+                localized:
+                    "Digues couldn't save your profile to iCloud. Check that you're signed in to iCloud and that Passwords is turned on in System Settings, then try again."
+            )
+        #else
+            String(
+                localized:
+                    "Digues couldn't save your profile to iCloud. Check that you're signed in to iCloud and that Passwords is turned on in Settings, then try again."
+            )
+        #endif
     }
 }

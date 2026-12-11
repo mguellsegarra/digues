@@ -113,9 +113,9 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
                 self.pendingWorkspace = nil
                 self.activeWorkspace = workspace
                 self.show(workspace)
-                // Only right after creating this profile: the sheet shows its recovery key without asking for the password.
+                // Only right after creating this profile: the offer to keep it in iCloud.
                 if self.model.showsWelcome, self.model.welcomeAccountId == accountId {
-                    workspace.presentAsSheet(BackupWelcomeViewController(model: self.model, accountId: accountId))
+                    workspace.presentAsSheet(ICloudWelcomeViewController(model: self.model, accountId: accountId))
                 }
             }
         }

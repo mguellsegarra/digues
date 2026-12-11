@@ -22,6 +22,9 @@ private extension AppModel.Phase {
 @MainActor
 final class BackupSettingsViewController: NSViewController {
     private let model: AppModel
+    private lazy var iCloud = NSButton(
+        checkboxWithTitle: String(localized: "Keep Profile in iCloud"), target: self, action: #selector(toggleICloud))
+    private var savingToICloud = false
     private lazy var show = NSButton(title: String(localized: "Show Recovery Key"), target: self, action: #selector(reveal))
     private lazy var hide = NSButton(title: String(localized: "Hide Recovery Key"), target: self, action: #selector(conceal))
     private lazy var copy = NSButton(title: String(localized: "Copy"), target: self, action: #selector(copyKey))
@@ -49,6 +52,14 @@ final class BackupSettingsViewController: NSViewController {
 
     override func loadView() {
         let stack = SettingsForm()
+        stack.heading(String(localized: "iCloud"))
+        stack.addArrangedSubview(iCloud)
+        stack.note(
+            String(
+                localized:
+                    "Brings your profile back on a new Mac or iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile."
+            ))
+        stack.arrangedSubviews.last.map { stack.setCustomSpacing(24, after: $0) }
         stack.heading(String(localized: "Recovery Key"))
         show.image = NSImage(systemSymbolName: "key", accessibilityDescription: nil)
         show.imagePosition = .imageLeading
@@ -89,6 +100,8 @@ final class BackupSettingsViewController: NSViewController {
         export.isEnabled = idle && model.phase.accountID != nil && address != nil
         export.title = saving ? String(localized: "Saving…") : String(localized: "Save Backup")
         show.isEnabled = address != nil
+        iCloud.isEnabled = address != nil && !savingToICloud
+        if !savingToICloud { iCloud.state = address.map { ICloudProfile.isSaved($0) } == true ? .on : .off }
         restore.isEnabled = idle && BackupOperation.restore(model.phase).canStart(in: model.phase, settingUp: false)
     }
 
@@ -118,6 +131,37 @@ final class BackupSettingsViewController: NSViewController {
             keyLabel.stringValue = key
             copy.title = String(localized: "Copy")
             setKeyShown(true)
+        }
+    }
+
+    @objc private func toggleICloud() {
+        guard let address, let accountId = model.phase.accountID, let client = model.client else { return sync() }
+        guard iCloud.state == .on else { return confirmICloudRemoval(address) }
+        savingToICloud = true
+        report("")
+        sync()
+        Task {
+            do {
+                if try await !ICloudProfile.save(client, accountId: accountId) { report(ICloudProfile.refusedMessage) }
+            } catch {
+                report(error.localizedDescription)
+            }
+            savingToICloud = false
+            sync()
+        }
+    }
+
+    private func confirmICloudRemoval(_ address: String) {
+        guard let window = view.window else { return sync() }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Remove your profile from iCloud?")
+        alert.informativeText = String(
+            localized: "Your profile stays on this Mac, but Digues won't be able to bring it back on a new one.")
+        alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            if response == .alertFirstButtonReturn { ICloudProfile.remove(address) }
+            self?.sync()
         }
     }
 

@@ -1,12 +1,20 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// First launch: create a new profile on a chatmail relay, or link an existing one from another device.
+/// First launch: create a new profile on a chatmail relay, or link an existing one from another device. A profile kept
+/// in iCloud is offered back first.
 @MainActor
 final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
     private let model: AppModel
     private let createPane = NSStackView()
     private let linkPane = NSStackView()
+    private let restorePane = NSStackView()
+    // Read before the first frame, so the welcome doesn't swap for the offer once it's on screen.
+    private let saved = ICloudProfile.all()
+    private let savedPopUp = NSPopUpButton()
+    private let restoreButton = NSButton()
+    private let restoreProgress = NSProgressIndicator()
+    private let restoreError = NSTextField(wrappingLabelWithString: "")
 
     private let nameField = NSTextField()
     private let relayPopUp = NSPopUpButton()
@@ -35,7 +43,8 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         let view = NSView()
         buildCreatePane()
         buildLinkPane()
-        for pane in [createPane, linkPane] {
+        buildRestorePane()
+        for pane in [createPane, linkPane, restorePane] {
             pane.orientation = .vertical
             pane.alignment = .centerX
             pane.spacing = 12
@@ -48,6 +57,8 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
             ])
         }
         linkPane.isHidden = true
+        createPane.isHidden = !saved.isEmpty
+        restorePane.isHidden = saved.isEmpty
         self.view = view
         updateButtons()
     }
@@ -142,7 +153,42 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         reserve(linkProgress, linkError)
     }
 
+    private func buildRestorePane() {
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        let title = Self.title(String(localized: "Welcome back"))
+        let subtitle = Self.note(String(localized: "Digues found your profile in iCloud."), size: 13)
+        // Names are user content: the popup shows each as it was saved, with its address.
+        savedPopUp.addItems(withTitles: saved.map { $0.name.isEmpty ? $0.address : "\($0.name) (\($0.address))" })
+        let note = Self.note(
+            String(
+                localized:
+                    "People can still reach you at the same address. Your earlier chats aren't in iCloud, so they won't appear here."
+            ), size: 11)
+        Self.primary(restoreButton, String(localized: "Use This Profile"), target: self, action: #selector(restoreFromICloud))
+        let new = Self.link(String(localized: "Create a New Profile"), target: self, action: #selector(showCreate))
+        let other = Self.link(String(localized: "Use Another Profile"), target: self, action: #selector(showLink))
+
+        for view in [icon, title, subtitle, savedPopUp, note, restoreButton, restoreProgress, restoreError, new, other] {
+            restorePane.addArrangedSubview(view)
+        }
+        restorePane.setCustomSpacing(20, after: subtitle)
+        restorePane.setCustomSpacing(20, after: note)
+        NSLayoutConstraint.activate([
+            icon.widthAnchor.constraint(equalToConstant: 96),
+            icon.heightAnchor.constraint(equalToConstant: 96),
+        ])
+        fill(restorePane, [subtitle, savedPopUp, note, restoreButton])
+        reserve(restoreProgress, restoreError)
+    }
+
     // MARK: Actions
+
+    @objc private func restoreFromICloud() {
+        guard restoreButton.isEnabled, saved.indices.contains(savedPopUp.indexOfSelectedItem) else { return }
+        let profile = saved[savedPopUp.indexOfSelectedItem]
+        run(progress: restoreProgress, error: restoreError) { model in try await model.restoreFromICloud(profile) }
+    }
 
     @objc private func restoreBackup() {
         guard task == nil, let window = view.window else { return }
@@ -155,6 +201,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
     @objc private func showCreate() { show(link: false) }
 
     private func show(link: Bool) {
+        restorePane.isHidden = true
         createPane.isHidden = link
         linkPane.isHidden = !link
         view.window?.makeFirstResponder(link ? codeField : nameField)
@@ -170,6 +217,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         createButton.isEnabled = idle && !name.isEmpty
         linkButton.isEnabled = idle && !code.isEmpty
         backup.isEnabled = idle
+        restoreButton.isEnabled = idle
         linkButton.title =
             task != nil && !linkPane.isHidden ? String(localized: "Transferring…") : String(localized: "Link This Device")
     }

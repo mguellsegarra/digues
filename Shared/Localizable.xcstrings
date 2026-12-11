@@ -100050,100 +100050,6 @@
         }
       }
     },
-    "Save a backup" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desa una còpia"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup sichern"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda una copia"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gorde babeskopia bat"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrez une sauvegarde"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garda unha copia"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva un backup"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップを保存"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백업 저장하기"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva una còpia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarde uma cópia"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salvează o copie"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохраните копию"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Збережіть копію"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存备份"
-          }
-        }
-      }
-    },
     "Show Recovery Key" : {
       "localizations" : {
         "ca" : {
@@ -100708,194 +100614,6 @@
         }
       }
     },
-    "Back Up Now" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fes-ne una còpia ara"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Jetzt sichern"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hacer copia ahora"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egin babeskopia orain"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sauvegarder maintenant"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facer copia agora"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esegui backup ora"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今すぐバックアップ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지금 백업"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Far una còpia ara"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fazer cópia agora"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fă o copie acum"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Создать копию сейчас"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створити копію зараз"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即备份"
-          }
-        }
-      }
-    },
-    "Back up your profile" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fes una còpia del teu perfil"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sichere dein Profil"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Haz una copia de tu perfil"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egin zure profilaren babeskopia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sauvegardez votre profil"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fai unha copia do teu perfil"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esegui il backup del profilo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールをバックアップ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로필 백업하기"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fai una còpia de ton perfil"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Faça uma cópia do seu perfil"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fă o copie a profilului"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Создайте копию профиля"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створіть копію профілю"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份你的资料"
-          }
-        }
-      }
-    },
     "Backup saved" : {
       "localizations" : {
         "ca" : {
@@ -100990,200 +100708,6 @@
         }
       }
     },
-    "Do This Later" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Més tard"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Später"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Más tarde"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Geroago"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Plus tard"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Máis tarde"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Più tardi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あとで"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "나중에 하기"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mai tard"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mais tarde"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mai târziu"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Позже"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пізніше"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "以后再说"
-          }
-        }
-      }
-    },
-    "Make sure you also keep this recovery key somewhere safe. You can view it again anytime in Settings > Backup." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assegura’t de guardar també aquesta clau de recuperació en un lloc segur. La pots tornar a veure quan vulguis a Ajustos > Còpia de seguretat."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bewahre auch diesen Wiederherstellungsschlüssel sicher auf. Du findest ihn jederzeit unter Einstellungen > Backup."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Make sure you also keep this recovery key somewhere safe. You can view it again anytime in Settings > Backup."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asegúrate de guardar también esta clave de recuperación en un lugar seguro. Puedes volver a verla cuando quieras en Ajustes > Copia de seguridad."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ziurtatu berreskuratze-gako hau ere leku seguru batean gordetzen duzula. Nahi duzunean ikus dezakezu berriro Ezarpenak > Babeskopia atalean."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pensez aussi à garder cette clé de récupération en lieu sûr. Vous pouvez la revoir à tout moment dans Réglages > Sauvegarde."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Asegúrate de gardar tamén esta chave de recuperación nun lugar seguro. Podes volver vela cando queiras en Axustes > Copia de seguridade."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assicurati di conservare anche questa chiave di recupero in un posto sicuro. Puoi rivederla quando vuoi in Impostazioni > Backup."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この復元キーも安全な場所に保管してください。「設定 > バックアップ」でいつでも確認できます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 복구 키도 안전한 곳에 꼭 보관하세요. 설정 > 백업에서 언제든 다시 볼 수 있습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Assegura-te de gardar tanben aquesta clau de recuperacion en un luòc segur. La pòdes tornar veire quand vòles dins Ajustaments > Còpia de seguretat."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarde também esta chave de recuperação num local seguro. Pode voltar a vê-la quando quiser em Definições > Cópia de segurança."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Păstrează și această cheie de recuperare într-un loc sigur. O poți vedea oricând în Configurări > Copie de rezervă."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Также сохраните этот ключ восстановления в надёжном месте. Его можно снова посмотреть в любой момент в «Настройки > Резервная копия»."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Також збережіть цей ключ відновлення в надійному місці. Його можна будь-коли переглянути в «Параметри > Резервна копія»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请同时把这个恢复密钥保存在安全的地方。你可以随时在“设置 > 备份”中再次查看。"
-          }
-        }
-      }
-    },
     "Not yet" : {
       "localizations" : {
         "ca" : {
@@ -101274,194 +100798,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "尚未备份"
-          }
-        }
-      }
-    },
-    "Save Backup File" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desa el fitxer de còpia"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup-Datei sichern"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardar archivo de copia"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gorde babeskopia-fitxategia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrer le fichier"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardar ficheiro de copia"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salva file di backup"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイルを保存"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백업 파일 저장"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salvar lo fichièr de còpia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guardar ficheiro da cópia"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Salvează fișierul copiei"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохранить файл копии"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зберегти файл копії"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存备份文件"
-          }
-        }
-      }
-    },
-    "You need two things to restore your profile: the backup file and this recovery key." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per restaurar el perfil necessites dues coses: el fitxer de còpia i aquesta clau de recuperació."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zum Wiederherstellen deines Profils brauchst du zwei Dinge: die Backup-Datei und diesen Wiederherstellungsschlüssel."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para restaurar tu perfil necesitas dos cosas: el archivo de copia y esta clave de recuperación."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bi gauza behar dituzu zure profila leheneratzeko: babeskopia-fitxategia eta berreskuratze-gako hau."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour restaurer votre profil, il vous faut deux choses : le fichier de sauvegarde et cette clé de récupération."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para restaurar o perfil necesitas dúas cousas: o ficheiro de copia e esta chave de recuperación."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per ripristinare il profilo ti servono due cose: il file di backup e questa chiave di recupero."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールの復元には、バックアップファイルとこの復元キーの2つが必要です。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로필을 복원하려면 백업 파일과 이 복구 키, 두 가지가 필요합니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per restaurar ton perfil te cal doas causas: lo fichièr de còpia e aquesta clau de recuperacion."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para restaurar o perfil precisa de duas coisas: o ficheiro da cópia e esta chave de recuperação."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ca să restaurezi profilul ai nevoie de două lucruri: fișierul copiei și această cheie de recuperare."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Чтобы восстановить профиль, нужны две вещи: файл копии и этот ключ восстановления."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Щоб відновити профіль, потрібні дві речі: файл копії та цей ключ відновлення."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复资料需要两样东西：备份文件和这个恢复密钥。"
           }
         }
       }
@@ -102214,106 +101550,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法在此 Mac 上保存恢复密钥。"
-          }
-        }
-      }
-    },
-    "Your profile stays only on this Mac. You can back it up now, or anytime later in Settings > Backup." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El teu perfil només és en aquest Mac. En pots fer una còpia ara o més endavant a Ajustos > Còpia de seguretat."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Profil gibt es nur auf diesem Mac. Du kannst es jetzt sichern oder jederzeit später unter Einstellungen > Backup."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your profile stays only on this Mac. You can back it up now, or anytime later in Settings > Backup."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu perfil solo está en este Mac. Puedes hacer una copia ahora o más adelante en Ajustes > Copia de seguridad."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zure profila Mac honetan bakarrik dago. Babeskopia orain egin dezakezu, edo geroago Ezarpenak > Babeskopia atalean."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre profil n’existe que sur ce Mac. Vous pouvez le sauvegarder maintenant, ou plus tard dans Réglages > Sauvegarde."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu perfil só está neste Mac. Podes facer unha copia agora ou máis adiante en Axustes > Copia de seguridade."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo profilo è solo su questo Mac. Puoi farne il backup ora o più tardi in Impostazioni > Backup."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールはこの Mac にしかありません。今すぐ、またはあとで「設定 > バックアップ」からいつでもバックアップできます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로필은 이 Mac에만 있습니다. 지금 백업하거나 나중에 언제든 설정 > 백업에서 할 수 있습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ton perfil es sonque sus aqueste Mac. Ne pòdes far una còpia ara o mai tard dins Ajustaments > Còpia de seguretat."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O seu perfil só existe neste Mac. Pode fazer uma cópia agora ou mais tarde em Definições > Cópia de segurança."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profilul tău există doar pe acest Mac. Poți face o copie acum sau oricând mai târziu în Configurări > Copie de rezervă."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профиль есть только на этом Mac. Создайте копию сейчас или в любой момент позже в «Настройки > Резервная копия»."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профіль є лише на цьому Mac. Створіть копію зараз або будь-коли пізніше в «Параметри > Резервна копія»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的资料只在这台 Mac 上。你可以现在备份，也可以之后随时在“设置 > 备份”中备份。"
           }
         }
       }
@@ -104864,6 +104100,12 @@
             "value" : "Fes servir un altre perfil"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Anderes Profil verwenden"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -104876,22 +104118,16 @@
             "value" : "Erabili beste profil bat"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usar outro perfil"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utilizar un aute perfil"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser un autre profil"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar outro perfil"
           }
         },
         "it" : {
@@ -104900,10 +104136,22 @@
             "value" : "Usa un altro profilo"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folosește alt profil"
+            "value" : "別のプロフィールを使う"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다른 프로필 사용"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilizar un aute perfil"
           }
         },
         "pt" : {
@@ -104912,28 +104160,10 @@
             "value" : "Usar outro perfil"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anderes Profil verwenden"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用其他个人资料"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "別のプロフィールを使う"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Використати інший профіль"
+            "value" : "Folosește alt profil"
           }
         },
         "ru" : {
@@ -104942,10 +104172,580 @@
             "value" : "Использовать другой профиль"
           }
         },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використати інший профіль"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用其他个人资料"
+          }
+        }
+      }
+    },
+    "Brings your profile back on a new Mac or iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera el teu perfil en un Mac o iPhone nou que faci servir el teu compte d’Apple. Els xats no s’hi inclouen. Qualsevol persona que pugui entrar al teu compte d’Apple també podria fer servir el teu perfil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera tu perfil en un Mac o iPhone nuevo que use tu cuenta de Apple. Los chats no se incluyen. Cualquier persona que pueda entrar en tu cuenta de Apple también podría usar tu perfil."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure Apple kontua erabiltzen duen Mac edo iPhone berri batean zure profila berreskuratzen du. Txatak ez daude barne. Zure Apple kontuan sar daitekeen edonork zure profila ere erabil lezake."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera o teu perfil nun Mac ou iPhone novo que use a túa conta de Apple. As conversas non se inclúen. Calquera persoa que poida entrar na túa conta de Apple tamén podería usar o teu perfil."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupère eth tòn perfil en un Mac o iPhone nau qu’utilize eth tòn compde d’Apple. Es convèrses non i son includides. Quinsevolh persona que pòsque entrar en tòn compde d’Apple tanben poderie utilizar eth tòn perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récupère ton profil sur un nouveau Mac ou iPhone utilisant ton compte Apple. Les discussions ne sont pas incluses. Toute personne pouvant accéder à ton compte Apple pourrait aussi utiliser ton profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina il tuo profilo su un nuovo Mac o iPhone collegato al tuo Apple Account. Le chat non sono incluse. Chiunque riesca ad accedere al tuo Apple Account potrebbe usare anche il tuo profilo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Îți aduce profilul înapoi pe un Mac sau iPhone nou care folosește contul tău Apple. Conversațiile nu sunt incluse. Oricine poate intra în contul tău Apple ar putea folosi și profilul tău."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera o teu perfil num novo Mac ou iPhone que use a tua conta Apple. As conversas não estão incluídas. Qualquer pessoa que consiga entrar na tua conta Apple também poderá usar o teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holt dein Profil auf einem neuen Mac oder iPhone mit deinem Apple Account zurück. Chats sind nicht enthalten. Alle, die auf deinen Apple Account zugreifen können, könnten auch dein Profil verwenden."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在使用你 Apple 账户的新 Mac 或 iPhone 上找回你的个人资料。不包含聊天记录。任何能进入你 Apple 账户的人，也都能使用你的个人资料。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのApple Accountを使う新しいMacやiPhoneで、プロフィールを戻せるようにします。チャットは含まれません。あなたのApple Accountにアクセスできる人は、あなたのプロフィールも使える可能性があります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повертає твій профіль на новому Mac або iPhone із твоїм обліковим записом Apple. Чати сюди не входять. Будь-хто, хто зможе увійти у твій обліковий запис Apple, також зможе скористатися твоїм профілем."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возвращает твой профиль на новом Mac или iPhone с твоим Аккаунтом Apple. Чаты сюда не входят. Любой, кто сможет войти в твой Аккаунт Apple, также сможет пользоваться твоим профилем."
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "다른 프로필 사용"
+            "value" : "내 Apple 계정을 사용하는 새 Mac이나 iPhone에서 프로필을 다시 불러옵니다. 채팅은 포함되지 않습니다. 내 Apple 계정에 들어갈 수 있는 사람은 내 프로필도 사용할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Check for Updates…" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca actualitzacions…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones…"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilatu eguneratzeak…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher les mises à jour…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica aggiornamenti…"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Căutați actualizări…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar atualizações…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Updates suchen …"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查更新…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを確認…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірити наявність оновлень…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить наличие обновлений…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 확인…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca actualitzacions automàticament"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones automáticamente"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilatu eguneratzeak automatikoki"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións automaticamente"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions automaticament"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher automatiquement les mises à jour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica automaticamente gli aggiornamenti"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caută automat actualizări"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar atualizações automaticamente"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch nach Updates suchen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを自動的に確認"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматично перевіряти наявність оновлень"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически проверять наличие обновлений"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동으로 업데이트 확인"
+          }
+        }
+      }
+    },
+    "Digues couldn't save your profile to iCloud. Check that you're signed in to iCloud and that Passwords is turned on in System Settings, then try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues no ha pogut desar el teu perfil a l’iCloud. Comprova que hagis iniciat sessió a l’iCloud i que Contrasenyes estigui activat a Configuració del Sistema, i torna-ho a provar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues no ha podido guardar tu perfil en iCloud. Comprueba que hayas iniciado sesión en iCloud y que Contraseñas esté activado en Ajustes del Sistema, y vuelve a intentarlo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek ezin izan du zure profila iCloud-en gorde. Egiaztatu iCloud-en saioa hasita duzula eta Sistemaren ezarpenetan Pasahitzak aktibatuta dagoela, eta saiatu berriro."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non puido gardar o teu perfil en iCloud. Comproba que iniciaches sesión en iCloud e que Contrasinais está activado en Axustes do Sistema, e téntao de novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non a pogut sauvar eth tòn perfil en iCloud. Verifica qu’ages iniciat session en iCloud e que Contrasenhes sigue activat en Configuracion deth sistèma, e torna-ac a provar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues n’a pas pu enregistrer ton profil dans iCloud. Vérifie ta connexion à iCloud et que Mots de passe est activé dans Réglages Système, puis réessaie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non è riuscita a salvare il tuo profilo su iCloud. Controlla di aver effettuato l’accesso a iCloud e che Password sia attivo in Impostazioni di Sistema, poi riprova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues nu a putut salva profilul tău pe iCloud. Verifică dacă te-ai conectat la iCloud și dacă Parole este activat în Configurări sistem, apoi încearcă din nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues não conseguiu guardar o teu perfil em iCloud. Verifica se tens sessão iniciada em iCloud e se Palavras-passe está ativado nas Definições do Sistema e tenta novamente."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues konnte dein Profil nicht in iCloud sichern. Prüfe, ob du bei iCloud angemeldet bist und Passwörter in den Systemeinstellungen aktiviert ist, und versuche es erneut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 无法将你的个人资料保存到 iCloud。请检查你是否已登录 iCloud，以及“系统设置”中的“密码”是否已开启，然后再试一次。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DiguesはプロフィールをiCloudに保存できませんでした。iCloudにサインインしていることと、「システム設定」で「パスワード」がオンになっていることを確認して、もう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues не зміг зберегти твій профіль в iCloud. Перевір, чи виконано вхід в iCloud і чи ввімкнено «Паролі» у «Системних параметрах», а потім спробуй ще раз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues не удалось сохранить твой профиль в iCloud. Проверь, выполнен ли вход в iCloud и включён ли раздел «Пароли» в «Системных настройках», а затем попробуй ещё раз."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues가 내 프로필을 iCloud에 저장하지 못했습니다. iCloud에 로그인되어 있는지와 시스템 설정에서 암호가 켜져 있는지 확인한 다음 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "If you lose or replace this Mac, Digues can bring your profile back on the new one, so people can still reach you." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si perds o canvies aquest Mac, Digues pot recuperar el teu perfil al nou perquè la gent pugui continuar contactant amb tu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si pierdes o cambias este Mac, Digues puede recuperar tu perfil en el nuevo para que la gente pueda seguir contactando contigo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mac hau galtzen edo aldatzen baduzu, Diguesek zure profila berrian berreskura dezake, jendeak zurekin harremanetan jarraitzeko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdes ou cambias este Mac, Digues pode recuperar o teu perfil no novo para que a xente poida seguir contactando contigo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pèrdes o càmbies aguest Mac, Digues pòt recuperar eth tòn perfil en nau entà qu’era gent te pòsque seguir contactant."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si tu perds ou remplaces ce Mac, Digues peut récupérer ton profil sur le nouveau pour que les gens puissent continuer à te joindre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdi o sostituisci questo Mac, Digues può ripristinare il tuo profilo su quello nuovo, così le persone potranno continuare a contattarti."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dacă pierzi sau schimbi acest Mac, Digues îți poate aduce profilul înapoi pe cel nou, ca oamenii să te poată contacta în continuare."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perderes ou trocares este Mac, o Digues pode recuperar o teu perfil no novo, para que as pessoas possam continuar a contactar-te."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du diesen Mac verlierst oder ersetzt, kann Digues dein Profil auf dem neuen zurückholen, damit andere dich weiter erreichen können."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你弄丢或更换了这台 Mac，Digues 可以在新 Mac 上帮你找回个人资料，大家依然能联系到你。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacをなくしたり買い替えたりしても、新しいMacでDiguesがあなたのプロフィールを戻せるため、これからもみんながあなたに連絡できます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо загубиш або заміниш цей Mac, Digues зможе повернути твій профіль на новому, щоб люди й надалі могли з тобою зв’язатися."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если ты потеряешь или заменишь этот Mac, Digues сможет вернуть твой профиль на новом, чтобы люди и дальше могли с тобой связаться."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac을 잃어버리거나 새것으로 바꿔도 Digues가 새 Mac에서 프로필을 다시 불러올 수 있어 사람들이 계속 연락할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Your profile stays on this Mac, but Digues won't be able to bring it back on a new one." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El teu perfil continuarà en aquest Mac, però Digues no el podrà recuperar en un de nou."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu perfil seguirá en este Mac, pero Digues no podrá recuperarlo en uno nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila Mac honetan geratuko da, baina Diguesek ezingo du berri batean berreskuratu."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil quedará neste Mac, pero Digues non o poderá recuperar nun novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth tòn perfil demorarà en aguest Mac, mès Digues non lo poderà recuperar en un de nau."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton profil reste sur ce Mac, mais Digues ne pourra pas le récupérer sur un nouveau Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo resta su questo Mac, ma Digues non potrà ripristinarlo su uno nuovo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilul tău rămâne pe acest Mac, dar Digues nu îl va putea aduce înapoi pe unul nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil fica neste Mac, mas o Digues não o vai conseguir recuperar num novo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil bleibt auf diesem Mac, aber Digues kann es auf einem neuen nicht zurückholen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的个人资料仍会留在这台 Mac 上，但 Digues 将无法在新 Mac 上帮你找回。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールはこのMacに残りますが、新しいMacでDiguesが戻すことはできなくなります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твій профіль залишиться на цьому Mac, але Digues не зможе повернути його на новому."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твой профиль останется на этом Mac, но Digues не сможет вернуть его на новом."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 프로필은 이 Mac에 그대로 남지만, 새 Mac에서는 Digues가 다시 불러올 수 없습니다."
           }
         }
       }
