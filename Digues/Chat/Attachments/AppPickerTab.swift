@@ -15,6 +15,8 @@ struct AppPickerTab: View {
     enum Pick {
         case download(URL)
         case file(OutgoingAttachment)
+        case downloadPoll(URL, PollDraft)
+        case filePoll(OutgoingAttachment, PollDraft)
     }
 
     private enum Category: Hashable { case all, tools, games }
@@ -36,6 +38,7 @@ struct AppPickerTab: View {
     @State private var query = ""
     @State private var category = Category.all
     @State private var chosen: Choice?
+    @State private var pollChoice: Choice?
 
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespaces) }
 
@@ -93,6 +96,12 @@ struct AppPickerTab: View {
                 send(choice)
             }
         }
+        .sheet(item: $pollChoice) { choice in
+            PollCreatorSheet(chatName: chatName, isSending: isSending) { draft in
+                pollChoice = nil
+                sendPoll(choice, draft: draft)
+            }
+        }
     }
 
     @ViewBuilder private var catalogueRows: some View {
@@ -119,7 +128,11 @@ struct AppPickerTab: View {
         } else {
             ForEach(shownApps) { app in
                 Button {
-                    chosen = .catalogue(app)
+                    if app.appId == PollSchema.appId {
+                        pollChoice = .catalogue(app)
+                    } else {
+                        chosen = .catalogue(app)
+                    }
                 } label: {
                     CatalogueAppRow(app: app, fetch: fetch)
                 }
@@ -133,7 +146,12 @@ struct AppPickerTab: View {
             HStack(alignment: .top, spacing: 16) {
                 ForEach(messages) { message in
                     Button {
-                        chosen = .recent(message)
+                        let info = WebxdcStore.shared.info(accountId: accountId, messageId: message.id)
+                        if PollSchema.isDiguesPoll(info) {
+                            pollChoice = .recent(message)
+                        } else {
+                            chosen = .recent(message)
+                        }
                     } label: {
                         RecentAppTile(accountId: accountId, message: message)
                     }
@@ -153,6 +171,18 @@ struct AppPickerTab: View {
             guard let file = message.file else { return }
             let url = URL(fileURLWithPath: file)
             onPick(.file(OutgoingAttachment(url: url, viewtype: "Webxdc", filename: message.fileName ?? url.lastPathComponent)))
+        }
+    }
+
+    private func sendPoll(_ choice: Choice, draft: PollDraft) {
+        switch choice {
+        case .catalogue(let app):
+            if let url = app.fileURL { onPick(.downloadPoll(url, draft)) }
+        case .recent(let message):
+            guard let file = message.file else { return }
+            let url = URL(fileURLWithPath: file)
+            let item = OutgoingAttachment(url: url, viewtype: "Webxdc", filename: message.fileName ?? url.lastPathComponent)
+            onPick(.filePoll(item, draft))
         }
     }
 

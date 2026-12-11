@@ -23,7 +23,29 @@ struct WebxdcBubbleRow<Meta: View>: View {
     /// White controls (Day outgoing) carry the bubble colour inside, as cut-out glyphs.
     private var glyph: Color { control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : .white }
 
+    private var isDiguesPoll: Bool { PollSchema.isDiguesPoll(info) }
+    private var pollState: PollState? {
+        guard isDiguesPoll else { return nil }
+        return PollStore.shared.state(accountId: actions.accountId, messageId: message.id)
+    }
+
     var body: some View {
+        Group {
+            if let info, let pollState, !needsDownload, state != "InProgress" {
+                PollBubbleRow(message: message, info: info, state: pollState, showsMeta: showsMeta) { meta }
+            } else {
+                genericBubble
+            }
+        }
+        .task(id: message.id) {
+            await WebxdcStore.shared.load(accountId: actions.accountId, messageId: message.id)
+            if PollSchema.isDiguesPoll(WebxdcStore.shared.info(accountId: actions.accountId, messageId: message.id)) {
+                await PollStore.shared.load(accountId: actions.accountId, messageId: message.id)
+            }
+        }
+    }
+
+    private var genericBubble: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 WebxdcIcon(
@@ -51,7 +73,6 @@ struct WebxdcBubbleRow<Meta: View>: View {
         .frame(minWidth: 232)
         .contentShape(Rectangle())
         .onTapGesture { needsDownload ? actions.download(message) : actions.openWebxdc(message) }
-        .task(id: message.id) { await WebxdcStore.shared.load(accountId: actions.accountId, messageId: message.id) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }

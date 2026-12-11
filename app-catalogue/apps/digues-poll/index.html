@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Poll</title>
+<script src="webxdc.js"></script>
+<style>
+  :root {
+    --bg: #f2f2f7;
+    --card: #ffffff;
+    --text: #000000;
+    --muted: #6e6e73;
+    --sep: rgba(60, 60, 67, 0.14);
+    --accent: #007aff;
+    --accent-soft: rgba(0, 122, 255, 0.12);
+    --accent-muted: #9cc7ff;
+    --green: #34c759;
+    --green-soft: rgba(52, 199, 89, 0.16);
+    --red: #ff3b30;
+    --red-soft: rgba(255, 59, 48, 0.14);
+    --switch-off: #e5e5ea;
+    --radius: 14px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --card: #1c1c1e;
+      --text: #ffffff;
+      --muted: #8e8e93;
+      --sep: rgba(255, 255, 255, 0.12);
+      --accent: #0a84ff;
+      --accent-soft: rgba(10, 132, 255, 0.18);
+      --accent-muted: #2c5b8f;
+      --green: #30d158;
+      --green-soft: rgba(48, 209, 88, 0.2);
+      --red: #ff453a;
+      --red-soft: rgba(255, 69, 58, 0.2);
+      --switch-off: #39393d;
+    }
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    padding: 16px 16px calc(24px + env(safe-area-inset-bottom));
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.35;
+  }
+
+  .wrap { max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .section-label { font-size: 12px; font-weight: 500; color: var(--muted); text-transform: uppercase; letter-spacing: 0.02em; padding: 0 12px 6px; }
+  .card { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 11px 14px; min-height: 44px; position: relative; }
+  .row + .row::before { content: ""; position: absolute; top: 0; left: 14px; right: 0; height: 0.5px; background: var(--sep); }
+
+  input[type="text"], textarea {
+    width: 100%;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    padding: 0;
+    resize: none;
+  }
+
+  input::placeholder, textarea::placeholder { color: var(--muted); }
+
+  .icon-btn {
+    width: 22px; height: 22px; border-radius: 11px; border: 0; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+  }
+  .icon-btn.remove { background: var(--red); color: #fff; }
+  .icon-btn.add { background: var(--accent); color: #fff; }
+  .icon-btn.quiz-pick { background: transparent; border: 1.5px solid var(--muted); color: transparent; }
+  .icon-btn.quiz-pick.selected { background: var(--green); border-color: var(--green); color: #fff; font-size: 12px; }
+
+  .add-row { width: 100%; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 16px; cursor: pointer; text-align: left; }
+  .foot-hint { font-size: 12px; color: var(--muted); padding: 6px 12px 0; }
+
+  .toggle-row { justify-content: space-between; cursor: pointer; user-select: none; }
+  .toggle-row input { display: none; }
+  .switch {
+    width: 46px; height: 28px; border-radius: 14px; background: var(--switch-off);
+    position: relative; transition: background 0.18s ease; flex-shrink: 0;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px;
+    border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.22);
+    transition: transform 0.18s ease;
+  }
+  input:checked + .switch { background: var(--green); }
+  input:checked + .switch::after { transform: translateX(18px); }
+
+  .btn {
+    width: 100%; min-height: 46px; border: 0; border-radius: 13px;
+    font: inherit; font-size: 16px; font-weight: 600; cursor: pointer;
+    transition: opacity 0.15s ease;
+  }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .btn.primary { background: var(--accent); color: #fff; }
+  .btn.secondary { background: var(--card); color: var(--accent); }
+  .btn.danger { background: var(--card); color: var(--red); }
+
+  /* Poll view */
+  .poll-card { background: var(--card); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .poll-q { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.28; }
+  .poll-sub { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; }
+
+  .opt-list { display: flex; flex-direction: column; gap: 8px; }
+  .opt-btn {
+    width: 100%; text-align: left; background: transparent; color: var(--text);
+    border: 1px solid var(--sep); border-radius: 12px; padding: 12px;
+    display: flex; align-items: center; gap: 10px; font: inherit; font-size: 15px; cursor: pointer;
+  }
+  .opt-btn.picked { border-color: var(--accent); background: var(--accent-soft); }
+  .circle { width: 20px; height: 20px; border-radius: 10px; border: 1.5px solid var(--muted); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .opt-btn.picked .circle { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  .res-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--sep); }
+  .res-item.mine { border-color: var(--accent); background: var(--accent-soft); }
+  .res-item.correct { border-color: var(--green); background: var(--green-soft); }
+  .res-item.wrong { border-color: var(--red); background: var(--red-soft); }
+  .res-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 15px; }
+  .res-pct { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; flex-shrink: 0; }
+  .bar-track { height: 5px; border-radius: 3px; background: var(--accent-soft); overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.25s ease; }
+  .bar-fill.muted { background: var(--accent-muted); }
+  .res-item.correct .bar-track { background: var(--green-soft); }
+  .res-item.correct .bar-fill { background: var(--green); }
+  .res-item.wrong .bar-track { background: var(--red-soft); }
+  .res-item.wrong .bar-fill { background: var(--red); }
+  .voters { font-size: 12px; color: var(--muted); }
+
+  .explanation {
+    font-size: 14px; padding: 10px 12px; border-radius: 12px;
+    background: var(--green-soft); color: var(--text);
+  }
+  .actions { display: flex; flex-direction: column; gap: 8px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<script>
+(() => {
+  const MAX_OPTIONS = 10;
+  const xdc = window.webxdc || {
+    selfAddr: "local@example.org",
+    selfName: "Me",
+    isAppSender: true,
+    setUpdateListener: () => Promise.resolve(),
+    sendUpdate: () => {},
+  };
+
+  let state = null;
+  let pendingMulti = new Set();
+  let form = {
+    question: "",
+    options: ["", ""],
+    anon: true,
+    multi: false,
+    quiz: false,
+    correctIndex: 0,
+    explanation: "",
+  };
+
+  function anonVoterId() {
+    const key = "digues_poll_voter_id";
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = "a:" + (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
+      localStorage.setItem(key, id);
+    }
+    return id;
+  }
+
+  function myVoterId(poll) {
+    return poll.anon ? anonVoterId() : xdc.selfAddr;
+  }
+
+  function formatSummary(poll) {
+    const count = Object.keys(poll.votes).length;
+    const noun = poll.quiz ? (count === 1 ? "answer" : "answers") : (count === 1 ? "vote" : "votes");
+    if (poll.closed) return count > 0 ? `Final results · ${count} ${noun}` : "Final results";
+    return `${count} ${noun}`;
+  }
+
+  function applyUpdate(payload) {
+    if (!payload || typeof payload !== "object" || payload.v !== 1) return;
+    if (payload.t === "create" && !state) {
+      const opts = Array.isArray(payload.opts)
+        ? payload.opts.filter((o) => o && typeof o.id === "string" && typeof o.text === "string" && o.text.trim())
+        : [];
+      if (!payload.q || typeof payload.q !== "string" || opts.length < 2) return;
+      state = {
+        question: payload.q.trim(),
+        options: opts.map((o) => ({ id: o.id, text: o.text.trim() })),
+        anon: Boolean(payload.anon),
+        multi: Boolean(payload.multi) && !Boolean(payload.quiz),
+        quiz: Boolean(payload.quiz),
+        correctId: typeof payload.correct === "string" ? payload.correct : null,
+        explanation: typeof payload.exp === "string" ? payload.exp.trim() : "",
+        creator: typeof payload.creator === "string" ? payload.creator : "",
+        closed: false,
+        votes: {},
+        names: {},
+      };
+      return;
+    }
+    if (!state) return;
+    const validIds = new Set(state.options.map((o) => o.id));
+    if (payload.t === "vote" && !state.closed) {
+      if (typeof payload.voter !== "string" || !payload.voter) return;
+      if (state.quiz && state.votes[payload.voter]) return;
+      const ids = Array.isArray(payload.ids)
+        ? [...new Set(payload.ids.filter((id) => typeof id === "string" && validIds.has(id)))]
+        : [];
+      if (ids.length === 0) return;
+      state.votes[payload.voter] = state.multi ? ids : [ids[0]];
+      if (!state.anon && typeof payload.name === "string" && payload.name.trim()) {
+        state.names[payload.voter] = payload.name.trim();
+      }
+    } else if (payload.t === "retract" && !state.closed && !state.quiz) {
+      if (typeof payload.voter === "string") delete state.votes[payload.voter];
+    } else if (payload.t === "close" && !state.closed) {
+      if (!state.creator || payload.by === state.creator) state.closed = true;
+    }
+  }
+
+  function sendCreate() {
+    const q = form.question.trim();
+    const clean = form.options.map((t) => t.trim()).filter(Boolean);
+    if (!q || clean.length < 2) return;
+    const opts = clean.map((text, idx) => ({ id: `o${idx + 1}`, text }));
+    const quiz = form.quiz;
+    const payload = {
+      v: 1,
+      t: "create",
+      q,
+      opts,
+      anon: form.anon,
+      multi: quiz ? false : form.multi,
+      quiz,
+      creator: xdc.selfAddr,
+    };
+    if (quiz) {
+      const idx = Math.min(Math.max(form.correctIndex, 0), opts.length - 1);
+      payload.correct = opts[idx].id;
+      if (form.explanation.trim()) payload.exp = form.explanation.trim();
+    }
+    applyUpdate(payload);
+    xdc.sendUpdate({ payload, document: q, summary: formatSummary(state) });
+    render();
+  }
+
+  function sendVote(ids) {
+    if (!state || state.closed || !ids.length) return;
+    const voter = myVoterId(state);
+    const payload = { v: 1, t: "vote", voter, ids };
+    if (!state.anon) payload.name = xdc.selfName || xdc.selfAddr;
+    applyUpdate(payload);
+    pendingMulti.clear();
+    xdc.sendUpdate({ payload, summary: formatSummary(state) });
+    render();
+  }
+
+  function sendRetract() {
+    if (!state || state.closed || state.quiz) return;
+    const voter = myVoterId(state);
+    const payload = { v: 1, t: "retract", voter };
+    applyUpdate(payload);
+    xdc.sendUpdate({ payload, summary: formatSummary(state) });
+    render();
+  }
+
+  function sendClose() {
+    if (!state || state.closed) return;
+    const payload = { v: 1, t: "close", by: xdc.selfAddr };
+    applyUpdate(payload);
+    xdc.sendUpdate({ payload, summary: formatSummary(state) });
+    render();
+  }
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === "class") node.className = v;
+      else if (k.startsWith("on") && typeof v === "function") node.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (v !== false && v != null) node.setAttribute(k, v === true ? "" : v);
+    }
+    for (const child of children.flat()) {
+      if (child == null || child === false) continue;
+      node.appendChild(typeof child === "string" ? document.createTextNode(child) : child);
+    }
+    return node;
+  }
+
+  function renderCreator(root) {
+    const filled = form.options.map((t) => t.trim()).filter(Boolean);
+    const canSend = form.question.trim().length > 0 && filled.length >= 2;
+
+    const qInput = el("input", {
+      type: "text",
+      placeholder: "Ask a question",
+      value: form.question,
+      onInput: (e) => { form.question = e.target.value; updateSendBtn(); },
+    });
+
+    const optCard = el("div", { class: "card" });
+    form.options.forEach((value, idx) => {
+      const row = el("div", { class: "row" });
+      if (form.quiz) {
+        row.appendChild(el("button", {
+          type: "button",
+          class: "icon-btn quiz-pick" + (form.correctIndex === idx ? " selected" : ""),
+          "aria-label": "Mark correct answer",
+          onClick: () => { form.correctIndex = idx; render(); },
+        }, "✓"));
+      } else if (form.options.length > 2) {
+        row.appendChild(el("button", {
+          type: "button",
+          class: "icon-btn remove",
+          "aria-label": "Remove option",
+          onClick: () => {
+            form.options.splice(idx, 1);
+            if (form.correctIndex >= form.options.length) form.correctIndex = 0;
+            render();
+          },
+        }, "−"));
+      }
+      row.appendChild(el("input", {
+        type: "text",
+        placeholder: `Option ${idx + 1}`,
+        value,
+        onInput: (e) => { form.options[idx] = e.target.value; updateSendBtn(); },
+      }));
+      optCard.appendChild(row);
+    });
+
+    if (form.options.length < MAX_OPTIONS) {
+      optCard.appendChild(el("button", {
+        type: "button",
+        class: "row add-row",
+        onClick: () => { form.options.push(""); render(); },
+      }, el("span", { class: "icon-btn add" }, "+"), "Add an option"));
+    }
+
+    const switchRow = (label, checked, onChange) => {
+      const input = el("input", { type: "checkbox", checked, onChange: (e) => onChange(e.target.checked) });
+      return el("label", { class: "row toggle-row" }, el("span", {}, label), input, el("span", { class: "switch" }));
+    };
+
+    const settingsCard = el("div", { class: "card" },
+      switchRow("Anonymous voting", form.anon, (v) => { form.anon = v; render(); }),
+      switchRow("Multiple answers", form.multi && !form.quiz, (v) => { form.multi = v; if (v) form.quiz = false; render(); }),
+      switchRow("Quiz mode", form.quiz, (v) => { form.quiz = v; if (v) form.multi = false; render(); }),
+    );
+
+    const sendBtn = el("button", {
+      type: "button",
+      class: "btn primary",
+      disabled: !canSend,
+      onClick: sendCreate,
+    }, "Create poll");
+
+    function updateSendBtn() {
+      const count = form.options.map((t) => t.trim()).filter(Boolean).length;
+      sendBtn.disabled = !(form.question.trim().length > 0 && count >= 2);
+    }
+
+    const nodes = [
+      el("div", {}, el("div", { class: "section-label" }, "Question"), el("div", { class: "card" }, el("div", { class: "row" }, qInput))),
+      el("div", {},
+        el("div", { class: "section-label" }, "Options"),
+        optCard,
+        form.options.length < MAX_OPTIONS ? el("div", { class: "foot-hint" }, `You can add ${MAX_OPTIONS - form.options.length} more options.`) : null
+      ),
+      el("div", {}, el("div", { class: "section-label" }, "Settings"), settingsCard),
+    ];
+    if (form.quiz) {
+      nodes.push(el("div", {},
+        el("div", { class: "section-label" }, "Explanation"),
+        el("div", { class: "card" }, el("div", { class: "row" }, el("input", {
+          type: "text",
+          placeholder: "Optional explanation",
+          value: form.explanation,
+          onInput: (e) => { form.explanation = e.target.value; },
+        })))
+      ));
+    }
+    nodes.push(sendBtn);
+    root.append(...nodes);
+  }
+
+  function renderPoll(root) {
+    const voter = myVoterId(state);
+    const myVote = state.votes[voter] || null;
+    const totalVoters = Object.keys(state.votes).length;
+    const counts = Object.fromEntries(state.options.map((o) => [o.id, 0]));
+    const votersByOpt = Object.fromEntries(state.options.map((o) => [o.id, []]));
+    for (const [vId, ids] of Object.entries(state.votes)) {
+      for (const id of ids) {
+        if (id in counts) {
+          counts[id] += 1;
+          if (!state.anon) votersByOpt[id].push(state.names[vId] || vId);
+        }
+      }
+    }
+
+    const kind = state.closed
+      ? "Final results"
+      : state.quiz ? "Quiz"
+      : state.anon ? (state.multi ? "Anonymous poll · Multiple" : "Anonymous poll")
+      : (state.multi ? "Public poll · Multiple" : "Public poll");
+
+    const showResults = Boolean(myVote) || state.closed;
+    const list = el("div", { class: "opt-list" });
+
+    for (const opt of state.options) {
+      if (!showResults) {
+        const picked = pendingMulti.has(opt.id);
+        list.appendChild(el("button", {
+          type: "button",
+          class: "opt-btn" + (picked ? " picked" : ""),
+          onClick: () => {
+            if (state.multi) {
+              if (pendingMulti.has(opt.id)) pendingMulti.delete(opt.id);
+              else pendingMulti.add(opt.id);
+              render();
+            } else {
+              sendVote([opt.id]);
+            }
+          },
+        }, el("span", { class: "circle" }, picked ? "✓" : ""), el("span", {}, opt.text)));
+      } else {
+        const pct = totalVoters > 0 ? Math.round((counts[opt.id] / totalVoters) * 100) : 0;
+        const chosen = myVote && myVote.includes(opt.id);
+        let itemClass = "res-item";
+        let barMuted = !chosen;
+        if (state.quiz) {
+          if (opt.id === state.correctId) { itemClass += " correct"; barMuted = false; }
+          else if (chosen) { itemClass += " wrong"; barMuted = false; }
+        } else if (chosen) {
+          itemClass += " mine";
+        }
+        const bar = el("div", { class: "bar-fill" + (barMuted ? " muted" : "") });
+        bar.style.width = `${pct}%`;
+        list.appendChild(el("div", { class: itemClass },
+          el("div", { class: "res-top" }, el("span", {}, opt.text), el("span", { class: "res-pct" }, `${pct}%`)),
+          el("div", { class: "bar-track" }, bar),
+          !state.anon && votersByOpt[opt.id].length ? el("div", { class: "voters" }, votersByOpt[opt.id].join(", ")) : null
+        ));
+      }
+    }
+
+    const card = el("div", { class: "poll-card" },
+      el("div", {}, el("h1", { class: "poll-q" }, state.question), el("div", { class: "poll-sub" }, el("span", {}, kind), el("span", {}, formatSummary(state)))),
+      list,
+      showResults && state.quiz && state.explanation ? el("div", { class: "explanation" }, state.explanation) : null
+    );
+
+    const actions = el("div", { class: "actions" });
+    if (!showResults && state.multi) {
+      actions.appendChild(el("button", {
+        type: "button",
+        class: "btn primary",
+        disabled: pendingMulti.size === 0,
+        onClick: () => sendVote([...pendingMulti]),
+      }, "Vote"));
+    }
+    if (showResults && !state.closed && !state.quiz && myVote) {
+      actions.appendChild(el("button", { type: "button", class: "btn secondary", onClick: sendRetract }, "Retract vote"));
+    }
+    const isCreator = xdc.isAppSender || (state.creator && state.creator === xdc.selfAddr);
+    if (!state.closed && isCreator) {
+      actions.appendChild(el("button", { type: "button", class: "btn danger", onClick: sendClose }, "Stop poll"));
+    }
+
+    root.append(card, actions);
+  }
+
+  function render() {
+    const root = document.getElementById("app");
+    root.innerHTML = "";
+    if (!state) renderCreator(root);
+    else renderPoll(root);
+  }
+
+  xdc.setUpdateListener((update) => {
+    applyUpdate(update.payload);
+    render();
+  }).then(render);
+})();
+</script>
+</body>
+</html>

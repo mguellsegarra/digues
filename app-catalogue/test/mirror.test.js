@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { BATCH, LIST, isName, sync } from "../src/index.js";
+import worker, { BATCH, FIRST_PARTY, LIST, isName, sync } from "../src/index.js";
 
 /// R2 stand-in: enough of get, head and put for the worker.
 function bucket(files = {}) {
@@ -79,4 +79,20 @@ test("serves stored files with their type and refuses paths and writes", async (
     assert.equal((await get("/..%2Fa.xdc")).status, 404);
     assert.equal((await get("/a.xdc", "PUT")).status, 405);
     assert.equal(isName(".hidden"), false);
+});
+
+test("merges complete first-party apps from R2 ahead of upstream apps", async () => {
+    const custom = [app("digues-poll"), app("missing-file")];
+    const env = {
+        UPSTREAM,
+        APPS: bucket({
+            [FIRST_PARTY]: JSON.stringify(custom),
+            "digues-poll.xdc": "zip",
+            "digues-poll.png": "png",
+        }),
+    };
+    const { fetcher } = upstream([app("upstream-a"), app("digues-poll")]);
+    const result = await sync(env, fetcher);
+    assert.deepEqual(JSON.parse(env.APPS.store.get(LIST)).map((a) => a.app_id), ["digues-poll", "upstream-a"]);
+    assert.equal(result.listed, 2);
 });

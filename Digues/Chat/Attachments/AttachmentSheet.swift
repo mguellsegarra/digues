@@ -13,11 +13,12 @@ struct AttachmentSheet: View {
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
-    enum Tab { case gallery, file, app, location }
+    enum Tab { case gallery, file, app, location, poll }
     /// The profile whose apps the App tab lists; nil hides the tab.
     var appsAccountId: Int?
     var loadRecentApps: () async -> [ChatMessage] = { [] }
     var fetchApp: AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) }
+    var onSendPoll: (OutgoingAttachment, PollDraft) async -> Bool = { _, _ in false }
     /// The chat the App tab's send button names.
     var appsChatName = ""
     /// The chat a place or live location goes to; nil hides the Location tab.
@@ -43,6 +44,7 @@ struct AttachmentSheet: View {
     @State private var isSending = false
     /// Loaded with the sheet, so the App tab draws its whole layout on its first frame.
     @State private var recentApps: [ChatMessage]?
+    @State private var pollDraft = PollDraft.empty
     @State private var showsFileImporter = false
     private struct Review: Identifiable {
         let id = UUID()
@@ -77,6 +79,7 @@ struct AttachmentSheet: View {
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
         appsAccountId: Int? = nil, appsChatName: String = "", loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
         fetchApp: @escaping AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) },
+        onSendPoll: @escaping (OutgoingAttachment, PollDraft) async -> Bool = { _, _ in false },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.onSend = onSend
@@ -87,6 +90,7 @@ struct AttachmentSheet: View {
         self.appsChatName = appsChatName
         self.loadRecentApps = loadRecentApps
         self.fetchApp = fetchApp
+        self.onSendPoll = onSendPoll
         _library = State(initialValue: library ?? PhotoLibrary())
     }
 
@@ -107,9 +111,15 @@ struct AttachmentSheet: View {
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                if tab == .gallery || tab == .app { bottomEdge }
+                if tab == .gallery || tab == .app || tab == .poll { bottomEdge }
                 Group {
-                    if isSelecting { captionPanel.transition(.opacity) } else { tabBar.transition(.opacity) }
+                    if isSelecting {
+                        captionPanel.transition(.opacity)
+                    } else {
+                        tabBar
+                            .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .transition(.opacity)
+                    }
                 }
                 .animation(.easeInOut(duration: 0.2), value: isSelecting)
             }
@@ -220,7 +230,23 @@ struct AttachmentSheet: View {
             HStack {
                 glassButton("xmark", label: String(localized: "Close")) { dismiss() }
                 Spacer()
-                if isSelecting {
+                if tab == .poll {
+                    Button {
+                        sendInlinePoll()
+                    } label: {
+                        Text("Send")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(pollDraft.canSend ? .white : theme.list.secondaryText)
+                            .padding(.horizontal, 16)
+                            .frame(height: 44)
+                            .diguesGlassPill(
+                                pollDraft.canSend ? .tinted(theme.accent) : .panel,
+                                interactive: pollDraft.canSend)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!pollDraft.canSend || isSending)
+                    .transition(.scale.combined(with: .opacity))
+                } else if isSelecting {
                     Menu {
                         Button {
                             send(asFile: true)
@@ -251,6 +277,8 @@ struct AttachmentSheet: View {
             Text("Apps").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if tab == .location {
             Text("Location").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+        } else if tab == .poll {
+            Text("New Poll").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if usesPhotoKit && selectedCount > 0 {
             // "All | N Selected" segments; the second shows only the picked items.
             HStack(spacing: 0) {
@@ -348,6 +376,12 @@ struct AttachmentSheet: View {
                     accountId: locationChat.accountId, chatId: locationChat.chatId, onSendPlace: onSendLocation,
                     topInset: Self.headerHeight)
             }
+        case .poll:
+            PollFormContent(draft: $pollDraft, isSending: isSending)
+                .padding(.top, Self.headerHeight)
+                .clipped()
+                .contentMargins(.top, 4, for: .scrollContent)
+                .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
         }
     }
 
@@ -453,17 +487,18 @@ struct AttachmentSheet: View {
         HStack(spacing: 0) {
             tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
             tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
-            if appsAccountId != nil { tabButton(.app, title: String(localized: "App"), icon: "square.grid.2x2.fill") }
+            if appsAccountId != nil { tabButton(.poll, title: String(localized: "Poll"), icon: "chart.bar.fill") }
             if locationChat != nil { tabButton(.location, title: String(localized: "Location"), icon: "location.fill") }
+            if appsAccountId != nil { tabButton(.app, title: String(localized: "App"), icon: "square.grid.2x2.fill") }
         }
         .padding(3)
-        .frame(width: CGFloat(tabCount * 80), height: 62)
+        .frame(width: CGFloat(tabCount) * (tabCount >= 5 ? 68 : 80), height: 62)
         .diguesGlassPill(.panel)
         .padding(.bottom, 22)  // glass panel inset
         .animation(DiguesMotion.tabLiquidLens, value: tab)
     }
 
-    private var tabCount: Int { 2 + (appsAccountId == nil ? 0 : 1) + (locationChat == nil ? 0 : 1) }
+    private var tabCount: Int { 2 + (appsAccountId == nil ? 0 : 2) + (locationChat == nil ? 0 : 1) }
 
     /// The tab bar with its bottom inset.
     private static let tabBarHeight: CGFloat = 62 + 22
@@ -536,6 +571,50 @@ struct AttachmentSheet: View {
         // The caption field belongs to the gallery: an app goes without it, and the composer keeps its draft.
         case .download(let url): send(withCaption: false) { [try await AppPickerTab.download(url, using: fetchApp)] }
         case .file(let item): send(withCaption: false) { [item] }
+        case .downloadPoll(let url, let draft):
+            sendPoll(draft: draft) { try await AppPickerTab.download(url, using: fetchApp) }
+        case .filePoll(let item, let draft):
+            sendPoll(draft: draft) { item }
+        }
+    }
+
+    private func sendInlinePoll() {
+        let draft = pollDraft
+        guard draft.canSend else { return }
+        if let appsAccountId,
+            let recent = recentApps?.first(where: {
+                PollSchema.isDiguesPoll(WebxdcStore.shared.info(accountId: appsAccountId, messageId: $0.id))
+            }),
+            let file = recent.file
+        {
+            let url = URL(fileURLWithPath: file)
+            let item = OutgoingAttachment(url: url, viewtype: "Webxdc", filename: recent.fileName ?? url.lastPathComponent)
+            sendPoll(draft: draft) { item }
+            return
+        }
+        sendPoll(draft: draft) {
+            await AppCatalogue.shared.load(using: fetchApp)
+            let catalogueURL = AppCatalogue.shared.apps?.first(where: { $0.appId == PollSchema.appId })?.fileURL
+            let fallbackURL = AppCatalogue.url(for: PollSchema.defaultFileName, in: AppCatalogue.diguesBase)
+            guard let url = catalogueURL ?? fallbackURL else { throw URLError(.badURL) }
+            return try await AppPickerTab.download(url, using: fetchApp)
+        }
+    }
+
+    private func sendPoll(draft: PollDraft, load: @escaping () async throws -> OutgoingAttachment) {
+        guard !isSending else { return }
+        isSending = true
+        Task {
+            defer { isSending = false }
+            guard let item = try? await load() else {
+                showsError = true
+                return
+            }
+            if await onSendPoll(item, draft) {
+                dismiss()
+            } else {
+                showsError = true
+            }
         }
     }
 

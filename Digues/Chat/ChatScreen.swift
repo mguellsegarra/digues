@@ -87,6 +87,7 @@ private struct ChatScreenContent: View {
                 items: store.historyItems,
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
                 actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer,
+                scrollToNewestRevision: store.scrollToNewestRevision,
                 searchQuery: search.map { $0.filter.isEmpty ? "" : $0.resolved?.query ?? "" },
                 matchedIds: search?.matchedIds ?? [], searchJump: searchJump,
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
@@ -178,7 +179,12 @@ private struct ChatScreenContent: View {
                 },
                 appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
                 loadRecentApps: { await store.appsInChats() },
-                fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) }
+                fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
+                onSendPoll: { attachment, draft in
+                    let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
+                    if sent { composerMode = nil }
+                    return sent
+                }
             ) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 // The reply went with the first attachment; keep it while nothing was sent.
@@ -417,6 +423,7 @@ private struct ChatScreenContent: View {
         actions.selfName = { [profiles = model.profiles, accountId = store.accountId] in profiles.name(of: accountId) }
         if let session = model.session, let client = model.client {
             WebxdcStore.shared.attach(client: client, events: session.events)
+            PollStore.shared.attach(client: client, events: session.events)
         }
         let webxdcDock = model.screens.webxdcDock
         actions.openWebxdc = { [weak store, weak webxdcDock, model, theme] message in

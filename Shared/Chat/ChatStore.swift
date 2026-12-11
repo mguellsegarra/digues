@@ -133,6 +133,8 @@ final class ChatStore {
     }
     /// The loaded page stops short of the newest message: the reader jumped back.
     private(set) var hasNewer = false
+    /// Incremented when a new outgoing message is sent so the history returns to the newest end.
+    private(set) var scrollToNewestRevision = 0
     /// `call_info` of the loaded call messages, by message id.
     private(set) var calls: [Int: CallInfo] = [:]
     /// Who reacted to the loaded messages whose chips show avatars, by message id.
@@ -315,6 +317,7 @@ final class ChatStore {
         if case .edit(let message) = mode {
             return await perform { try await client.sendEditRequest(accountId: accountId, messageId: message.id, newText: text) }
         }
+        scrollToNewestRevision += 1
         let pendingId = nextPendingId
         nextPendingId -= 1
         let leavesJump = hasNewer
@@ -398,6 +401,7 @@ final class ChatStore {
     /// Returns the attachments not sent (empty on success), so a retry doesn't send the first ones twice.
     /// Sends a place as a message with no text; core attaches it for the map.
     func sendLocation(latitude: Double, longitude: Double, quoting: ChatMessage? = nil, fragment: String? = nil) async -> Bool {
+        scrollToNewestRevision += 1
         resetPage(to: nil)
         return await perform {
             _ = try await sendMessage(
@@ -410,6 +414,7 @@ final class ChatStore {
         -> [OutgoingAttachment]
     {
         var sent = 0
+        if !attachments.isEmpty { scrollToNewestRevision += 1 }
         resetPage(to: nil)  // What is sent belongs after the newest message.
         let done = await perform {
             for (index, item) in attachments.enumerated() {
@@ -428,6 +433,24 @@ final class ChatStore {
         if !done, sent > 0 { reload() }
         if sent > 0 { suggestForSharing() }
         return Array(attachments.dropFirst(sent))
+    }
+
+    /// Sends a Digues Poll `.xdc` and immediately emits its initial `create` status update.
+    func sendPoll(_ attachment: OutgoingAttachment, draft: PollDraft, quoting: ChatMessage? = nil) async -> Bool {
+        scrollToNewestRevision += 1
+        resetPage(to: nil)
+        var sentMessageId: Int?
+        let done = await perform {
+            sentMessageId = try await sendMessage(
+                fragment: nil,
+                data: MessageData(
+                    text: nil, viewtype: attachment.viewtype, file: attachment.url.path,
+                    filename: attachment.filename, quotedMessageId: quoting?.id))
+        }
+        guard done, let messageId = sentMessageId else { return false }
+        await PollStore.shared.initializePoll(accountId: accountId, messageId: messageId, draft: draft)
+        suggestForSharing()
+        return true
     }
 
     /// The system share sheet offers the chats the user writes to.

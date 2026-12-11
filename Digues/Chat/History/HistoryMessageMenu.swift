@@ -146,6 +146,32 @@ final class HistoryMessageMenu: UIViewController {
         addRow(pinned ? String(localized: "Unpin") : String(localized: "Pin"), icon: pinned ? "pin.slash" : "pin") {
             [actions, message] in actions.pin(message, !pinned)
         }
+        if message.viewType == "Webxdc",
+            let info = WebxdcStore.shared.info(accountId: actions.accountId, messageId: message.id),
+            PollSchema.isDiguesPoll(info),
+            let pollState = PollStore.shared.state(accountId: actions.accountId, messageId: message.id)
+        {
+            let voterId = PollStore.shared.voterId(
+                for: pollState, accountId: actions.accountId, messageId: message.id, selfAddr: info.selfAddr)
+            if pollState.canRetract(voterId: voterId) {
+                addRow(String(localized: "Retract Vote"), icon: "arrow.uturn.backward") { [actions, message, info] in
+                    Task {
+                        await PollStore.shared.retract(
+                            accountId: actions.accountId, messageId: message.id, selfAddr: info.selfAddr)
+                    }
+                }
+            }
+            if pollState.canClose(selfAddr: info.selfAddr, isAppSender: info.isAppSender) {
+                addRow(String(localized: "Stop Poll"), icon: "checkmark.square") { [actions, message, info] in
+                    Task {
+                        await PollStore.shared.close(
+                            accountId: actions.accountId, messageId: message.id, selfAddr: info.selfAddr,
+                            isAppSender: info.isAppSender)
+                    }
+                }
+            }
+            addRow(String(localized: "Open as App"), icon: "app") { [actions, message] in actions.openWebxdc(message) }
+        }
         addRow(String(localized: "Forward"), icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
         if message.viewType == "Sticker", message.file != nil {
             addRow(String(localized: "Add to Stickers"), icon: "face.smiling") { [actions, message] in actions.addSticker(message)

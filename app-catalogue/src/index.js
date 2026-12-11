@@ -2,6 +2,7 @@
 // The list is only republished with the apps whose icon and file are already here, so a client never gets a dead link.
 
 export const LIST = "xdcget-lock.json";
+export const FIRST_PARTY = "digues-apps.json";
 /// Files copied per run; the rest follow on the next runs.
 export const BATCH = 40;
 
@@ -70,9 +71,38 @@ export async function sync(env, fetcher) {
         }
         if (ready) complete.push(app);
     }
+    // First-party Digues apps stored directly in R2 stay ahead of upstream apps and are never overwritten.
+    const custom = await firstPartyApps(env);
+    const seen = new Set(custom.map((a) => a.app_id));
+    const merged = [...custom, ...complete.filter((a) => !seen.has(a.app_id))];
+
     // An empty list would wipe the catalogue in every client; keep the last good one instead.
-    if (complete.length > 0) {
-        await env.APPS.put(LIST, JSON.stringify(complete), { httpMetadata: { contentType: TYPES.json } });
+    if (merged.length > 0) {
+        await env.APPS.put(LIST, JSON.stringify(merged), { httpMetadata: { contentType: TYPES.json } });
     }
-    return { copied, listed: complete.length };
+    return { copied, listed: merged.length };
+}
+
+async function firstPartyApps(env) {
+    const object = await env.APPS.get(FIRST_PARTY);
+    if (!object) return [];
+    let apps;
+    try {
+        const text = typeof object.body === "string" ? object.body : await new Response(object.body).text();
+        apps = JSON.parse(text);
+    } catch {
+        return [];
+    }
+    if (!Array.isArray(apps)) return [];
+    const ready = [];
+    for (const app of apps) {
+        const names = [app?.cache_relname, app?.icon_relname].filter((n) => n != null);
+        if (!app?.app_id || !isName(app?.cache_relname) || !names.every(isName)) continue;
+        let ok = true;
+        for (const name of names) {
+            if (!(await env.APPS.head(name))) ok = false;
+        }
+        if (ok) ready.push(app);
+    }
+    return ready;
 }

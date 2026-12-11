@@ -14,6 +14,7 @@ final class ProfileScreens {
     /// Drops what the Mac kept about a removed profile.
     func forget(accountId: Int, files: URL?, in defaults: UserDefaults) {
         WebxdcStore.shared.forget(accountId: accountId)
+        PollStore.shared.forget(accountId: accountId)
         if let files { VoiceTranscripts.shared.forget(under: files) }
         LocationSharing.shared.forget(accountId: accountId)
         appearance.settings.forget(accountId: accountId)
