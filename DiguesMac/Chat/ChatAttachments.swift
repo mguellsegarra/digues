@@ -120,15 +120,35 @@ enum ChatAttachmentSource: Sendable {
     }
 
     /// A folder goes as `<name>.zip`; coordinated reading for upload makes the archive.
+    /// It zips a copy of the plain files and folders only, so a symbolic link can't pull in anything outside the folder.
     nonisolated private static func zip(_ folder: URL, into directory: URL) throws -> URL {
         let target = directory.appending(path: folder.lastPathComponent + ".zip")
+        let copy = directory.appending(path: "contents", directoryHint: .isDirectory).appending(path: folder.lastPathComponent)
+        defer { try? FileManager.default.removeItem(at: copy.deletingLastPathComponent()) }
+        try copyPlainItems(of: folder, to: copy)
         var coordination: NSError?
         var failure: (any Error)?
-        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &coordination) { archive in
+        NSFileCoordinator().coordinate(readingItemAt: copy, options: .forUploading, error: &coordination) { archive in
             do { try FileManager.default.moveItem(at: archive, to: target) } catch { failure = error }
         }
         if let error = coordination ?? failure { throw error }
         return target
+    }
+
+    nonisolated private static func copyPlainItems(of folder: URL, to copy: URL) throws {
+        let files = FileManager.default
+        try files.createDirectory(at: copy, withIntermediateDirectories: true)
+        let keys: [URLResourceKey] = [.isSymbolicLinkKey, .isDirectoryKey, .isRegularFileKey]
+        for item in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) {
+            let values = try item.resourceValues(forKeys: Set(keys))
+            if values.isSymbolicLink == true { continue }
+            let destination = copy.appending(path: item.lastPathComponent)
+            if values.isDirectory == true {
+                try copyPlainItems(of: item, to: destination)
+            } else if values.isRegularFile == true {
+                try files.copyItem(at: item, to: destination)
+            }
+        }
     }
 
     /// A folder that holds Digues' own container or backup exports (home, Library) is refused like a file in them.

@@ -16,6 +16,8 @@ final class Call: Identifiable {
     /// The profile an incoming call reached, when there are several to tell apart.
     let profile: String?
     let avatarPath: String?
+    /// The chat's core colour, so the call shows the same avatar as the chat.
+    let color: String?
     let direction: Direction
     let hasVideo: Bool
     /// The call's info message; an outgoing call has one once core placed it.
@@ -39,6 +41,7 @@ final class Call: Identifiable {
         name = chat.name
         self.profile = profile
         avatarPath = chat.profileImage
+        color = chat.color
         self.direction = direction
         self.hasVideo = hasVideo
         self.messageId = messageId

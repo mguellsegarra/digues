@@ -126,7 +126,8 @@ import WebKit
                 guard !Task.isCancelled, let window, window.attachedSheet == nil else { return }
                 let preview = [payload.name.map { ($0 as NSString).lastPathComponent }, payload.text].compactMap { $0 }.joined(
                     separator: "\n")
-                ChatRecipientPicker.present(chats, in: window, preview: preview) { [weak self] chatId in
+                let choices = ChatRecipientChoices(client: session.client, accountId: key.accountId, chats: chats)
+                ChatRecipientPicker.present(choices, in: window, preview: preview) { [weak self] _, chatId in
                     guard let self, self.window?.isVisible == true else { return }
                     shareTask = Task {
                         defer { shareTask = nil }

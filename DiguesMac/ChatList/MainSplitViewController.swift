@@ -205,6 +205,7 @@ final class MainSplitViewController: NSSplitViewController {
         }
         installInfo(in: next)
         next.selfName = { [model, accountId] in model.profiles.name(of: accountId) }
+        next.profiles = { [model] in model.profiles.profiles }
         next.onDeleted = { [weak self] in self?.chatWasDeleted($0) }
         loadingChat = next
         opening = Task { [weak self, detailHost] in

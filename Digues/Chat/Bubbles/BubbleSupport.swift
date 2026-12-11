@@ -4,25 +4,6 @@ import ImageIO
 import SwiftUI
 import UIKit
 
-extension ChatMessage {
-    /// A captionless photo, GIF, video or album draws its reactions under the bubble instead of inside it.
-    func reactionsOutsideBubble(album: [ChatMessage] = []) -> Bool {
-        BubbleContentKind(self) == .media && text.isEmpty
-            && (album.isEmpty ? [self] : album).contains { $0.reactions?.reactions.isEmpty == false }
-    }
-}
-
-extension BubbleMergePosition {
-    /// Reactions under the bubble take the tail's place: the bottom corner on that side merges.
-    var mergedBelow: BubbleMergePosition {
-        switch self {
-        case .standalone: .first
-        case .last: .middle
-        default: self
-        }
-    }
-}
-
 /// Reactions under a captionless media bubble: 4pt below it, rows starting 7pt in from the bubble's leading
 /// edge (incoming, past the tail) or ending 7pt in from its trailing edge (outgoing, first chip rightmost), wrapped
 /// at the bubble width - 5, with 4pt more under the last row. Subviews: the bubble, then the chips.

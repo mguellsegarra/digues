@@ -177,6 +177,19 @@ final class FakeChatCore: CoreClient {
                     .replacingOccurrences(of: "m900", with: state.withLock { $0.draft ?? "" })
         case "remove_draft", "misc_set_draft", "marknoticed_chat":
             json = "null"
+        case "get_chatlist_entries":
+            // One chat per profile, id 100 + account; nothing archived.
+            json = params[1] as? Int == nil ? "[\(100 + (params[0] as? Int ?? 0))]" : "[]"
+        case "get_chatlist_items_by_entries":
+            json =
+                "{"
+                + (params[1] as? [Int] ?? []).map { id in
+                    """
+                    "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Group",\
+                    "summaryText1":"","summaryText2":"","summaryStatus":0,"freshMessageCounter":0,"lastUpdated":0,"isGroup":true,\
+                    "isDeviceTalk":false,"isSelfTalk":false,"isArchived":false,"isPinned":false,"isMuted":false,"isContactRequest":false}
+                    """
+                }.joined(separator: ",") + "}"
         case "forward_messages", "forward_messages_to_account":
             state.withLock { $0.forwards.append("\(method) \(params.map { "\($0)" })") }
             json = "null"

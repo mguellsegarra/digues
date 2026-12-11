@@ -471,6 +471,8 @@ struct ChatRowStyle {
     var bubbleBorder: NSColor?
     var pill = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
     var pillText = NSColor.labelColor
+    var mediaPill = NSColor.black.withAlphaComponent(0.3)
+    var mediaPillText = NSColor.white
     var unreadBar = NSColor.windowBackgroundColor.withAlphaComponent(0.9)
     var unreadText = NSColor.secondaryLabelColor
     var incomingSelection = NSColor.selectedTextBackgroundColor
@@ -485,7 +487,7 @@ struct ChatRowStyle {
 }
 
 enum ChatRowAction {
-    case url(URL), reveal, quote(Int), react(String?), media, voice, voiceSpeed, transcribe, download, webxdc, location
+    case url(URL), reveal, quote(Int), react(String?), media, voice, voiceSpeed, transcribe, download, webxdc, location, call
 }
 
 struct ChatRowOptions: Equatable {
@@ -531,7 +533,7 @@ struct ChatRowLayout {
     }
 
     struct Target {
-        let rect: CGRect
+        var rect: CGRect
         let action: ChatRowAction
         var owner: ChatMessage? = nil
         var ownReaction: String?
@@ -572,6 +574,10 @@ struct ChatRowLayout {
     var voice: ChatBubbleVoice?
     var voiceRect: CGRect? { voice?.wave }
     var symbol: (name: String, rect: CGRect, color: NSColor)?
+    /// A call's direction arrow, green when answered and red when missed or declined.
+    var callArrow: (name: String, rect: CGRect, color: NSColor)?
+    nonisolated static let callAnswered = NSColor(red: 0x36 / 255, green: 0xC0 / 255, blue: 0x33 / 255, alpha: 1)
+    nonisolated static let callMissed = NSColor(red: 1, green: 0x47 / 255, blue: 0x47 / 255, alpha: 1)
     var previewURL: URL?
     var gradient: [NSColor] = []
     var position = BubbleMergePosition.standalone
@@ -581,8 +587,18 @@ struct ChatRowLayout {
     var border: NSColor?
     var corner: CGFloat
     var isPill = false
+    /// A `/me` thought cloud beside the sender's avatar, with its dots in bubble coordinates.
+    var isCloud = false
+    var thoughtDots: [CGRect] = []
+    /// The time pill over captionless media and stickers, or under a large emoji; drawn above the pictures.
+    var timePill: (rect: CGRect, color: NSColor)?
+    nonisolated static let timePillHeight: CGFloat = 17
+    nonisolated static let timePillInset: CGFloat = 7
+    var isDark = false
     /// The unread bar spans the row: its width comes from the row, not from `size`.
     var isBar = false
+    /// The bubble's height when reactions hang under it; `size` then includes them.
+    var backgroundHeight: CGFloat?
     var isOutgoing = false
 
     /// Bubble margins: 13 from the pane edges, 49 on the left when the group avatar column is shown.
@@ -621,7 +637,7 @@ struct ChatRowLayout {
             gap = 6
             height = 32
         case .item(.day(let day, _)): pill(HistoryItem.dateLabel(day), width: width, style: style)
-        case .item(.service(_, let text)): pill(text, width: width, style: style)
+        case .item(.service(_, let text)): pill(text, font: MacTypography.servicePill, width: width, style: style)
         case .item(.recovered(let message)):
             isOutgoing = message.outgoing
             fill = isOutgoing ? style.outgoing : style.incoming
@@ -643,10 +659,12 @@ struct ChatRowLayout {
             if !message.isLocation, message.viewType == "Text", message.quote == nil,
                 let action = MessageMarkup.meAction(message.text)
             {
-                actionPill(message, action: action, width: width, style: style, options: options)
+                actionCloud(message, action: action, width: width, group: group, style: style, options: options)
                 return
             }
-            self.position = position
+            // A captionless picture's reactions hang under the bubble, which loses its tail to them.
+            let outside = message.reactionsOutsideBubble(album: album)
+            self.position = outside ? position.mergedBelow : position
             isGroupColumn = group
             self.avatar = avatar ? message.sender : nil
             isOutgoing = message.isOutgoing
@@ -762,25 +780,41 @@ struct ChatRowLayout {
                         width: controls.bounds.width, at: CGPoint(x: x, y: y + 6))
                     y += block.size.height + 8
                 }
-            case .file, .call:
+            case .call:
+                // Title over a coloured direction arrow and the time, the phone (or camera) at the end; a click calls back.
+                let summary = CallInfo.summary(options.call, isOutgoing: isOutgoing, fallback: message.text)
+                let start = y
+                let textWidth = max(1, width - 54)
+                let title = add(
+                    summary.title, font: MacTypography.callTitle, color: ink, width: textWidth, at: CGPoint(x: x, y: y + 4))
+                let line = title.size.height + 4
+                let sub = add(
+                    CallInfo.subtitle(date: message.date, info: options.call), font: MacTypography.callSubtitle,
+                    color: secondary, width: max(1, textWidth - 14), at: CGPoint(x: x + 14, y: y + 4 + line))
+                callArrow = (
+                    isOutgoing ? "arrow.up.right" : "arrow.down.left",
+                    CGRect(x: x, y: y + 4 + line + floor((sub.size.height - 9) / 2), width: 9, height: 9),
+                    summary.isSuccessful ? Self.callAnswered : Self.callMissed
+                )
+                let extent = max(title.size.width, 14 + sub.size.width)
+                let content = line + sub.size.height
+                symbol = (
+                    options.call?.hasVideo == true ? "video" : "phone",
+                    CGRect(x: x + extent + 29, y: y + 4 + floor((content - 20) / 2), width: 20, height: 20), accent
+                )
+                used = max(used, extent + 54)
+                y += content + 8
+                caption = ""
+                targets.append(Target(rect: CGRect(x: x, y: start, width: used, height: y - start), action: .call))
+            case .file:
                 let boxWidth = min(width, 245)
                 let start = y
-                let symbolName: String
-                let title: String, detail: String
-                switch kind {
-                case .call:
-                    title = CallInfo.summary(options.call, isOutgoing: isOutgoing, fallback: message.text).title
-                    detail = CallInfo.subtitle(date: message.date, info: options.call)
-                    symbolName = options.call?.hasVideo == true ? "video.fill" : "phone.fill"
-                    caption = ""
-                default:
-                    title = message.fileName ?? String(localized: "File")
-                    detail =
-                        download == "InProgress"
-                        ? String(localized: "Downloading…")
-                        : download == "Failure" ? String(localized: "Retry") : BubbleFormat.fileSize(message.fileBytes) ?? ""
-                    symbolName = ready ? "doc.fill" : icon
-                }
+                let title = message.fileName ?? String(localized: "File")
+                let detail =
+                    download == "InProgress"
+                    ? String(localized: "Downloading…")
+                    : download == "Failure" ? String(localized: "Retry") : BubbleFormat.fileSize(message.fileBytes) ?? ""
+                let symbolName = ready ? "doc.fill" : icon
                 symbol = (symbolName, CGRect(x: x + 4, y: y + 6, width: 25, height: 25), accent)
                 let label = add(
                     title, font: .systemFont(ofSize: 13, weight: .semibold), color: ink, width: max(1, boxWidth - 38),
@@ -793,7 +827,7 @@ struct ChatRowLayout {
                 extent = max(extent, 38 + sub.size.width)
                 y = max(start + 35, y + sub.size.height) + 2
                 used = max(used, extent)
-                if kind != .call, ready || download != "InProgress" {
+                if ready || download != "InProgress" {
                     targets.append(
                         Target(
                             rect: CGRect(x: x, y: start, width: extent, height: y - start),
@@ -836,10 +870,10 @@ struct ChatRowLayout {
                 (owner.reactions?.reactions ?? []).map { (owner, $0) }
             }
             var lastReaction: CGRect?
-            if !reactions.isEmpty {
-                let tint = isOutgoing ? secondary : accent
-                let idle = isOutgoing ? secondary : style.isDark ? ink : accent
-                let inverted = isOutgoing ? (style.outgoingGradient.first ?? style.outgoing) : tint.reactionCountColor
+            let tint = isOutgoing ? secondary : accent
+            let idle = isOutgoing ? secondary : style.isDark ? ink : accent
+            let inverted = isOutgoing ? (style.outgoingGradient.first ?? style.outgoing) : tint.reactionCountColor
+            if !reactions.isEmpty, !outside {
                 var rx: CGFloat = 0
                 y += 7
                 for (owner, reaction) in reactions {
@@ -859,25 +893,64 @@ struct ChatRowLayout {
                 let receiptSize = MacTypography.bubbleTime.pointSize
                 let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
                 let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
-                let meta = ChatTextLayout(Self.string(edited + stamp, MacTypography.bubbleTime, secondary), width: width)
+                // Captionless media and stickers carry the time in a pill over their corner, a large emoji under it.
+                let overlay =
+                    kind == .emoji || (kind == .media || kind == .sticker) && caption.isEmpty && (reactions.isEmpty || outside)
+                let metaInk = overlay ? style.mediaPillText : secondary
+                let meta = ChatTextLayout(Self.string(edited + stamp, MacTypography.bubbleTime, metaInk), width: width)
                 let metaWidth = meta.size.width + receiptWidth
-                let lastWidth = lastReaction.map { $0.maxX - x } ?? body.lastLineEnd
-                let combined = (lastWidth ?? 0) + 10 + metaWidth
-                let inline =
-                    lastWidth != nil && combined <= captionWidth
-                    && (lastReaction != nil || options.preview == nil && kind != .emoji)
-                used = max(used, inline ? ceil(combined) : ceil(metaWidth))
-                if !inline { y += meta.size.height }
-                let metaY = if inline, let lastReaction { lastReaction.midY - meta.size.height / 2 } else { y - meta.size.height }
-                let metaX = x + used - metaWidth
-                parts.append(TextPart(layout: meta, origin: CGPoint(x: metaX, y: metaY)))
-                if let status {
-                    receipt = (
-                        status,
-                        CGRect(
-                            x: metaX + meta.size.width + 3, y: metaY, width: receiptWidth - 3, height: meta.size.height),
-                        style.outgoingCheck, secondary, style.failed
-                    )
+                if overlay {
+                    let pill = CGSize(width: ceil(metaWidth) + 2 * Self.timePillInset, height: Self.timePillHeight)
+                    let media = mediaTiles.reduce(CGRect.null) { $0.union($1.rect) }
+                    let corner =
+                        if kind == .emoji {
+                            CGPoint(x: x + max(used, pill.width) - pill.width, y: y + 2)
+                        } else {
+                            CGPoint(
+                                x: media.maxX - pill.width - (kind == .media ? 6 : 0),
+                                y: media.maxY - pill.height - (kind == .media ? 6 : 0))
+                        }
+                    let box = CGRect(origin: corner, size: pill)
+                    timePill = (box, style.mediaPill)
+                    let metaOrigin = CGPoint(
+                        x: box.minX + Self.timePillInset, y: box.minY + floor((pill.height - meta.size.height) / 2))
+                    parts.append(TextPart(layout: meta, origin: metaOrigin))
+                    if let status {
+                        receipt = (
+                            status,
+                            CGRect(
+                                x: metaOrigin.x + meta.size.width + 3, y: metaOrigin.y, width: receiptWidth - 3,
+                                height: meta.size.height),
+                            style.mediaPillText, style.mediaPillText, style.failed
+                        )
+                    }
+                    if kind == .emoji {
+                        used = max(used, pill.width)
+                        y = box.maxY
+                    } else {
+                        // The bubble closes 3 under the picture, as above it; a sticker keeps its row spacing.
+                        y = media.maxY + (kind == .media ? 3 - 8 : 0)
+                    }
+                } else {
+                    let lastWidth = lastReaction.map { $0.maxX - x } ?? body.lastLineEnd
+                    let combined = (lastWidth ?? 0) + 10 + metaWidth
+                    let inline =
+                        lastWidth != nil && combined <= captionWidth
+                        && (lastReaction != nil || options.preview == nil && kind != .emoji)
+                    used = max(used, inline ? ceil(combined) : ceil(metaWidth))
+                    if !inline { y += meta.size.height }
+                    let metaY =
+                        if inline, let lastReaction { lastReaction.midY - meta.size.height / 2 } else { y - meta.size.height }
+                    let metaX = x + used - metaWidth
+                    parts.append(TextPart(layout: meta, origin: CGPoint(x: metaX, y: metaY)))
+                    if let status {
+                        receipt = (
+                            status,
+                            CGRect(
+                                x: metaX + meta.size.width + 3, y: metaY, width: receiptWidth - 3, height: meta.size.height),
+                            style.outgoingCheck, secondary, style.failed
+                        )
+                    }
                 }
             }
             if fill == nil { selectionColor = style.plainSelection }
@@ -889,45 +962,88 @@ struct ChatRowLayout {
                 }
             }
             size = CGSize(width: used + 28, height: y + 8)
+            if outside {
+                // Rows 4 under the bubble, 7 in from its leading edge (trailing when outgoing, first chip outermost).
+                backgroundHeight = size.height
+                let chips = reactions.map { owner, reaction in
+                    Self.reactionChip(
+                        reaction, avatars: options.reactors[owner.id]?.avatars(for: reaction), ink: ink, idle: idle,
+                        inverted: inverted)
+                }
+                var rx: CGFloat = 0, ry = size.height + 4
+                for (index, chip) in chips.enumerated() {
+                    if rx > 0, rx + chip.size.width > size.width - 5 { ry += 31; rx = 0 }
+                    let cx = isOutgoing ? size.width - 7 - rx - chip.size.width : 7 + rx
+                    place(chip, reactions[index].1, at: CGPoint(x: cx, y: ry), tint: tint, owner: reactions[index].0)
+                    rx += chip.size.width + 5
+                }
+                size.height = ry + 26 + 4
+            }
             height = max(gap + size.height + 2, self.avatar == nil ? 0 : Self.avatarSize + gap + 2)
         }
     }
 
-    /// `/me waves` as "Name waves" in a service-style pill with the time (and receipt) after the last line; reactions
-    /// are centred below it.
-    private mutating func actionPill(
-        _ message: ChatMessage, action: String, width: CGFloat, style: ChatRowStyle, options: ChatRowOptions
+    /// `/me waves` as "Name waves" in a puffy cloud with the time inside, two thought dots rising to it from the
+    /// sender's avatar; reactions sit inside the cloud under the text.
+    private mutating func actionCloud(
+        _ message: ChatMessage, action: String, width: CGFloat, group: Bool, style: ChatRowStyle, options: ChatRowOptions
     ) {
-        isPill = true
+        isCloud = true
+        isDark = style.isDark
         isOutgoing = message.isOutgoing
-        fill = nil
-        border = nil
-        gap = 4
-        selectionColor = style.plainSelection
-        let inset = CGSize(width: 11, height: 4)
-        // The pill is at most as wide as a bubble.
-        let textWidth = max(1, width + 28 - 2 * inset.width)
+        avatar = message.sender
+        fill = isOutgoing ? style.outgoing : style.incoming
+        gradient = isOutgoing ? style.outgoingGradient : []
+        border = style.bubbleBorder ?? (style.isDark ? NSColor.white.withAlphaComponent(isOutgoing ? 0.14 : 0.12) : nil)
+        gap = 6
+        selectionColor = isOutgoing ? style.outgoingSelection : style.incomingSelection
+        let ink = isOutgoing ? style.outgoingText : style.incomingText
+        let secondary = isOutgoing ? style.outgoingMeta : style.incomingMeta
+        let accent = isOutgoing ? style.outgoingAccent : style.accent
+        // The cloud is at most a bubble less the avatar column (when the row has none) and the dots.
+        let textWidth = max(40, width + 28 - (group ? 0 : Self.avatarSize) - Self.thoughtBridge - 2 * Self.cloudInset.width)
         let italic = { NSFontManager.shared.convert($0, toHaveTrait: .italicFontMask) }
         let author =
             message.sender.id == 1
             ? options.selfName ?? message.sender.displayName : message.overrideSenderName ?? message.sender.displayName
-        let peer = Self.peerColor(id: message.sender.id, coreColor: message.sender.color, style: style)
+        let nameColor =
+            isOutgoing
+            ? style.outgoingAccent : Self.peerColor(id: message.sender.id, coreColor: message.sender.color, style: style)
         let text = NSMutableAttributedString(
             string: author + " ",
-            attributes: [
-                .font: italic(.systemFont(ofSize: 13, weight: .semibold)),
-                .foregroundColor: peer.blended(withFraction: 0.55, of: style.pillText) ?? peer,
-            ])
+            attributes: [.font: NSFont.systemFont(ofSize: style.font.pointSize, weight: .semibold), .foregroundColor: nameColor])
         let body = ChatMessageText.inlineText(
-            MessageMarkup.inline(action, lineSyntax: false), font: MacTypography.datePill, weight: .regular,
-            ink: style.pillText, accent: style.pillText, revealed: options.revealed)
+            MessageMarkup.inline(action, lineSyntax: false), font: style.font, weight: .regular,
+            ink: ink, accent: accent, revealed: options.revealed)
         let start = text.length
         text.append(body)
         text.enumerateAttribute(.font, in: NSRange(location: start, length: body.length)) { font, range, _ in
             if let font = font as? NSFont { text.addAttribute(.font, value: italic(font), range: range) }
         }
         let line = ChatTextLayout(text, width: textWidth)
-        let secondary = style.pillText.withAlphaComponent(0.7)
+        bodyPart = parts.count
+        parts.append(TextPart(layout: line, origin: .zero))
+        var used = line.size.width
+        var y = line.size.height
+        let reactions = message.reactions?.reactions ?? []
+        var lastReaction: CGRect?
+        if !reactions.isEmpty {
+            let tint = isOutgoing ? secondary : accent
+            let idle = isOutgoing ? secondary : style.isDark ? ink : accent
+            let inverted = isOutgoing ? (style.outgoingGradient.first ?? style.outgoing) : tint.reactionCountColor
+            var rx: CGFloat = 0
+            y += 7
+            for reaction in reactions {
+                let chip = Self.reactionChip(
+                    reaction, avatars: options.reactors[message.id]?.avatars(for: reaction), ink: ink, idle: idle,
+                    inverted: inverted)
+                if rx > 0, rx + chip.size.width > textWidth { y += 31; rx = 0 }
+                lastReaction = place(chip, reaction, at: CGPoint(x: rx, y: y), tint: tint, owner: message)
+                used = max(used, rx + chip.size.width)
+                rx += chip.size.width + 5
+            }
+            y += 26
+        }
         let status = isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
         let receiptSize = MacTypography.bubbleTime.pointSize
         let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
@@ -935,58 +1051,43 @@ struct ChatRowLayout {
         let stamp = edited + message.date.formatted(date: .omitted, time: .shortened)
         let meta = ChatTextLayout(Self.string(stamp, MacTypography.bubbleTime, secondary), width: textWidth)
         let metaWidth = meta.size.width + receiptWidth
-        let lineEnd = line.lastLineEnd ?? line.size.width
-        let inline = lineEnd + 6 + metaWidth <= textWidth
-        let used = ceil(max(line.size.width, inline ? lineEnd + 6 + metaWidth : metaWidth))
-        let textHeight = line.size.height + (inline ? 0 : meta.size.height)
-        let pill = CGSize(width: used + 2 * inset.width, height: textHeight + 2 * inset.height)
-        let reactions = message.reactions?.reactions ?? []
-        let ink = style.incomingText
-        let idle = style.isDark ? ink : style.accent
-        let chips = reactions.map {
-            Self.reactionChip(
-                $0, avatars: options.reactors[message.id]?.avatars(for: $0), ink: ink, idle: idle,
-                inverted: style.accent.reactionCountColor)
-        }
-        // Chips wrap at the pill's widest and each row is centred.
-        var rows: [[Int]] = []
-        var rowWidth: CGFloat = 0
-        for (index, chip) in chips.enumerated() {
-            if let last = rows.indices.last, rowWidth + 5 + chip.size.width <= width + 28 {
-                rows[last].append(index)
-                rowWidth += 5 + chip.size.width
-            } else {
-                rows.append([index])
-                rowWidth = chip.size.width
-            }
-        }
-        let rowWidths = rows.map { row in row.map { chips[$0].size.width }.reduce(-5, +) + 5 * CGFloat(row.count) }
-        size = CGSize(
-            width: max(pill.width, rowWidths.max() ?? 0),
-            height: pill.height + (rows.isEmpty ? 0 : 4 + CGFloat(rows.count) * 31 - 5))
-        let box = CGRect(origin: CGPoint(x: floor((size.width - pill.width) / 2), y: 0), size: pill)
-        panels.append((box, style.pill, min(pill.height / 2, 11)))
-        bodyPart = parts.count
-        parts.append(TextPart(layout: line, origin: CGPoint(x: box.minX + inset.width, y: inset.height)))
-        let metaOrigin = CGPoint(x: box.minX + inset.width + used - metaWidth, y: inset.height + textHeight - meta.size.height)
-        parts.append(TextPart(layout: meta, origin: metaOrigin))
+        let lastWidth = lastReaction.map(\.maxX) ?? line.lastLineEnd ?? line.size.width
+        let inline = lastWidth + 10 + metaWidth <= textWidth
+        used = ceil(max(used, inline ? lastWidth + 10 + metaWidth : metaWidth))
+        if !inline { y += meta.size.height }
+        let metaY = if inline, let lastReaction { lastReaction.midY - meta.size.height / 2 } else { y - meta.size.height }
+        parts.append(TextPart(layout: meta, origin: CGPoint(x: used - metaWidth, y: metaY)))
         if let status {
             receipt = (
-                status,
-                CGRect(x: metaOrigin.x + meta.size.width + 3, y: metaOrigin.y, width: receiptWidth - 3, height: meta.size.height),
-                style.pillText, secondary, style.failed
+                status, CGRect(x: used - receiptWidth + 3, y: metaY, width: receiptWidth - 3, height: meta.size.height),
+                style.outgoingCheck, secondary, style.failed
             )
         }
-        for (number, row) in rows.enumerated() {
-            var x = floor((size.width - rowWidths[number]) / 2)
-            let y = pill.height + 4 + CGFloat(number) * 31
-            for index in row {
-                place(chips[index], reactions[index], at: CGPoint(x: x, y: y), tint: style.accent)
-                x += chips[index].size.width + 5
-            }
+        size = CGSize(
+            width: max(Self.cloudMinimum.width, used + 2 * Self.cloudInset.width),
+            height: max(Self.cloudMinimum.height, ceil(y) + 2 * Self.cloudInset.height))
+        // The content is centred in a cloud stretched to its minimum size.
+        let shift = CGPoint(x: floor((size.width - used) / 2), y: floor((size.height - ceil(y)) / 2))
+        for index in parts.indices { parts[index].origin.x += shift.x; parts[index].origin.y += shift.y }
+        panels = panels.map { ($0.rect.offsetBy(dx: shift.x, dy: shift.y), $0.color, $0.radius) }
+        for index in targets.indices { targets[index].rect = targets[index].rect.offsetBy(dx: shift.x, dy: shift.y) }
+        reactorAvatars = reactorAvatars.map { ($0.contact, $0.rect.offsetBy(dx: shift.x, dy: shift.y)) }
+        receipt?.rect.origin.x += shift.x
+        receipt?.rect.origin.y += shift.y
+        // Two graduated dots between the avatar's top and the cloud, the small one by the avatar.
+        let avatarTop = size.height + Self.cloudLift - Self.avatarSize
+        thoughtDots = [(6.0, 10.5, 4.5), (16.0, 4.0, 7.5)].map { x, y, diameter in
+            let centre = isOutgoing ? size.width + Self.thoughtBridge - x : x - Self.thoughtBridge
+            return CGRect(x: centre - diameter / 2, y: avatarTop + y - diameter / 2, width: diameter, height: diameter)
         }
-        height = gap + size.height + 4
+        height = gap + size.height + Self.cloudLift + gap
     }
+
+    /// The cloud's text inset, its smallest size, the dots' column and how far the cloud's bottom sits above the avatar's.
+    nonisolated static let cloudInset = CGSize(width: 22, height: 15)
+    nonisolated static let cloudMinimum = CGSize(width: 84, height: 50)
+    nonisolated static let thoughtBridge: CGFloat = 24
+    nonisolated static let cloudLift: CGFloat = 20
 
     typealias ReactionChip = (emoji: ChatTextLayout, count: ChatTextLayout, avatars: [ContactInfo]?, size: CGSize)
 
@@ -1087,11 +1188,17 @@ struct ChatRowLayout {
         return layout
     }
 
-    private mutating func pill(_ text: String, width: CGFloat, style: ChatRowStyle) {
+    private mutating func pill(_ text: String, font: NSFont = MacTypography.datePill, width: CGFloat, style: ChatRowStyle) {
         isPill = true
         fill = style.pill
-        // A capsule of text + 16 by text + 6, centred in a 30 pt row.
-        let label = add(text, font: MacTypography.datePill, color: style.pillText, width: width, at: CGPoint(x: 8, y: 3))
+        // A capsule of text + 16 by text + 6, centred in a 30 pt row; wrapped lines are centred on the widest.
+        let natural = ChatTextLayout(Self.string(text, font, style.pillText), width: width).size.width
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        let string = NSAttributedString(
+            string: text, attributes: [.font: font, .foregroundColor: style.pillText, .paragraphStyle: centred])
+        let label = ChatTextLayout(string, width: natural)
+        parts.append(TextPart(layout: label, origin: CGPoint(x: 8, y: 3)))
         size = CGSize(width: label.size.width + 16, height: label.size.height + 6)
         height = max(30, size.height + 8)
         gap = floor((height - size.height) / 2)
@@ -1104,12 +1211,18 @@ struct ChatRowLayout {
             ? 10
             : isPill
                 ? (rowWidth - size.width) / 2
-                : isOutgoing ? rowWidth - margin - size.width : isGroupColumn ? margin + Self.avatarSize : margin
+                : isCloud
+                    ? isOutgoing
+                        ? rowWidth - margin - Self.avatarSize - Self.thoughtBridge - size.width
+                        : margin + Self.avatarSize + Self.thoughtBridge
+                    : isOutgoing ? rowWidth - margin - size.width : isGroupColumn ? margin + Self.avatarSize : margin
         return CGPoint(x: floor(x), y: gap)
     }
 
     /// The drawn background: the bubble, or for the unread bar the row's width less 10 at each side.
     func backgroundSize(in rowWidth: CGFloat) -> CGSize {
-        isBar ? CGSize(width: max(0, rowWidth - 20), height: size.height) : size
+        isBar
+            ? CGSize(width: max(0, rowWidth - 20), height: size.height)
+            : CGSize(width: size.width, height: backgroundHeight ?? size.height)
     }
 }

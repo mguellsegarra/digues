@@ -35,3 +35,22 @@ enum BubbleContentKind: Equatable {
             }
     }
 }
+
+extension ChatMessage {
+    /// A captionless photo, GIF, video or album draws its reactions under the bubble instead of inside it.
+    func reactionsOutsideBubble(album: [ChatMessage] = []) -> Bool {
+        BubbleContentKind(self) == .media && text.isEmpty
+            && (album.isEmpty ? [self] : album).contains { $0.reactions?.reactions.isEmpty == false }
+    }
+}
+
+extension BubbleMergePosition {
+    /// Reactions under the bubble take the tail's place: the bottom corner on that side merges.
+    var mergedBelow: BubbleMergePosition {
+        switch self {
+        case .standalone: .first
+        case .last: .middle
+        default: self
+        }
+    }
+}

@@ -123,6 +123,12 @@ def stage():
     entitlements = APP.parent / "entitlements.plist"
     entitlements.write_bytes(
         subprocess.run(["codesign", "-d", "--entitlements", "-", "--xml", built], capture_output=True, check=True).stdout)
+    # An ad hoc signature can't carry entitlements tied to the team or a profile; AMFI kills the app at launch.
+    granted = plistlib.loads(entitlements.read_bytes())
+    for key in ("com.apple.application-identifier", "com.apple.developer.team-identifier",
+                "com.apple.developer.usernotifications.communication"):
+        granted.pop(key, None)
+    entitlements.write_bytes(plistlib.dumps(granted))
     sh("plutil", "-replace", "CFBundleIdentifier", "-string", BUNDLE_ID, APP / "Contents/Info.plist")
     sh("codesign", "--force", "--sign", "-", "--entitlements", entitlements, APP)
     if not plistlib.loads(entitlements.read_bytes()).get("com.apple.security.app-sandbox"):

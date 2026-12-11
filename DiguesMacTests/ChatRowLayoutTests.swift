@@ -107,28 +107,92 @@ struct ChatRowLayoutTests {
     }
 
     @Test(arguments: [false, true])
-    func meActionIsACentredPillNamedAfterTheSenderWithReactionsBelow(outgoing: Bool) throws {
-        var style = ChatRowStyle()
-        style.pill = .black
-        style.pillText = .white
+    func meActionIsAThoughtCloudBesideTheSendersAvatarWithReactionsInside(outgoing: Bool) throws {
         let reactions: [[String: Any]] = [["emoji": "👍", "count": 1, "isFromSelf": false]]
         let message = try ChatHistoryFixture.message(
             10, text: "/me waves from the **Pyrenees**", from: outgoing ? 1 : 12,
             fields: ["reactions": ["reactions": reactions]])
         let item = HistoryItem.message(
-            message, position: .standalone, showsName: true, showsAvatar: true, groupColumn: true, key: 10)
+            message, position: .standalone, showsName: true, showsAvatar: false, groupColumn: false, key: 10)
         var options = ChatRowOptions()
         options.selfName = "Marta"
-        let layout = ChatRowLayout(entry: .item(item), width: 450, style: style, options: options)
-        #expect(layout.isPill && layout.fill == nil && layout.avatar == nil)
+        let layout = ChatRowLayout(entry: .item(item), width: 450, style: ChatRowStyle(), options: options)
+        #expect(layout.isCloud && !layout.isPill && layout.avatar?.id == message.sender.id)
         #expect(layout.bodyText == (outgoing ? "Marta" : "Guest") + " waves from the Pyrenees")
         #expect((layout.receipt != nil) == outgoing)
-        let pill = try #require(layout.panels.first)
+        // The cloud holds its text and the reaction chip; the row adds the 20 pt lift and 6 above and below.
+        let bounds = CGRect(origin: .zero, size: layout.size)
         let chip = try #require(layout.panels.last)
-        #expect(pill.color == .black && pill.rect.minY == 0)
-        #expect(chip.rect.minY == pill.rect.maxY + 4 && abs(chip.rect.midX - pill.rect.midX) <= 1)
-        #expect(layout.height == layout.gap + layout.size.height + 4 && layout.size.height == chip.rect.maxY)
-        #expect(layout.origin(in: 900).x == floor((900 - layout.size.width) / 2))
+        #expect(bounds.insetBy(dx: 22, dy: 15).contains(chip.rect))
+        #expect(layout.height == 6 + layout.size.height + 20 + 6)
+        let x = layout.origin(in: 900).x
+        #expect(outgoing ? x + layout.size.width == 900 - 13 - 36 - 24 : x == 13 + 36 + 24)
+        // The small dot sits by the avatar, the big one by the cloud, both beside the avatar's top.
+        let dots = layout.thoughtDots
+        #expect(dots.map(\.width) == [4.5, 7.5])
+        #expect(
+            outgoing
+                ? dots[0].minX > dots[1].maxX && dots[1].minX > layout.size.width
+                : dots[0].maxX < dots[1].minX && dots[1].maxX < 0)
+        let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 900, height: layout.height))
+        view.show(layout)
+        view.layoutSubtreeIfNeeded()
+        let avatar = try #require(view.subviews.compactMap { $0 as? AvatarView }.first)
+        #expect(avatar.frame.maxY == layout.gap + layout.size.height + 20)
+        #expect(outgoing ? avatar.frame.maxX == 900 - 13 : avatar.frame.minX == 13)
+    }
+
+    @Test func captionlessPictureCarriesItsTimeInAPillAndHangsItsReactionsUnderTheBubble() throws {
+        let fields: [String: Any] = [
+            "viewType": "Image", "file": "/fixture/photo.jpg", "dimensionsWidth": 600, "dimensionsHeight": 400,
+        ]
+        let plain = try ChatHistoryFixture.message(10, text: "", from: 12, fields: fields)
+        var reacted = fields
+        reacted["reactions"] = ["reactions": [["emoji": "👍", "count": 2, "isFromSelf": true]]]
+        let withReactions = try ChatHistoryFixture.message(11, text: "", from: 12, fields: reacted)
+        func layout(_ message: ChatMessage) -> ChatRowLayout {
+            let item = HistoryItem.message(
+                message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: message.id)
+            return ChatRowLayout(entry: .item(item), width: 450, style: ChatRowStyle(), options: ChatRowOptions())
+        }
+        let first = layout(plain)
+        let media = try #require(first.mediaTiles.first?.rect)
+        let pill = try #require(first.timePill?.rect)
+        #expect(pill.maxX == media.maxX - 6 && pill.maxY == media.maxY - 6 && pill.height == 17)
+        #expect(first.size.height == media.maxY + 3 && first.backgroundHeight == nil && first.position == .standalone)
+        let second = layout(withReactions)
+        let bubble = try #require(second.backgroundHeight)
+        let chip = try #require(second.panels.last)
+        #expect(second.timePill != nil && bubble == (second.mediaTiles.first?.rect.maxY ?? 0) + 3)
+        #expect(chip.rect.minY == bubble + 4 && chip.rect.minX == 7 && second.size.height == chip.rect.maxY + 4)
+        #expect(second.position == .first)
+        #expect(second.backgroundSize(in: 900).height == bubble)
+    }
+
+    @Test func callBubbleShowsItsDirectionAndCallsBackOnClick() throws {
+        let message = try ChatHistoryFixture.message(10, text: "Outgoing call", fields: ["viewType": "Call"])
+        let item = HistoryItem.message(
+            message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: 10)
+        let layout = ChatRowLayout(entry: .item(item), width: 450, style: ChatRowStyle(), options: ChatRowOptions())
+        let arrow = try #require(layout.callArrow)
+        let icon = try #require(layout.symbol)
+        #expect(arrow.name == "arrow.up.right" && icon.name == "phone")
+        #expect(icon.rect.minX > (layout.parts.map { $0.origin.x + $0.layout.size.width }.max() ?? 0))
+        #expect(layout.parts.count == 2)  // title and subtitle, no separate time
+        let target = try #require(layout.targets.first)
+        guard case .call = target.action else { Issue.record("no call target"); return }
+        #expect(target.rect.contains(icon.rect))
+    }
+
+    @Test func serviceMessageWrapsCentredLines() throws {
+        let text = "Marta added Guest, Alice Rivera, Bob Chen and Clara Soler to the group"
+        let layout = ChatRowLayout(
+            entry: .item(.service(id: 3, text: text)), width: 200, style: ChatRowStyle(), options: ChatRowOptions())
+        let label = try #require(layout.parts.first?.layout)
+        #expect(label.lines.count > 1 && label.size.width <= 200)
+        let centres = label.lines.map { $0.x + $0.width / 2 }
+        #expect(centres.allSatisfy { abs($0 - label.size.width / 2) <= 3 })
+        #expect((label.text.attribute(.font, at: 0, effectiveRange: nil) as? NSFont) == MacTypography.servicePill)
     }
 
     @Test func fewReactorsShowTheirAvatarsInPlaceOfTheCount() throws {

@@ -36,6 +36,8 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private let search: ChatSearchBar
     var onCall: ((Bool) -> Void)? { didSet { header.onCall = onCall } }
     var onShowInfo: (() -> Void)? { didSet { header.onShowInfo = onShowInfo } }
+    /// The profiles the forward sheet offers.
+    var profiles: () -> [Profile] = { [] }
     var selfName: () -> String? {
         get { history.selfName }
         set { history.selfName = newValue }
@@ -330,6 +332,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             if let file = message.file {
                 VoiceTranscripts.shared.toggle(.init(file: URL(fileURLWithPath: file), messageID: message.id))
             }
+        case .call: onCall?(store.calls[message.id]?.hasVideo ?? false)
         case .location: presentAsSheet(ChatLocationMapController(locations: locations, focus: message, store: store))
         case .media: preview(message)
         case .url(let url):

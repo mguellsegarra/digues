@@ -43,7 +43,7 @@ final class CallWindowController: NSWindowController, NSWindowDelegate {
         name.alignment = .center
         status.font = MacTypography.body
         status.textColor = .secondaryLabelColor
-        avatar.showProfile(id: call.chatId, name: call.name, coreColor: nil, picture: call.avatarPath)
+        avatar.showProfile(id: call.chatId, name: call.name, coreColor: call.color, picture: call.avatarPath)
         identity.orientation = .vertical
         identity.alignment = .centerX
         identity.spacing = 6

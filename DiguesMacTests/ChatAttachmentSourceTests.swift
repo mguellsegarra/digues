@@ -90,12 +90,19 @@ struct ChatAttachmentSourceTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: parent) }
         try Data("hello".utf8).write(to: folder.appending(path: "a.txt"))
+        let outside = parent.appending(path: "private.txt")
+        try Data("secret".utf8).write(to: outside)
+        try FileManager.default.createSymbolicLink(at: folder.appending(path: "linked-secret.txt"), withDestinationURL: outside)
 
         let items = try await ChatAttachmentSource.stage([.file(folder)], mode: .file)
         let item = try #require(items.first)
         #expect(item.viewtype == "File")
         #expect(item.filename == "Notes.zip")
-        #expect(try Data(contentsOf: item.url).prefix(2) == Data("PK".utf8))
+        let archive = try Data(contentsOf: item.url)
+        #expect(archive.prefix(2) == Data("PK".utf8))
+        // Entry names are stored uncompressed: the file is there and the symbolic link isn't.
+        #expect(archive.range(of: Data("a.txt".utf8)) != nil)
+        #expect(archive.range(of: Data("linked-secret".utf8)) == nil)
 
         await ChatAttachmentSource.discard(items)
         #expect(!FileManager.default.fileExists(atPath: item.url.deletingLastPathComponent().path))

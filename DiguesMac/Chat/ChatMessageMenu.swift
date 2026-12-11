@@ -281,9 +281,10 @@ extension ChatViewController {
             do {
                 let chats = try await ChatRecipientPicker.choices(client: client, accountId: store.accountId)
                 guard !Task.isCancelled, let window = self?.view.window else { return }
-                ChatRecipientPicker.present(chats, in: window) { [weak self] to in
+                let choices = ChatRecipientChoices(client: client, accountId: store.accountId, chats: chats)
+                ChatRecipientPicker.present(choices, profiles: self?.profiles() ?? [], in: window) { [weak self] account, to in
                     Task {
-                        let done = await store.forward(ids, to: to)
+                        let done = await store.forward(ids, to: to, in: account)
                         self?.finishMessageAction(done, ids: ids)
                     }
                 }

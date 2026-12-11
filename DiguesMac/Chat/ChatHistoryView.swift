@@ -264,6 +264,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         style.outgoingAccent = NSColor(next.bubbles.outgoingAccentText)
         style.pill = NSColor(next.bubbles.servicePillBackground)
         style.pillText = NSColor(next.bubbles.pillText)
+        style.mediaPill = NSColor(next.bubbles.mediaOverlayPillBackground)
+        style.mediaPillText = NSColor(next.bubbles.mediaOverlayPillText)
         style.unreadBar = reference?.unreadBar ?? NSColor(next.bubbles.unreadBannerBackground)
         style.unreadText = reference?.unreadText ?? NSColor(next.bubbles.unreadBannerText)
         style.incomingSelection = reference?.incomingSelection ?? .selectedTextBackgroundColor

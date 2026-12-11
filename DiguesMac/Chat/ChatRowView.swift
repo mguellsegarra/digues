@@ -291,11 +291,13 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 role = .button
                 label = emoji.map { String(localized: "React \($0)") } ?? String(localized: "Remove reaction")
             case .reveal: role = .button; label = String(localized: "Show spoiler")
+            case .call: role = .button; label = row.parts.first?.layout.text.string ?? ""
             }
             let control = ChatRowElement(view: self, box: target.rect, role: role, label: label, action: action, message: owner)
             if case .voice = action { voiceControl = control }
             if case .voiceSpeed = action { control.setAccessibilityValue(row.voice?.options.speedLabel) }
             if let reactors = target.reactors { control.setAccessibilityValue(reactors) }
+            if case .call = action { control.setAccessibilityHelp(String(localized: "Calls back")) }
             controls.append(control)
         }
         for part in row.parts {
@@ -341,7 +343,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         }
         let side = ChatRowLayout.avatarSize
         if let row {
-            avatar?.frame = CGRect(x: ChatRowLayout.margin, y: row.height - row.gap - side, width: side, height: side)
+            let x = row.isCloud && row.isOutgoing ? bounds.width - ChatRowLayout.margin - side : ChatRowLayout.margin
+            avatar?.frame = CGRect(x: x, y: row.height - row.gap - side, width: side, height: side)
             layoutReactors(row)
         }
     }
@@ -385,7 +388,9 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         }
         context.translateBy(x: origin.x, y: origin.y)
         let rect = CGRect(origin: .zero, size: row.backgroundSize(in: bounds.width))
-        if let fill = row.fill {
+        if row.isCloud, let fill = row.fill {
+            drawCloud(row, in: rect, fill: fill, context: context)
+        } else if let fill = row.fill {
             fill.setFill()
             if row.isPill || row.isBar {
                 let radius = row.isBar ? row.corner : min(rect.height / 2, 11)
@@ -461,8 +466,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 drawSymbol(symbol, in: rect, color: .white)
             }
         }
+        if let pill = row.timePill {
+            pill.color.setFill()
+            NSBezierPath(roundedRect: pill.rect, xRadius: pill.rect.height / 2, yRadius: pill.rect.height / 2).fill()
+        }
         row.voice?.draw(envelope: envelope, player: player)
-        if let symbol = row.symbol {
+        for symbol in [row.symbol, row.callArrow].compactMap(\.self) {
             drawSymbol(symbol.name, in: symbol.rect, color: symbol.color)
         }
         if let box = row.previewRect, let url = row.previewURL, LinkPreviewStore.isEnabled {
@@ -504,12 +513,46 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 color: receipt.check, clockColor: receipt.clock, failedColor: receipt.failed, in: context)
         }
         if let color = row.editColor, !row.isPill {
-            let shape = BubbleShape(
-                direction: row.isOutgoing ? .outgoing : .incoming, position: row.position, mainRadius: row.corner)
-            context.addPath(shape.path(in: rect).cgPath)
+            let shape =
+                row.isCloud
+                ? CumulusCloudShape().path(in: rect).cgPath
+                : BubbleShape(
+                    direction: row.isOutgoing ? .outgoing : .incoming, position: row.position, mainRadius: row.corner
+                ).path(in: rect).cgPath
+            context.addPath(shape)
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(2)
             context.strokePath()
+        }
+    }
+
+    /// The `/me` cloud and its two thought dots: fill (or the outgoing gradient), a hairline stroke and a soft shadow.
+    private func drawCloud(_ row: ChatRowLayout, in rect: CGRect, fill: NSColor, context: CGContext) {
+        let shapes = [CumulusCloudShape().path(in: rect).cgPath] + row.thoughtDots.map { CGPath(ellipseIn: $0, transform: nil) }
+        let lineWidth = 1 / (window?.backingScaleFactor ?? 2) + DiguesMetrics.Bubble.strokeExtraWidth
+        for path in shapes {
+            context.saveGState()
+            context.setShadow(
+                offset: CGSize(width: 0, height: -1), blur: 3,
+                color: NSColor.black.withAlphaComponent(row.isDark ? 0.20 : 0.06).cgColor)
+            context.addPath(path)
+            fill.setFill()
+            context.fillPath()
+            context.restoreGState()
+            if row.gradient.count > 1, path === shapes.first, let gradient = NSGradient(colors: row.gradient) {
+                context.saveGState()
+                context.addPath(path)
+                context.clip()
+                gradient.draw(in: rect, angle: 90)
+                context.restoreGState()
+            }
+            if let border = row.border {
+                context.addPath(path)
+                context.setStrokeColor(border.cgColor)
+                context.setLineWidth(lineWidth)
+                context.setLineJoin(.round)
+                context.strokePath()
+            }
         }
     }
 

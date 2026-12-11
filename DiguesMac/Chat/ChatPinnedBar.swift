@@ -48,6 +48,9 @@ final class ChatPinnedBar: NSButton {
 
     required init?(coder: NSCoder) { nil }
 
+    // A button's accessibility element hides its subviews; expose the list button next to the bar's own action.
+    override func accessibilityChildren() -> [Any]? { [icon] }
+
     func setAccent(_ color: NSColor) {
         heading.textColor = color
         rule.fillColor = color
