@@ -23,24 +23,38 @@ struct SettingsView: View {
     @State private var photoSave: Task<Void, Never>?
     @State private var pickingPhoto = false
     @State private var headerScrolledAway = false
+    @State private var scrolled = false
     /// The profile a swipe asked to remove, until the alert is answered.
     @State private var removal: Profile?
     @State private var language = AppLanguage.selected()
 
     var body: some View {
-        List {
-            header
-            if editing { editSections } else { rows }
+        // A negative top margin would do, but the list then drops the header row when pulled down.
+        GeometryReader { proxy in
+            List {
+                header
+                if editing { editSections } else { rows }
+            }
+            .contentMargins(
+                .top, max(0, proxy.safeAreaInsets.top + DiguesMetrics.Settings.listTopMargin), for: .scrollContent
+            )
+            .ignoresSafeArea(.container, edges: .top)
         }
         .scrollDismissesKeyboard(.interactively)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-        .contentMargins(.top, DiguesMetrics.Settings.listTopMargin, for: .scrollContent)
+        // The list runs under the bar, whose blur would cover the avatar at rest.
+        .scrollEdgeEffectHidden(!scrolled, for: .top)
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)
         .onScrollGeometryChange(for: Bool.self) { geo in
             geo.contentOffset.y + geo.contentInsets.top > DiguesMetrics.Settings.titleRevealOffset
         } action: { _, scrolled in
             withAnimation(.easeInOut(duration: 0.2)) { headerScrolledAway = scrolled }
+        }
+        .onScrollGeometryChange(for: Bool.self) {
+            $0.contentOffset.y + $0.contentInsets.top > 0
+        } action: {
+            scrolled = $1
         }
         .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
         .navigationBarTitleDisplayMode(.inline)
