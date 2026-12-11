@@ -18257,7 +18257,7 @@
       }
     },
     "Default" : {
-      "comment" : "App icon name",
+      "comment" : "App icon name\nWhere a relay server is",
       "localizations" : {
         "ca" : {
           "stringUnit" : {
@@ -99008,100 +99008,6 @@
         }
       }
     },
-    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al dispositiu nou, tria «Ja tinc un perfil» i escaneja o enganxa aquest codi. Deixa aquesta pantalla oberta fins que acabi la transferència."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass diesen Bildschirm geöffnet, bis die Übertragung abgeschlossen ist."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta pantalla abierta hasta que termine la transferencia."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu pantaila hau irekita transferentzia amaitu arte."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cet écran ouvert jusqu’à la fin du transfert."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta pantalla aberta ata que remate a transferencia."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa schermata fino alla fine del trasferimento."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこの画面を開いたままにしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 화면을 열어 두세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta pantalha dubèrta enquia qu’acabe era transferéncia."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém este ecrã aberto até a transferência terminar."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă ecranul deschis până la finalizarea transferului."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь этот экран открытым до завершения переноса."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай цей екран до завершення перенесення."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此屏幕打开。"
-          }
-        }
-      }
-    },
     "Pastes only on this iPhone, for 2 minutes." : {
       "localizations" : {
         "ca" : {
@@ -101850,6 +101756,18 @@
     },
     "Show Digues Code" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra el codi de Digues"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code für Digues anzeigen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101862,22 +101780,16 @@
             "value" : "Erakutsi Diguesen kodea"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amosar o código de Digues"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar eth còdi de Digues"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le code Digues"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amosar o código de Digues"
           }
         },
         "it" : {
@@ -101886,46 +101798,10 @@
             "value" : "Mostra il codice di Digues"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arată codul pentru Digues"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar o código do Digues"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code für Digues anzeigen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 Digues 二维码"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues用のコードを表示"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показати код для Digues"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать код для Digues"
           }
         },
         "ko" : {
@@ -101934,16 +101810,58 @@
             "value" : "Digues용 코드 보기"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra el codi de Digues"
+            "value" : "Mostrar eth còdi de Digues"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o código do Digues"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arată codul pentru Digues"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать код для Digues"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати код для Digues"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Digues 二维码"
           }
         }
       }
     },
     "Scan in the Delta Chat app" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb l’app Delta Chat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code in der App Delta Chat"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -101956,22 +101874,16 @@
             "value" : "Eskaneatu kodea Delta Chat aplikazioan"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea o código na aplicación Delta Chat"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanèja eth còdi ena aplicacion Delta Chat"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scanne le code dans l’appli Delta Chat"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código na aplicación Delta Chat"
           }
         },
         "it" : {
@@ -101980,46 +101892,10 @@
             "value" : "Scansiona il codice nell’app Delta Chat"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanează codul în aplicația Delta Chat"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê o código na aplicação Delta Chat"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanne den Code in der App Delta Chat"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 Delta Chat 应用扫码"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delta Chatアプリで読み取ってください"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зіскануй код у застосунку Delta Chat"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отсканируй код в приложении Delta Chat"
           }
         },
         "ko" : {
@@ -102028,16 +101904,58 @@
             "value" : "Delta Chat 앱에서 코드를 스캔하세요"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escaneja’l amb l’app Delta Chat"
+            "value" : "Escanèja eth còdi ena aplicacion Delta Chat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código na aplicação Delta Chat"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul în aplicația Delta Chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код в приложении Delta Chat"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код у застосунку Delta Chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Delta Chat 应用扫码"
           }
         }
       }
     },
     "Scan in the Delta Chat app to start a private chat." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb l’app Delta Chat per començar un xat privat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code in der App Delta Chat, um einen privaten Chat zu starten."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -102050,22 +101968,16 @@
             "value" : "Eskaneatu kodea Delta Chat aplikazioan txat pribatu bat hasteko."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea o código na aplicación Delta Chat para iniciar unha conversa privada."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanèja eth còdi ena aplicacion Delta Chat entà encetar ua convèrsa privada."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scanne le code dans l’appli Delta Chat pour discuter en privé."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código na aplicación Delta Chat para iniciar unha conversa privada."
           }
         },
         "it" : {
@@ -102074,46 +101986,10 @@
             "value" : "Scansiona il codice nell’app Delta Chat per avviare una chat privata."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanează codul în aplicația Delta Chat pentru a începe o conversație privată."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê o código na aplicação Delta Chat para iniciar uma conversa privada."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanne den Code in der App Delta Chat, um einen privaten Chat zu starten."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用 Delta Chat 应用扫码，即可开始私聊。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delta Chatアプリでコードを読み取ると、プライベートチャットを始められます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зіскануй код у застосунку Delta Chat, щоб почати приватний чат."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отсканируй код в приложении Delta Chat, чтобы начать личный чат."
           }
         },
         "ko" : {
@@ -102122,16 +101998,58 @@
             "value" : "Delta Chat 앱에서 코드를 스캔하면 비공개 채팅을 시작할 수 있어요."
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escaneja’l amb l’app Delta Chat per començar un xat privat."
+            "value" : "Escanèja eth còdi ena aplicacion Delta Chat entà encetar ua convèrsa privada."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código na aplicação Delta Chat para iniciar uma conversa privada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul în aplicația Delta Chat pentru a începe o conversație privată."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код в приложении Delta Chat, чтобы начать личный чат."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код у застосунку Delta Chat, щоб почати приватний чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Delta Chat 应用扫码，即可开始私聊。"
           }
         }
       }
     },
     "Scan with a phone camera or Digues to start a private chat." : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb la càmera d’un mòbil o amb l’app Digues per començar un xat privat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code mit der Handykamera oder mit Digues, um einen privaten Chat zu starten."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -102144,22 +102062,16 @@
             "value" : "Eskaneatu kodea telefonoaren kamerarekin edo Diguesekin txat pribatu bat hasteko."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea o código coa cámara do móbil ou con Digues para iniciar unha conversa privada."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanèja eth còdi damb era camèra deth telefòn o damb Digues entà encetar ua convèrsa privada."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scanne le code avec l’appareil photo du téléphone ou avec Digues pour discuter en privé."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código coa cámara do móbil ou con Digues para iniciar unha conversa privada."
           }
         },
         "it" : {
@@ -102168,46 +102080,10 @@
             "value" : "Scansiona il codice con la fotocamera del telefono o con Digues per avviare una chat privata."
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanează codul cu camera telefonului sau cu Digues pentru a începe o conversație privată."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê o código com a câmara do telemóvel ou com o Digues para iniciar uma conversa privada."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanne den Code mit der Handykamera oder mit Digues, um einen privaten Chat zu starten."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用手机相机或 Digues 扫码，即可开始私聊。"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "スマートフォンのカメラかDiguesでコードを読み取ると、プライベートチャットを始められます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зіскануй код камерою телефона або в Digues, щоб почати приватний чат."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отсканируй код камерой телефона или в Digues, чтобы начать личный чат."
           }
         },
         "ko" : {
@@ -102216,16 +102092,58 @@
             "value" : "휴대폰 카메라나 Digues로 코드를 스캔하면 비공개 채팅을 시작할 수 있어요."
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Escaneja’l amb la càmera d’un mòbil o amb l’app Digues per començar un xat privat."
+            "value" : "Escanèja eth còdi damb era camèra deth telefòn o damb Digues entà encetar ua convèrsa privada."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código com a câmara do telemóvel ou com o Digues para iniciar uma conversa privada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul cu camera telefonului sau cu Digues pentru a începe o conversație privată."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код камерой телефона или в Digues, чтобы начать личный чат."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код камерою телефона або в Digues, щоб почати приватний чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用手机相机或 Digues 扫码，即可开始私聊。"
           }
         }
       }
     },
     "Show Delta Chat Code" : {
       "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra el codi de Delta Chat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code für Delta Chat anzeigen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -102238,22 +102156,16 @@
             "value" : "Erakutsi Delta Chaten kodea"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amosar o código de Delta Chat"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar eth còdi de Delta Chat"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Afficher le code Delta Chat"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amosar o código de Delta Chat"
           }
         },
         "it" : {
@@ -102262,46 +102174,10 @@
             "value" : "Mostra il codice di Delta Chat"
           }
         },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Arată codul pentru Delta Chat"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mostrar o código do Delta Chat"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code für Delta Chat anzeigen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 Delta Chat 二维码"
-          }
-        },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delta Chat用のコードを表示"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показати код для Delta Chat"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Показать код для Delta Chat"
           }
         },
         "ko" : {
@@ -102310,10 +102186,40 @@
             "value" : "Delta Chat용 코드 보기"
           }
         },
-        "ca" : {
+        "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Mostra el codi de Delta Chat"
+            "value" : "Mostrar eth còdi de Delta Chat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o código do Delta Chat"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arată codul pentru Delta Chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать код для Delta Chat"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати код для Delta Chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Delta Chat 二维码"
           }
         }
       }
@@ -102699,7 +102605,1163 @@
           }
         }
       }
-    }
+    },
+    "Copying your profile to the new device." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’està copiant el teu perfil al dispositiu nou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil wird auf das neue Gerät kopiert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiando tu perfil al dispositivo nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila gailu berrira kopiatzen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie de votre profil sur le nouvel appareil."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estase a copiar o teu perfil no dispositivo novo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo viene copiato sul nuovo dispositivo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい端末にプロフィールをコピーしています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기로 프로필을 복사하는 중입니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se còpie eth tòn perfil en dispositiu nau."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A copiar o seu perfil para o novo dispositivo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilul tău se copiază pe dispozitivul nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш профиль копируется на новое устройство."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш профіль копіюється на новий пристрій."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在将你的个人资料复制到新设备。"
+          }
+        }
+      }
+    },
+    "Don't leave Digues or lock this iPhone until you see the green checkmark." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No surtis de Digues ni bloquegis aquest iPhone fins que vegis la marca de verificació verda."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bleib in Digues und lass dieses iPhone entsperrt, bis du das grüne Häkchen siehst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No salgas de Digues ni bloquees este iPhone hasta que veas la marca de verificación verde."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ez irten Digues aplikaziotik eta ez blokeatu iPhone hau egiaztapen-marka berdea ikusi arte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne quittez pas Digues et ne verrouillez pas cet iPhone avant de voir la coche verte."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non saias de Digues nin bloquees este iPhone ata que vexas a marca de verificación verde."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non uscire da Digues e non bloccare questo iPhone finché non compare la spunta verde."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "緑のチェックマークが表示されるまで、Diguesを開いたままにし、このiPhoneをロックしないでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "초록색 체크 표시가 나타날 때까지 Digues에서 나가거나 이 iPhone을 잠그지 마세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non gesques de Digues ne blòques aguest iPhone enquia que veigues era marca verda de verificacion."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não saia do Digues nem bloqueie este iPhone até ver o visto verde."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu ieși din Digues și nu bloca acest iPhone până când nu vezi bifa verde."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не выходите из Digues и не блокируйте этот iPhone, пока не увидите зелёную галочку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не виходьте з Digues і не блокуйте цей iPhone, доки не побачите зелену галочку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在看到绿色对勾之前，请勿离开 Digues 或锁定这台 iPhone。"
+          }
+        }
+      }
+    },
+    "Keep Transferring" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua la transferència"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übertragung fortsetzen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar la transferencia"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jarraitu transferentziarekin"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuer le transfert"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar coa transferencia"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continua il trasferimento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送を続ける"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송 계속"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contunha era transferéncia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuar a transferência"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continuă transferul"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продолжить перенос"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Продовжити перенесення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续传输"
+          }
+        }
+      }
+    },
+    "Keep this screen open" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén aquesta pantalla oberta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lass diesen Bildschirm geöffnet"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén esta pantalla abierta"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eduki pantaila hau irekita"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardez cet écran ouvert"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén esta pantalla aberta"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tieni aperta questa schermata"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この画面を開いたままにしてください"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 화면을 열어 두세요"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manten dubèrta aguesta pantalha"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantenha este ecrã aberto"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ține acest ecran deschis"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Оставьте этот экран открытым"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Залиште цей екран відкритим"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请保持此页面打开"
+          }
+        }
+      }
+    },
+    "On the new device, choose “I Already Have a Profile” and scan or paste this code." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Al dispositiu nou, tria “Ja tinc un perfil” i escaneja o enganxa aquest codi."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En el dispositivo nuevo, elige “Ya tengo un perfil” y escanea o pega este código."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur le nouvel appareil, choisissez « J’ai déjà un profil » et scannez ou collez ce code."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No dispositivo novo, escolle «Xa teño un perfil» e escanea ou pega este código."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sul nuovo dispositivo, scegli «Ho già un profilo» e scansiona o incolla questo codice."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい端末で「すでにプロフィールを持っている」を選び、このコードを読み取るか貼り付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기에서 “이미 프로필이 있습니다”를 선택한 다음 이 코드를 스캔하거나 붙여넣으세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En dispositiu nau, triga «Ja è un perfil» e escanèja o empega aguest còdi."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No novo dispositivo, escolha «Já tenho um perfil» e leia ou cole este código."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pe dispozitivul nou, alege „Am deja un profil” și scanează sau lipește acest cod."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новом устройстве выберите «У меня уже есть профиль» и отсканируйте или вставьте этот код."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "На новому пристрої виберіть «У мене вже є профіль» і відскануйте або вставте цей код."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在新设备上选择“我已有个人资料”，然后扫描或粘贴此代码。"
+          }
+        }
+      }
+    },
+    "Stop Transfer" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atura la transferència"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übertragung stoppen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Detener la transferencia"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gelditu transferentzia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le transfert"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deter a transferencia"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrompi il trasferimento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送を中止"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송 중단"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artura era transferéncia"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar a transferência"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oprește transferul"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить перенос"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинити перенесення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止传输"
+          }
+        }
+      }
+    },
+    "Stop the transfer?" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols aturar la transferència?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Übertragung stoppen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quieres detener la transferencia?"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferentzia gelditu nahi duzu?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le transfert ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queres deter a transferencia?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuoi interrompere il trasferimento?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送を中止しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송을 중단할까요?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòs arturar era transferéncia?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Parar a transferência?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oprești transferul?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Остановить перенос?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зупинити перенесення?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要停止传输吗？"
+          }
+        }
+      }
+    },
+    "The new device won't get your profile." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El dispositiu nou no rebrà el teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil wird dann nicht auf das neue Gerät kopiert."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El dispositivo nuevo no recibirá tu perfil."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gailu berriak ez du zure profila jasoko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le nouvel appareil ne recevra pas votre profil."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O dispositivo novo non recibirá o teu perfil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il nuovo dispositivo non riceverà il tuo profilo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しい端末にプロフィールがコピーされません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 기기로 프로필이 복사되지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth dispositiu nau non receberà eth tòn perfil."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O novo dispositivo não receberá o seu perfil."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dispozitivul nou nu va primi profilul tău."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш профиль не будет скопирован на новое устройство."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Новий пристрій не отримає ваш профіль."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新设备将无法收到你的个人资料。"
+          }
+        }
+      }
+    },
+    "The transfer didn't finish. Try again and keep this screen open until you see the green checkmark." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transferència no s’ha completat. Torna-ho a provar i mantén aquesta pantalla oberta fins que vegis la marca de verificació verda."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Übertragung wurde nicht abgeschlossen. Versuche es erneut und lass diesen Bildschirm geöffnet, bis du das grüne Häkchen siehst."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transferencia no se ha completado. Inténtalo de nuevo y mantén esta pantalla abierta hasta que veas la marca de verificación verde."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferentzia ez da amaitu. Saiatu berriro eta eduki pantaila hau irekita egiaztapen-marka berdea ikusi arte."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le transfert n’a pas abouti. Réessayez et gardez cet écran ouvert jusqu’à ce que la coche verte apparaisse."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transferencia non se completou. Téntao de novo e mantén esta pantalla aberta ata que vexas a marca de verificación verde."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il trasferimento non è stato completato. Riprova e tieni aperta questa schermata finché non compare la spunta verde."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送が完了しませんでした。もう一度試し、緑のチェックマークが表示されるまでこの画面を開いたままにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송이 완료되지 않았습니다. 다시 시도하고 초록색 체크 표시가 나타날 때까지 이 화면을 열어 두세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era transferéncia non s’a acabat. Torna a iniciar era transferéncia e manten dubèrta aguesta pantalha enquia que veigues era marca verda de verificacion."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transferência não foi concluída. Tente novamente e mantenha este ecrã aberto até ver o visto verde."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferul nu s-a încheiat. Încearcă din nou și ține acest ecran deschis până când vezi bifa verde."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось завершить перенос. Попробуйте ещё раз и оставьте этот экран открытым, пока не увидите зелёную галочку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося завершити перенесення. Спробуйте ще раз і залиште цей екран відкритим, доки не побачите зелену галочку."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "传输未完成。请重试，并保持此页面打开，直到看到绿色对勾。"
+          }
+        }
+      }
+    },
+    "Transfer finished. The new device is ready. You can leave this screen now." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transferència ha acabat. El dispositiu nou està a punt. Ja pots sortir d’aquesta pantalla."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Übertragung ist abgeschlossen. Das neue Gerät ist bereit. Du kannst diesen Bildschirm jetzt verlassen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La transferencia ha terminado. El dispositivo nuevo está listo. Ya puedes salir de esta pantalla."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferentzia amaitu da. Gailu berria prest dago. Orain pantaila honetatik irten zaitezke."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le transfert est terminé. Le nouvel appareil est prêt. Vous pouvez maintenant quitter cet écran."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rematou a transferencia. O dispositivo novo está listo. Xa podes saír desta pantalla."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il trasferimento è terminato. Il nuovo dispositivo è pronto. Ora puoi uscire da questa schermata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "転送が完了しました。新しい端末を使えます。この画面はもう閉じても大丈夫です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전송이 완료됐습니다. 새 기기를 사용할 준비가 됐습니다. 이제 이 화면을 닫아도 됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era transferéncia s’a acabat. Eth dispositiu nau ei prèst. Ara ja pòs gésser d’aguesta pantalha."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A transferência terminou. O novo dispositivo está pronto. Já pode sair deste ecrã."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transferul s-a încheiat. Dispozitivul nou este pregătit. Acum poți închide acest ecran."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенос завершён. Новое устройство готово к работе. Теперь можно закрыть этот экран."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перенесення завершено. Новий пристрій готовий до роботи. Тепер можна закрити цей екран."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "传输已完成。新设备已准备就绪。现在可以离开此页面了。"
+          }
+        }
+      }
+    },
+    "Activate" : {},
+    "Activate QR Code" : {},
+    "Anyone with this code gets your profile, chats and keys" : {},
+    "Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected." : {},
+    "Check for Updates…" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca actualitzacions…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Updates suchen …"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones…"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilatu eguneratzeak…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher les mises à jour…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica aggiornamenti…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを確認…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 확인…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions…"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar atualizações…"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caută actualizări…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Проверить наличие обновлений…"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перевірити наявність оновлень…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查更新…"
+          }
+        }
+      }
+    },
+    "Check for updates automatically" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cerca actualitzacions automàticament"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch nach Updates suchen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizaciones automáticamente"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilatu eguneratzeak automatikoki"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher automatiquement les mises à jour"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións automaticamente"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica automaticamente la presenza di aggiornamenti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アップデートを自動的に確認する"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동으로 업데이트 확인"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions automaticament"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Procurar atualizações automaticamente"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Caută automat actualizări"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматически проверять наличие обновлений"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Автоматично перевіряти наявність оновлень"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
+          }
+        }
+      }
+    },
+    "Contacts are still there when you start a new chat" : {},
+    "Deactivate" : {},
+    "Deactivate QR Code" : {},
+    "Digues can’t use this QR code." : {},
+    "Fingerprint Mismatch" : {},
+    "Invalid QR Code" : {},
+    "Invite link" : {},
+    "No Address" : {},
+    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends" : {},
+    "Paste Invite Link" : {},
+    "QR Code" : {},
+    "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you" : {},
+    "Share Code" : {},
+    "Share your invite link or scan a friend's QR code." : {},
+    "Start a chat with %@?" : {},
+    "Start an end-to-end encrypted chat with %@?" : {},
+    "That device runs a newer Delta Chat core than Digues. Update Digues first." : {},
+    "The clipboard has no text." : {},
+    "This QR code has a fingerprint but no address. Scan the contact’s invite QR code instead." : {},
+    "This fingerprint doesn’t match the key Digues has for this contact." : {},
+    "This invite code of yours is deactivated. Activate it again?" : {},
+    "This is your own invite code. Deactivate it? Nobody can join with it afterwards." : {},
+    "Transfer finished. The new device is ready" : {},
+    "Unsupported QR Code" : {}
   },
   "version" : "1.0"
 }

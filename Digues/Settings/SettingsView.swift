@@ -160,7 +160,7 @@ struct SettingsView: View {
                 .buttonStyle(.plain)
             }
             TabNavigationLink {
-                AddSecondDeviceView(client: client, accountId: accountId)
+                AddSecondDeviceView(client: client, accountId: accountId, events: events)
             } label: {
                 SettingsRow(title: "Link a Device", icon: "laptopcomputer.and.iphone", color: .green)
             }

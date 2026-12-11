@@ -200,8 +200,12 @@ struct AddContactView: View {
 struct AddSecondDeviceView: View {
     let client: RPCClient
     let accountId: Int
+    let events: EventDispatcher
     @State private var state = QRCodeState.loading
     @State private var transferTask: Task<Void, Never>?
+    // The new device reached this one: the code has done its job and leaving now breaks the transfer.
+    @State private var connected = false
+    @State private var confirmingStop = false
     // Set once the owner check passed, so leaving never stops a process this screen didn't start.
     @State private var started = false
     @Environment(\.diguesTheme) private var theme
@@ -210,7 +214,7 @@ struct AddSecondDeviceView: View {
     @Environment(\.isSceneCaptured) private var isSceneCaptured
 
     private static let instructions: LocalizedStringKey =
-        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends."
+        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code."
 
     var body: some View {
         GeometryReader { geometry in
@@ -218,10 +222,14 @@ struct AddSecondDeviceView: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 16)
                     VStack(spacing: 12) {
+                        keepOpenNotice
+                            .opacity(state == .finished || isFailed ? 0 : 1)
+                            .accessibilityHidden(state == .finished || isFailed)
                         code.frame(width: 280, height: 280)
                         // The instructions keep their room in every state, so nothing moves.
                         ZStack {
                             Text(Self.instructions).hidden()
+                            transferringFooter.hidden()
                             footer
                         }
                         .font(DiguesTypography.listSectionFooter)
@@ -231,8 +239,8 @@ struct AddSecondDeviceView: View {
                     Spacer(minLength: 24)
                     ZStack(alignment: .top) {
                         copyBlock
-                            .opacity(state == .finished || isFailed ? 0 : 1)
-                            .accessibilityHidden(state == .finished || isFailed)
+                            .opacity(isTransferring || state == .finished || isFailed ? 0 : 1)
+                            .accessibilityHidden(isTransferring || state == .finished || isFailed)
                         if state == .finished {
                             Button("Done") { dismiss() }.buttonStyle(.primary)
                         } else if isFailed {
@@ -249,6 +257,26 @@ struct AddSecondDeviceView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Link a Device")
         .navigationBarTitleDisplayMode(.inline)
+        // Hiding Back also turns off the swipe back, so only a confirmed Cancel stops a running transfer.
+        .navigationBarBackButtonHidden(isTransferring)
+        .toolbar {
+            if isTransferring {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { confirmingStop = true } }
+            }
+        }
+        .alert("Stop the transfer?", isPresented: $confirmingStop) {
+            Button("Stop Transfer", role: .destructive) { dismiss() }
+            Button("Keep Transferring", role: .cancel) {}
+        } message: {
+            Text("The new device won't get your profile.")
+        }
+        // Core reports progress only once the new device has connected and proved it has the code.
+        .coreEvents(events) { event in
+            if event.contextId == accountId, event.kind == .unknown("ImexProgress"), state.code != nil { connected = true }
+        }
+        .onChange(of: isTransferring) { _, transferring in
+            if transferring { AccessibilityNotification.Announcement(String(localized: "Transferring…")).post() }
+        }
         // The transfer dies if the phone locks while the person is busy with the other device.
         .onChange(of: state, initial: true) { _, state in
             UIApplication.shared.isIdleTimerDisabled = state == .loading || state.code != nil
@@ -269,11 +297,38 @@ struct AddSecondDeviceView: View {
     }
 
     private var isFailed: Bool { if case .failed = state { true } else { false } }
+    private var isTransferring: Bool { connected && state.code != nil }
+
+    private var keepOpenNotice: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Keep this screen open").fontWeight(.semibold).foregroundStyle(theme.list.primaryText)
+                Text("Don't leave Digues or lock this iPhone until you see the green checkmark.")
+                    .foregroundStyle(theme.list.secondaryText)
+            }
+        }
+        .font(DiguesTypography.listSectionFooter)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var transferringFooter: some View {
+        VStack(spacing: 4) {
+            Text("Transferring…").fontWeight(.semibold).foregroundStyle(theme.list.primaryText)
+            Text("Copying your profile to the new device.")
+        }
+    }
 
     @ViewBuilder private var code: some View {
         switch state {
         case .loading:
             RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white).overlay { ProgressView() }
+        case .code where isTransferring:
+            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white)
+                .overlay { ProgressView().controlSize(.large).tint(.gray) }
         case .code(let code):
             // The code gives away the profile: kept out of the app switcher's snapshot and screen recordings.
             if scenePhase == .active, !isSceneCaptured {
@@ -296,8 +351,9 @@ struct AddSecondDeviceView: View {
 
     @ViewBuilder private var footer: some View {
         switch state {
+        case .code where isTransferring: transferringFooter
         case .loading, .code: Text(Self.instructions)
-        case .finished: Text("Transfer finished. The new device is ready.")
+        case .finished: Text("Transfer finished. The new device is ready. You can leave this screen now.")
         case .failed: EmptyView()  // the message in the code's place says it
         }
     }
@@ -339,6 +395,7 @@ struct AddSecondDeviceView: View {
 
     private func transfer() async {
         state = .loading
+        connected = false
         started = false
         do {
             try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
@@ -363,8 +420,19 @@ struct AddSecondDeviceView: View {
             }
         }()
         do {
+            // provide_backup also returns normally when the transfer failed or was dropped; only a successful one
+            // stamps this key.
+            let before = try await client.request("get_config", [accountId, "backup_transfer_timestamp"], as: String?.self)
             _ = try await client.request("provide_backup", [accountId], as: String?.self)
-            state = .finished
+            let after = try await client.request("get_config", [accountId, "backup_transfer_timestamp"], as: String?.self)
+            guard !Task.isCancelled else { return }
+            state =
+                after != nil && after != before
+                ? .finished
+                : .failed(
+                    String(
+                        localized:
+                            "The transfer didn't finish. Try again and keep this screen open until you see the green checkmark."))
         } catch {
             if !Task.isCancelled { state = .failed(error.localizedDescription) }
         }
