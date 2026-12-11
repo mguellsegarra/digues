@@ -23,6 +23,7 @@ final class FakeChatCore: CoreClient {
         var sent: [MessageData] = []
         var incoming: Set<Int> = []
         var seen: [Int] = []
+        var forwards: [String] = []
         var texts: [Int: String] = [:]
         var summaries: [Int: String] = [:]
         /// Emojis by contact id, by message id.
@@ -48,6 +49,8 @@ final class FakeChatCore: CoreClient {
     /// Messages with these ids arrive from a contact, still fresh.
     func setIncoming(_ ids: Set<Int>) { state.withLock { $0.incoming = ids } }
     var seen: [Int] { state.withLock { $0.seen } }
+    /// Forward requests as "method [params]".
+    var forwards: [String] { state.withLock { $0.forwards } }
     /// Message `id` carries `text`; its summary, the whole text core keeps, is `summary`.
     func setText(_ id: Int, _ text: String, summary: String) {
         state.withLock {
@@ -173,6 +176,9 @@ final class FakeChatCore: CoreClient {
                 : Self.message(900, kind: false)
                     .replacingOccurrences(of: "m900", with: state.withLock { $0.draft ?? "" })
         case "remove_draft", "misc_set_draft", "marknoticed_chat":
+            json = "null"
+        case "forward_messages", "forward_messages_to_account":
+            state.withLock { $0.forwards.append("\(method) \(params.map { "\($0)" })") }
             json = "null"
         case "markseen_msgs":
             state.withLock { $0.seen += params[1] as? [Int] ?? [] }

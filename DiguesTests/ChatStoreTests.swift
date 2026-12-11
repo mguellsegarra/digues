@@ -46,6 +46,18 @@ struct ChatStoreTests {
         #expect(core.calls("get_message_summary_text") == asked)  // cached for the first frame
     }
 
+    @Test(arguments: [
+        (nil, #"forward_messages ["1", "[2, 3]", "20"]"#),
+        (1, #"forward_messages ["1", "[2, 3]", "20"]"#),
+        (4, #"forward_messages_to_account ["1", "[2, 3]", "4", "20"]"#),
+    ])
+    func forwardingToAnotherProfileGoesThroughCore(target: Int?, expected: String) async {
+        let core = FakeChatCore()
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        #expect(await store.forward([2, 3], to: 20, in: target))
+        #expect(core.forwards == [expected])
+    }
+
     @Test func reactionChipsShowUpToThreeReactorsAndReadThemOncePerReactionSet() async throws {
         let core = FakeChatCore()
         core.setIds([1, 2])

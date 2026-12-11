@@ -594,8 +594,16 @@ final class ChatStore {
         }
     }
 
-    @discardableResult func forward(_ messageIds: [Int], to chatId: Int) async -> Bool {
-        await perform { try await client.forwardMessages(accountId: accountId, messageIds: messageIds, chatId: chatId) }
+    /// Forwards to `chatId` in `targetAccountId`, this profile unless given; core copies messages across profiles.
+    @discardableResult func forward(_ messageIds: [Int], to chatId: Int, in targetAccountId: Int? = nil) async -> Bool {
+        await perform {
+            if let targetAccountId, targetAccountId != accountId {
+                _ = try await client.request(
+                    "forward_messages_to_account", [accountId, messageIds, targetAccountId, chatId], as: CoreNull.self)
+            } else {
+                try await client.forwardMessages(accountId: accountId, messageIds: messageIds, chatId: chatId)
+            }
+        }
     }
 
     func download(_ message: ChatMessage) async {

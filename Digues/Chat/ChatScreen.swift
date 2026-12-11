@@ -207,8 +207,9 @@ private struct ChatScreenContent: View {
             Text("You will no longer receive messages from this contact, and the chat will be deleted.")
         }
         .sheet(item: $forwarding) { message in
-            ChatPicker(client: session.client, accountId: store.accountId) { chatId in
-                Task { await store.forward([message.id], to: chatId) }
+            ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
+                accountId, chatId in
+                Task { await store.forward([message.id], to: chatId, in: accountId) }
             }
         }
         .quickLookPreview($quickLookURL)
