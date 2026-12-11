@@ -52,7 +52,7 @@ The app is built around customization: themes, bubble corners, wallpapers, app i
 >
 > **Digues** means "say" in [Catalan](https://en.wikipedia.org/wiki/Catalan_language). The mascot is **Minai**, a [*minairó*](https://en.wikipedia.org/wiki/Minair%C3%B3) from Pyrenean folklore: tiny, tireless sprites packed inside a small tube (*canut*) that burst out the moment it is opened, as retold in [Pep Coll](https://en.wikipedia.org/wiki/Pep_Coll)'s novel [*Què farem, què direm?*](https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F)
 
-### ⚙️ Under the hood
+## Under the hood
 
 - Runs on [chatmail-swift](https://github.com/mguellsegarra/chatmail-swift), a Swift package that wraps [chatmail core](https://github.com/chatmail/core) in-process over the same JSON-RPC API as `deltachat-rpc-server`
 - The iPhone app uses SwiftUI with a UIKit chat history (`UICollectionView`); the Mac app uses AppKit
