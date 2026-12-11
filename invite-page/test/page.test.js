@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { APP_ID } from "../src/index.js";
+import worker from "../src/index.js";
+import { APP_ID, DOWNLOADS, device } from "../src/invite.js";
 
 const get = (path, method = "GET") => worker.fetch(new Request(`https://i.digues.me${path}`, { method }));
 
@@ -30,6 +31,7 @@ test("every language has every string, and keeps the name placeholder", async ()
     for (const [lang, t] of Object.entries(STRINGS)) {
         assert.deepEqual(Object.keys(t).sort(), keys, lang);
         assert.match(t.title_name, /\{name\}/, lang);
+        assert.match(t.credits, /Delta Chat.*chatmail/, lang); // both names become links
         assert.doesNotMatch(Object.values(t).join(" "), /<\//, lang);
     }
 });
@@ -37,4 +39,26 @@ test("every language has every string, and keeps the name placeholder", async ()
 test("iPhone gets a button that opens the invite through the app's own scheme", async () => {
     const html = await (await get("/")).text();
     assert.match(html, /"digues:\/\/invite" \+ hash/);
+});
+
+test("only Apple devices stay on the page; the rest go to i.delta.chat", async () => {
+    const ua = {
+        iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148",
+        mac: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.1 Safari/605.1.15",
+        android: "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 Chrome/150.0 Mobile Safari/537.36",
+        windows: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36",
+        linux: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/150.0 Safari/537.36",
+    };
+    assert.equal(device(ua.iphone, "iPhone", 5), "ios");
+    assert.equal(device(ua.mac, "MacIntel", 5), "ios"); // iPad asks for the desktop site
+    assert.equal(device(ua.mac, "MacIntel", 0), "mac");
+    for (const other of [ua.android, ua.windows, ua.linux]) assert.equal(device(other, "Win32", 0), "other");
+});
+
+test("Get Digues goes through get.digues.me, which sends each device to its download", async () => {
+    assert.match(await (await get("/")).text(), /id="get" class="primary" href="https:\/\/get\.digues\.me\/"/);
+    const res = await worker.fetch(new Request("https://get.digues.me/"));
+    const html = await res.text();
+    for (const url of Object.values(DOWNLOADS)) assert.ok(html.includes(JSON.stringify(url)), url);
+    assert.match(html, /location\.replace\(DOWNLOADS\[device\(/);
 });
