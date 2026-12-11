@@ -479,6 +479,7 @@ final class AppModel {
         let wasActive = activeAccountId == accountId
         // Read while the profile still exists: what the app keeps about its files is keyed by their folder.
         let blobs = (try? await client.request("get_blob_dir", [accountId], as: String?.self)) ?? nil
+        let backupProfile = await RecoveryKey.profile(client, accountId: accountId)
         #if os(iOS)
             // The iPhone shows the next profile first, loaded, so no empty screen stands in while core deletes this one.
             let next = wasActive ? profiles.profiles.first { $0.id != accountId }?.id : nil
@@ -508,6 +509,7 @@ final class AppModel {
         ChatListStore.forget(accountId: accountId, in: defaults)
         await ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
+        if let backupProfile { RecoveryKey.forget(backupProfile, in: defaults) }
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }
         await profiles.reload().value

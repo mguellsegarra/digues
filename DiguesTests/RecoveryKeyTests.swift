@@ -35,10 +35,25 @@ struct RecoveryKeyTests {
             RecoveryKey.remove(for: "anna@example.org", service: service)
             RecoveryKey.remove(for: "bob@example.org", service: service)
         }
-        _ = RecoveryKey.key(for: "anna@example.org", service: service)  // an older key on this iPhone gets replaced
-        #expect(RecoveryKey.save("k7qd 2m4x a8cd efgh ijkl mnop", for: "Anna@example.org", service: service))
+        #expect(RecoveryKey.adopt("k7qd 2m4x a8cd efgh ijkl mnop", for: "Anna@example.org", service: service))
         #expect(RecoveryKey.key(for: "anna@example.org", service: service) == "K7QD-2M4X-ABCD-EFGH-IJKL-MNOP")
-        #expect(!RecoveryKey.save("my old passphrase", for: "bob@example.org", service: service))
+        #expect(!RecoveryKey.adopt("my old passphrase", for: "bob@example.org", service: service))
         #expect(RecoveryKey.stored(for: "bob@example.org", service: service) == nil)
+    }
+
+    @Test func aRestoreNeverReplacesTheKeyThisIPhoneAlreadyHas() throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: service))
+        defer {
+            RecoveryKey.remove(for: "anna@example.org", service: service)
+            defaults.removePersistentDomain(forName: service)
+        }
+        let own = try #require(RecoveryKey.key(for: "anna@example.org", service: service))
+        #expect(!RecoveryKey.adopt("K7QD-2M4X-ABCD-EFGH-IJKL-MNOP", for: "anna@example.org", service: service))
+        #expect(RecoveryKey.stored(for: "anna@example.org", service: service) == own)
+        RecoveryKey.setLastBackup(.now, for: "anna@example.org", in: defaults)
+        RecoveryKey.forget("anna@example.org", service: service, in: defaults)
+        #expect(RecoveryKey.lastBackup(for: "anna@example.org", in: defaults) == nil)
+        #expect(RecoveryKey.adopt("K7QD-2M4X-ABCD-EFGH-IJKL-MNOP", for: "anna@example.org", service: service))
     }
 }

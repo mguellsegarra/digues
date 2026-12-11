@@ -62,8 +62,21 @@ nonisolated enum RecoveryKey {
 
     /// After a restore with `passphrase`, keeps it as the restored profile's key when it is one.
     static func adopt(_ passphrase: String?, client: any CoreClient, accountId: Int) async {
-        guard let passphrase, parse(passphrase) != nil, let address = await profile(client, accountId: accountId) else { return }
-        save(passphrase, for: address)
+        guard let passphrase, let address = await profile(client, accountId: accountId) else { return }
+        adopt(passphrase, for: address)
+    }
+
+    /// A key already on this iPhone wins: a backup from someone else must not choose the key later backups use.
+    @discardableResult
+    static func adopt(_ passphrase: String, for profile: String, service: String = keychainService) -> Bool {
+        guard stored(for: profile, service: service) == nil else { return false }
+        return save(passphrase, for: profile, service: service)
+    }
+
+    /// Drops the profile's key and backup date once the profile is deleted, so a later restore of it can adopt its key.
+    static func forget(_ profile: String, service: String = keychainService, in defaults: UserDefaults = .standard) {
+        remove(for: profile, service: service)
+        defaults.removeObject(forKey: "lastBackup." + profile.lowercased())
     }
 
     static func remove(for profile: String, service: String = keychainService) {
