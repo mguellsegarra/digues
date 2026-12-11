@@ -385,7 +385,7 @@ private struct WelcomeRestoreView: View {
             }
             .disabled(working)
             // QR, pasted code or backup file, without passing through Create a New Profile.
-            WelcomeSecondaryLink("I Already Have a Profile") { SecondDeviceView() }
+            WelcomeSecondaryLink("Use Another Profile") { SecondDeviceView() }
                 .disabled(working)
         }
         .toolbarVisibility(.hidden, for: .navigationBar)
