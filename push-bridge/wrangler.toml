@@ -3,8 +3,10 @@ main = "src/index.js"
 compatibility_date = "2026-11-01"
 preview_urls = false
 workers_dev = false
-routes = [{ pattern = "push.ondori.dev", custom_domain = true }]
-account_id = "ce643f2390dd136f3e8b607037132530"
+routes = [{ pattern = "push.digues.me", custom_domain = true }]
+# The same code still runs as push.ondori.dev in account ce643f2390dd136f3e8b607037132530 (D1 2cb9a1b9-…) until every
+# installed build has re-sealed its token for push.digues.me; then that copy can go.
+account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
 
 [triggers]
 crons = ["* * * * *"]
@@ -12,7 +14,7 @@ crons = ["* * * * *"]
 [[d1_databases]]
 binding = "DB"
 database_name = "digues-push"
-database_id = "2cb9a1b9-b050-4eef-86b5-f33c4a9e2de6"
+database_id = "0658929a-ab9c-4782-a91d-0227b5bf6c41"
 
 [[ratelimits]]
 name = "REGISTER_LIMITER"
@@ -25,3 +27,5 @@ APNS_TOPIC = "dev.ondori.Digues"
 
 # Secrets (wrangler secret put): APNS_KEY / APNS_KEY_ID (production .p8), APNS_SANDBOX_KEY / APNS_SANDBOX_KEY_ID,
 # BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY. Both APNs keys are limited to the dev.ondori.Digues topic.
+# All of them are in 1Password (Agents): "Digues APNs Production/Sandbox key", "Digues push bridge key",
+# "Digues notifiers VAPID public key".

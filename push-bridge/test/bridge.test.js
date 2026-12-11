@@ -98,7 +98,7 @@ const vapid = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-25
 const vapidKey = b64urlEncode(await crypto.subtle.exportKey("raw", vapid.publicKey));
 const apnsPem = Buffer.from(await crypto.subtle.exportKey("pkcs8",
     (await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"])).privateKey)).toString("base64");
-const ORIGIN = "https://push.ondori.dev";
+const ORIGIN = "https://push.digues.me";
 const HEX = "ab".repeat(32);
 
 function makeEnv({ db = fakeDB(), allowed = true, ...rest } = {}) {

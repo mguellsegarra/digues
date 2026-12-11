@@ -4,7 +4,7 @@ import Foundation
 /// Web Push token for the core: notifications.delta.chat posts to our bridge, which forwards the push to APNs.
 /// The APNs token travels sealed in the bridge URL; the bridge only keeps it while the device registers for heartbeats.
 enum PushToken {
-    static let bridgeURL = "https://push.ondori.dev/"
+    static let bridgeURL = "https://push.digues.me/"
     // Public half of BRIDGE_PRIVATE_JWK ("Digues push bridge key" in 1Password).
     static let bridgePublicKey = "BLuzCjWgstNnB0DbvJmqmLd-ReXYEAP5VY15HPaGqmT5tEmCnrC8ZJG7yOH1SNsCr0bMxKGU35VJNfu0DW3OZXk"
 
