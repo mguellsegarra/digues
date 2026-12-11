@@ -36,6 +36,25 @@ struct DeepLinkTests {
         #expect(link("digues://invite#\(fragment)") == .qr(core))
     }
 
+    private static let invite = "0123456789ABCDEF0123456789ABCDEF01234567&a=bob%40example.org&n=Bob&i=xyz&s=abc"
+
+    @Test(arguments: [
+        "https://i.digues.me/#\(invite)",
+        "https://i.delta.chat/#\(invite)",
+        "Chat with me on Digues: https://i.digues.me/#\(invite)",
+        "Xateja amb mi a Digues:\nhttps://i.delta.chat/#\(invite)",
+        invite,
+        "#\(invite)",
+    ])
+    func pastedInvitesReachCoreOnItsHost(text: String) {
+        #expect(DeepLink.pasted(text) == "https://i.delta.chat/#\(Self.invite)")
+    }
+
+    @Test(arguments: ["bob@example.org", "dcaccount:example.org", "hello there", "ABCDEF&a=bob%40example.org"])
+    func otherPastedTextGoesToCoreAsItIs(text: String) {
+        #expect(DeepLink.pasted(text) == text)
+    }
+
     @Test(arguments: [
         "https://example.org/#abc",
         "https://i.digues.me/",

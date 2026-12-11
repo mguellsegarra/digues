@@ -74,6 +74,24 @@ enum DeepLink: Equatable {
         return result
     }
 
+    /// Text for `check_qr` from what someone pasted, typed or scanned: a link alone, a link inside a shared invite
+    /// message ("Chat with me on Digues: https://…"), or an invite's code copied without its link ("FPR&a=…").
+    /// Anything else goes to core as it is.
+    static func pasted(_ text: String) -> String {
+        let words = [text] + text.split(whereSeparator: \.isWhitespace).map(String.init)
+        for word in words {
+            if let url = URL(string: word), case .qr(let qr)? = DeepLink(url) { return qr }
+        }
+        // An invite code is a 40-digit hex fingerprint, then `&a=…`; core reads it only on its invite link.
+        let code = text.hasPrefix("#") ? String(text.dropFirst()) : text
+        if code.count > 41, code.prefix(40).allSatisfy(\.isHexDigit), code.dropFirst(40).first == "&",
+            let url = URL(string: "https://\(coreInviteHost)/#\(code)"), case .qr(let qr)? = DeepLink(url)
+        {
+            return qr
+        }
+        return text
+    }
+
     /// The invite in what another app shared: one link to a person, group or channel, and nothing else.
     static func sharedInvite(_ texts: [String]) -> String? {
         guard texts.count == 1, let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines),

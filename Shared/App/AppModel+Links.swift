@@ -42,8 +42,7 @@ extension AppModel {
             linkPrompt = Self.unsupportedLink
             return
         }
-        // Our own invite links reach core on its host; any other text goes to core as it is.
-        if let url = URL(string: text), case .qr(let qr)? = DeepLink(url) { handle(.qr(qr)) } else { handle(.qr(text)) }
+        handle(.qr(DeepLink.pasted(text)))
     }
 
     func handle(_ link: DeepLink) {
