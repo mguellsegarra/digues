@@ -1,4 +1,5 @@
 import AVFoundation
+import Chatmail
 import CoreLocation
 import Photos
 import PhotosUI
@@ -6,13 +7,18 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// Attachment menu: a bottom sheet with the photo grid (camera first, numbered selection),
-/// a floating Gallery/File tab bar that turns into a caption field and send button once something is selected.
+/// a floating Gallery/File/App tab bar that turns into a caption field and send button once something is selected.
 struct AttachmentSheet: View {
     /// Returns false on failure.
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
-    enum Tab { case gallery, file, location }
+    enum Tab { case gallery, file, app, location }
+    /// The profile whose apps the App tab lists; nil hides the tab.
+    var appsAccountId: Int?
+    var loadRecentApps: () async -> [ChatMessage] = { [] }
+    /// The chat the App tab's send button names.
+    var appsChatName = ""
     /// The chat a place or live location goes to; nil hides the Location tab.
     var locationChat: LocationSharing.ChatKey?
     var onSendLocation: (CLLocationCoordinate2D) async -> Bool = { _ in false }
@@ -65,12 +71,16 @@ struct AttachmentSheet: View {
     init(
         library: PhotoLibrary? = nil, caption: String = "", locationChat: LocationSharing.ChatKey? = nil,
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
+        appsAccountId: Int? = nil, appsChatName: String = "", loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.onSend = onSend
         _caption = State(initialValue: caption)
         self.locationChat = locationChat
         self.onSendLocation = onSendLocation
+        self.appsAccountId = appsAccountId
+        self.appsChatName = appsChatName
+        self.loadRecentApps = loadRecentApps
         _library = State(initialValue: library ?? PhotoLibrary())
     }
 
@@ -91,7 +101,7 @@ struct AttachmentSheet: View {
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                if tab == .gallery { bottomEdge }
+                if tab == .gallery || tab == .app { bottomEdge }
                 Group {
                     if isSelecting { captionPanel.transition(.opacity) } else { tabBar.transition(.opacity) }
                 }
@@ -230,6 +240,8 @@ struct AttachmentSheet: View {
     @ViewBuilder private var title: some View {
         if tab == .file {
             Text("File").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+        } else if tab == .app {
+            Text("Apps").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if tab == .location {
             Text("Location").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if usesPhotoKit && selectedCount > 0 {
@@ -311,6 +323,17 @@ struct AttachmentSheet: View {
         switch tab {
         case .gallery: gallery
         case .file: fileTab.padding(.top, Self.headerHeight)
+        case .app:
+            if let appsAccountId {
+                AppPickerTab(
+                    accountId: appsAccountId, chatName: appsChatName, loadRecent: loadRecentApps, isSending: isSending,
+                    onPick: pickApp
+                )
+                .padding(.top, Self.headerHeight)
+                // The last rows scroll clear of the floating tab bar.
+                .contentMargins(.top, 4, for: .scrollContent)
+                .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
+            }
         case .location:
             if let locationChat {
                 // The map runs under the floating header, like the photo grid.
@@ -423,14 +446,20 @@ struct AttachmentSheet: View {
         HStack(spacing: 0) {
             tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
             tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
+            if appsAccountId != nil { tabButton(.app, title: String(localized: "App"), icon: "square.grid.2x2.fill") }
             if locationChat != nil { tabButton(.location, title: String(localized: "Location"), icon: "location.fill") }
         }
         .padding(3)
-        .frame(width: locationChat == nil ? 160 : 240, height: 62)
+        .frame(width: CGFloat(tabCount * 80), height: 62)
         .diguesGlassPill(.panel)
         .padding(.bottom, 22)  // glass panel inset
         .animation(DiguesMotion.tabLiquidLens, value: tab)
     }
+
+    private var tabCount: Int { 2 + (appsAccountId == nil ? 0 : 1) + (locationChat == nil ? 0 : 1) }
+
+    /// The tab bar with its bottom inset.
+    private static let tabBarHeight: CGFloat = 62 + 22
 
     private func tabButton(_ value: Tab, title: String, icon: String) -> some View {
         let isOn = tab == value
@@ -494,6 +523,13 @@ struct AttachmentSheet: View {
     }
 
     // MARK: - Sending
+
+    private func pickApp(_ pick: AppPickerTab.Pick) {
+        switch pick {
+        case .download(let url): send { [try await AppPickerTab.download(url)] }
+        case .file(let item): send { [item] }
+        }
+    }
 
     private func send(asFile: Bool) {
         if let unsent {

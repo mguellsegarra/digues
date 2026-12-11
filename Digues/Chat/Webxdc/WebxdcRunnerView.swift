@@ -40,10 +40,10 @@ struct WebxdcHeader: View {
             .lineLimit(1)
             .padding(.horizontal, 64)
             HStack {
-                glass("chevron.down", label: "Minimize", action: minimize)
+                glass("xmark", label: "Close", action: close)
                 Spacer()
                 Menu {
-                    Button("Close", systemImage: "xmark", action: close)
+                    Button("Minimize", systemImage: "chevron.down", action: minimize)
                     Button("Reload", systemImage: "arrow.clockwise", action: reload)
                     // The manifest is the sender's: only a web page, never another app's or Digues's own scheme.
                     if let url = model.info?.sourceCodeUrl.flatMap(URL.init(string:)),

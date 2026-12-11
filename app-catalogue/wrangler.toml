@@ -1,0 +1,18 @@
+name = "digues-apps"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+preview_urls = false
+workers_dev = false
+routes = [{ pattern = "apps.digues.me", custom_domain = true }]
+account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
+
+# Copies the xdcget catalogue (list, icons, apps) a few files per run, so the app never depends on the upstream host.
+[triggers]
+crons = ["*/10 * * * *"]
+
+[[r2_buckets]]
+binding = "APPS"
+bucket_name = "digues-apps"
+
+[vars]
+UPSTREAM = "https://apps.testrun.org/"

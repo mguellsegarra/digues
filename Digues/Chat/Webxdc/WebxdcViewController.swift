@@ -46,7 +46,6 @@ import WebKit
             sheet.selectedDetentIdentifier = initial
             sheet.prefersGrabberVisible = true
             sheet.prefersScrollingExpandsWhenScrolledToEdge = false
-            sheet.delegate = self
         }
     }
 
@@ -274,13 +273,6 @@ import WebKit
             self.splash.view.isHidden = true
         }
     }
-}
-
-extension WebxdcViewController: UISheetPresentationControllerDelegate {
-    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
-        dock?.minimize(self)
-    }
-
 }
 
 @MainActor @Observable final class WebxdcDock {

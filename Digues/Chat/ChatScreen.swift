@@ -172,7 +172,9 @@ private struct ChatScreenContent: View {
                         latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
                     if sent { composerMode = nil }
                     return sent
-                }
+                },
+                appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
+                loadRecentApps: { await store.appsInChats() }
             ) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 // The reply went with the first attachment; keep it while nothing was sent.

@@ -444,17 +444,26 @@ final class ChatStore {
     /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.
     /// Stickers received or sent in any chat of this profile, newest first, one per file; empty when core can't say.
     func stickersInChats(chatId: Int? = nil, limit: Int = 60) async -> [String] {
-        let params: [any Encodable & Sendable] = [accountId, chatId, "Sticker", nil as String?, nil as String?]
+        await newestPerFile(viewtype: "Sticker", chatId: chatId, limit: limit).compactMap(\.file)
+    }
+
+    /// Webxdc apps received or sent in any chat of this profile, newest first, one per file; empty when core can't say.
+    func appsInChats(limit: Int = 60) async -> [ChatMessage] {
+        await newestPerFile(viewtype: "Webxdc", chatId: nil, limit: limit)
+    }
+
+    private func newestPerFile(viewtype: String, chatId: Int?, limit: Int) async -> [ChatMessage] {
+        let params: [any Encodable & Sendable] = [accountId, chatId, viewtype, nil as String?, nil as String?]
         guard let ids = try? await client.request("get_chat_media", params, as: [Int].self), !ids.isEmpty else { return [] }
-        // Core keeps one blob per content, so repeats of a sticker share a file.
+        // Core keeps one blob per content, so repeats share a file.
         let newest = Array(ids.suffix(limit * 2).reversed())
         guard let found = try? await client.getMessages(accountId: accountId, messageIds: newest) else { return [] }
         var seen = Set<String>()
-        let files = newest.compactMap { id -> String? in
+        let messages = newest.compactMap { id -> ChatMessage? in
             guard case .message(let message) = found[id], let file = message.file, seen.insert(file).inserted else { return nil }
-            return file
+            return message
         }
-        return Array(files.prefix(limit))
+        return Array(messages.prefix(limit))
     }
 
     func include(_ messageId: Int) {
