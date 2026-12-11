@@ -16,6 +16,8 @@ enum SystemActions {
         guard opensAppLinks else { return MacBrowser.open(url) }
         let config = NSWorkspace.OpenConfiguration()
         config.requiresUniversalLinks = true
+        // Without it, a link no app claims shows the system "no application set" alert over the in-app browser.
+        config.promptsUserIfNeeded = false
         NSWorkspace.shared.open(url, configuration: config) { _, error in
             if error != nil { Task { @MainActor in MacBrowser.open(url) } }
         }
