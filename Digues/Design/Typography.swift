@@ -174,6 +174,7 @@ public enum DiguesTypography {
     public static let compactButton = DiguesFont(size: 16, weight: .semibold)
     public static let onboardingTitle = DiguesFont(size: 28, weight: .bold)
     public static let onboardingSubtitle = DiguesFont(size: 16)
+    public static let recoveryKey = DiguesFont(size: 20, weight: .medium, design: .monospaced)
 
     // MARK: Calls
 

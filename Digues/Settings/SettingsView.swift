@@ -167,9 +167,9 @@ struct SettingsView: View {
             // Offering the profile to another device stops its network, and with it the call.
             .disabled(model.calls.call?.accountId == accountId)
             TabNavigationLink {
-                BackupView(accountId: accountId)
+                BackupView(accountId: accountId, address: profile.address)
             } label: {
-                SettingsRow(title: "Backup", icon: "externaldrive.fill", color: .orange)
+                BackupRow(address: profile.address)
             }
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId, events: events)
@@ -395,6 +395,25 @@ struct SettingsRow: View {
             }
         }
         .contentShape(Rectangle())
+    }
+}
+
+/// Backup, with the date of the last one; read again on each appearance, after a backup made below it.
+private struct BackupRow: View {
+    let address: String
+    @State private var lastBackup: Date?
+
+    init(address: String) {
+        self.address = address
+        _lastBackup = State(initialValue: RecoveryKey.lastBackup(for: address))  // the first frame shows the date
+    }
+
+    var body: some View {
+        SettingsRow(
+            title: "Backup", icon: "externaldrive.fill", color: .orange,
+            detail: lastBackup?.formatted(date: .abbreviated, time: .omitted) ?? String(localized: "Not yet")
+        )
+        .onAppear { lastBackup = RecoveryKey.lastBackup(for: address) }
     }
 }
 

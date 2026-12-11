@@ -1,30 +1,55 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
-/// Exports the active profile as a Delta Chat backup archive (.tar) and presents the system share sheet.
+/// Exports the active profile as a Delta Chat backup archive (.tar), locked with its recovery key.
 struct BackupView: View {
     let accountId: Int
+    let address: String
     @Environment(AppModel.self) private var model
-    @State private var passphrase = ""
+    @Environment(\.diguesTheme) private var theme
+    @State private var key: String?
+    @State private var lastBackup: Date?
+    @State private var copied = false
+    @State private var saved = false
     @State private var working = false
     @State private var error: String?
-    @State private var exportDir: URL?
+
+    init(accountId: Int, address: String) {
+        self.accountId = accountId
+        self.address = address
+        _lastBackup = State(initialValue: RecoveryKey.lastBackup(for: address))  // no footer line popping in
+    }
 
     var body: some View {
         Form {
             Section {
-                SecureField("Passphrase (optional)", text: $passphrase)
-                    .textContentType(.newPassword)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
+                if let key {
+                    HStack(spacing: 12) {
+                        Text(verbatim: key).font(DiguesTypography.messageCode()).textSelection(.enabled)
+                        Spacer(minLength: 0)
+                        Button(copied ? "Copied" : "Copy") {
+                            Self.copy(key)
+                            copied = true
+                        }.foregroundStyle(theme.accent)
+                    }
+                    Button("Hide Recovery Key", systemImage: "eye.slash") {
+                        self.key = nil
+                        copied = false
+                    }
+                } else {
+                    Button("Show Recovery Key", systemImage: "key", action: reveal)
+                }
             } header: {
-                Text("Encryption")
+                Text("Recovery Key")
             } footer: {
-                Text("Leave empty for a standard backup, or enter a passphrase to encrypt the file.")
+                Text("You need this key to open your backups. Keep a copy somewhere other than this iPhone.")
             }
 
             if let error {
                 Section { Text(error).foregroundStyle(.red) }
+            } else if saved {
+                Section { Label("Backup saved", systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
             }
 
             Section {
@@ -32,10 +57,10 @@ struct BackupView: View {
                     if working {
                         HStack(spacing: 8) {
                             ProgressView().tint(.white)
-                            Text("Exporting…")
+                            Text("Saving…")
                         }
                     } else {
-                        Text("Export Backup")
+                        Text("Save Backup")
                     }
                 }
                 .buttonStyle(.primary)
@@ -43,53 +68,85 @@ struct BackupView: View {
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Text(
-                    "A backup contains your chats, contacts, media and private keys. Save it in a safe place so you can restore your profile on a new device."
-                )
+                VStack(alignment: .leading, spacing: 8) {
+                    if let lastBackup {
+                        Text("Last backup: \(lastBackup.formatted(date: .abbreviated, time: .shortened))")
+                    }
+                    Text(
+                        "Your chats and contacts are locked with your recovery key. Photos and files in the backup are not locked. Choose Save to Files, iCloud Drive, or another safe place."
+                    )
+                }
             }
         }
-        .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Backup")
         .navigationBarTitleDisplayMode(.inline)
-        .onDisappear {
-            if let dir = exportDir {
-                exportDir = nil
-                Task { await Self.remove(dir) }
+    }
+
+    private func reveal() {
+        Task {
+            do {
+                try await DeviceOwner.confirm(String(localized: "Show the recovery key for your backups"))
+            } catch {
+                return  // Cancelled or refused: the key stays hidden.
             }
+            key = RecoveryKey.key(for: address)
+            if key == nil { error = String(localized: "The recovery key couldn't be saved on this iPhone.") }
         }
     }
 
     private func export() {
+        guard let secret = RecoveryKey.key(for: address) else {
+            error = String(localized: "The recovery key couldn't be saved on this iPhone.")
+            return
+        }
         working = true
         error = nil
-        let secret = passphrase.isEmpty ? nil : passphrase
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-backup-\(UUID().uuidString)")
-        exportDir = directory
+        saved = false
         Task {
             do {
-                let file = try await model.exportBackup(accountId: accountId, to: directory, passphrase: secret)
-                guard let presenter = UIApplication.shared.topViewController else {
-                    await Self.remove(directory)
-                    exportDir = nil
-                    working = false
-                    return
+                try await Self.exportAndShare(model: model, accountId: accountId, key: secret, address: address) {
+                    lastBackup = RecoveryKey.lastBackup(for: address)
+                    saved = true
                 }
-                let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
-                sheet.popoverPresentationController?.sourceView = presenter.view
-                sheet.completionWithItemsHandler = { _, _, _, _ in
-                    Task { @MainActor in
-                        if exportDir == directory { exportDir = nil }
-                        await Self.remove(directory)
-                    }
-                }
-                presenter.present(sheet, animated: true)
             } catch {
-                await Self.remove(directory)
-                if exportDir == directory { exportDir = nil }
                 self.error = error.localizedDescription
             }
             working = false
         }
+    }
+
+    /// Exports the profile locked with `key` and opens the share sheet. The temporary file goes when the sheet closes;
+    /// `saved` runs once the user saved or sent it somewhere.
+    static func exportAndShare(
+        model: AppModel, accountId: Int, key: String, address: String, saved: @escaping @MainActor () -> Void
+    ) async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-backup-\(UUID().uuidString)")
+        let file: URL
+        do {
+            file = try await model.exportBackup(accountId: accountId, to: directory, passphrase: key)
+        } catch {
+            await remove(directory)
+            throw error
+        }
+        guard let presenter = UIApplication.shared.topViewController else { return await remove(directory) }
+        let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = presenter.view
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+            Task { @MainActor in
+                if completed {
+                    RecoveryKey.setLastBackup(.now, for: address)
+                    saved()
+                }
+                await remove(directory)
+            }
+        }
+        presenter.present(sheet, animated: true)
+    }
+
+    /// On this iPhone only, and gone after two minutes, so the key doesn't linger on the clipboard.
+    static func copy(_ key: String) {
+        UIPasteboard.general.setItems(
+            [[UTType.plainText.identifier: key]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
     }
 
     @concurrent private static func remove(_ url: URL) async {

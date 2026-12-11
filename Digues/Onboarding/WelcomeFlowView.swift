@@ -2,7 +2,7 @@ import Chatmail
 import PhotosUI
 import SwiftUI
 
-/// First run without a profile: welcome, name and photo, relay. `WelcomeDoneView` follows over the new profile's chats.
+/// First run without a profile: welcome, name and photo, relay. `WelcomeFinishView` follows over the new profile's chats.
 struct WelcomeFlowView: View {
     @State private var path: [Step] = []
     @State private var name = ""
@@ -31,10 +31,9 @@ private struct WelcomeStartView: View {
     @State private var arrived = false
 
     var body: some View {
-        VStack(spacing: 12) {
+        WelcomeStep(buttonSpacing: 12) {
             WelcomeMinaiChat()
-            // The chat stays pinned on top; equal spacers centre the art and name between it and the buttons.
-            Spacer(minLength: 0)
+        } content: {
             Image(decorative: "OnboardingMinairons")
                 .resizable()
                 .scaledToFit()
@@ -51,12 +50,11 @@ private struct WelcomeStartView: View {
                 .font(DiguesTypography.onboardingSubtitle)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            Spacer()
+        } buttons: {
             Button("Get Started", action: start)
                 .buttonStyle(.primary)
             WelcomeSecondaryLink("I Already Have a Profile") { SecondDeviceView() }
         }
-        .welcomeStep()
         .toolbarVisibility(.hidden, for: .navigationBar)
     }
 }
@@ -69,13 +67,14 @@ private struct WelcomeNameView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(spacing: 12) {
+        // The field takes the keyboard on appear; centring would move the content while it slides in.
+        WelcomeStep(centred: false) {
             WelcomeProgress(step: 1)
+        } content: {
             PhotosPicker(selection: $item, matching: .images) { [name, photoPath] in
                 WelcomeAvatar(name: name, photoPath: photoPath)
             }
             .accessibilityLabel("Choose Photo")
-            .padding(.top, 24)
             Text("Your profile")
                 .font(DiguesTypography.onboardingTitle)
             Text("Choose a name and an optional photo. People you chat with will see them.")
@@ -92,12 +91,11 @@ private struct WelcomeNameView: View {
                 .padding(14)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .padding(.top, 8)
-            Spacer()
+        } buttons: {
             Button("Continue", action: next)
                 .buttonStyle(.primary)
                 .disabled(!canContinue)
         }
-        .welcomeStep()
         .onAppear { focused = true }
         .onChange(of: item) { _, picked in
             guard let picked else { return }
@@ -159,14 +157,14 @@ private struct WelcomeRelayView: View {
     @State private var error: String?
 
     var body: some View {
-        VStack(spacing: 12) {
+        WelcomeStep {
             WelcomeProgress(step: 2)
+        } content: {
             Image(decorative: "OnboardingMinaironStand")
                 .resizable()
                 .scaledToFit()
                 .frame(height: 140)
                 .accessibilityHidden(true)
-                .padding(.top, 16)
             Text("Choose a relay")
                 .font(DiguesTypography.onboardingTitle)
                 .multilineTextAlignment(.center)
@@ -200,14 +198,13 @@ private struct WelcomeRelayView: View {
             if let error {
                 Text(error).font(DiguesTypography.listSectionFooter).foregroundStyle(.red).multilineTextAlignment(.center)
             }
-            Spacer()
+        } buttons: {
             Button(action: create) {
                 if working { ProgressView().tint(.white) } else { Text("Create Profile") }
             }
             .buttonStyle(.primary)
             .disabled(working || model.isSettingUp)
         }
-        .welcomeStep()
     }
 
     private func create() {
@@ -229,6 +226,178 @@ private struct WelcomeRelayView: View {
     }
 }
 
+/// The steps over the new profile's chats: its backup, then its invite.
+struct WelcomeFinishView: View {
+    let client: any CoreClient
+    let accountId: Int
+    @State private var backupDone = false
+
+    var body: some View {
+        if backupDone {
+            WelcomeDoneView(client: client, accountId: accountId).transition(.move(edge: .trailing))
+        } else {
+            WelcomeBackupView(client: client, accountId: accountId) { withAnimation(.smooth) { backupDone = true } }
+                .transition(.move(edge: .leading))
+        }
+    }
+}
+
+/// Third step: an offer to back up now, then the profile's recovery key and a first backup locked with it.
+private struct WelcomeBackupView: View {
+    let client: any CoreClient
+    let accountId: Int
+    let next: @MainActor @Sendable () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @State private var stage = Stage.offer
+    @State private var address: String?
+    @State private var key: String?
+    @State private var copied = false
+    @State private var working = false
+    @State private var error: String?
+
+    private enum Stage { case offer, key, saved }
+
+    var body: some View {
+        WelcomeStep {
+            WelcomeProgress(step: 3)
+        } content: {
+            Image(decorative: "OnboardingMinairons")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 132)
+                .accessibilityHidden(true)
+            Group {
+                switch stage {
+                case .offer: Text("Back up your profile")
+                case .key: Text("Save a backup")
+                case .saved: Text("Backup saved")
+                }
+            }
+            .font(DiguesTypography.onboardingTitle)
+            Group {
+                switch stage {
+                case .offer:
+                    Text("Your profile stays only on this iPhone. You can back it up now, or anytime later in Settings > Backup.")
+                case .key:
+                    Text("You need two things to restore your profile: the backup file and this recovery key.")
+                case .saved:
+                    Text(
+                        "Make sure you also keep this recovery key somewhere safe. You can view it again anytime in Settings > Backup."
+                    )
+                }
+            }
+            .font(DiguesTypography.onboardingSubtitle)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            if stage != .offer {
+                keyCard.transition(.opacity)
+            }
+            if stage == .key {
+                Text("Keep this key somewhere other than this iPhone. Next, pick where to save the file, such as Save to Files.")
+                    .font(DiguesTypography.listSectionFooter)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .transition(.opacity)
+            }
+            if let error {
+                Text(error).font(DiguesTypography.listSectionFooter).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+        } buttons: {
+            primaryButton
+            switch stage {
+            case .offer: textButton("Back Up Now") { withAnimation(.smooth) { stage = .key } }
+            case .key: textButton("Do This Later", action: next).disabled(working)
+            // Same button area in every state, so the content stays centred on the same line.
+            case .saved: textButton("Do This Later") {}.hidden()
+            }
+        }
+        .background(Color(.systemBackground))
+        .task {
+            // No address or a refused Keychain write leaves Save off; Settings offers the backup again.
+            guard let found = await RecoveryKey.profile(client, accountId: accountId) else { return }
+            address = found
+            key = RecoveryKey.key(for: found)
+        }
+    }
+
+    private var keyCard: some View {
+        HStack(spacing: 12) {
+            // Two lines of three groups; the placeholder keeps the card's size until the key is read.
+            Text(verbatim: Self.twoLines(key ?? "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"))
+                .font(DiguesTypography.recoveryKey)
+                .foregroundStyle(.primary)
+                .lineLimit(2, reservesSpace: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .redacted(reason: key == nil ? .placeholder : [])
+                .accessibilityLabel(Text("Recovery key"))
+                .accessibilityValue(Text(verbatim: key ?? ""))
+            Button(copied ? "Copied" : "Copy") {
+                guard let key else { return }
+                BackupView.copy(key)
+                copied = true
+            }
+            .font(DiguesTypography.listRowTitle)
+            .foregroundStyle(theme.accent)
+            .disabled(key == nil)
+        }
+        .padding(14)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.top, 8)
+    }
+
+    @ViewBuilder private var primaryButton: some View {
+        switch stage {
+        case .offer:
+            Button("Do This Later", action: next).buttonStyle(.primary)
+        case .key:
+            Button(action: save) {
+                if working {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white)
+                        Text("Saving…")
+                    }
+                } else {
+                    Text("Save Backup File")
+                }
+            }
+            .buttonStyle(.primary)
+            .disabled(key == nil || working || model.isSettingUp)
+        case .saved:
+            Button("Continue", action: next).buttonStyle(.primary)
+        }
+    }
+
+    private func textButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+        }
+    }
+
+    private static func twoLines(_ key: String) -> String {
+        let groups = key.split(separator: "-")
+        return groups.prefix(3).joined(separator: "-") + "\n" + groups.dropFirst(3).joined(separator: "-")
+    }
+
+    private func save() {
+        guard let key, let address else { return }
+        working = true
+        error = nil
+        Task {
+            do {
+                // A cancelled share sheet leaves this stage as it is.
+                try await BackupView.exportAndShare(model: model, accountId: accountId, key: key, address: address) {
+                    withAnimation(.smooth) { stage = .saved }
+                }
+            } catch {
+                self.error = error.localizedDescription
+            }
+            working = false
+        }
+    }
+}
+
 /// Last step, over the new profile's chats: its invite QR and Invite Someone. Closing it asks for notifications.
 struct WelcomeDoneView: View {
     let client: any CoreClient
@@ -238,14 +407,14 @@ struct WelcomeDoneView: View {
     @State private var invite: String?
 
     var body: some View {
-        VStack(spacing: 12) {
-            WelcomeProgress(step: 3)
+        WelcomeStep {
+            WelcomeProgress(step: 4)
+        } content: {
             Image(decorative: "OnboardingMinaironWave")
                 .resizable()
                 .scaledToFit()
                 .frame(height: 132)
                 .accessibilityHidden(true)
-                .padding(.top, 16)
             Text("Your profile is ready")
                 .font(DiguesTypography.onboardingTitle)
             Text("Send an invite to anyone you want to chat with.")
@@ -267,25 +436,17 @@ struct WelcomeDoneView: View {
             }
             .frame(width: 180, height: 180)
             .padding(.top, 4)
-            Text("Your profile lives only on this device. Link another device or export a backup in Settings to keep it safe.")
-                .font(DiguesTypography.listSectionFooter)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .padding(.top, 8)
-            Spacer()
-            VStack(spacing: 8) {
-                ShareLink(item: InviteLink.message(invite ?? "")) { Text("Share My Link") }
-                    .buttonStyle(.primary)
-                    .disabled(invite == nil)
-                Button {
-                    withAnimation(.smooth) { model.finishWelcome() }
-                } label: {
-                    Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
-                        .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-                }
+        } buttons: {
+            ShareLink(item: InviteLink.message(invite ?? "")) { Text("Share My Link") }
+                .buttonStyle(.primary)
+                .disabled(invite == nil)
+            Button {
+                withAnimation(.smooth) { model.finishWelcome() }
+            } label: {
+                Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
             }
         }
-        .welcomeStep()
         .background(Color(.systemBackground))
         .task {
             // A failed read leaves a blank card; Settings shows the QR again.
@@ -294,20 +455,20 @@ struct WelcomeDoneView: View {
     }
 }
 
-/// Three segments at the top of each step after the welcome.
+/// Four segments at the top of each step after the welcome.
 private struct WelcomeProgress: View {
     let step: Int
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(1...3, id: \.self) { index in
+            ForEach(1...4, id: \.self) { index in
                 Capsule().fill(index <= step ? theme.accent : Color(.systemFill)).frame(height: 4)
             }
         }
         .padding(.top, 8)
         .accessibilityElement()
-        .accessibilityLabel("Step \(step) of 3")
+        .accessibilityLabel("Step \(step) of 4")
     }
 }
 
@@ -392,11 +553,27 @@ private struct WelcomeSecondaryLink<Destination: View>: View {
     }
 }
 
-extension View {
-    fileprivate func welcomeStep() -> some View {
-        frame(maxWidth: 500)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
-            .padding(.bottom, 8)
+/// One step: `top` pinned up, `buttons` pinned down within thumb reach, `content` centred in the space between.
+/// The spacers shrink first on small screens.
+private struct WelcomeStep<Top: View, Content: View, Buttons: View>: View {
+    var centred = true
+    var buttonSpacing: CGFloat = 8
+    @ViewBuilder var top: Top
+    @ViewBuilder var content: Content
+    @ViewBuilder var buttons: Buttons
+
+    var body: some View {
+        VStack(spacing: 12) {
+            top
+            if centred { Spacer(minLength: 0) }
+            VStack(spacing: 12) { content }
+                .padding(.top, centred ? 0 : 24)
+            Spacer(minLength: 0)
+            VStack(spacing: buttonSpacing) { buttons }
+        }
+        .frame(maxWidth: 500)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 8)
     }
 }

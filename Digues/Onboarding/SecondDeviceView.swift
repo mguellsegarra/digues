@@ -13,6 +13,7 @@ struct SecondDeviceView: View {
     @State private var pendingBackupFile: URL?
     @State private var backupPassphrase = ""
     @State private var askingPassphrase = false
+    @State private var wrongKey = false
     @State private var working = false
     @State private var error: String?
     @FocusState private var codeFocused: Bool
@@ -91,21 +92,27 @@ struct SecondDeviceView: View {
                 error = failure.localizedDescription
             }
         }
-        .alert("Backup Passphrase", isPresented: $askingPassphrase) {
-            SecureField("Passphrase", text: $backupPassphrase)
+        .alert("Recovery Key", isPresented: $askingPassphrase) {
+            TextField("Recovery key", text: $backupPassphrase)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.characters)
             Button("Restore") {
                 if let file = pendingBackupFile {
-                    let secret = backupPassphrase
+                    // Backups from before recovery keys used a free-form passphrase; pass that through as typed.
+                    let secret = RecoveryKey.parse(backupPassphrase) ?? backupPassphrase
                     backupPassphrase = ""
                     Task { await runBackupImport(file: file, passphrase: secret) }
                 }
             }
             Button("Cancel", role: .cancel) {
                 backupPassphrase = ""
+                wrongKey = false
                 clearPendingBackup()
             }
         } message: {
-            Text("Enter the passphrase used to encrypt this backup file.")
+            wrongKey
+                ? Text("Wrong recovery key. Check it and try again.")
+                : Text("Enter the recovery key or passphrase for this backup.")
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Existing Profile")
@@ -174,13 +181,15 @@ struct SecondDeviceView: View {
             } else {
                 try await model.importBackup(from: file.path, passphrase: passphrase)
             }
+            wrongKey = false
             clearPendingBackup()
         } catch {
             let message = error.localizedDescription
-            if passphrase == nil,
-                message.localizedCaseInsensitiveContains("passphrase")
-                    || message.localizedCaseInsensitiveContains("decrypt")
+            if message.localizedCaseInsensitiveContains("passphrase")
+                || message.localizedCaseInsensitiveContains("decrypt")
             {
+                // The file stays for another try; a second wrong key says so instead of core's text.
+                wrongKey = passphrase != nil
                 askingPassphrase = true
             } else {
                 self.error = message

@@ -242,6 +242,9 @@ final class AppModel {
         if try await !client.isConfigured(accountId: accountId) {
             let secret = passphrase?.isEmpty == true ? nil : passphrase
             _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
+            #if os(iOS)
+                await RecoveryKey.adopt(secret, client: client, accountId: accountId)
+            #endif
         }
         try await client.selectAccount(accountId: accountId)
         AccountsLocation.rememberConfiguredProfile()
@@ -455,6 +458,9 @@ final class AppModel {
         let accountId = try await add(in: client) { accountId in
             _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
         }
+        #if os(iOS)
+            await RecoveryKey.adopt(secret, client: client, accountId: accountId)
+        #endif
         await show(accountId, client: client)
     }
 

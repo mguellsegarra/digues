@@ -47,7 +47,7 @@ struct RootView: View {
                     .id(accountId)  // another profile gets its own tabs and stores
                     .overlay {
                         if model.showsWelcome, let client = model.client {
-                            WelcomeDoneView(client: client, accountId: accountId).transition(.move(edge: .bottom))
+                            WelcomeFinishView(client: client, accountId: accountId).transition(.move(edge: .bottom))
                         }
                     }
             }
