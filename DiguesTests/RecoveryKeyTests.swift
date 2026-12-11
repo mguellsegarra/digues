@@ -1,3 +1,4 @@
+import Chatmail
 import Foundation
 import Testing
 
@@ -55,5 +56,27 @@ struct RecoveryKeyTests {
         RecoveryKey.forget("anna@example.org", service: service, in: defaults)
         #expect(RecoveryKey.lastBackup(for: "anna@example.org", in: defaults) == nil)
         #expect(RecoveryKey.adopt("K7QD-2M4X-ABCD-EFGH-IJKL-MNOP", for: "anna@example.org", service: service))
+    }
+
+    @Test(arguments: [([1, 2], true), ([1], false)])
+    func aKeyStaysWhileAnotherProfileHasTheAddress(accounts: [Int], inUse: Bool) async {
+        #expect(await RecoveryKey.inUse("Anna@example.org", client: Accounts(ids: accounts)) == inUse)
+    }
+}
+
+/// Account 2 is anna@example.org; every other account is someone else.
+private struct Accounts: CoreClient {
+    let ids: [Int]
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type)
+        async throws -> R
+    {
+        let json =
+            method == "get_all_account_ids"
+            ? "[" + ids.map(String.init).joined(separator: ",") + "]"
+            : """
+            {"id":1,"displayName":"","address":"\((params[0] as? Int) == 2 ? "anna" : "bob")@example.org","color":"#000000"}
+            """
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
     }
 }

@@ -73,6 +73,15 @@ nonisolated enum RecoveryKey {
         return save(passphrase, for: profile, service: service)
     }
 
+    /// Whether a profile left on this device has this address. Unknown counts as yes: the key stays.
+    static func inUse(_ profile: String, client: any CoreClient) async -> Bool {
+        guard let ids = try? await client.getAllAccountIds() else { return true }
+        for id in ids {
+            if await self.profile(client, accountId: id)?.lowercased() == profile.lowercased() { return true }
+        }
+        return false
+    }
+
     /// Drops the profile's key and backup date once the profile is deleted, so a later restore of it can adopt its key.
     static func forget(_ profile: String, service: String = keychainService, in defaults: UserDefaults = .standard) {
         remove(for: profile, service: service)

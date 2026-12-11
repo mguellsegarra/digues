@@ -55,7 +55,7 @@ final class AppModel {
     @ObservationIgnored var notificationQueue: Task<Void, Never>?
     /// The Add Profile sheet of the iPhone, shown over whatever is open.
     var addProfile: AddProfileRequest?
-    /// The iPhone's last onboarding step, over the new profile's chats; the notification prompt waits until it closes.
+    /// The last onboarding step, over the new profile's chats; the notification prompt waits until it closes.
     var showsWelcome = false
     /// Link that arrived before a profile was on screen (starting or onboarding).
     var queuedLink: DeepLink?
@@ -242,9 +242,7 @@ final class AppModel {
         if try await !client.isConfigured(accountId: accountId) {
             let secret = passphrase?.isEmpty == true ? nil : passphrase
             _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
-            #if os(iOS)
-                await RecoveryKey.adopt(secret, client: client, accountId: accountId)
-            #endif
+            await RecoveryKey.adopt(secret, client: client, accountId: accountId)
         }
         try await client.selectAccount(accountId: accountId)
         AccountsLocation.rememberConfiguredProfile()
@@ -458,9 +456,7 @@ final class AppModel {
         let accountId = try await add(in: client) { accountId in
             _ = try await client.request("import_backup", [accountId, filePath, secret], as: CoreNull.self)
         }
-        #if os(iOS)
-            await RecoveryKey.adopt(secret, client: client, accountId: accountId)
-        #endif
+        await RecoveryKey.adopt(secret, client: client, accountId: accountId)
         await show(accountId, client: client)
     }
 
@@ -509,7 +505,10 @@ final class AppModel {
         ChatListStore.forget(accountId: accountId, in: defaults)
         await ChatStore.forgetDrafts(accountId: accountId, in: defaults)
         LinkPreviewStore.forget(accountId: accountId, in: defaults)
-        if let backupProfile { RecoveryKey.forget(backupProfile, in: defaults) }
+        // A duplicate of another profile on this device, restored from a backup, takes no key with it.
+        if let backupProfile, await !RecoveryKey.inUse(backupProfile, client: client) {
+            RecoveryKey.forget(backupProfile, in: defaults)
+        }
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }
         await profiles.reload().value
