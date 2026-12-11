@@ -697,7 +697,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         window.beginSheet(sheet) { [weak self, weak buffer] result in
             guard let self, cameraSheet === sheet else { return }
             cameraSheet = nil
-            if result == .OK, buffer != nil, self.buffer === buffer, let source = sheet.source { stage([source], mode: .media) }
+            guard result == .OK, buffer != nil, self.buffer === buffer, let source = sheet.source else { return }
+            // The ending sheet still counts as attached here, which `canStage` refuses; stage on the next turn.
+            Task { @MainActor [weak self] in self?.stage([source], mode: .media) }
         }
     }
 
@@ -712,7 +714,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         panel.canChooseDirectories = false
         if mode == .media { panel.allowedContentTypes = [.image, .movie] }
         panel.beginSheetModal(for: window) { [weak self] result in
-            if result == .OK { self?.stage(panel.urls.map(ChatAttachmentSource.file), mode: mode) }
+            guard result == .OK else { return }
+            Task { @MainActor [weak self] in self?.stage(panel.urls.map(ChatAttachmentSource.file), mode: mode) }
         }
     }
 
