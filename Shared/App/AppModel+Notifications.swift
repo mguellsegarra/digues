@@ -79,7 +79,9 @@ extension AppModel {
         guard let client else { return }
         do {
             let chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
-            if chat.isMuted { return }
+            guard try await MessageNotification.notifies(chat, accountId: accountId, msgId: msgId, client: client) else {
+                return
+            }
             let info = try await client.request(
                 "get_message_notification_info", [accountId, msgId],
                 as: MessageNotificationInfo.self)

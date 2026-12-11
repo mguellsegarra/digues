@@ -1,7 +1,10 @@
+import Chatmail
 import SwiftUI
 
-/// Settings → Privacy and Security.
+/// Settings → Privacy and Security. Read receipts and blocked contacts belong to the active profile.
 struct PrivacySettingsView: View {
+    let client: RPCClient
+    let accountId: Int
     /// Received previews (off by default) and sent ones (on, like Parla); the chats and the composer read the same keys.
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
@@ -20,6 +23,16 @@ struct PrivacySettingsView: View {
 
     var body: some View {
         List {
+            Section {
+                TabNavigationLink {
+                    BlockedContactsView(client: client, accountId: accountId)
+                } label: {
+                    Text("Blocked Contacts").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                }
+                ProfileConfigToggle(client: client, accountId: accountId, key: PrivacyPreferences.readReceiptsConfigKey) {
+                    SettingsRowText("Read Receipts", detail: "Show others when you read messages, and see when they read yours")
+                }
+            }
             Section {
                 Toggle(isOn: $hidesInAppSwitcher) {
                     SettingsRowText("Hide in App Switcher", detail: "Blurs your chats when you leave Digues")

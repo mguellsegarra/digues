@@ -72,6 +72,9 @@ enum PushFetch {
         let read = await MessageNotification.readElsewhere(
             center.deliveredNotifications().map(\.request), client: session.client)
         if !read.isEmpty { center.removeDeliveredNotifications(withIdentifiers: read) }
+        if NotificationPreferences.showsBadge(), let count = await badgeCount(session.client) {
+            try? await center.setBadgeCount(count)
+        }
         let preview = NotificationPreferences.showsPreview()
         let banners = await MessageNotification.banners(
             for: messages, client: session.client, preview: preview, sound: NotificationPreferences.playsSound())
@@ -95,6 +98,19 @@ enum PushFetch {
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }
         return newest.content
+    }
+
+    /// Fresh messages in every profile, as the app's tabs count them; nil when a read fails, so the badge keeps its number.
+    private static func badgeCount(_ client: any CoreClient) async -> Int? {
+        do {
+            var count = 0
+            for id in try await client.getAllAccountIds() {
+                count += try await client.request("get_fresh_msgs", [id], as: [Int].self).count
+            }
+            return count
+        } catch {
+            return nil
+        }
     }
 
     /// The profiles in the shared container, as the share extension opens them. Never creates a store.

@@ -1,0 +1,137 @@
+import Chatmail
+import SwiftUI
+import UserNotifications
+
+/// Settings → Notifications: how Digues alerts you, and who can ring you. Mentions and calls belong to the active profile.
+struct NotificationSettingsView: View {
+    let client: RPCClient
+    let accountId: Int
+    @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var enabled = true
+    @AppStorage(NotificationPreferences.showPreviewKey, store: NotificationPreferences.store) private var showsPreview = true
+    @AppStorage(NotificationPreferences.playSoundKey, store: NotificationPreferences.store) private var playsSound = true
+    @AppStorage(NotificationPreferences.showBadgeKey, store: NotificationPreferences.store) private var showsBadge = true
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var deniedInSystem: Bool
+    /// Core's `who_can_call_me`: 0 everybody, 1 contacts, 2 nobody. nil until read.
+    @State private var whoCanCall: Int?
+
+    init(client: RPCClient, accountId: Int, deniedInSystem: Bool) {
+        self.client = client
+        self.accountId = accountId
+        _deniedInSystem = State(initialValue: deniedInSystem)
+    }
+
+    var body: some View {
+        List {
+            if deniedInSystem {
+                Section {
+                    Button(action: openSystemSettings) {
+                        SettingsRowText(
+                            "Notifications Are Off", detail: "Allow them in iOS Settings to get alerts for new messages",
+                            titleColor: theme.list.destructive)
+                    }
+                }
+            }
+            Section {
+                Toggle(isOn: $enabled.animation()) {
+                    Text("Show Notifications").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                }
+                .tint(theme.list.switchOn)
+            }
+            Section {
+                Toggle(isOn: $showsPreview) {
+                    SettingsRowText("Show Preview", detail: "Sender and message text")
+                }
+                .disabled(!enabled)
+                Toggle(isOn: $playsSound) {
+                    Text("Sound").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                }
+                .disabled(!enabled)
+                Toggle(isOn: $showsBadge) {
+                    SettingsRowText("Badge", detail: "Unread count on the app icon")
+                }
+                .disabled(!enabled)
+            } header: {
+                Text("Messages")
+            }
+            .tint(theme.list.switchOn)
+            Section {
+                ProfileConfigToggle(client: client, accountId: accountId, key: "ui.mute_mentions_if_muted", inverted: true) {
+                    SettingsRowText("Replies in Muted Groups", detail: "Notify when someone replies to you")
+                }
+                .disabled(!enabled)
+            } header: {
+                Text("Groups")
+            }
+            Section {
+                Picker(selection: Binding(get: { whoCanCall ?? 1 }, set: saveWhoCanCall)) {
+                    Text("Everybody").tag(0)
+                    Text("My Contacts").tag(1)
+                    Text("Nobody").tag(2)
+                } label: {
+                    Text("Who Can Call Me").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                }
+                .disabled(whoCanCall == nil)
+            } header: {
+                Text("Calls")
+            } footer: {
+                Text("Everybody includes people whose chat you haven't accepted yet")
+            }
+            Section {
+                Button(action: openSystemSettings) {
+                    HStack {
+                        Text("iOS Notification Settings").font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.list.primaryText)
+                        Spacer()
+                        Image(systemName: "arrow.up.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } footer: {
+                Text("Banners, Lock Screen and Focus are set in iOS Settings")
+            }
+        }
+        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(theme.list.blocksBackground)
+        .navigationTitle("Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: accountId) { await loadWhoCanCall() }
+        // Read again on coming back from iOS Settings.
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            deniedInSystem = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        }
+    }
+
+    private func loadWhoCanCall() async {
+        do {
+            let value = try await client.getConfig(accountId: accountId, key: "who_can_call_me")
+            guard !Task.isCancelled else { return }
+            whoCanCall = Int(value ?? "") ?? 1
+        } catch {
+            // The picker keeps what it showed, disabled before the first read: there is nothing true to show.
+        }
+    }
+
+    private func saveWhoCanCall(_ value: Int) {
+        whoCanCall = value
+        model.run(
+            LinkPrompt.Action(title: "") { [client, accountId] in
+                do {
+                    try await client.setConfig(accountId: accountId, key: "who_can_call_me", value: String(value))
+                } catch {
+                    await loadWhoCanCall()
+                    throw error
+                }
+            })
+    }
+
+    private func openSystemSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
+    }
+}

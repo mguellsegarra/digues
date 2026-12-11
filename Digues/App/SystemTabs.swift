@@ -1,5 +1,6 @@
 import Chatmail
 import SwiftUI
+import UserNotifications
 
 struct SystemTabs: UIViewControllerRepresentable {
     let session: CoreSession
@@ -12,6 +13,8 @@ struct SystemTabs: UIViewControllerRepresentable {
     let otherProfilesUnread: Int
     @Environment(AppModel.self) private var model
     @Environment(AppearanceStore.self) private var appearance
+    @AppStorage(NotificationPreferences.showBadgeKey, store: NotificationPreferences.store) private var showsBadge = true
+    @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
 
     func makeUIViewController(context: Context) -> TabNavigationController {
         let people = tab(
@@ -35,6 +38,12 @@ struct SystemTabs: UIViewControllerRepresentable {
         tabs.showUnreadCount(
             unread, otherProfiles: otherProfilesUnread, background: UIColor(theme.chrome.tabBadgeBackground),
             text: UIColor(theme.chrome.tabBadgeText))
+        // Off with notifications too: the extension, which keeps it current in the background, then fetches nothing.
+        let badge = notificationsOn && showsBadge ? unread + otherProfilesUnread : 0
+        if tabs.appBadge != badge {
+            tabs.appBadge = badge
+            UNUserNotificationCenter.current().setBadgeCount(badge, withCompletionHandler: nil)
+        }
     }
 
     private func tab(_ title: String, image: String, router: TabRouter, root: some View) -> UINavigationController {
@@ -47,6 +56,8 @@ struct SystemTabs: UIViewControllerRepresentable {
 /// The tab controller is the first screen in the stack. Its bar is clipped and moves with the list,
 /// including while an interactive pop is held or cancelled. Each tab supplies its own navigation items.
 final class TabNavigationController: UINavigationController, UINavigationControllerDelegate, UITabBarControllerDelegate {
+    /// The number last put on the app icon, so it is set only when it changes.
+    var appBadge: Int?
     let tabs = UITabBarController()
     private let root = UIViewController()
     private let contacts: UINavigationController

@@ -1,6 +1,7 @@
 import Chatmail
 import PhotosUI
 import SwiftUI
+import UserNotifications
 
 /// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar
 /// header, inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
@@ -28,6 +29,10 @@ struct SettingsView: View {
     @State private var removal: Profile?
     @State private var removalInICloud = false
     @State private var language = AppLanguage.selected()
+    @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
+    /// Read here, not in Notifications, so that screen's first frame already has its warning.
+    @State private var notificationsDenied = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // A negative top margin would do, but the list then drops the header row when pulled down.
@@ -195,6 +200,33 @@ struct SettingsView: View {
         }
         Section {
             TabNavigationLink {
+                NotificationSettingsView(client: client, accountId: accountId, deniedInSystem: notificationsDenied)
+            } label: {
+                SettingsRow(
+                    title: "Notifications", icon: "bell.badge.fill", color: .red,
+                    detail: notificationsOn && !notificationsDenied ? String(localized: "On") : String(localized: "Off"))
+            }
+            // Read again on coming back from iOS Settings.
+            .task(id: scenePhase) {
+                guard scenePhase == .active else { return }
+                notificationsDenied =
+                    await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+            }
+            TabNavigationLink {
+                PrivacySettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Privacy and Security", icon: "hand.raised.fill", color: .blue)
+            }
+            TabNavigationLink {
+                DataStorageView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Data and Storage", icon: "chart.pie.fill", color: .green)
+            }
+        } header: {
+            Text("Chats")
+        }
+        Section {
+            TabNavigationLink {
                 AppearanceSettingsView(profile: profile)
             } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
@@ -219,11 +251,6 @@ struct SettingsView: View {
             }
             .tint(theme.list.switchOn)
             TabNavigationLink {
-                PrivacySettingsView()
-            } label: {
-                SettingsRow(title: "Privacy and Security", icon: "hand.raised.fill", color: .blue)
-            }
-            TabNavigationLink {
                 PowerSavingView()
             } label: {
                 SettingsRow(title: "Power Saving", icon: "bolt.fill", color: .red, detail: powerSavingValue)
@@ -238,6 +265,11 @@ struct SettingsView: View {
             }
             // The choice is stored outside the app's observed state; read it again when the screen comes back.
             .onAppear { language = AppLanguage.selected() }
+            TabNavigationLink {
+                AdvancedSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
+            }
         } header: {
             Text("General")
         } footer: {
@@ -492,5 +524,55 @@ private struct ProfileTitle: View {
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 16)
+    }
+}
+
+/// A switch for one of the active profile's core settings ("1" or "0"). Disabled until read, so it never shows a guess;
+/// a failed save says why and shows what core kept.
+struct ProfileConfigToggle<Label: View>: View {
+    let client: RPCClient
+    let accountId: Int
+    let key: String
+    /// For a setting core stores the other way round, such as `ui.mute_mentions_if_muted`.
+    var inverted = false
+    @ViewBuilder let label: () -> Label
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @State private var isOn: Bool?
+
+    var body: some View {
+        Toggle(
+            isOn: Binding {
+                isOn ?? false
+            } set: {
+                save($0)
+            }, label: label
+        )
+        .tint(theme.list.switchOn)
+        .disabled(isOn == nil)
+        .task(id: accountId) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let value = try await client.getConfig(accountId: accountId, key: key)
+            guard !Task.isCancelled else { return }
+            isOn = (value == "1") != inverted
+        } catch {
+            // The switch keeps what it showed, disabled before the first read: there is nothing true to show.
+        }
+    }
+
+    private func save(_ on: Bool) {
+        isOn = on
+        model.run(
+            LinkPrompt.Action(title: "") { [client, accountId, key, inverted] in
+                do {
+                    try await client.setConfig(accountId: accountId, key: key, value: on != inverted ? "1" : "0")
+                } catch {
+                    await load()
+                    throw error
+                }
+            })
     }
 }

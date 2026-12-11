@@ -189,6 +189,17 @@ struct PushBanner {
 }
 
 extension MessageNotification {
+    /// A muted chat stays silent, except a group message quoting one of yours, unless the profile set
+    /// `ui.mute_mentions_if_muted`. The quote, not `parentId`: core points every message at the chat's latest one.
+    static func notifies(_ chat: ChatInfo, accountId: Int, msgId: Int, client: any CoreClient) async throws -> Bool {
+        guard chat.isMuted else { return true }
+        guard chat.chatType == "Group",
+            try await client.getConfig(accountId: accountId, key: "ui.mute_mentions_if_muted") != "1",
+            let quoted = try await client.getMessage(accountId: accountId, messageId: msgId).quote?.messageId
+        else { return false }
+        return try await client.getMessage(accountId: accountId, messageId: quoted).isOutgoing
+    }
+
     /// A fetch after days offline can bring hundreds; the chat list has the rest.
     static let pushLimit = 5
 
@@ -204,7 +215,9 @@ extension MessageNotification {
             guard banners.count < limit, !Task.isCancelled else { break }
             do {
                 let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
-                if chat.isMuted { continue }
+                guard
+                    try await notifies(chat, accountId: message.accountId, msgId: message.msgId, client: client)
+                else { continue }
                 let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
                 let content: UNMutableNotificationContent
                 let sender: String?

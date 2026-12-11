@@ -30,6 +30,8 @@ final class AppModel {
     /// Shared by the UI launch and a background refresh launch, so core opens once.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
+    /// Profiles whose proxy changed, reconnected by the next network start.
+    @ObservationIgnored private var reconnecting: Set<Int> = []
     /// Account being onboarded, kept so a retry resumes it instead of creating another profile.
     private var pendingAccountId: Int?
     /// Confirmation for an opened link or scanned QR (AppModel+Links), shown by RootView.
@@ -625,13 +627,25 @@ final class AppModel {
                         return
                     }
                 #endif
+                // Stopped here, inside the serialized start, so the restart never races a stop or an extension.
+                let ids = reconnecting
+                reconnecting = []
+                for id in ids { _ = try? await client.request("stop_io", [id], as: CoreNull.self) }
                 try? await client.startIOForAllAccounts()
                 if !showsWelcome { requestNotificationPermission() }
             } else {
+                // The next start connects through the new proxy anyway.
+                reconnecting = []
                 try? await client.stopIOForAllAccounts()
                 isIORunning = false
             }
         }
+    }
+
+    /// Reconnects one profile so a proxy change takes effect now; core reads the proxy only when it connects.
+    func reconnect(accountId: Int) {
+        reconnecting.insert(accountId)
+        reconcileIO()
     }
 
     /// Reuses the profile of an interrupted setup, so retries don't pile up empty profiles.

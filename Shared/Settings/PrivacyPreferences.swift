@@ -116,15 +116,15 @@ nonisolated enum NotificationPreferences {
     static let playSoundKey = "notificationsPlaySound"
     static let showBadgeKey = "notificationsShowBadge"
 
-    /// On iOS the app group's defaults, which the notification service extension reads too. No iOS screen sets these
-    /// yet, so nothing needs moving from the standard defaults.
-    static var store: UserDefaults {
+    /// On iOS the app group's defaults, which the notification service extension reads too.
+    /// One instance, so every `@AppStorage` reading it hears a change made through another. UserDefaults is thread-safe.
+    nonisolated(unsafe) static let store: UserDefaults = {
         #if os(iOS)
             UserDefaults(suiteName: "group.dev.ondori.Digues") ?? .standard
         #else
             .standard
         #endif
-    }
+    }()
 
     static func isEnabled(in defaults: UserDefaults = store) -> Bool {
         defaults.object(forKey: enabledKey) as? Bool ?? true
