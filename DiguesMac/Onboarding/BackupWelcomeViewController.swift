@@ -191,6 +191,10 @@ final class BackupWelcomeViewController: NSViewController {
                         model: self.model, accountId: self.accountId, key: key, address: address, to: url)
                     self.saving = false
                     self.show(.saved)
+                } catch is CancellationError {
+                    // Another save or a profile change got there first; nothing was written.
+                    self.saving = false
+                    self.update()
                 } catch {
                     self.saving = false
                     self.error.stringValue = error.localizedDescription
@@ -202,7 +206,12 @@ final class BackupWelcomeViewController: NSViewController {
 
     private func finish() {
         dismiss(nil)
-        model.finishWelcome()
+    }
+
+    // Any way the sheet closes ends the welcome, so it never comes back over another profile's chats.
+    override func viewDidDisappear() {
+        super.viewDidDisappear()
+        if model.showsWelcome { model.finishWelcome() }
     }
 
     private static func twoLines(_ key: String) -> String {

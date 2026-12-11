@@ -57,6 +57,8 @@ final class AppModel {
     var addProfile: AddProfileRequest?
     /// The last onboarding step, over the new profile's chats; the notification prompt waits until it closes.
     var showsWelcome = false
+    /// The profile the welcome belongs to, once created; the Mac shows its backup offer over that profile only.
+    private(set) var welcomeAccountId: Int?
     /// Link that arrived before a profile was on screen (starting or onboarding).
     var queuedLink: DeepLink?
     /// The last link being checked; tests await it.
@@ -201,12 +203,14 @@ final class AppModel {
         try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
+        if showsWelcome { welcomeAccountId = accountId }
         await show(accountId, client: client)
     }
 
     /// Closes the welcome over the chats and asks for notifications, which it held back.
     func finishWelcome() {
         showsWelcome = false
+        welcomeAccountId = nil
         requestNotificationPermission()
         handleQueuedLink()
     }

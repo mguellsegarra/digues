@@ -157,6 +157,8 @@ final class BackupSettingsViewController: NSViewController {
                     try await Self.saveBackup(model: model, accountId: id, key: key, address: address, to: url)
                     report(String(localized: "Backup saved"))
                     showLastBackup()
+                } catch is CancellationError {
+                    // Another save or a profile change got there first; nothing was written.
                 } catch {
                     report(error.localizedDescription)
                 }
@@ -178,7 +180,10 @@ final class BackupSettingsViewController: NSViewController {
     /// Saves the profile, locked with `key`, at `destination` and remembers when.
     static func saveBackup(model: AppModel, accountId id: Int, key: String, address: String, to destination: URL) async throws {
         let operation = BackupOperation.export(id)
-        guard runningExport == nil, operation.canStart(in: model.phase, settingUp: model.isSettingUp) else { return }
+        // Thrown, not returned: a skipped save must never read as "Backup saved".
+        guard runningExport == nil, operation.canStart(in: model.phase, settingUp: model.isSettingUp) else {
+            throw CancellationError()
+        }
         let job = Task {
             let directory = exportRoot.appending(path: UUID().uuidString)
             do {
