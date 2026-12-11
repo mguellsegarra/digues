@@ -587,6 +587,12 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         updateControls()
     }
 
+    /// Messages the user can see now: the window is key and the row is not under the header or composer.
+    var seenIds: Set<Int> {
+        guard store.isVisible, window != nil else { return [] }
+        return Set(rows(in: visibleHistory).flatMap { entries[$0].messageIds })
+    }
+
     private func visibleRows() -> Range<Int> {
         rows(in: scroll.documentVisibleRect)
     }
@@ -664,6 +670,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         }
         let visible = visibleRows()
         store.protectVisible(Set(visible.flatMap { entries[$0].messageIds }))
+        activityButtons.markSeen(seenIds)
         if atBottom && !store.hasNewer { arrivals.removeAll() }
         latestBox.isHidden = atBottom && !store.hasNewer
         let waiting = max(arrivals.count, store.hasNewer ? store.chat?.freshMessageCounter ?? 0 : 0)

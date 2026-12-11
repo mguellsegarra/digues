@@ -38,16 +38,22 @@ final class ActivityJumpButtons: NSView {
     private lazy var reaction = Button(
         "heart", title: String(localized: "Next reaction"), target: self, action: #selector(nextReaction))
     private var action: ((ChatActivity.Kind) -> Void)?
+    private var seen: ((Set<Int>) -> Void)?
     private var loop: ObservationLoop?
 
-    func bind(activity: ChatActivity, chat: ChatActivity.Chat, jump: @escaping (Int) -> Void) {
+    func bind(
+        activity: ChatActivity, chat: ChatActivity.Chat, visible: @escaping () -> Set<Int>, jump: @escaping (Int) -> Void
+    ) {
         addSubview(mention)
         addSubview(reaction)
         action = { kind in
             if let id = activity.take(kind, in: chat) { jump(id) }
         }
+        seen = { activity.remove($0, in: chat) }
         loop = ObservationLoop { [weak self] in
             guard let self else { return }
+            // A reaction or mention to a message already on screen never shows the button.
+            activity.remove(visible(), in: chat)
             mention.update(activity.ids(.mention, in: chat).count)
             reaction.update(activity.ids(.reaction, in: chat).count)
             needsLayout = true
@@ -68,6 +74,8 @@ final class ActivityJumpButtons: NSView {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
     }
+
+    func markSeen(_ ids: Set<Int>) { seen?(ids) }
 
     @objc private func nextMention() { action?(.mention) }
     @objc private func nextReaction() { action?(.reaction) }

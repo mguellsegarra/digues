@@ -34,6 +34,20 @@ final class ChatActivity {
         }
     }
 
+    /// Drops the targets the user has already seen on screen.
+    func remove(_ ids: Set<Int>, in chat: Chat) {
+        guard let old = targets[chat], !ids.isEmpty else { return }
+        var current = old
+        current.mentions.removeAll(where: ids.contains)
+        current.reactions.removeAll(where: ids.contains)
+        guard current.mentions != old.mentions || current.reactions != old.reactions else { return }
+        targets[chat] = current.mentions.isEmpty && current.reactions.isEmpty ? nil : current
+    }
+
+    func clear(_ chat: Chat) {
+        if targets[chat] != nil { targets[chat] = nil }
+    }
+
     func take(_ kind: Kind, in chat: Chat) -> Int? {
         guard let id = ids(kind, in: chat).first else { return nil }
         switch kind {

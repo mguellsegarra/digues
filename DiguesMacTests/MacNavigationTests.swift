@@ -52,6 +52,21 @@ struct MacNavigationTests {
         #expect(activity.take(.reaction, in: .init(account: 2, id: 5)) == nil)
     }
 
+    @Test func seenMessagesAndOpeningTheChatDropActivity() {
+        let activity = ChatActivity()
+        let chat = ChatActivity.Chat(account: 1, id: 5)
+        let other = ChatActivity.Chat(account: 2, id: 5)
+        activity.add([7, 8], kind: .reaction, in: chat)
+        activity.add([8, 9], kind: .mention, in: chat)
+        activity.add([7], kind: .reaction, in: other)
+        activity.remove([8], in: chat)
+        #expect(activity.ids(.reaction, in: chat) == [7])
+        #expect(activity.ids(.mention, in: chat) == [9])
+        activity.clear(chat)
+        #expect(activity.ids(.reaction, in: chat).isEmpty && activity.ids(.mention, in: chat).isEmpty)
+        #expect(activity.ids(.reaction, in: other) == [7])
+    }
+
     @Test func deletedMessagesKeepTheirProfileAndId() throws {
         struct Events: Decodable, Sendable { init(from decoder: Decoder) throws {} }
         let source = #"""

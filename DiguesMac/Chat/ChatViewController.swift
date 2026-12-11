@@ -230,7 +230,9 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             guard let self else { return }
             confirmDelete(history.selectedMessages)
         }
-        history.activityButtons.bind(activity: activity, chat: activityChat) { [weak history] in history?.jump(to: $0) }
+        history.activityButtons.bind(
+            activity: activity, chat: activityChat, visible: { [weak history] in history?.seenIds ?? [] },
+            jump: { [weak history] in history?.jump(to: $0) })
         pane.find = { [weak self] in self?.findInChat() }
         header.makeMenu = { [weak self] in self?.chatOptionsMenu() }
         confirmation.onDismiss = { [weak self] in
@@ -452,6 +454,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     override func viewDidAppear() {
         super.viewDidAppear()
         shown = true
+        activity.clear(activityChat)
         composer.bind()
         observeEvents()
         refreshMentions()
