@@ -348,6 +348,10 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
             kCGImageSourceThumbnailMaxPixelSize: 800,
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return await prepareAvatarJPEG(from: cg)
+    }
+
+    @concurrent static func prepareAvatarJPEG(from cg: CGImage) async -> URL? {
         let rep = NSBitmapImageRep(cgImage: cg)
         guard let jpeg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else { return nil }
         let dest = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")

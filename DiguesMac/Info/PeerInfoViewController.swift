@@ -10,6 +10,7 @@ final class PeerInfoViewController: NSViewController {
     private let store: PeerInfoStore
     private var eventToken: UUID?
     private var storeLoop: ObservationLoop?
+    private var avatarLoop: ObservationLoop?
     private var loadTask: Task<Void, Never>?
     private var mediaTasks: [Task<Void, Never>] = []
 
@@ -40,6 +41,11 @@ final class PeerInfoViewController: NSViewController {
 
     // Profile header
     private let avatarView = AvatarView()
+    /// A group's avatar and the button under it change its photo.
+    private let avatarButton = NSButton()
+    private let photoButton = NSButton()
+    private let photoBusy = NSView()
+    private let photoSpinner = NSProgressIndicator()
     private let nameLabel = NSTextField(wrappingLabelWithString: "")
     private let subtitleLabel = NSTextField(wrappingLabelWithString: "")
     private let actionsRow = NSStackView()
@@ -83,6 +89,7 @@ final class PeerInfoViewController: NSViewController {
     isolated deinit {
         if let eventToken { session.macEvents.unregister(eventToken) }
         storeLoop?.cancel()
+        avatarLoop?.cancel()
         loadTask?.cancel()
         for task in mediaTasks { task.cancel() }
     }
@@ -117,6 +124,7 @@ final class PeerInfoViewController: NSViewController {
 
         view = root
         storeLoop = ObservationLoop { [weak self] in self?.applyStore() }
+        avatarLoop = ObservationLoop { [weak self] in self?.applyAvatar() }
         reloadHeaderInfo()
     }
 
@@ -137,7 +145,7 @@ final class PeerInfoViewController: NSViewController {
         editButton.isBordered = false
         editButton.toolTip = String(localized: "Edit")
         editButton.target = self
-        editButton.action = #selector(editTapped)
+        editButton.action = #selector(editName)
         editButton.isHidden = true
 
         closeButton.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: String(localized: "Back"))
@@ -196,9 +204,42 @@ final class PeerInfoViewController: NSViewController {
         ])
 
         avatarView.translatesAutoresizingMaskIntoConstraints = false
+        photoBusy.wantsLayer = true
+        photoBusy.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.4).cgColor
+        photoBusy.isHidden = true
+        photoSpinner.style = .spinning
+        photoSpinner.controlSize = .small
+        photoSpinner.appearance = NSAppearance(named: .darkAqua)
+        avatarButton.title = ""
+        avatarButton.isBordered = false
+        avatarButton.isHidden = true
+        avatarButton.target = self
+        avatarButton.action = #selector(choosePhotoSource)
+        photoButton.isBordered = false
+        photoButton.font = MacTypography.body
+        photoButton.contentTintColor = .controlAccentColor
+        photoButton.isHidden = true
+        photoButton.target = self
+        photoButton.action = #selector(choosePhotoSource)
+        photoBusy.addSubview(photoSpinner)
+        for child in [photoBusy, avatarButton, photoSpinner] {
+            child.translatesAutoresizingMaskIntoConstraints = false
+        }
+        avatarView.addSubview(photoBusy)
+        avatarView.addSubview(avatarButton)
         NSLayoutConstraint.activate([
             avatarView.widthAnchor.constraint(equalToConstant: 96),
             avatarView.heightAnchor.constraint(equalToConstant: 96),
+            photoBusy.leadingAnchor.constraint(equalTo: avatarView.leadingAnchor),
+            photoBusy.trailingAnchor.constraint(equalTo: avatarView.trailingAnchor),
+            photoBusy.topAnchor.constraint(equalTo: avatarView.topAnchor),
+            photoBusy.bottomAnchor.constraint(equalTo: avatarView.bottomAnchor),
+            avatarButton.leadingAnchor.constraint(equalTo: avatarView.leadingAnchor),
+            avatarButton.trailingAnchor.constraint(equalTo: avatarView.trailingAnchor),
+            avatarButton.topAnchor.constraint(equalTo: avatarView.topAnchor),
+            avatarButton.bottomAnchor.constraint(equalTo: avatarView.bottomAnchor),
+            photoSpinner.centerXAnchor.constraint(equalTo: photoBusy.centerXAnchor),
+            photoSpinner.centerYAnchor.constraint(equalTo: photoBusy.centerYAnchor),
         ])
 
         nameLabel.font = MacTypography.welcomeTitle
@@ -264,7 +305,9 @@ final class PeerInfoViewController: NSViewController {
         paneStack.alignment = .leading
         paneStack.spacing = 0
 
-        for view in [avatarView, titleBlock, actionsRow, errorLabel, infoCard, tabsContainer, paneStack, management] as [NSView] {
+        for view in [avatarView, photoButton, titleBlock, actionsRow, errorLabel, infoCard, tabsContainer, paneStack, management]
+            as [NSView]
+        {
             contentStack.addArrangedSubview(view)
         }
         NSLayoutConstraint.activate([
@@ -276,6 +319,7 @@ final class PeerInfoViewController: NSViewController {
             tabsContainer.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
             paneStack.widthAnchor.constraint(equalTo: contentStack.widthAnchor),
         ])
+        contentStack.setCustomSpacing(10, after: photoButton)
     }
 
     // MARK: Data loading
@@ -331,8 +375,12 @@ final class PeerInfoViewController: NSViewController {
         let canEditSingle = chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat && peer != nil
         let canEditGroup = (isGroup || isChannel) && chat.canSend != false
         editButton.isHidden = !(canEditSingle || canEditGroup)
-
-        avatarView.show(chat)
+        avatarButton.isHidden = !canEditGroup
+        photoButton.isHidden = !canEditGroup
+        contentStack.setCustomSpacing(canEditGroup ? 6 : 16, after: avatarView)
+        // AvatarImages decodes synchronously, so the chat's photo is on screen once shown.
+        store.settlePhotoChange(path: chat.profileImage, loadedPath: chat.profileImage)
+        applyAvatar()
         nameLabel.stringValue = chat.name
         let sub = PeerStatus.subtitle(chat: chat, peer: peer) ?? ""
         subtitleLabel.stringValue = sub
@@ -887,58 +935,128 @@ final class PeerInfoViewController: NSViewController {
         }
     }
 
-    /// A group or channel also gets its photo here; a contact goes straight to its name.
-    @objc private func editTapped() {
-        guard let chat, isGroup || isChannel else { return editName() }
+    // MARK: Group photo
+
+    @objc private func choosePhotoSource(_ sender: NSView) {
+        guard let chat, store.photoChange == nil else { return }
         let menu = NSMenu()
-        let items = [
-            NSMenuItem(
-                title: isGroup ? String(localized: "Edit Group Name") : String(localized: "Edit Channel Name"),
-                action: #selector(editName), keyEquivalent: ""),
-            NSMenuItem(title: String(localized: "Set Photo…"), action: #selector(choosePhoto), keyEquivalent: ""),
-        ]
-        for item in items { menu.addItem(item) }
+        menu.addItem(NSMenuItem(title: String(localized: "Choose Photo…"), action: #selector(choosePhoto), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: String(localized: "Take Photo…"), action: #selector(takePhoto), keyEquivalent: ""))
         if chat.profileImage != nil {
-            menu.addItem(NSMenuItem(title: String(localized: "Remove"), action: #selector(removePhoto), keyEquivalent: ""))
+            menu.addItem(
+                NSMenuItem(title: String(localized: "Remove Photo"), action: #selector(confirmRemovePhoto), keyEquivalent: ""))
         }
         for item in menu.items { item.target = self }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: editButton.bounds.height + 4), in: editButton)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.isFlipped ? sender.bounds.height + 4 : -4), in: sender)
     }
 
     @objc private func choosePhoto() {
         guard let window = view.window else { return }
-        if let staged = Snapshot.stagedMedia { return setPhoto(from: staged) }
+        if let staged = Snapshot.stagedMedia { return cropPhoto(.file(staged)) }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
-            self?.setPhoto(from: url)
+            self?.cropPhoto(.file(url))
         }
     }
 
-    private func setPhoto(from url: URL) {
+    @objc private func takePhoto() {
+        guard let window = view.window else { return }
+        let sheet = ChatCameraSheet(photoOnly: true)
+        window.beginSheet(sheet) { [weak self] response in
+            guard response == .OK, let source = sheet.source else { return }
+            // The camera sheet is still attached here; the editor opens on the next turn.
+            Task { @MainActor [weak self] in self?.cropPhoto(source) }
+        }
+    }
+
+    private func cropPhoto(_ source: ChatAttachmentSource) {
         Task { [weak self] in
-            guard let temp = await ProfileSettingsViewController.prepareAvatarJPEG(from: url) else {
+            guard let image = await Self.photo(from: source) else {
                 self?.showError(String(localized: "Couldn't read that image."))
                 return
             }
-            defer { try? FileManager.default.removeItem(at: temp) }
-            await self?.setPhoto(temp.path)
+            guard let self, let window = self.view.window, window.attachedSheet == nil else { return }
+            let key = AppearanceSettings.chatKey(accountId: self.accountId, chatId: self.chatId)
+            let dark = self.view.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let editor = ChatImageEditor(
+                image: image, theme: AppearanceStore.shared.theme(isDark: dark, chat: key), accent: .controlAccentColor,
+                round: true)
+            guard await window.beginSheet(editor) == .OK, let edit = editor.result else { return }
+            guard let cropped = await Self.cropped(image, quarterTurns: edit.quarterTurns, crop: edit.crop),
+                let file = await ProfileSettingsViewController.prepareAvatarJPEG(from: cropped)
+            else {
+                self.showError(String(localized: "Couldn't read that image."))
+                return
+            }
+            await self.changePhoto(cropped, path: file.path)
+            await Self.remove(file)
         }
     }
 
-    @objc private func removePhoto() {
-        Task { [weak self] in await self?.setPhoto(nil) }
+    @objc private func confirmRemovePhoto() {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = String(localized: "Remove photo?")
+        alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            Task { [weak self] in await self?.changePhoto(nil, path: nil) }
+        }
     }
 
-    private func setPhoto(_ path: String?) async {
+    /// The header shows the change at once (`avatarLoop`); a failure brings the previous avatar back.
+    private func changePhoto(_ image: CGImage?, path: String?) async {
+        showError("")
         do {
-            try await store.setChatPhoto(path)
+            try await store.changePhoto(image, path: path)
             reloadHeaderInfo()
         } catch {
             showError(error.localizedDescription)
         }
     }
+
+    /// The new or kept avatar, dimmed under a spinner while core saves a change.
+    private func applyAvatar() {
+        guard let chat else { return }
+        let change = store.photoChange
+        avatarView.show(chat)
+        if let change { avatarView.showPicture(change.image) }
+        let saving = change.map { !$0.isSaved } ?? false
+        photoBusy.isHidden = !saving
+        if saving { photoSpinner.startAnimation(nil) } else { photoSpinner.stopAnimation(nil) }
+        let title =
+            (change.map { $0.image != nil } ?? (chat.profileImage != nil))
+            ? String(localized: "Change Photo") : String(localized: "Set Photo")
+        photoButton.title = title
+        avatarButton.setAccessibilityLabel(title)
+        avatarButton.isEnabled = change == nil
+        photoButton.isEnabled = change == nil
+    }
+
+    @concurrent private static func photo(from source: ChatAttachmentSource) async -> CGImage? {
+        let image: CGImageSource? =
+            switch source {
+            case .file(let url): CGImageSourceCreateWithURL(url as CFURL, nil)
+            case .image(let data, _): CGImageSourceCreateWithData(data as CFData, nil)
+            case .capturedMovie: nil
+            }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048,
+        ]
+        return image.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
+    }
+
+    @concurrent private static func cropped(_ image: CGImage, quarterTurns: Int, crop: CGRect) async -> CGImage? {
+        ChatAttachmentSource.edited(image, quarterTurns: quarterTurns, crop: crop)
+    }
+
+    @concurrent private static func remove(_ file: URL) async { try? FileManager.default.removeItem(at: file) }
 
     @objc private func editName() {
         guard let chat, let window = view.window else { return }

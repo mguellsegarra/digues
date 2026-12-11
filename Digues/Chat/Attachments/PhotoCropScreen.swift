@@ -2,9 +2,11 @@ import CoreImage
 import PhotoCrop
 import SwiftUI
 
+/// Crops a picture to send, or a group photo inside a circle (`round`, starting from a centred square).
 struct PhotoCropScreen: View {
     let image: UIImage
     let initial: MediaCropState
+    var round = false
     let finish: (UIImage, MediaCropState) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var surface: MediaCropView?
@@ -18,7 +20,7 @@ struct PhotoCropScreen: View {
             let side = geometry.size.width > geometry.size.height
             let layout = side ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             layout {
-                CropSurface(image: image, initial: initial, surface: $surface, changed: $changed)
+                CropSurface(image: image, initial: initial, round: round, surface: $surface, changed: $changed)
                 Button("Reset") { surface?.reset(animated: true) }
                     .font(.footnote.weight(.semibold)).opacity(changed ? 1 : 0).disabled(!changed)
                     .frame(width: side ? 61 : nil, height: side ? nil : 24)
@@ -29,11 +31,11 @@ struct PhotoCropScreen: View {
         }
         .background(Color(white: 0.05).ignoresSafeArea()).buttonStyle(.plain)
         .foregroundStyle(.white).preferredColorScheme(.dark).disabled(saving)
-        .onAppear { changed = !initial.isDefault }
-        .alert("Couldn't send", isPresented: $failed) {
+        .onAppear { changed = !round && !initial.isDefault }
+        .alert(round ? Text("Couldn't read that image.") : Text("Couldn't send"), isPresented: $failed) {
             Button("OK") {}
         } message: {
-            Text("The attachment could not be prepared. Try again.")
+            if !round { Text("The attachment could not be prepared. Try again.") }
         }
     }
 
@@ -62,28 +64,32 @@ struct PhotoCropScreen: View {
                 } label: {
                     icon("PhotoFlip")
                 }.accessibilityLabel("Flip")
-                Menu {
-                    if let surface {
-                        ForEach(Array(mediaCropAspectPresets.enumerated()), id: \.offset) { _, preset in
-                            Button(
-                                mediaCropPresetTitle(
-                                    preset, displayedSize: mediaCropDisplayedSize(surface.state),
-                                    strings: (String(localized: "Original"), String(localized: "Square")))
-                            ) {
-                                surface.setLockedAspectRatio(
-                                    mediaCropLockedRatio(for: preset, state: surface.state), animated: true)
-                            }
-                        }
-                    }
-                } label: {
-                    icon("PhotoAspectRatio")
-                }.accessibilityLabel("Aspect Ratio")
+                if !round { aspectMenu }
             }.glassEffect(.regular.interactive(), in: Capsule())
             Spacer()
             Button(action: commit) {
                 Image(systemName: "checkmark").frame(width: 44, height: 44)
             }.glassEffect(.regular.tint(.blue)).accessibilityLabel("Done")
         }
+    }
+
+    private var aspectMenu: some View {
+        Menu {
+            if let surface {
+                ForEach(Array(mediaCropAspectPresets.enumerated()), id: \.offset) { _, preset in
+                    Button(
+                        mediaCropPresetTitle(
+                            preset, displayedSize: mediaCropDisplayedSize(surface.state),
+                            strings: (String(localized: "Original"), String(localized: "Square")))
+                    ) {
+                        surface.setLockedAspectRatio(
+                            mediaCropLockedRatio(for: preset, state: surface.state), animated: true)
+                    }
+                }
+            }
+        } label: {
+            icon("PhotoAspectRatio")
+        }.accessibilityLabel("Aspect Ratio")
     }
 
     private func icon(_ name: String) -> some View {
@@ -94,7 +100,7 @@ struct PhotoCropScreen: View {
         guard let surface, !saving, !surface.isAnimating, !surface.isTracking else { return }
         surface.confirmImmediately()
         let state = surface.state
-        guard state != initial else { dismiss(); return }
+        guard round || state != initial else { dismiss(); return }
         saving = true
         Task {
             if let output = await Self.render(image, state: state) {
@@ -137,12 +143,14 @@ struct PhotoCropScreen: View {
 private struct CropSurface: UIViewRepresentable {
     let image: UIImage
     let initial: MediaCropState
+    let round: Bool
     @Binding var surface: MediaCropView?
     @Binding var changed: Bool
 
     func makeUIView(context: Context) -> CropContainer {
         let view = MediaCropView(image: image, state: initial, hasRotationWheel: true, hasPerspective: true)
-        view.stateUpdated = { changed = !$0.isDefault }
+        view.isRound = round
+        view.stateUpdated = { [initial] in changed = round ? $0 != initial : !$0.isDefault }
         Task { @MainActor in surface = view }
         return CropContainer(view)
     }

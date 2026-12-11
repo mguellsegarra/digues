@@ -339,7 +339,12 @@ struct SettingsView: View {
     }
 
     @concurrent static func writeAvatar(_ data: Data) async -> URL? {
-        guard let jpeg = UIImage(data: data)?.jpegData(compressionQuality: 0.9) else { return nil }
+        guard let image = UIImage(data: data) else { return nil }
+        return await writeAvatar(image)
+    }
+
+    @concurrent static func writeAvatar(_ image: UIImage) async -> URL? {
+        guard let jpeg = image.jpegData(compressionQuality: 0.9) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("selfavatar-\(UUID().uuidString).jpg")
         do { try jpeg.write(to: url, options: .completeFileProtection) } catch { return nil }
         return url

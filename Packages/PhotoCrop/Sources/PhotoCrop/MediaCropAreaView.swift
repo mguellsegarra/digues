@@ -212,6 +212,27 @@ final class MediaCropAreaView: UIView {
     private var controls: [MediaCropControlView] = []
     private let majorGridView = MediaCropGridView(mode: .major)
     private let minorGridView = MediaCropGridView(mode: .minor)
+    /// Stretched with the frame, so it follows every resize animation.
+    private let circleView = UIImageView(image: MediaCropAreaView.circleImage)
+
+    var showsCircle: Bool {
+        get { !self.circleView.isHidden }
+        set { self.circleView.isHidden = !newValue }
+    }
+
+    /// The corners outside a circle dimmed and its outline, for a round crop.
+    private static let circleImage = UIGraphicsImageRenderer(size: CGSize(width: 300.0, height: 300.0)).image { context in
+        let bounds = CGRect(x: 0.0, y: 0.0, width: 300.0, height: 300.0)
+        let corners = UIBezierPath(rect: bounds)
+        corners.append(UIBezierPath(ovalIn: bounds))
+        corners.usesEvenOddFillRule = true
+        UIColor(white: 0.0, alpha: 0.45).setFill()
+        corners.fill()
+        let outline = UIBezierPath(ovalIn: bounds.insetBy(dx: 0.5, dy: 0.5))
+        outline.lineWidth = 1.0
+        UIColor(white: 1.0, alpha: 0.6).setStroke()
+        outline.stroke()
+    }
 
     private(set) var isTracking = false
     private(set) var gridMode: GridMode = .none
@@ -243,6 +264,9 @@ final class MediaCropAreaView: UIView {
 
         super.init(frame: frame)
 
+        self.circleView.isHidden = true
+        self.circleView.isUserInteractionEnabled = false
+        self.addSubview(self.circleView)
         self.addSubview(self.cornersView)
         for handle in [MediaCropHandle.top, .left, .bottom, .right] {
             if let view = self.midEdgeHandleViews[handle] {
@@ -331,6 +355,7 @@ final class MediaCropAreaView: UIView {
 
     func update(size: CGSize, transition: ContainedViewLayoutTransition) {
         let bounds = CGRect(origin: .zero, size: size)
+        transition.updateFrame(view: self.circleView, frame: bounds)
         transition.updateFrame(view: self.cornersView, frame: bounds.insetBy(dx: -mediaCropHandleThickness, dy: -mediaCropHandleThickness))
 
         let thickness = mediaCropHandleThickness

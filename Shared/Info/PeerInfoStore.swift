@@ -1,4 +1,5 @@
 import Chatmail
+import CoreGraphics
 import Foundation
 
 /// Shared-media panes, in display order. Empty panes are hidden.
@@ -174,6 +175,33 @@ final class PeerInfoStore {
     func setChatPhoto(_ path: String?) async throws {
         _ = try await client.request("set_chat_profile_image", [accountId, chatId, path], as: CoreNull.self)
         reload()
+    }
+
+    /// A group photo change the header shows at once: the new picture (nil: initials), dimmed while core saves it.
+    struct PhotoChange {
+        let image: CGImage?
+        var isSaved = false
+    }
+
+    private(set) var photoChange: PhotoChange?
+
+    /// Shows `image` until core answers; a failure drops it so the previous avatar comes back, and rethrows.
+    func changePhoto(_ image: CGImage?, path: String?) async throws {
+        photoChange = PhotoChange(image: image)
+        do {
+            try await setChatPhoto(path)
+            photoChange?.isSaved = true
+        } catch {
+            photoChange = nil
+            throw error
+        }
+    }
+
+    /// A saved change gives way once the header shows core's photo (`loadedPath`) for the chat's current `path`, so
+    /// it never flashes the old one. Call it with chat info read after the change was saved.
+    func settlePhotoChange(path: String?, loadedPath: String?) {
+        guard let change = photoChange, change.isSaved else { return }
+        if change.image == nil ? path == nil : path != nil && loadedPath == path { photoChange = nil }
     }
 
     func renameContact(_ contactId: Int, to name: String) async throws {

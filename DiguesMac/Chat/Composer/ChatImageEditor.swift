@@ -1,13 +1,14 @@
 import AppKit
 
-/// Turns and crops one staged picture before it is sent. `result` holds the edit once Done closes the sheet.
+/// Turns and crops one staged picture before it is sent, or a group photo inside a circle (`round`). `result` holds
+/// the edit once Done closes the sheet.
 @MainActor
 final class ChatImageEditor: NSWindow {
     private let canvas: CropCanvas
     private(set) var result: (quarterTurns: Int, crop: CGRect)?
 
-    init(image: CGImage, theme: DiguesTheme, accent: NSColor) {
-        canvas = CropCanvas(image: image, accent: accent)
+    init(image: CGImage, theme: DiguesTheme, accent: NSColor, round: Bool = false) {
+        canvas = CropCanvas(image: image, accent: accent, round: round)
         super.init(
             contentRect: CGRect(x: 0, y: 0, width: 560, height: 520), styleMask: [.titled, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -64,13 +65,36 @@ final class ChatImageEditor: NSWindow {
     }
 }
 
+/// Unit crop rects that stay square in pixels on a picture `aspect` (width / height) wide.
+enum SquareCrop {
+    /// The largest centred square.
+    nonisolated static func centered(aspect: CGFloat) -> CGRect {
+        aspect >= 1
+            ? CGRect(x: (1 - 1 / aspect) / 2, y: 0, width: 1 / aspect, height: 1)
+            : CGRect(x: 0, y: (1 - aspect) / 2, width: 1, height: aspect)
+    }
+
+    /// The square from `anchor` toward `point`, as large as the farther axis and clamped to the picture.
+    nonisolated static func resized(anchor: CGPoint, to point: CGPoint, aspect: CGFloat) -> CGRect {
+        // x scaled by `aspect` makes both axes the same pixel unit.
+        let dx = (point.x - anchor.x) * aspect, dy = point.y - anchor.y
+        let roomX = dx >= 0 ? (1 - anchor.x) * aspect : anchor.x * aspect
+        let roomY = dy >= 0 ? 1 - anchor.y : anchor.y
+        let side = min(max(abs(dx), abs(dy)), roomX, roomY)
+        return CGRect(
+            x: dx >= 0 ? anchor.x : anchor.x - side / aspect, y: dy >= 0 ? anchor.y : anchor.y - side, width: side / aspect,
+            height: side)
+    }
+}
+
 /// The picture fitted in the view, the area outside the crop dimmed. Dragging a corner resizes the crop, dragging inside
-/// moves it, dragging outside draws a new one.
+/// moves it, dragging outside draws a new one. A round crop stays square and dims outside its circle.
 @MainActor
 private final class CropCanvas: NSView {
     private let original: CGImage
     private var shown: NSImage
     private let accent: NSColor
+    private let round: Bool
     private(set) var turns = 0
     /// Unit rect from the top left of the turned picture.
     private(set) var crop = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -80,11 +104,13 @@ private final class CropCanvas: NSView {
     private static let minimum: CGFloat = 0.05
     override var isFlipped: Bool { true }
 
-    init(image: CGImage, accent: NSColor) {
+    init(image: CGImage, accent: NSColor, round: Bool) {
         original = image
         shown = NSImage(cgImage: image, size: .zero)
         self.accent = accent
+        self.round = round
         super.init(frame: .zero)
+        if round { crop = SquareCrop.centered(aspect: aspect) }
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityLabel(String(localized: "Photo"))
@@ -101,8 +127,14 @@ private final class CropCanvas: NSView {
 
     func reset() {
         turns = 0
-        crop = Self.full
         showTurned()
+        crop = round ? SquareCrop.centered(aspect: aspect) : Self.full
+    }
+
+    /// The turned picture's width / height.
+    private var aspect: CGFloat {
+        let size = shown.size
+        return size.height > 0 ? size.width / size.height : 1
     }
 
     private func showTurned() {
@@ -133,11 +165,11 @@ private final class CropCanvas: NSView {
         let image = imageFrame, cut = cropFrame
         shown.draw(in: image, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         let dim = NSBezierPath(rect: image)
-        dim.append(NSBezierPath(rect: cut))
+        dim.append(round ? NSBezierPath(ovalIn: cut) : NSBezierPath(rect: cut))
         dim.windingRule = .evenOdd
         NSColor.black.withAlphaComponent(0.5).setFill()
         dim.fill()
-        let border = NSBezierPath(rect: cut.insetBy(dx: 1, dy: 1))
+        let border = round ? NSBezierPath(ovalIn: cut.insetBy(dx: 1, dy: 1)) : NSBezierPath(rect: cut.insetBy(dx: 1, dy: 1))
         border.lineWidth = 2
         NSColor.white.setStroke()
         border.stroke()
@@ -180,9 +212,12 @@ private final class CropCanvas: NSView {
         let point = unit(event)
         switch drag {
         case .resize(let anchor):
-            let next = CGRect(
-                x: min(anchor.x, point.x), y: min(anchor.y, point.y), width: abs(point.x - anchor.x),
-                height: abs(point.y - anchor.y))
+            let next =
+                round
+                ? SquareCrop.resized(anchor: anchor, to: point, aspect: aspect)
+                : CGRect(
+                    x: min(anchor.x, point.x), y: min(anchor.y, point.y), width: abs(point.x - anchor.x),
+                    height: abs(point.y - anchor.y))
             guard next.width >= Self.minimum, next.height >= Self.minimum else { return }
             crop = next
         case .move(let start, let from):

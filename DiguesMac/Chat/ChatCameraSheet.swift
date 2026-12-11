@@ -25,10 +25,12 @@ final class ChatCameraSheet: NSPanel {
     private var recording = false
     private(set) var source: ChatAttachmentSource?
 
-    init() {
+    /// `photoOnly` hides the photo/video switch, for a group photo.
+    init(photoOnly: Bool = false) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 390), styleMask: [.titled], backing: .buffered, defer: false)
-        title = String(localized: "Take Photo or Video")
+        title = photoOnly ? String(localized: "Take Photo") : String(localized: "Take Photo or Video")
+        mode.isHidden = photoOnly
         let root = NSView(frame: NSRect(origin: .zero, size: frame.size))
         contentView = root
         let image = NSView()

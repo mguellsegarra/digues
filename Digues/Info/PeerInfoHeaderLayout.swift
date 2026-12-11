@@ -11,6 +11,8 @@ struct PeerInfoHeaderLayout {
     var titleHeight: CGFloat = 34
     var subtitleHeight: CGFloat = 20
     var actionHeight: CGFloat = 58
+    /// The "Set Photo" button between an editable group's avatar and its name; 0 without one.
+    var photoButtonHeight: CGFloat = 0
 
     static let avatarSize: CGFloat = 100
     static let expandOffset: CGFloat = -32
@@ -28,7 +30,7 @@ struct PeerInfoHeaderLayout {
     private func between(_ compact: CGFloat, _ expanded: CGFloat) -> CGFloat { compact + (expanded - compact) * expansion }
 
     private var compactTitleCenter: CGFloat {
-        statusBar + 22 + Self.avatarSize + 9 + (hasSubtitle ? 0 : 11) + titleHeight / 2
+        statusBar + 22 + Self.avatarSize + 9 + photoButtonHeight + (hasSubtitle ? 0 : 11) + titleHeight / 2
     }
 
     private var expandedTitleTop: CGFloat {
@@ -59,6 +61,9 @@ struct PeerInfoHeaderLayout {
     }
 
     var avatarScale: CGFloat { 1 - 0.45 * collapseFraction }
+    /// Centred in the gap under the avatar, scrolling with the list.
+    var photoButtonCenterY: CGFloat { statusBar + 22 + Self.avatarSize + 5 + photoButtonHeight / 2 - offset }
+
     var compactAvatarCenterY: CGFloat { statusBar + 22 + Self.avatarSize / 2 - offset + 17 * collapseFraction }
 
     var portraitFrame: CGRect {
@@ -78,7 +83,7 @@ struct PeerInfoHeaderLayout {
 
     /// The scroll view itself supplies the drag offset to all rows after this spacer.
     var buttonsTop: CGFloat {
-        between(statusBar + 221 + extraLabels, expandedHeight - buttonBand)
+        between(statusBar + 221 + extraLabels + photoButtonHeight, expandedHeight - buttonBand)
     }
 
     static func settledOffset(_ target: CGFloat) -> CGFloat {

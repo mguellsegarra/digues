@@ -1,4 +1,5 @@
 import Chatmail
+import PhotoCrop
 import PhotosUI
 import SwiftUI
 
@@ -22,8 +23,13 @@ struct PeerInfoScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var viewerMessage: ChatMessage?
     @State private var confirmation: Confirmation?
+    @State private var choosingPhoto = false
     @State private var pickingPhoto = false
     @State private var pickedPhoto: PhotosPickerItem?
+    @State private var takingPhoto = false
+    @State private var takenPhoto: UIImage?
+    @State private var confirmingPhotoRemoval = false
+    @State private var croppingPhoto: CropPhoto?
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -32,6 +38,11 @@ struct PeerInfoScreen: View {
     private enum Confirmation: Identifiable {
         case clear, block, leave
         var id: Self { self }
+    }
+
+    private struct CropPhoto: Identifiable {
+        let id = UUID()
+        let image: UIImage
     }
 
     /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
@@ -85,8 +96,11 @@ struct PeerInfoScreen: View {
                     expansion: 0, hasSubtitle: chat?.isSelfTalk == false,
                     titleHeight: ceil(DiguesTypography.peerInfoName.pointSize(for: typeSize) * 34 / 28),
                     subtitleHeight: ceil(DiguesTypography.peerInfoSubtitle.pointSize(for: typeSize) * 20 / 17),
-                    actionHeight: max(58, 45 + ceil(DiguesTypography.peerActionLabel.pointSize(for: typeSize) * 1.18)))
-                ProfileExpansion(fraction: isExpanded && base.expansionFits && photo != nil ? 1 : 0) { fraction in
+                    actionHeight: max(58, 45 + ceil(DiguesTypography.peerActionLabel.pointSize(for: typeSize) * 1.18)),
+                    photoButtonHeight: canEditGroup
+                        ? ceil(DiguesTypography.peerPhotoButton.pointSize(for: typeSize) * 20 / 15) + 8 : 0)
+                ProfileExpansion(fraction: isExpanded && base.expansionFits && photo != nil && store.photoChange == nil ? 1 : 0) {
+                    fraction in
                     var layout = base
                     layout.expansion = fraction
                     return profile(layout, navInset: navInset, height: viewport.size.height)
@@ -98,6 +112,7 @@ struct PeerInfoScreen: View {
                     guard !Task.isCancelled, path == photoPath else { return }
                     loadedPhoto = image
                     if image == nil { isExpanded = false }
+                    store.settlePhotoChange(path: path, loadedPath: path)
                 }
                 .onChange(of: base.expansionFits) { if !base.expansionFits { isExpanded = false } }
             }
@@ -112,23 +127,53 @@ struct PeerInfoScreen: View {
                     PeerInfoEditButton(
                         client: session.client, accountId: chatStore.accountId, peer: peer, onSave: chatStore.reload)
                 }
-            } else if canEditGroup {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Edit") {
-                        Button("Set New Photo", systemImage: "camera") { pickingPhoto = true }
-                        if chat?.profileImage != nil {
-                            Button("Remove", systemImage: "trash", role: .destructive) { setPhoto(nil) }
-                        }
-                    }
-                }
             }
+        }
+        .confirmationDialog(photoButtonTitle, isPresented: $choosingPhoto) {
+            Button("Choose from Library") { pickingPhoto = true }
+            if CameraPicker.isAvailable {
+                Button("Take Photo") { takingPhoto = true }
+            }
+            if chat?.profileImage != nil {
+                Button("Remove Photo", role: .destructive) { confirmingPhotoRemoval = true }
+            }
+        }
+        .alert("Remove photo?", isPresented: $confirmingPhotoRemoval) {
+            Button("Cancel", role: .cancel) {}
+            Button("Remove", role: .destructive) { savePhoto(nil) }
         }
         .photosPicker(isPresented: $pickingPhoto, selection: $pickedPhoto, matching: .images)
         .onChange(of: pickedPhoto) { _, item in
             guard let item else { return }
             pickedPhoto = nil
-            setPhoto(item)
+            Task {
+                // An unreadable pick is dropped, as in Settings.
+                guard let data = try? await item.loadTransferable(type: Data.self), let image = await Self.photo(data) else {
+                    return
+                }
+                croppingPhoto = CropPhoto(image: image)
+            }
         }
+        // The crop opens once the camera has gone; two covers can't swap in one pass.
+        .fullScreenCover(isPresented: $takingPhoto) {
+            if let takenPhoto { croppingPhoto = CropPhoto(image: takenPhoto) }
+            takenPhoto = nil
+        } content: {
+            CameraPicker(photosOnly: true) { result in
+                if case .photo(let image) = result { takenPhoto = image }
+                takingPhoto = false
+            }
+            .ignoresSafeArea()
+        }
+        .fullScreenCover(item: $croppingPhoto) { item in
+            PhotoCropScreen(
+                image: item.image, initial: mediaCropApplyingLockedRatio(1, to: MediaCropState(originalSize: item.image.size)),
+                round: true
+            ) { cropped, _ in
+                savePhoto(cropped)
+            }
+        }
+        .onChange(of: photoPath) { store.settlePhotoChange(path: photoPath, loadedPath: loadedPhoto?.path) }
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
         }
@@ -158,7 +203,9 @@ struct PeerInfoScreen: View {
                     Color.clear
                         .frame(height: max(0, layout.buttonsTop - navInset))
                         .overlay(alignment: .top) {
-                            if photo != nil, layout.expansionFits, !isExpanded {
+                            if canEditGroup {
+                                photoButtons(layout, navInset: navInset)
+                            } else if photo != nil, layout.expansionFits, !isExpanded {
                                 Button {
                                     setExpanded(true)
                                 } label: {
@@ -224,7 +271,21 @@ struct PeerInfoScreen: View {
     private func avatarLayer(_ layout: PeerInfoHeaderLayout, navInset: CGFloat) -> some View {
         let frame = layout.portraitFrame
         return Group {
-            if let photo {
+            if let change = store.photoChange {
+                Group {
+                    if let image = change.image {
+                        Image(decorative: image, scale: 1).resizable().scaledToFill()
+                    } else {
+                        avatar.scaleEffect(layout.avatarScale)
+                    }
+                }
+                .overlay {
+                    if !change.isSaved {
+                        Color.black.opacity(0.4)
+                        ProgressView().tint(.white)
+                    }
+                }
+            } else if let photo {
                 Color.clear
                     .overlay {
                         Image(uiImage: photo.image).resizable().scaledToFill()
@@ -384,26 +445,73 @@ struct PeerInfoScreen: View {
         .padding(.horizontal, narrow ? 12 : 16)
     }
 
-    /// nil removes the photo. An unreadable pick is dropped, as in Settings.
-    private func setPhoto(_ item: PhotosPickerItem?) {
+    // MARK: - Group photo
+
+    private var photoButtonTitle: LocalizedStringKey {
+        (store.photoChange.map { $0.image != nil } ?? (chat?.profileImage != nil)) ? "Change Photo" : "Set Photo"
+    }
+
+    /// The avatar and the accent button under it both open the photo choices.
+    private func photoButtons(_ layout: PeerInfoHeaderLayout, navInset: CGFloat) -> some View {
+        let busy = store.photoChange != nil
+        let tapHeight = max(44, layout.photoButtonHeight)
+        return ZStack(alignment: .top) {
+            if !isExpanded {
+                Button {
+                    choosingPhoto = true
+                } label: {
+                    Color.clear.frame(width: 100, height: 100).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(photoButtonTitle)
+                .offset(y: layout.statusBar + 22 - navInset)
+            }
+            Button(photoButtonTitle) { choosingPhoto = true }
+                .font(DiguesTypography.peerPhotoButton)
+                .foregroundStyle(theme.accent)
+                .buttonStyle(.pressDim)
+                .frame(height: tapHeight)
+                .offset(y: layout.photoButtonCenterY + layout.offset - tapHeight / 2 - navInset)
+                .opacity(1 - layout.expansion)
+                .allowsHitTesting(layout.expansion == 0)
+        }
+        .disabled(busy)
+    }
+
+    /// nil removes the photo. The header shows the change at once; a failure brings the old avatar back with the error.
+    private func savePhoto(_ image: UIImage?) {
+        let cgImage = image?.cgImage
+        guard image == nil || cgImage != nil else { return }
         model.run(
             LinkPrompt.Action(title: "") { [store, chatStore] in
-                guard let item else {
-                    try await store.setChatPhoto(nil)
-                    chatStore.reload()
-                    return
+                var file: URL?
+                if let image {
+                    guard let url = await SettingsView.writeAvatar(image) else { return }
+                    file = url
                 }
-                guard let data = try? await item.loadTransferable(type: Data.self), let url = await SettingsView.writeAvatar(data)
-                else { return }
                 do {
-                    try await store.setChatPhoto(url.path)
-                    await SettingsView.remove(url)
+                    try await store.changePhoto(cgImage, path: file?.path)
+                    if let file { await SettingsView.remove(file) }
                 } catch {
-                    await SettingsView.remove(url)
+                    if let file { await SettingsView.remove(file) }
                     throw error
                 }
-                chatStore.reload()
+                await chatStore.loadNow()
+                store.settlePhotoChange(path: photoPath, loadedPath: loadedPhoto?.path)
             })
+    }
+
+    /// The picked photo, at most 2048 px, turned upright.
+    @concurrent private static func photo(_ data: Data) async -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 2048,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: image)
     }
 
     private func mute(_ seconds: Int64?) {
@@ -740,6 +848,7 @@ private struct ProfileLabelLayout: Layout {
 private extension DiguesTypography {
     static let peerActionLabel = DiguesFont(size: 11)
     static let peerPaneTab = DiguesFont(size: 15, weight: .medium)
+    static let peerPhotoButton = DiguesFont(size: 15)
 }
 
 /// A drag released near the top settles at the top or with the title in the bar, never in between.

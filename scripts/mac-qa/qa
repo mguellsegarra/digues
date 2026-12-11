@@ -872,32 +872,45 @@ def photo_editor(d):
     return "the photo staged into the attachment sheet and the editor opened from Edit"
 
 
-def edit_menu(d, title):
-    """Open the group page's pencil menu and choose `title`."""
-    edit = wait_until(lambda: [e for e in d.elements() if e.get("role") == "AXButton"
-                               and "Edit" in (e.get("label"), e.get("title"))], "the Edit pencil", 6)[0]
+def photo_menu(d, title):
+    """Press the group's avatar on its page and choose `title` from its photo menu."""
+    avatar = min(wait_until(lambda: [e for e in d.elements() if e.get("role") == "AXButton"
+                                     and (e.get("label") or e.get("title")) in ("Set Photo", "Change Photo")],
+                            "the group avatar", 6), key=lambda e: e["y"])
     # The menu tracks modally, so the press itself reports "cannot complete" while the menu is open.
-    cua("click", check=False, **d.target, element_token=edit["element_token"], action="press")
+    cua("click", check=False, **d.target, element_token=avatar["element_token"], action="press")
     item = wait_until(lambda: [e for e in d.elements(visible=False)
                                if e["role"] == "AXMenuItem" and e["text"].strip().startswith(title)], f"“{title}”", 4)[0]
     cua("click", **d.target, element_token=item["element_token"], action="press")
 
 
+def sheet_button(d, title, what, timeout=10):
+    return wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") == "AXButton"
+                               and title in (e.get("label"), e.get("title"))], what, timeout)[0]
+
+
 @flow
 def group_photo(d):
-    """On a group's page, the pencil menu sets the group photo and removes it."""
+    """On a group's page, the avatar sets a round-cropped group photo and removes it after a confirmation."""
     shutil.copyfile(ROOT / "scripts/test-peer/fixtures/photo.jpg", STAGED_PHOTO)
     open_chat(d, GROUP_NAME)
     header = wait_until(lambda: [e for e in d.find("Chat Info", pane=True, roles=("AXButton",))], "the Chat Info header", 4)[0]
     d.click(header)
-    edit_menu(d, "Set Photo")
+    photo_menu(d, "Choose Photo")
+    done = sheet_button(d, "Done", "the round crop editor")
+    d.shot("crop")
+    d.click(done)
     time.sleep(3)  # shortcut: the core is locked by the app, so the screenshots are the check; read it via the peer later
     d.shot("set")
-    edit_menu(d, "Remove")
+    photo_menu(d, "Remove Photo")
+    # Member rows carry icon buttons labelled Remove; only the alert's button has it as its title.
+    wait_until(lambda: [e for e in d.elements(visible=False) if "Remove photo?" in e["text"]], "the “Remove photo?” alert", 6)
+    d.click(wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") == "AXButton"
+                                and e.get("title") == "Remove"], "the alert's Remove button", 4)[0])
     time.sleep(3)
     d.shot("removed")
     d.key("escape")
-    return "the pencil menu set the group photo and removed it (check the two screenshots)"
+    return "the avatar set a cropped group photo and removed it (check the screenshots)"
 
 
 @flow

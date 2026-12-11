@@ -25,6 +25,7 @@ final class FakeChatCore: CoreClient {
         var seen: [Int] = []
         var forwards: [String] = []
         var chatPhotos: [String] = []
+        var failingChatPhoto = false
         var texts: [Int: String] = [:]
         var summaries: [Int: String] = [:]
         /// Emojis by contact id, by message id.
@@ -54,6 +55,7 @@ final class FakeChatCore: CoreClient {
     var forwards: [String] { state.withLock { $0.forwards } }
     /// The photo parameter of each set_chat_profile_image call, as JSON.
     var chatPhotos: [String] { state.withLock { $0.chatPhotos } }
+    func failChatPhoto() { state.withLock { $0.failingChatPhoto = true } }
     /// Message `id` carries `text`; its summary, the whole text core keeps, is `summary`.
     func setText(_ id: Int, _ text: String, summary: String) {
         state.withLock {
@@ -197,6 +199,7 @@ final class FakeChatCore: CoreClient {
             state.withLock { $0.forwards.append("\(method) \(params.map { "\($0)" })") }
             json = "null"
         case "set_chat_profile_image":
+            if state.withLock({ $0.failingChatPhoto }) { throw CoreError.rpc(code: -1, message: "photo failed") }
             let encoder = JSONEncoder()
             encoder.outputFormatting = .withoutEscapingSlashes
             let photo = String(decoding: try encoder.encode(params[2]), as: UTF8.self)

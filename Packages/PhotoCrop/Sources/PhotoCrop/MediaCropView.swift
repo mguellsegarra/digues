@@ -120,6 +120,10 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
     public var resetMirrored = false
     public var interactionBegan: (() -> Void)?
     public var interactionEnded: (() -> Void)?
+    /// A round crop: the frame stays square, also after Reset, and shows its circle.
+    public var isRound = false {
+        didSet { self.areaView.showsCircle = self.isRound }
+    }
 
     private let frameBackgroundView: UIView
     private let contentView: MediaCropContentView
@@ -1239,6 +1243,9 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
 
         self.rotationStartScale = nil
         var resetState = MediaCropState(originalSize: previous.originalSize)
+        if self.isRound {
+            resetState = mediaCropApplyingLockedRatio(1.0, to: resetState)
+        }
         resetState.mirrored = self.resetMirrored
         self.applyCommandState(resetState, updateDial: false)
         if needsBackdropReset {

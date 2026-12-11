@@ -59,6 +59,12 @@ final class AvatarView: NSView {
         show(id: id, name: name, coreColor: coreColor, picture: path, isDevice: false, isSelf: false)
     }
 
+    /// Replaces the picture shown after `show`, nil for the initials; a group photo change shows before core has it.
+    func showPicture(_ image: CGImage?) {
+        picture.contents = image
+        initials.isHidden = image != nil
+    }
+
     private func show(id: Int, name: String, coreColor: String?, picture path: String?, isDevice: Bool, isSelf: Bool) {
         if isDevice {
             show(colors: DiguesAvatarPalette.accentSystemGradient, symbol: "desktopcomputer")

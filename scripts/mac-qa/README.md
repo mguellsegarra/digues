@@ -39,7 +39,7 @@ Each flow prints `PASS`, `FAIL` or `SKIP` with the reason and its screenshots.
 | `message-actions` | reply with a quote, react and edit in place, then confirm deletion while both message rows remain accessible | yes |
 | `scroll-older` | scroll up through 164 messages (a page is 100) until the oldest is on screen | yes |
 | `photo-editor` | Attach > Photo or Video stages a fixture photo (`-DiguesSnapshotStage`), then Edit opens the editor | yes |
-| `group-photo` | on QA Group's page, the pencil menu sets the group photo (`-DiguesSnapshotStage`) and removes it | needs a group named QA Group |
+| `group-photo` | on QA Group's page, the avatar's menu picks a photo (`-DiguesSnapshotStage`), crops it round and sets it, then removes it after confirming | needs a group named QA Group |
 | `context-menu`, `chat-menu` | right-click a message / a sidebar row: a menu with the expected items | yes |
 | `search` | filter and clear the sidebar, move the highlight with ↓, then press Return to open the matching message | yes |
 | `settings` | ⌘, opens Settings in the main window, Invite QR opens in the detail pane and Back returns to Profile | yes |

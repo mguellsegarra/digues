@@ -1,4 +1,5 @@
 import Chatmail
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -64,6 +65,48 @@ struct PeerInfoTests {
         try await store.setChatPhoto("/tmp/group.jpg")
         try await store.setChatPhoto(nil)
         #expect(core.chatPhotos == [#""/tmp/group.jpg""#, "null"])
+    }
+
+    @MainActor @Test func aPhotoChangeShowsWhileSavingAndStaysUntilTheNewPhotoHasLoaded() async throws {
+        let core = FakeChatCore()
+        core.hold("set_chat_profile_image#1")
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        let image = try #require(Self.pixel())
+        let change = Task { try await store.changePhoto(image, path: "/tmp/group.jpg") }
+        try await core.waitUntilHeld("set_chat_profile_image#1")
+        #expect(store.photoChange?.image === image && store.photoChange?.isSaved == false)
+        store.settlePhotoChange(path: "/blobs/new.jpg", loadedPath: "/blobs/new.jpg")
+        #expect(store.photoChange != nil)
+        core.release("set_chat_profile_image#1")
+        try await change.value
+        #expect(store.photoChange?.isSaved == true)
+        store.settlePhotoChange(path: "/blobs/new.jpg", loadedPath: "/blobs/old.jpg")
+        #expect(store.photoChange != nil)
+        store.settlePhotoChange(path: "/blobs/new.jpg", loadedPath: "/blobs/new.jpg")
+        #expect(store.photoChange == nil)
+    }
+
+    @MainActor @Test func aRemovedPhotoStaysUntilTheChatHasNoPhoto() async throws {
+        let store = PeerInfoStore(client: FakeChatCore(), accountId: 1, chatId: 10)
+        try await store.changePhoto(nil, path: nil)
+        store.settlePhotoChange(path: "/blobs/old.jpg", loadedPath: "/blobs/old.jpg")
+        #expect(store.photoChange != nil)
+        store.settlePhotoChange(path: nil, loadedPath: "/blobs/old.jpg")
+        #expect(store.photoChange == nil)
+    }
+
+    @MainActor @Test func aFailedPhotoChangeBringsThePreviousAvatarBack() async throws {
+        let core = FakeChatCore()
+        core.failChatPhoto()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await #expect(throws: CoreError.self) { try await store.changePhoto(Self.pixel(), path: "/tmp/group.jpg") }
+        #expect(store.photoChange == nil)
+    }
+
+    private static func pixel() -> CGImage? {
+        CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage()
     }
 }
 
