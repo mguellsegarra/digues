@@ -458,7 +458,7 @@ final class ChatStore {
         try await Self.fetch(url.absoluteString, account: accountId, client: client, maxBytes: maxBytes)
     }
 
-    @concurrent private static func fetch(_ url: String, account: Int, client: any CoreClient, maxBytes: Int) async throws
+    @concurrent static func fetch(_ url: String, account: Int, client: any CoreClient, maxBytes: Int) async throws
         -> Data
     {
         struct Response: Decodable, Sendable { let blob: String }

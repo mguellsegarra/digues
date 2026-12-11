@@ -28,4 +28,18 @@ struct AppCatalogueTests {
     func rejectsNamesOutsideTheCatalogue(_ relname: String) {
         #expect(AppCatalogue.url(for: relname) == nil)
     }
+
+    @Test(arguments: [
+        (" https://apps.example.org ", "https://apps.example.org/"),
+        ("https://example.org/apps/xdcget-lock.json?v=2#top", "https://example.org/apps/"),
+        ("https://example.org/apps/", "https://example.org/apps/"),
+    ])
+    func readsACatalogueAddress(_ text: String, _ expected: String) {
+        #expect(AppCatalogue.address(from: text)?.absoluteString == expected)
+    }
+
+    @Test(arguments: ["http://apps.example.org", "apps.example.org", "", "https://"])
+    func refusesAnAddressThatIsNotHttps(_ text: String) {
+        #expect(AppCatalogue.address(from: text) == nil)
+    }
 }
