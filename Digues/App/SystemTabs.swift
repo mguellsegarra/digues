@@ -254,6 +254,29 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         }
     }
 
+    /// Tapping the tab already shown scrolls its list to the top, like a tap on the status bar.
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelect tab: UIViewController) -> Bool {
+        guard tab === tabBarController.selectedViewController, let window = view.window else { return true }
+        var queue: [UIView] = [tab.view]
+        while !queue.isEmpty {
+            let view = queue.removeFirst()
+            // The visible vertical list only: folder pages off screen and horizontal strips are skipped.
+            if let scroll = view as? UIScrollView, scroll.scrollsToTop, !scroll.isHidden, scroll.window != nil,
+                scroll.contentSize.height > 0,
+                window.bounds.contains(scroll.convert(CGPoint(x: scroll.bounds.midX, y: scroll.bounds.midY), to: window)),
+                scroll.contentSize.width <= scroll.bounds.width + 1
+            {
+                let top = -scroll.adjustedContentInset.top
+                if scroll.contentOffset.y > top {
+                    scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: top), animated: true)
+                }
+                return false
+            }
+            queue += view.subviews
+        }
+        return false
+    }
+
     func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
         root.title = tab.tabBarItem.title
         guard let detail = suspended.removeValue(forKey: tab) else { return }
