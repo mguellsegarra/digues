@@ -86,6 +86,17 @@ struct ChatListTests {
         #expect(unpinned.map(\.id) == ["archive", "chat-2", "chat-1", "chat-3"])
     }
 
+    @Test func pinnedChatsFollowTheDraggedOrderAndNewPinsGoFirst() throws {
+        let rows = [
+            ChatListStore.Row.archive(unread: 0, names: []), try chat(1, pinned: true), try chat(2, pinned: true),
+            try chat(3, pinned: true), try chat(4, pinned: false),
+        ]
+        #expect(ChatListStore.ordering(rows, pinnedBy: []) == rows)
+        // 3 is not in the saved order (pinned on another device), 9 is no longer pinned.
+        let ordered = ChatListStore.ordering(rows, pinnedBy: [2, 9, 1])
+        #expect(ordered.map(\.id) == ["archive", "chat-3", "chat-2", "chat-1", "chat-4"])
+    }
+
     @Test func dateFormatTodayWeekYear() {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC")!

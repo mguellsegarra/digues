@@ -489,7 +489,8 @@ struct ChatListContent: View {
                 scrollOffset = offset
                 updateArchiveReveal(offset: offset, dragging: dragging)
             },
-            archiveScrolledAway: { if archiveRevealed { archiveRevealed = false } })
+            archiveScrolledAway: { if archiveRevealed { archiveRevealed = false } },
+            reorderPinned: { store.reorderPinned($0) })
     }
 
     private func leadingSwipes(_ item: ChatListItem) -> [RowSwipeAction] {

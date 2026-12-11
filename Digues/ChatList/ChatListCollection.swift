@@ -20,6 +20,8 @@ struct ChatListRowActions {
     var scrolled: (_ offset: CGFloat, _ dragging: Bool) -> Void = { _, _ in }
     /// A revealed hidden archive scrolled wholly out of sight.
     var archiveScrolledAway: () -> Void = {}
+    /// Pinned chat ids, top first, after one was moved in edit mode.
+    var reorderPinned: ([Int]) -> Void = { _ in }
 }
 
 /// The chat rows in a UIKit list: UIKit animates rows coming and going even while the finger holds the list,
@@ -102,6 +104,18 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             case .row(let id): list.dequeueConfiguredReusableCell(using: row, for: indexPath, item: id)
             }
         }
+        dataSource.reorderingHandlers.canReorderItem = { [weak self] item in
+            guard case .row(let id) = item else { return false }
+            return self?.rowsById[id]?.chat?.isPinned == true
+        }
+        dataSource.reorderingHandlers.didReorder = { [weak self] transaction in
+            guard let self else { return }
+            let order = transaction.finalSnapshot.itemIdentifiers.compactMap { item -> String? in
+                if case .row(let id) = item { id } else { nil }
+            }
+            rows = order.compactMap { rowsById[$0] }
+            actions.reorderPinned(rows.compactMap { $0.chat?.isPinned == true ? $0.chat?.id : nil })
+        }
     }
 
     private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
@@ -130,7 +144,10 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             }
             cell.backgroundConfiguration = background
         }
-        cell.accessories = row.chat == nil ? [] : [.multiselect(displayed: .whenEditing)]
+        cell.accessories =
+            row.chat == nil
+            ? []
+            : [.multiselect(displayed: .whenEditing)] + (row.chat?.isPinned == true ? [.reorder(displayed: .whenEditing)] : [])
         cell.accessibilityTraits = .button
     }
 
@@ -327,6 +344,18 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             snapshot.reconfigureItems([.row(id)])
             dataSource.apply(snapshot, animatingDifferences: false)
         }
+    }
+
+    // MARK: Reordering pinned chats
+
+    /// A pinned chat moves only among the pinned chats.
+    func collectionView(
+        _ collectionView: UICollectionView, targetIndexPathForMoveOfItemFromOriginalIndexPath originalIndexPath: IndexPath,
+        atCurrentIndexPath currentIndexPath: IndexPath, toProposedIndexPath proposedIndexPath: IndexPath
+    ) -> IndexPath {
+        let pinned = rows.filter { $0.chat?.isPinned == true }.compactMap { dataSource.indexPath(for: .row($0.id)) }
+        guard let first = pinned.min(), let last = pinned.max() else { return currentIndexPath }
+        return min(max(proposedIndexPath, first), last)
     }
 
     // MARK: Scrolling

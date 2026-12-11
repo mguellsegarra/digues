@@ -65,18 +65,26 @@ final class ChatListStore {
         didSet { UserDefaults.standard.set(archiveHidden, forKey: Self.archiveHiddenKey(accountId)) }
     }
 
+    /// Pinned chat ids in the order the user dragged them, top first; empty follows core (newest first).
+    private var pinnedOrder: [Int] {
+        didSet { UserDefaults.standard.set(pinnedOrder, forKey: Self.pinnedOrderKey(accountId)) }
+    }
+
     init(client: any CoreClient, accountId: Int, archived: Bool = false) {
         self.client = client
         self.accountId = accountId
         self.archived = archived
         archiveHidden = UserDefaults.standard.bool(forKey: Self.archiveHiddenKey(accountId))
+        pinnedOrder = UserDefaults.standard.array(forKey: Self.pinnedOrderKey(accountId)) as? [Int] ?? []
     }
 
     static func archiveHiddenKey(_ accountId: Int) -> String { "archiveHidden.\(accountId)" }
+    static func pinnedOrderKey(_ accountId: Int) -> String { "pinnedOrder.\(accountId)" }
 
     /// Drops what the chat list and its search remember about a removed profile.
     static func forget(accountId: Int, in defaults: UserDefaults) {
         defaults.removeObject(forKey: archiveHiddenKey(accountId))
+        defaults.removeObject(forKey: pinnedOrderKey(accountId))
         defaults.removeObject(forKey: ChatListSearch.recentKey(accountId))
     }
 
@@ -161,7 +169,7 @@ final class ChatListStore {
             }
             chats = await namingPlaces(in: chats)
             // Core appends the archive link; it goes on top of the list.
-            let newRows = (archiveRow.map { [$0] } ?? []) + chats
+            let newRows = Self.ordering((archiveRow.map { [$0] } ?? []) + chats, pinnedBy: pinnedOrder)
             guard edit == edits else { return }
             directContacts = items.compactMapValues(\.contactId)
             archivedTop = top
@@ -269,6 +277,25 @@ final class ChatListStore {
         return newRows
     }
 
+    /// `rows` with the pinned chats in `order`; pinned chats it doesn't list go first, in core order.
+    nonisolated static func ordering(_ rows: [Row], pinnedBy order: [Int]) -> [Row] {
+        guard !order.isEmpty else { return rows }
+        let rank = Dictionary(order.enumerated().map { ($1, $0 + 1) }, uniquingKeysWith: min)
+        var pinned = rows.filter { $0.chat?.isPinned == true }
+            .enumerated().sorted {
+                (rank[$0.element.chat?.id ?? 0] ?? 0, $0.offset) < (rank[$1.element.chat?.id ?? 0] ?? 0, $1.offset)
+            }
+            .map(\.element).makeIterator()
+        return rows.map { $0.chat?.isPinned == true ? pinned.next() ?? $0 : $0 }
+    }
+
+    /// Keeps the pinned chats in the order the user dropped them.
+    func reorderPinned(_ chatIds: [Int]) {
+        pinnedOrder = chatIds
+        show(Self.ordering(rows, pinnedBy: chatIds))
+        reload()  // show drops a load already running; this one brings in what it would have
+    }
+
     /// ChatListItem has no public init, so fields are changed through its JSON form.
     nonisolated private static func patched(_ chat: ChatListItem, _ fields: [String: Any]) -> ChatListItem? {
         guard let data = try? JSONEncoder().encode(chat),
@@ -282,7 +309,9 @@ final class ChatListStore {
     // MARK: Actions (core JSON-RPC; chatmail-swift has no typed wrappers for these yet)
 
     func setPinned(_ chat: ChatListItem, _ pinned: Bool) {
-        show(Self.pinning(chat.id, pinned, in: rows))
+        pinnedOrder.removeAll { $0 == chat.id }
+        if pinned, !pinnedOrder.isEmpty { pinnedOrder.insert(chat.id, at: 0) }
+        show(Self.pinning(chat.id, pinned, in: rows).map { Self.ordering($0, pinnedBy: pinnedOrder) })
         run("set_chat_visibility", [[accountId, chat.id, pinned ? "Pinned" : "Normal"]])
     }
 
