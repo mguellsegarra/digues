@@ -1,0 +1,7 @@
+name = "digues-invite"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+preview_urls = false
+workers_dev = false
+routes = [{ pattern = "i.digues.me", custom_domain = true }]
+account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
