@@ -8,13 +8,19 @@ struct QRCodeImage: View {
     let text: String
     var cornerRadius: CGFloat = 24
     var quietZone: CGFloat = 20
+    var badge: QRBadge?
 
     var body: some View {
-        if let image = Self.render(text) {
+        if let image = Self.render(text, highErrorCorrection: badge != nil) {
             Image(uiImage: image)
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
+                .overlay {
+                    if let badge {
+                        badgeOverlay(badge)
+                    }
+                }
                 .padding(quietZone)
                 .background(.white, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
                 .overlay {
@@ -25,8 +31,79 @@ struct QRCodeImage: View {
         }
     }
 
-    static func render(_ text: String) -> UIImage? {
-        QRImage.renderCGImage(text).map(UIImage.init(cgImage:))
+    @ViewBuilder private func badgeOverlay(_ badge: QRBadge) -> some View {
+        let icon = Image(badge.assetName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 36, height: 36)
+        Group {
+            if badge.clipsToIconShape {
+                icon.clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            } else {
+                icon
+            }
+        }
+        .padding(4)
+        .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    static func render(_ text: String, highErrorCorrection: Bool = false) -> UIImage? {
+        QRImage.renderCGImage(text, highErrorCorrection: highErrorCorrection).map(UIImage.init(cgImage:))
+    }
+}
+
+/// Pill segmented switcher with app icons for choosing between Digues and Delta Chat QR codes.
+private struct QRFormatPicker: View {
+    @Binding var selection: QRBadge
+    @Namespace private var indicator
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(QRBadge.allCases, id: \.self) { option in
+                let isSelected = selection == option
+                Button {
+                    withAnimation(.snappy(duration: 0.22)) { selection = option }
+                } label: {
+                    HStack(spacing: 6) {
+                        badgeIcon(option)
+                        Text(verbatim: option.title)
+                            .font(DiguesFont(size: 13, weight: isSelected ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(isSelected ? theme.list.primaryText : theme.list.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: 32)
+                    .background {
+                        if isSelected {
+                            Capsule()
+                                .fill(theme.list.blockCardBackground)
+                                .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+                                .matchedGeometryEffect(id: "selection", in: indicator)
+                        }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color(.tertiarySystemFill), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("QR code format")
+    }
+
+    @ViewBuilder private func badgeIcon(_ badge: QRBadge) -> some View {
+        let icon = Image(badge.assetName)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 18, height: 18)
+        if badge.clipsToIconShape {
+            icon.clipShape(RoundedRectangle(cornerRadius: 4.5, style: .continuous))
+        } else {
+            icon
+        }
     }
 }
 
@@ -39,13 +116,13 @@ private enum QRCodeState: Equatable {
 
 /// Add Contact: this profile's QR code and link on top, someone else's code or link below.
 struct AddContactView: View {
-    let client: RPCClient
+    let client: any CoreClient
     let accountId: Int
     @State private var state = QRCodeState.loading
     @State private var scanning = false
     @State private var pasteError: String?
-    /// Core's own link, which a Delta Chat app's scanner reads as an invite; the Digues link suits every camera.
-    @State private var showsDeltaChatCode = false
+    /// Core's own link works in Delta Chat's scanner and on Android; the Digues link suits iPhone and Mac.
+    @State private var badge: QRBadge = .digues
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -83,10 +160,14 @@ struct AddContactView: View {
 
     private var myCode: some View {
         VStack(spacing: 12) {
+            QRFormatPicker(selection: $badge)
+                .frame(width: 240)
+                .disabled(state.code == nil)
             // Same size while loading, so nothing moves when the code arrives.
             Group {
                 switch state {
-                case .code(let code): QRCodeImage(text: showsDeltaChatCode ? code : DeepLink.shareable(code))
+                case .code(let code):
+                    QRCodeImage(text: badge == .deltaChat ? code : DeepLink.shareable(code), badge: badge)
                 case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
                 case .loading, .finished:
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -97,24 +178,16 @@ struct AddContactView: View {
             .frame(width: 240, height: 240)
             // Both wordings stay laid out, so switching codes moves nothing.
             ZStack {
-                Text("Scan to chat with me").opacity(showsDeltaChatCode ? 0 : 1).accessibilityHidden(showsDeltaChatCode)
-                Text("Scan in the Delta Chat app").opacity(showsDeltaChatCode ? 1 : 0).accessibilityHidden(!showsDeltaChatCode)
+                Text("For iPhone or Mac, with or without Digues.")
+                    .opacity(badge == .digues ? 1 : 0)
+                    .accessibilityHidden(badge != .digues)
+                Text("For Android, or anyone using Delta Chat.")
+                    .opacity(badge == .deltaChat ? 1 : 0)
+                    .accessibilityHidden(badge != .deltaChat)
             }
             .font(DiguesTypography.listSectionFooter)
             .foregroundStyle(theme.list.secondaryText)
             .multilineTextAlignment(.center)
-            Button {
-                showsDeltaChatCode.toggle()
-            } label: {
-                ZStack {
-                    Text("Show Delta Chat Code").opacity(showsDeltaChatCode ? 0 : 1).accessibilityHidden(showsDeltaChatCode)
-                    Text("Show Digues Code").opacity(showsDeltaChatCode ? 1 : 0).accessibilityHidden(!showsDeltaChatCode)
-                }
-                .font(DiguesTypography.listSectionFooter)
-            }
-            .buttonStyle(.pressDim)
-            .foregroundStyle(theme.accent)
-            .disabled(state.code == nil)
         }
     }
 

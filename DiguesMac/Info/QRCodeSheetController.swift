@@ -32,6 +32,8 @@ final class QRCodeSheetController: NSViewController {
     private let titleLabel = NSTextField(labelWithString: "")
     private let qrCard = NSView()
     private let qrLayer = CALayer()
+    private let badgeBox = NSView()
+    private let badgeImageView = NSImageView()
     private let spinner = NSProgressIndicator()
     private let statusIcon = NSImageView()
     private let errorLabel = NSTextField(wrappingLabelWithString: "")
@@ -41,9 +43,10 @@ final class QRCodeSheetController: NSViewController {
     /// The other code's footer, invisible, so switching codes never resizes the sheet.
     private let footerTwin = NSTextField(wrappingLabelWithString: "")
     private let footerBox = NSView()
-    /// Swaps the Digues link for core's own, which a Delta Chat app's scanner reads as an invite.
-    private let codeSwitch = NSButton()
-    private var showsDeltaChatCode = false
+    /// Swaps the Digues link for core's own, which Delta Chat's scanner and Android read directly.
+    private let formatControl = NSSegmentedControl(
+        labels: ["Digues", "Delta Chat"], trackingMode: .selectOne, target: nil, action: nil)
+    private var badge: QRBadge = .digues
     private let copyButton = NSButton()
     private let saveButton = NSButton()
     private let scanButton = NSButton()
@@ -89,6 +92,21 @@ final class QRCodeSheetController: NSViewController {
         qrLayer.contentsGravity = .resizeAspect
         qrCard.layer?.addSublayer(qrLayer)
 
+        badgeBox.wantsLayer = true
+        badgeBox.layer?.backgroundColor = NSColor.white.cgColor
+        badgeBox.layer?.cornerRadius = 12
+        badgeBox.layer?.cornerCurve = .continuous
+        badgeBox.isHidden = true
+        badgeBox.translatesAutoresizingMaskIntoConstraints = false
+
+        badgeImageView.imageScaling = .scaleProportionallyUpOrDown
+        badgeImageView.wantsLayer = true
+        badgeImageView.layer?.masksToBounds = true
+        badgeImageView.layer?.cornerCurve = .continuous
+        badgeImageView.setAccessibilityElement(false)
+        badgeImageView.translatesAutoresizingMaskIntoConstraints = false
+        badgeBox.addSubview(badgeImageView)
+
         spinner.style = .spinning
         spinner.controlSize = .regular
         spinner.isDisplayedWhenStopped = false
@@ -113,11 +131,19 @@ final class QRCodeSheetController: NSViewController {
         startButton.keyEquivalent = "\r"
         startButton.target = self
         startButton.action = #selector(startTapped)
-        for child in [spinner, statusIcon, errorLabel, waitingLabel, startButton] as [NSView] {
+        for child in [badgeBox, spinner, statusIcon, errorLabel, waitingLabel, startButton] as [NSView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             qrCard.addSubview(child)
         }
         NSLayoutConstraint.activate([
+            badgeBox.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
+            badgeBox.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
+            badgeBox.widthAnchor.constraint(equalToConstant: 44),
+            badgeBox.heightAnchor.constraint(equalToConstant: 44),
+            badgeImageView.centerXAnchor.constraint(equalTo: badgeBox.centerXAnchor),
+            badgeImageView.centerYAnchor.constraint(equalTo: badgeBox.centerYAnchor),
+            badgeImageView.widthAnchor.constraint(equalToConstant: 36),
+            badgeImageView.heightAnchor.constraint(equalToConstant: 36),
             spinner.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
             startButton.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
@@ -151,12 +177,16 @@ final class QRCodeSheetController: NSViewController {
         hug.priority = .defaultLow
         hug.isActive = true
 
-        codeSwitch.isBordered = false
-        codeSwitch.font = .systemFont(ofSize: 12)
-        codeSwitch.contentTintColor = .linkColor
-        codeSwitch.target = self
-        codeSwitch.action = #selector(switchCode)
-        if case .linkDevice = mode { codeSwitch.isHidden = true }
+        formatControl.selectedSegment = 0
+        formatControl.segmentDistribution = .fillEqually
+        formatControl.setImage(Self.segmentIcon(for: .digues), forSegment: 0)
+        formatControl.setImage(Self.segmentIcon(for: .deltaChat), forSegment: 1)
+        formatControl.setImageScaling(.scaleProportionallyDown, forSegment: 0)
+        formatControl.setImageScaling(.scaleProportionallyDown, forSegment: 1)
+        formatControl.target = self
+        formatControl.action = #selector(formatChanged)
+        formatControl.setAccessibilityLabel(String(localized: "QR code format"))
+        if case .linkDevice = mode { formatControl.isHidden = true }
 
         copyButton.title = String(localized: "Copy Code")
         copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
@@ -198,7 +228,7 @@ final class QRCodeSheetController: NSViewController {
         actionRow.distribution = .fillEqually
         actionRow.spacing = 8
 
-        let stack = NSStackView(views: [titleLabel, qrCard, footerBox, codeSwitch, actionRow, scanButton, doneButton])
+        let stack = NSStackView(views: [titleLabel, formatControl, qrCard, footerBox, actionRow, scanButton, doneButton])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 14
@@ -209,6 +239,7 @@ final class QRCodeSheetController: NSViewController {
             stack.topAnchor.constraint(equalTo: root.topAnchor, constant: 20),
             stack.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 24),
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
+            formatControl.widthAnchor.constraint(equalTo: qrCard.widthAnchor),
             qrCard.widthAnchor.constraint(equalToConstant: 240),
             qrCard.heightAnchor.constraint(equalToConstant: 240),
             footerBox.widthAnchor.constraint(equalTo: stack.widthAnchor),
@@ -340,26 +371,42 @@ final class QRCodeSheetController: NSViewController {
         applyState()
     }
 
+    private var inviteBadge: QRBadge? {
+        if case .linkDevice = mode { return nil }
+        return badge
+    }
+
     private func applyState() {
+        let activeBadge = inviteBadge
         switch state {
         case .loading:
             if waitsForStart { spinner.stopAnimation(nil) } else { spinner.startAnimation(nil) }
             qrLayer.contents = nil
+            badgeBox.isHidden = true
             statusIcon.isHidden = true
             errorLabel.isHidden = true
         case .code(let code):
             spinner.stopAnimation(nil)
-            qrLayer.contents = QRImage.renderCGImage(shownCode(code))
+            qrLayer.contents = QRImage.renderCGImage(shownCode(code), highErrorCorrection: activeBadge != nil)
+            if let activeBadge {
+                badgeImageView.image = NSImage(named: activeBadge.assetName)
+                badgeImageView.layer?.cornerRadius = activeBadge.clipsToIconShape ? 8 : 0
+                badgeBox.isHidden = false
+            } else {
+                badgeBox.isHidden = true
+            }
             statusIcon.isHidden = true
             errorLabel.isHidden = true
         case .finished:
             spinner.stopAnimation(nil)
             qrLayer.contents = nil
+            badgeBox.isHidden = true
             statusIcon.isHidden = false
             errorLabel.isHidden = true
         case .failed(let message):
             spinner.stopAnimation(nil)
             qrLayer.contents = nil
+            badgeBox.isHidden = true
             statusIcon.isHidden = true
             errorLabel.stringValue = message
             errorLabel.isHidden = false
@@ -368,33 +415,44 @@ final class QRCodeSheetController: NSViewController {
         let hasCode = state.code != nil
         copyButton.isEnabled = hasCode
         saveButton.isEnabled = hasCode
-        codeSwitch.isEnabled = hasCode
-        codeSwitch.title =
-            showsDeltaChatCode ? String(localized: "Show Digues Code") : String(localized: "Show Delta Chat Code")
-        footerLabel.stringValue = footerText(deltaChatCode: showsDeltaChatCode)
-        footerTwin.stringValue = footerText(deltaChatCode: !showsDeltaChatCode)
+        formatControl.isEnabled = hasCode
+        footerLabel.stringValue = footerText(badge: badge)
+        footerTwin.stringValue = footerText(badge: badge == .digues ? .deltaChat : .digues)
     }
 
-    /// The link device code is never rewritten; invites show the Digues link unless the switch asks for core's.
+    /// The link device code is never rewritten; invites show the Digues link unless Delta Chat is selected.
     private func shownCode(_ code: String) -> String {
         if case .linkDevice = mode { return code }
-        return showsDeltaChatCode ? code : DeepLink.shareable(code)
+        return badge == .deltaChat ? code : DeepLink.shareable(code)
     }
 
-    @objc private func switchCode() {
-        showsDeltaChatCode.toggle()
+    @objc private func formatChanged() {
+        badge = formatControl.selectedSegment == 1 ? .deltaChat : .digues
         applyState()
     }
 
-    private func footerText(deltaChatCode: Bool) -> String {
+    private static func segmentIcon(for badge: QRBadge) -> NSImage? {
+        guard let source = NSImage(named: badge.assetName) else { return nil }
+        let size = NSSize(width: 15, height: 15)
+        return NSImage(size: size, flipped: false) { rect in
+            if badge.clipsToIconShape {
+                NSBezierPath(roundedRect: rect, xRadius: 3.5, yRadius: 3.5).addClip()
+            }
+            source.draw(in: rect)
+            return true
+        }
+    }
+
+    private func footerText(badge: QRBadge) -> String {
         switch mode {
         case .profileInvite:
-            deltaChatCode
-                ? String(localized: "Scan in the Delta Chat app to start a private chat.")
-                : String(
-                    localized: "Scan with a phone camera or Digues to start a private chat.")
+            badge == .deltaChat
+                ? String(localized: "For Android, or anyone using Delta Chat.")
+                : String(localized: "For iPhone or Mac, with or without Digues.")
         case .chatInvite:
-            String(localized: "Scan or share this code to invite people to join.")
+            badge == .deltaChat
+                ? String(localized: "Scan on Android, or in Delta Chat.")
+                : String(localized: "Scan on iPhone or Mac, with or without Digues.")
         case .linkDevice:
             state == .finished
                 ? String(localized: "Transfer finished. The new device is ready.")
@@ -434,17 +492,22 @@ final class QRCodeSheetController: NSViewController {
 
     @objc private func saveQRImage() {
         guard let code = state.code.map(shownCode), let window = view.window else { return }
+        let activeBadge = inviteBadge
+        let badgeCG = activeBadge.flatMap {
+            NSImage(named: $0.assetName)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        }
+        let clipBadge = activeBadge?.clipsToIconShape ?? false
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "digues-qr.png"
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return }
-            Task { await Self.writeQRImage(code: code, to: url) }
+            Task { await Self.writeQRImage(code: code, badge: badgeCG, clipBadge: clipBadge, to: url) }
         }
     }
 
-    @concurrent private static func writeQRImage(code: String, to url: URL) async {
-        guard let cg = QRImage.renderCGImage(code) else { return }
+    @concurrent private static func writeQRImage(code: String, badge: CGImage?, clipBadge: Bool, to url: URL) async {
+        guard let cg = QRImage.renderCGImage(code, highErrorCorrection: badge != nil) else { return }
         let size = 600
         let border = 48
         let total = size + border * 2
@@ -458,6 +521,24 @@ final class QRCodeSheetController: NSViewController {
         ctx.fill(CGRect(x: 0, y: 0, width: total, height: total))
         ctx.interpolationQuality = .none
         ctx.draw(cg, in: CGRect(x: border, y: border, width: size, height: size))
+        if let badge {
+            let boxSize: CGFloat = 128
+            let pad: CGFloat = 12
+            let boxRect = CGRect(
+                x: (CGFloat(total) - boxSize) / 2, y: (CGFloat(total) - boxSize) / 2, width: boxSize, height: boxSize)
+            ctx.saveGState()
+            ctx.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            ctx.addPath(CGPath(roundedRect: boxRect, cornerWidth: 34, cornerHeight: 34, transform: nil))
+            ctx.fillPath()
+            let iconRect = boxRect.insetBy(dx: pad, dy: pad)
+            if clipBadge {
+                ctx.addPath(CGPath(roundedRect: iconRect, cornerWidth: 22, cornerHeight: 22, transform: nil))
+                ctx.clip()
+            }
+            ctx.interpolationQuality = .high
+            ctx.draw(badge, in: iconRect)
+            ctx.restoreGState()
+        }
         guard let rendered = ctx.makeImage() else { return }
         let rep = NSBitmapImageRep(cgImage: rendered)
         if let png = rep.representation(using: .png, properties: [:]) {

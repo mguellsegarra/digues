@@ -2,6 +2,28 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import Foundation
 
+/// App mark centered over an invite QR code; switches between Digues and Delta Chat codes.
+nonisolated enum QRBadge: CaseIterable, Equatable, Hashable, Sendable {
+    case digues
+    case deltaChat
+
+    var title: String {
+        switch self {
+        case .digues: "Digues"
+        case .deltaChat: "Delta Chat"
+        }
+    }
+
+    var assetName: String {
+        switch self {
+        case .digues: "QRBadgeDigues"
+        case .deltaChat: "QRBadgeDeltaChat"
+        }
+    }
+
+    var clipsToIconShape: Bool { self == .digues }
+}
+
 /// Encodes and decodes QR codes (invites, second-device transfers, scanned screenshots).
 nonisolated enum QRImage {
     private static let context = CIContext(options: [.cacheIntermediates: false])
@@ -15,10 +37,10 @@ nonisolated enum QRImage {
         return detector.features(in: image).compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
     }
 
-    static func renderCGImage(_ text: String) -> CGImage? {
+    static func renderCGImage(_ text: String, highErrorCorrection: Bool = false) -> CGImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
-        filter.correctionLevel = "M"
+        filter.correctionLevel = highErrorCorrection ? "H" : "M"
         guard let output = filter.outputImage else { return nil }
         return context.createCGImage(output, from: output.extent)
     }
