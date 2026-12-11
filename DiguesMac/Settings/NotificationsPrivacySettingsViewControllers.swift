@@ -228,19 +228,10 @@ final class PrivacySettingsViewController: NSViewController {
         ) { on in
             UserDefaults.standard.set(on, forKey: CallConnection.relayOnlyKey)
         }
-        let appLinks = SettingsToggle(String(localized: "Open in Apps"), on: SystemActions.opensAppLinks) {
-            UserDefaults.standard.set($0, forKey: SystemActions.appLinksKey)
-        }
-        let browser = SettingsToggle(String(localized: "In-App Browser"), on: SystemActions.opensWebLinksInApp) {
-            UserDefaults.standard.set($0, forKey: SystemActions.inAppBrowserKey)
-            appLinks.isEnabled = $0
-        }
-        appLinks.isEnabled = SystemActions.opensWebLinksInApp
         let cleanRow = NSStackView(views: [cleanLinksCheck, filterButton])
         cleanRow.spacing = 8
         let stack = NSStackView(views: [
-            hidden, relay, readReceiptsCheck, readReceiptsNote, sends, linkPreviewsCheck, linkPreviewsNote, cleanRow, browser,
-            appLinks, statusLabel,
+            hidden, relay, readReceiptsCheck, readReceiptsNote, sends, linkPreviewsCheck, linkPreviewsNote, cleanRow, statusLabel,
         ])
         stack.orientation = .vertical
         stack.alignment = .leading
