@@ -106,32 +106,19 @@ final class PeerInfoStore {
     private static let preparedThumbnails = 15
 
     private func load() async {
-        if isGroup {
-            do {
-                members = try await client.chatMembers(accountId: accountId, chatId: chatId)
-            } catch {
-                // The member list keeps what it showed.
-            }
-        }
-        if let timer = try? await client.request("get_chat_ephemeral_timer", [accountId, chatId], as: Int.self) {
-            ephemeralTimer = timer
-        }
-        if let chat = try? await client.request("get_basic_chat_info", [accountId, chatId], as: EncryptionFlag.self) {
-            isEncrypted = chat.isEncrypted
-        }
-        if let peerId, !isGroup {
-            do {
-                let entries = try await client.getChatlistEntries(accountId: accountId, queryContactId: peerId)
-                let items =
-                    entries.isEmpty
-                    ? [:]
-                    : try await client.request(
-                        "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
-                commonGroups = entries.compactMap { items[$0]?.item }.filter { $0.chatType == "Group" }
-            } catch {
-                // The groups tab keeps what it showed.
-            }
-        }
+        let (client, accountId, chatId, isGroup, peerId) = (client, accountId, chatId, isGroup, peerId)
+        // Independent reads run together; each keeps what it showed when it fails (nil).
+        async let loadedMembers = isGroup ? try? client.chatMembers(accountId: accountId, chatId: chatId) : nil
+        async let timer = try? client.request("get_chat_ephemeral_timer", [accountId, chatId], as: Int.self)
+        async let chat = try? client.request("get_basic_chat_info", [accountId, chatId], as: EncryptionFlag.self)
+        async let groups: [ChatListItem]? = {
+            guard !isGroup, let peerId else { return nil }
+            return try? await Self.sharedGroups(client: client, accountId: accountId, peerId: peerId)
+        }()
+        if let loadedMembers = await loadedMembers { members = loadedMembers }
+        if let timer = await timer { ephemeralTimer = timer }
+        if let chat = await chat { isEncrypted = chat.isEncrypted }
+        if let groups = await groups { commonGroups = groups }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
             var params: [any Encodable & Sendable] = [accountId, chatId]
             for index in 0..<3 { params.append(index < pane.viewtypes.count ? pane.viewtypes[index] : nil as String?) }
@@ -253,7 +240,20 @@ final class PeerInfoStore {
         ephemeralTimer = seconds
     }
 
-    private struct EncryptionFlag: Decodable { let isEncrypted: Bool }
+    private struct EncryptionFlag: Decodable, Sendable { let isEncrypted: Bool }
+
+    /// The groups the user shares with a contact.
+    nonisolated private static func sharedGroups(client: any CoreClient, accountId: Int, peerId: Int) async throws
+        -> [ChatListItem]
+    {
+        let entries = try await client.getChatlistEntries(accountId: accountId, queryContactId: peerId)
+        let items =
+            entries.isEmpty
+            ? [:]
+            : try await client.request(
+                "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
+        return entries.compactMap { items[$0]?.item }.filter { $0.chatType == "Group" }
+    }
 
     /// Core's encryption report: a contact's fingerprints, or for a group every member's.
     func encryptionInfo(contactId: Int?) async throws -> String {

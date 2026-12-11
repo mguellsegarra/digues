@@ -59,4 +59,45 @@ struct HistoryMessageMenuTests {
         #expect(menu.view.window == nil)
         #expect(editor.isFirstResponder)
     }
+
+    @Test func aFailedMessageLeadsWithNotSentThatClosesTheMenuIntoMessageInfo() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let data = Data(
+            #"""
+            {"id":2,"chatId":10,"fromId":1,"text":"Lost","state":24,"timestamp":1,"sortTimestamp":1,
+             "receivedTimestamp":0,"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown",
+             "error":"Relay refused the message"}
+            """#.utf8)
+        let message = try JSONDecoder().decode(ChatMessage.self, from: data)
+        let source = UIView(frame: CGRect(x: 200, y: 230, width: 108, height: 35))
+        host.view.addSubview(source)
+        let snapshot = UIGraphicsImageRenderer(size: source.bounds.size).image { source.layer.render(in: $0.cgContext) }
+        let actions = ChatActions()
+        let (opened, openedInfo) = AsyncStream<Int>.makeStream()
+        actions.info = { openedInfo.yield($0.id) }
+        let menu = HistoryMessageMenu(
+            message: message, actions: actions, snapshot: snapshot,
+            originalFrame: { source.convert(source.bounds, to: window) },
+            setExtracted: { source.isHidden = $0 })
+        menu.show(over: host)
+        menu.view.layoutIfNeeded()
+
+        func buttons(in view: UIView) -> [UIButton] {
+            view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
+        }
+        let rows = buttons(in: menu.view).filter { $0.bounds.height >= 44 }
+        #expect(rows.prefix(2).map(\.accessibilityLabel) == [MessageDeliveryStatus.failed.label, String(localized: "Resend")])
+        let status = try #require(rows.first)
+        status.sendActions(for: .touchUpInside)
+        var iterator = opened.makeAsyncIterator()
+        #expect(await iterator.next() == 2)
+        #expect(menu.view.window == nil)
+    }
 }
