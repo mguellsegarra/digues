@@ -725,6 +725,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
 
     private func pick(_ mode: ChatAttachmentSource.Mode) {
         guard canStage, let window else { return }
+        if mode == .media, let staged = Snapshot.stagedMedia { return stage([.file(staged)], mode: .media) }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false

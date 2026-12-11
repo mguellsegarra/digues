@@ -14,6 +14,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     var onReply: ((ChatMessage) -> Void)?
     var contextMenu: ((ChatMessage, URL?, CGPoint) -> Void)?
     var onDisplay: ((ChatRowView) -> Void)?
+    /// Page data for this row's link arrived: the history lays the row out again with the whole card.
+    var onLinkPreview: (() -> Void)?
     private var dragStart: CGPoint?
     /// The table a sideways gesture scrolls; undecided until the gesture's first movement.
     private var scrolledTable: (decided: Bool, index: Int?) = (true, nil)
@@ -41,7 +43,6 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     private var inlineTask: Task<Void, Never>?
     private var animatedFrame: CGImage?
     private var movies: [Int: ChatInlineMovie] = [:]
-    private var preview: LinkPreview?
     private var previewImage: CGImage?
     private var envelope: VoiceEnvelope?
     private weak var voiceControl: ChatRowElement?
@@ -126,34 +127,35 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         window?.invalidateCursorRects(for: self)
         loadPictures(row.mediaTiles)
         let file = row.entry.message?.file
-        if file != previous?.entry.message?.file || row.previewURL != previous?.previewURL || row.entry.id != previous?.entry.id {
+        let page = row.linkCard?.preview
+        if file != previous?.entry.message?.file || row.previewURL != previous?.previewURL || row.entry.id != previous?.entry.id
+            || page != previous?.linkCard?.preview
+        {
             resourceTask?.cancel()
             envelope = file.flatMap { VoiceWaveforms.cached(URL(fileURLWithPath: $0)) }
             let url = row.previewURL
-            preview = LinkPreviewStore.isEnabled ? url.flatMap(LinkPreviewStore.warm) : nil
-            previewImage = preview?.imageFile.flatMap {
-                BubbleImageCache.cached(LinkPreviewStore.directory.appending(path: $0).path)?.image
-            }
-            if row.voiceRect != nil && envelope == nil || url != nil {
+            let imagePath = page?.imageFile.map { LinkPreviewStore.directory.appending(path: $0).path }
+            previewImage = imagePath.flatMap { BubbleImageCache.cached($0)?.image }
+            if row.voiceRect != nil && envelope == nil || url != nil && page == nil || previewImage == nil && imagePath != nil {
                 resourceTask = Task { [weak self] in
                     var wave: VoiceEnvelope?, metadata: LinkPreview?, thumbnail: CGImage?
                     if let file, row.voiceRect != nil {
                         wave = try? await VoiceWaveforms.shared.envelope(URL(fileURLWithPath: file))
                     }
-                    if let url, LinkPreviewStore.isEnabled, !Task.isCancelled {
+                    if let url, page == nil, LinkPreviewStore.isEnabled, !Task.isCancelled {
                         metadata = await LinkPreviewStore.load(url)
-                        if let file = metadata?.imageFile {
-                            thumbnail = await BubbleImageCache.load(
-                                LinkPreviewStore.directory.appending(path: file).path, isVideo: false)?.image
-                        }
+                    }
+                    if let imagePath, !Task.isCancelled {
+                        thumbnail = await BubbleImageCache.load(imagePath, isVideo: false)?.image
                     }
                     guard !Task.isCancelled, let self, self.row?.entry.id == row.entry.id,
-                        self.row?.entry.message?.file == file, self.row?.previewURL == url
+                        self.row?.entry.message?.file == file, self.row?.previewURL == url,
+                        self.row?.linkCard?.preview == page
                     else { return }
                     if let wave { self.envelope = wave }
-                    if LinkPreviewStore.isEnabled { self.preview = metadata; self.previewImage = thumbnail }
-                    if metadata != nil, let layout = self.row { self.updateAccessibility(layout) }
+                    if let thumbnail { self.previewImage = thumbnail }
                     self.needsDisplay = true
+                    if metadata != nil { self.onLinkPreview?() }
                 }
             }
         }
@@ -286,7 +288,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case .quote: role = .button; label = String(localized: "Show quoted message")
             case .url(let url):
                 role = .link
-                label = row.previewURL == url ? preview?.title ?? url.absoluteString : url.absoluteString
+                label = row.previewURL == url ? row.linkCard?.preview?.title ?? url.absoluteString : url.absoluteString
             case .react(let emoji):
                 role = .button
                 label = emoji.map { String(localized: "React \($0)") } ?? String(localized: "Remove reaction")
@@ -309,7 +311,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             }
         }
         setAccessibilityRole(controls.isEmpty ? .staticText : .group)
-        let content = !row.mediaTiles.isEmpty || row.voiceRect != nil ? mediaLabel(for: message) + ", " + summary : summary
+        var content = !row.mediaTiles.isEmpty || row.voiceRect != nil ? mediaLabel(for: message) + ", " + summary : summary
+        if row.failedMarker != nil { content += ", " + MessageDeliveryStatus.failed.label }
         setAccessibilityLabel(content)
         setAccessibilityChildren(controls)
     }
@@ -474,32 +477,31 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         for symbol in [row.symbol, row.callArrow].compactMap(\.self) {
             drawSymbol(symbol.name, in: symbol.rect, color: symbol.color)
         }
-        if let box = row.previewRect, let url = row.previewURL, LinkPreviewStore.isEnabled {
-            let data = preview
-            let inset = box.insetBy(dx: 8, dy: 5)
-            let width = inset.width - (previewImage == nil ? 0 : 48)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineBreakMode = .byTruncatingTail
-            let host = data?.site ?? url.host() ?? url.absoluteString
-            let title = data?.title ?? data?.description ?? url.absoluteString
-            let ink = row.parts.first?.layout.text
-            let color =
-                ink.flatMap { $0.length > 0 ? $0.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? NSColor : nil }
-                ?? .labelColor
-            for (i, string) in [host, title].enumerated() {
-                let font = i == 0 ? NSFont.systemFont(ofSize: 11, weight: .semibold) : MacTypography.body
-                (string as NSString).draw(
-                    in: CGRect(
-                        x: inset.minX, y: inset.minY + CGFloat(i * 16),
-                        width: width, height: i == 0 ? 16 : 28),
-                    withAttributes: [.font: font, .foregroundColor: color, .paragraphStyle: paragraph])
+        if let card = row.linkCard {
+            context.saveGState()
+            NSBezierPath(roundedRect: card.rect, xRadius: 4, yRadius: 4).addClip()
+            card.accent.withAlphaComponent(0.1).setFill()
+            card.rect.fill()
+            card.accent.setFill()
+            CGRect(x: card.rect.minX, y: card.rect.minY, width: 3, height: card.rect.height).fill()
+            context.restoreGState()
+            if let box = card.image {
+                let clip = CGPath(roundedRect: box, cornerWidth: 4, cornerHeight: 4, transform: nil)
+                if let previewImage {
+                    draw(previewImage, in: box, clip: clip)
+                } else {
+                    NSColor.secondaryLabelColor.withAlphaComponent(0.18).setFill()
+                    context.addPath(clip)
+                    context.fillPath()
+                }
             }
-            if let previewImage {
-                let thumbnail = CGRect(x: inset.maxX - 40, y: inset.minY, width: 40, height: 40)
-                draw(
-                    previewImage, in: thumbnail,
-                    clip: CGPath(roundedRect: thumbnail, cornerWidth: 7, cornerHeight: 7, transform: nil))
-            }
+        }
+        if let marker = row.failedMarker {
+            marker.color.setFill()
+            NSBezierPath(ovalIn: marker.rect).fill()
+            let mark = NSAttributedString(string: "!", attributes: [.font: Self.failedMarkFont, .foregroundColor: NSColor.white])
+            let size = mark.size()
+            mark.draw(at: CGPoint(x: marker.rect.midX - size.width / 2, y: marker.rect.midY - size.height / 2))
         }
         if row.isBar { context.translateBy(x: floor((rect.width - row.size.width) / 2), y: 0) }
         for (index, part) in row.parts.enumerated() {
@@ -525,6 +527,11 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             context.strokePath()
         }
     }
+
+    private static let failedMarkFont: NSFont = {
+        let bold = NSFont.systemFont(ofSize: 15, weight: .bold)
+        return bold.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: 15) } ?? bold
+    }()
 
     /// The `/me` cloud and its two thought dots: fill (or the outgoing gradient), a hairline stroke and a soft shadow.
     private func drawCloud(_ row: ChatRowLayout, in rect: CGRect, fill: NSColor, context: CGContext) {

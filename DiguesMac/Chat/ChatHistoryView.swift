@@ -488,6 +488,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                         in: store.linkPreviewDefaults)
                 {
                     options.preview = MessageLinks.firstWebURL(in: message.text)
+                    options.linkPreview = options.preview.flatMap(LinkPreviewStore.cached)
                 }
             }
             let measured: Measured
@@ -802,6 +803,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         cell.contextMenu = contextMenu
         cell.player = player
         cell.onDisplay = { [weak self] in self?.willDisplay($0) }
+        cell.onLinkPreview = { [weak self] in self?.update() }
         cell.show(layout)
         cell.showSelection(selection.ids)
         return cell

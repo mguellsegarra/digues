@@ -38,6 +38,7 @@ Each flow prints `PASS`, `FAIL` or `SKIP` with the reason and its screenshots.
 | `seeded-types` | seeded image, file, voice, quote and reaction render when their chat opens | yes |
 | `message-actions` | reply with a quote, react and edit in place, then confirm deletion while both message rows remain accessible | yes |
 | `scroll-older` | scroll up through 164 messages (a page is 100) until the oldest is on screen | yes |
+| `photo-editor` | Attach > Photo or Video stages a fixture photo (`-DiguesSnapshotStage`), then Edit opens the editor | yes |
 | `context-menu`, `chat-menu` | right-click a message / a sidebar row: a menu with the expected items | yes |
 | `search` | filter and clear the sidebar, move the highlight with ↓, then press Return to open the matching message | yes |
 | `settings` | ⌘, opens Settings in the main window, Invite QR opens in the detail pane and Back returns to Profile | yes |

@@ -36,6 +36,8 @@ RELAY = "DCACCOUNT:https://nine.testrun.org/new"
 PEER_NAME, MAC_NAME = "Test Peer", "Mac QA"
 SEEDED = 160  # device messages; a history page is 100, so the oldest need paging
 WINDOW = (1100, 760)
+# "Photo or Video" stages this file instead of opening the system panel, which runs in another process.
+STAGED_PHOTO = CONTAINER / "Data/tmp/qa-staged-photo.jpg"
 
 if Path(sys.prefix).resolve() != VENV.resolve():
     if not (VENV / "bin/python").exists():
@@ -258,6 +260,7 @@ def launch():
         process = subprocess.Popen(
             # Core's network only starts for a relay profile; an offline run never opens a connection.
             [BINARY, "-DiguesSnapshot", "-DiguesSnapshotInteractive", "-DiguesSnapshotPNG", png, *(["-DiguesSnapshotNetwork"] if relay() else []),
+             "-DiguesSnapshotStage", STAGED_PHOTO,
              "-ApplePersistenceIgnoreState", "YES"],
             stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
 
@@ -537,8 +540,9 @@ def open_chat_flow(d):
     open_chat(d, DEVICE_CHAT)
     with d.burst("open"):
         open_chat(d, PEER_NAME)
-        sample = wait_until(lambda: next((e["label"] for e in d.messages() if "qa " in e["text"]
-                                          and "qa device" not in e["text"] and e.get("label")), None),
+        # Any visible row of the peer's chat: link cards or new messages can push the seeded ones out of view.
+        sample = wait_until(lambda: next((e["label"] for e in d.messages() if "qa device" not in e["text"]
+                                          and "seed " not in e["text"] and e.get("label")), None),
                             f"{PEER_NAME}'s messages in the pane", 8)
     d.shot("peer")
     text = d.pane_text()
@@ -548,7 +552,8 @@ def open_chat_flow(d):
         raise Fail(f"the pane still shows {DEVICE_CHAT} after switching to {PEER_NAME}")
     composer(d)
     open_chat(d, DEVICE_CHAT)
-    d.wait_text(lambda text: "qa device last" in text and sample not in text,
+    # The device chat may open at its unread marker, so any of its seeded rows proves it replaced the peer's.
+    d.wait_text(lambda text: ("qa device" in text or "seed " in text) and sample not in text,
                 f"{DEVICE_CHAT} to replace {PEER_NAME} in the pane", 8)
     d.shot("device")
     return "both chats open with their header, their messages and a composer; switching replaces the content"
@@ -839,6 +844,31 @@ def message_actions(d):
     done.append("delete")
     d.shot("after")
     return ", ".join(done) + " all update the history in place"
+
+
+@flow
+def photo_editor(d):
+    """Attach a photo from the attach menu, then open the editor from the attachment sheet."""
+    shutil.copyfile(ROOT / "scripts/test-peer/fixtures/photo.jpg", STAGED_PHOTO)
+    open_chat(d, PEER_NAME)
+    attach = wait_until(lambda: [e for e in d.find("Attach", pane=True, roles=("AXButton",))
+                                 if e.get("label") == "Attach" or e.get("title") == "Attach"], "the Attach button", 4)[0]
+    # The menu tracks modally, so the press itself reports "cannot complete" while the menu is open.
+    cua("click", check=False, **d.target, element_token=attach["element_token"], action="press")
+    item = wait_until(lambda: [e for e in d.elements(visible=False)
+                               if e["role"] == "AXMenuItem" and e["text"].strip().startswith("Photo or Video")], "“Photo or Video”", 4)[0]
+    cua("click", **d.target, element_token=item["element_token"], action="press")
+    edit = wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") == "AXButton"
+                               and "Edit" in (e.get("label"), e.get("title"))], "the attachment sheet with Edit", 10)[0]
+    d.shot("sheet")
+    d.click(edit)
+    wait_until(lambda: [e for e in d.elements(visible=False) if e.get("role") == "AXButton"
+                        and any(w in (e.get("label") or e.get("title") or "") for w in ("Rotate", "Done"))],
+               "the photo editor", 6)
+    d.shot("editor")
+    d.key("escape")
+    d.key("escape")
+    return "the photo staged into the attachment sheet and the editor opened from Edit"
 
 
 @flow

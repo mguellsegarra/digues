@@ -15,6 +15,9 @@ enum Snapshot {
 
     static let isInteractive = isEnabled && ProcessInfo.processInfo.arguments.contains("-DiguesSnapshotInteractive")
     static let usesNetwork = isEnabled && ProcessInfo.processInfo.arguments.contains("-DiguesSnapshotNetwork")
+    /// `-DiguesSnapshotStage <path>`: "Photo or Video" stages this file; QA can't drive the system panel.
+    static let stagedMedia =
+        isEnabled ? UserDefaults.standard.string(forKey: "DiguesSnapshotStage").map { URL(filePath: $0) } : nil
 
     #if DEBUG
         private static var trigger: (any DispatchSourceSignal)?
@@ -130,25 +133,31 @@ enum Snapshot {
             }
         }
 
-        static func render(_ candidate: NSWindow, opaque: Bool = true) throws -> CGImage {
+        static func render(_ candidate: NSWindow, opaque: Bool = true, withOverlays: Bool = true) throws -> CGImage {
             // WindowServer lists the glass decoration of a menu; its parent owns the menu item views.
             let hasMenuBackdrop = candidate.level == .popUpMenu && candidate.contentView is NSGlassEffectView
             let window = (hasMenuBackdrop ? candidate.parent : nil) ?? candidate
             guard let frame = window.contentView?.superview else { throw CaptureError.render }
             frame.layoutSubtreeIfNeeded()
             window.displayIfNeeded()
-            // Child windows (floating panels) keep their transparent corners.
-            let windows = (window.attachedSheet.map { [($0, true)] } ?? []) + (window.childWindows ?? []).map { ($0, false) }
-            // An open menu is a child too, and rendering it would lead back to this window.
-            let overlays = try windows.filter { $0.0.isVisible && $0.0.level != .popUpMenu }
+            // Child windows (floating panels) keep their transparent corners. An open menu is a child too, and rendering
+            // it would lead back to this window.
+            func stacked(on parent: NSWindow) -> [(NSWindow, Bool)] {
+                let direct = (parent.attachedSheet.map { [($0, true)] } ?? []) + (parent.childWindows ?? []).map { ($0, false) }
+                return direct.filter { $0.0.isVisible && $0.0.level != .popUpMenu }.flatMap { [$0] + stacked(on: $0.0) }
+            }
+            // A sheet on a sheet can be larger than its parent, so every overlay is drawn on this window's canvas.
+            let overlays = try (withOverlays ? stacked(on: window) : [])
                 .map { overlay, opaque in
-                    (try render(overlay, opaque: opaque), overlay.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))
+                    (
+                        try render(overlay, opaque: opaque, withOverlays: false),
+                        overlay.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY)
+                    )
                 }
             var result: CGImage?
             window.effectiveAppearance.performAsCurrentDrawingAppearance {
                 let bounds = frame.bounds
-                guard !bounds.isEmpty, let bitmap = frame.bitmapImageRepForCachingDisplay(in: bounds) else { return }
-                frame.cacheDisplay(in: bounds, to: bitmap)
+                guard !bounds.isEmpty, let bitmap = cache(frame) else { return }
                 guard let image = bitmap.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
                     let canvas = CGContext(
                         data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
@@ -168,6 +177,33 @@ enum Snapshot {
             }
             guard let result else { throw CaptureError.render }
             return result
+        }
+
+        /// `cacheDisplay` lets a glass view wipe what its ancestors drew before it, so a subtree holding glass is drawn
+        /// child by child, in order.
+        private static func cache(_ view: NSView) -> NSBitmapImageRep? {
+            func shown(_ view: NSView) -> [NSView] { view.subviews.filter { !$0.isHidden && $0.alphaValue > 0 } }
+            func holdsGlass(_ view: NSView) -> Bool { view is NSGlassEffectView || shown(view).contains(where: holdsGlass) }
+            guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+            let children = shown(view)
+            guard children.contains(where: holdsGlass) else {
+                view.cacheDisplay(in: view.bounds, to: bitmap)
+                return bitmap
+            }
+            let alphas = children.map(\.alphaValue)
+            for child in children { child.alphaValue = 0 }
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            for (child, alpha) in zip(children, alphas) { child.alphaValue = alpha }
+            guard let context = NSGraphicsContext(bitmapImageRep: bitmap)?.cgContext else { return bitmap }
+            for child in children {
+                guard let image = cache(child)?.cgImage else { continue }
+                var rect = view.convert(child.bounds, from: child)
+                rect.origin.x -= view.bounds.minX
+                rect.origin.y = view.isFlipped ? view.bounds.maxY - rect.maxY : rect.minY - view.bounds.minY
+                context.setAlpha(child.alphaValue)
+                context.draw(image, in: rect)
+            }
+            return bitmap
         }
 
         nonisolated static func write(_ image: CGImage, to url: URL) throws {

@@ -59,10 +59,11 @@ struct ChatTextLayout {
     /// Sideways scroll of each table, kept by the row view.
     var scroll: [CGFloat]
 
-    /// `truncated` keeps one line and ends it with an ellipsis when it is wider than `width`.
+    /// `truncated` keeps one line and ends it with an ellipsis when it is wider than `width`; `lineLimit` does the same
+    /// at the end of that many lines.
     init(
         _ text: NSAttributedString, blocks: [Block]? = nil, width: CGFloat, truncated: Bool = false,
-        ink: NSColor = .labelColor
+        lineLimit: Int = .max, ink: NSColor = .labelColor
     ) {
         self.text = text
         self.ink = ink
@@ -84,7 +85,7 @@ struct ChatTextLayout {
                 case .text(let range):
                     let (set, bottom) = Self.lines(
                         text.attributedSubstring(from: range), offset: range.location, width: width,
-                        at: CGPoint(x: 0, y: y), region: regions.count)
+                        at: CGPoint(x: 0, y: y), region: regions.count, limit: lineLimit)
                     regions.append(
                         Region(rect: CGRect(x: 0, y: y, width: width, height: bottom - y), start: range.location, table: nil))
                     lines += set
@@ -138,16 +139,29 @@ struct ChatTextLayout {
         return widest
     }
 
-    private static func lines(_ string: NSAttributedString, offset: Int, width: CGFloat, at origin: CGPoint, region: Int)
-        -> ([Line], CGFloat)
-    {
+    private static func lines(
+        _ string: NSAttributedString, offset: Int, width: CGFloat, at origin: CGPoint, region: Int, limit: Int = .max
+    ) -> ([Line], CGFloat) {
         let setter = CTFramesetterCreateWithAttributedString(string)
         let path = CGPath(rect: CGRect(x: 0, y: 0, width: max(1, width), height: 10_000_000), transform: nil)
         let frame = CTFramesetterCreateFrame(setter, CFRange(), path, nil)
         let wrapped = CTFrameGetLines(frame) as? [CTLine] ?? []
         var origins = [CGPoint](repeating: .zero, count: wrapped.count)
         CTFrameGetLineOrigins(frame, CFRange(), &origins)
-        return stack(wrapped, xs: origins.map { origin.x + $0.x }, offset: offset, top: origin.y, region: region)
+        let xs = origins.map { origin.x + $0.x }
+        guard limit > 0, wrapped.count > limit else {
+            return stack(wrapped, xs: xs, offset: offset, top: origin.y, region: region)
+        }
+        // The last kept line runs on to the end of the text, cut with an ellipsis.
+        let start = CTLineGetStringRange(wrapped[limit - 1]).location
+        let rest = string.attributedSubstring(from: NSRange(location: start, length: string.length - start))
+        let ellipsis = CTLineCreateWithAttributedString(
+            NSAttributedString(string: "…", attributes: rest.length > 0 ? rest.attributes(at: 0, effectiveRange: nil) : [:]))
+        let full = CTLineCreateWithAttributedString(rest)
+        let last = CTLineCreateTruncatedLine(full, Double(max(1, width)), .end, ellipsis) ?? full
+        let (kept, top) = stack(Array(wrapped.prefix(limit - 1)), xs: xs, offset: offset, top: origin.y, region: region)
+        let (tail, bottom) = stack([last], xs: [xs[limit - 1]], offset: offset + start, top: top, region: region)
+        return (kept + tail, bottom)
     }
 
     private static func stack(_ wrapped: [CTLine], xs: [CGFloat], offset: Int, top: CGFloat, region: Int) -> ([Line], CGFloat) {
@@ -501,6 +515,8 @@ struct ChatRowOptions: Equatable {
     /// Who reacted, by message id, for chips that show avatars.
     var reactors: [Int: MessageReactors] = [:]
     var preview: URL?
+    /// The page data for `preview` when it is already on disk, so the first layout has the whole card.
+    var linkPreview: LinkPreview?
     var quotedMedia: QuotedMedia?
     var quotedSelfName: String?
     var revealed = false
@@ -568,7 +584,13 @@ struct ChatRowLayout {
     private var mediaInset: CGFloat = 0
     var mediaTiles: [MediaTile] = []
     var locationCard: ChatLocationCard.Style?
-    var previewRect: CGRect?
+    /// The link preview card with its accent, the picture's box (a 54 pt thumbnail or a wide image under the text) and
+    /// the page data it was laid out with, nil until that data is on disk.
+    var linkCard: (rect: CGRect, accent: NSColor, image: CGRect?, preview: LinkPreview?)?
+    /// The red 22 pt marker beside a failed outgoing bubble, in bubble coordinates.
+    var failedMarker: (rect: CGRect, color: NSColor)?
+    /// The column the failed marker takes beside the bubble: the marker 2 off the bubble edge.
+    nonisolated static let failedColumn: CGFloat = 24
     var webxdcKey: WebxdcStore.Key?
     var webxdcIcon: (rect: CGRect, image: CGImage?)?
     var voice: ChatBubbleVoice?
@@ -668,6 +690,8 @@ struct ChatRowLayout {
             isGroupColumn = group
             self.avatar = avatar ? message.sender : nil
             isOutgoing = message.isOutgoing
+            let failed = isOutgoing && message.state == 24
+            let available = failed ? max(30, width - Self.failedColumn) : width
             fill = isOutgoing ? style.outgoing : style.incoming
             selectionColor = isOutgoing ? style.outgoingSelection : style.incomingSelection
             let ink = isOutgoing ? style.outgoingText : style.incomingText
@@ -676,10 +700,10 @@ struct ChatRowLayout {
             let kind = BubbleContentKind(message, showsLargeEmoji: options.largeEmoji)
             let inset = DiguesMetrics.Bubble.backgroundInset + 2
             mediaInset = kind == .media ? 11 - inset : 0
-            let mediaWidth = width + 2 * mediaInset
+            let mediaWidth = available + 2 * mediaInset
             let mosaic = album.isEmpty ? [] : MediaSizing.albumTiles(for: album, maxWidth: mediaWidth)
             let mosaicBounds = mosaic.reduce(CGRect.null) { $0.union($1.frame) }
-            let width = mosaic.isEmpty ? width : max(1, mosaicBounds.width - 2 * mediaInset)
+            let width = mosaic.isEmpty ? available : max(1, mosaicBounds.width - 2 * mediaInset)
             var y: CGFloat = 8, used: CGFloat = 0
             if name {
                 let author = message.overrideSenderName ?? message.sender.displayName
@@ -858,13 +882,12 @@ struct ChatRowLayout {
             used = max(used, body.size.width)
             y += body.size.height
             if let url = options.preview {
-                let box = CGRect(x: x, y: y + 4, width: min(width, 265), height: 52)
-                previewRect = box
+                let card = addLinkCard(
+                    url, preview: options.linkPreview, at: CGPoint(x: x, y: y + 3), width: width, ink: ink, accent: accent)
                 previewURL = url
-                panels.append((box, accent.withAlphaComponent(0.1), 5))
-                targets.append(Target(rect: box, action: .url(url)))
-                used = max(used, box.width)
-                y = box.maxY + 2
+                targets.append(Target(rect: card, action: .url(url)))
+                used = max(used, card.width)
+                y = card.maxY + 3
             }
             let reactions = (album.isEmpty ? [message] : album).flatMap { owner in
                 (owner.reactions?.reactions ?? []).map { (owner, $0) }
@@ -889,7 +912,8 @@ struct ChatRowLayout {
             }
             if kind != .call {
                 let stamp = message.date.formatted(date: .omitted, time: .shortened)
-                let status = isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
+                // A failed send shows its marker beside the bubble instead of a receipt.
+                let status = isOutgoing && !failed ? MessageDeliveryStatus(coreState: message.state) : nil
                 let receiptSize = MacTypography.bubbleTime.pointSize
                 let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
                 let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
@@ -979,6 +1003,9 @@ struct ChatRowLayout {
                 }
                 size.height = ry + 26 + 4
             }
+            if failed {
+                failedMarker = (CGRect(x: size.width + 2, y: size.height - 22, width: 22, height: 22), style.failed)
+            }
             height = max(gap + size.height + 2, self.avatar == nil ? 0 : Self.avatarSize + gap + 2)
         }
     }
@@ -1000,8 +1027,12 @@ struct ChatRowLayout {
         let ink = isOutgoing ? style.outgoingText : style.incomingText
         let secondary = isOutgoing ? style.outgoingMeta : style.incomingMeta
         let accent = isOutgoing ? style.outgoingAccent : style.accent
-        // The cloud is at most a bubble less the avatar column (when the row has none) and the dots.
-        let textWidth = max(40, width + 28 - (group ? 0 : Self.avatarSize) - Self.thoughtBridge - 2 * Self.cloudInset.width)
+        let failed = isOutgoing && message.state == 24
+        // The cloud is at most a bubble less the avatar column (when the row has none), the dots and a failed marker.
+        let textWidth = max(
+            40,
+            width + 28 - (group ? 0 : Self.avatarSize) - Self.thoughtBridge - 2 * Self.cloudInset.width
+                - (failed ? Self.failedColumn : 0))
         let italic = { NSFontManager.shared.convert($0, toHaveTrait: .italicFontMask) }
         let author =
             message.sender.id == 1
@@ -1044,7 +1075,7 @@ struct ChatRowLayout {
             }
             y += 26
         }
-        let status = isOutgoing ? MessageDeliveryStatus(coreState: message.state) : nil
+        let status = isOutgoing && !failed ? MessageDeliveryStatus(coreState: message.state) : nil
         let receiptSize = MacTypography.bubbleTime.pointSize
         let receiptWidth = status.map { ReceiptGlyph.width($0, context: .bubble, size: receiptSize) + 3 } ?? 0
         let edited = message.isEdited == true ? String(localized: "edited") + " " : ""
@@ -1080,7 +1111,53 @@ struct ChatRowLayout {
             let centre = isOutgoing ? size.width + Self.thoughtBridge - x : x - Self.thoughtBridge
             return CGRect(x: centre - diameter / 2, y: avatarTop + y - diameter / 2, width: diameter, height: diameter)
         }
+        // The marker sits 4 before an outgoing cloud, level with its bottom.
+        if failed { failedMarker = (CGRect(x: -26, y: size.height - 22, width: 22, height: 22), style.failed) }
         height = gap + size.height + Self.cloudLift + gap
+    }
+
+    /// The link preview card: an accent bar on a tint, the site in the accent over the title and the description, with
+    /// a 54 pt thumbnail beside them or a wide picture under them. Before the page data arrives it holds the host and
+    /// the link, one line each.
+    private mutating func addLinkCard(
+        _ url: URL, preview: LinkPreview?, at origin: CGPoint, width: CGFloat, ink: NSColor, accent: NSColor
+    ) -> CGRect {
+        let picture = preview?.imageFile == nil ? nil : preview
+        let large = picture.map { $0.imageWidth >= 200 && $0.imageWidth >= $0.imageHeight * 0.9 } ?? false
+        let side: CGFloat = picture != nil && !large ? 54 + 6 : 0
+        let textX = origin.x + 9
+        let textWidth = max(1, width - 15 - side)
+        let lines: [(String, NSFont, NSColor, Int)] =
+            if let preview {
+                [(preview.site, Self.cardTitleFont, accent, 2)]
+                    + (preview.title.map { [($0, Self.cardTitleFont, ink, 5)] } ?? [])
+                    + (preview.description.map { [($0, Self.replyFont, ink, 12)] } ?? [])
+            } else {
+                [
+                    (url.host() ?? url.absoluteString, Self.cardTitleFont, accent, 1),
+                    (url.absoluteString, Self.cardTitleFont, ink, 1),
+                ]
+            }
+        var y = origin.y + 3
+        for (text, font, color, limit) in lines {
+            let layout = ChatTextLayout(Self.string(text, font, color), width: textWidth, lineLimit: limit)
+            parts.append(TextPart(layout: layout, origin: CGPoint(x: textX, y: y)))
+            y += layout.size.height
+        }
+        y += 3
+        var image: CGRect?
+        if let picture, large {
+            let imageWidth = width - 15
+            let ratio = max(1, picture.imageWidth / max(1, picture.imageHeight))
+            image = CGRect(x: textX, y: y + 3, width: imageWidth, height: floor(imageWidth / ratio))
+            y += 3 + floor(imageWidth / ratio) + 6
+        } else if picture != nil {
+            image = CGRect(x: origin.x + width - 60, y: origin.y + 6, width: 54, height: 54)
+            y = max(y, origin.y + 66)
+        }
+        let rect = CGRect(x: origin.x, y: origin.y, width: width, height: y - origin.y)
+        linkCard = (rect, accent, image, preview)
+        return rect
     }
 
     /// The cloud's text inset, its smallest size, the dots' column and how far the cloud's bottom sits above the avatar's.
@@ -1144,6 +1221,7 @@ struct ChatRowLayout {
 
     private static let nameFont = NSFont.systemFont(ofSize: 13, weight: .medium)
     private static let replyFont = NSFont.systemFont(ofSize: 13)
+    private static let cardTitleFont = NSFont.systemFont(ofSize: 13, weight: .semibold)
     private static let reactionFont = NSFont.systemFont(ofSize: 16)
 
     func mediaClip(in rect: CGRect, edges: MosaicLayout.Edges) -> CGPath {
@@ -1215,7 +1293,9 @@ struct ChatRowLayout {
                     ? isOutgoing
                         ? rowWidth - margin - Self.avatarSize - Self.thoughtBridge - size.width
                         : margin + Self.avatarSize + Self.thoughtBridge
-                    : isOutgoing ? rowWidth - margin - size.width : isGroupColumn ? margin + Self.avatarSize : margin
+                    : isOutgoing
+                        ? rowWidth - margin - size.width - (failedMarker == nil ? 0 : Self.failedColumn)
+                        : isGroupColumn ? margin + Self.avatarSize : margin
         return CGPoint(x: floor(x), y: gap)
     }
 

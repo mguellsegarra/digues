@@ -207,6 +207,59 @@ struct ChatRowLayoutTests {
         let first = try #require(chips.first)
         #expect(first.rect.width == 65)  // 10 + emoji 16 + 5 + two avatars 18 + 12 + 4
     }
+
+    @Test func failedSendDrawsTheMarkerBesideTheBubbleInsteadOfAReceipt() throws {
+        let text = String(repeating: "A few words. ", count: 40)
+        func layout(state: Int) throws -> ChatRowLayout {
+            let message = try ChatHistoryFixture.message(20, text: text, fields: ["state": state])
+            let item = HistoryItem.message(
+                message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: 20)
+            return ChatRowLayout(entry: .item(item), width: 400, style: ChatRowStyle(), options: ChatRowOptions())
+        }
+        let sent = try layout(state: 28)
+        let failed = try layout(state: 24)
+        #expect(sent.failedMarker == nil && sent.receipt != nil)
+        #expect(failed.receipt == nil)
+        let marker = try #require(failed.failedMarker)
+        #expect(marker.rect == CGRect(x: failed.size.width + 2, y: failed.size.height - 22, width: 22, height: 22))
+        #expect(failed.size.width <= sent.size.width - 24)
+        #expect(failed.origin(in: 700).x == 700 - 13 - failed.size.width - 24)
+        let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 700, height: failed.height))
+        view.show(failed)
+        #expect(view.accessibilityLabel()?.hasSuffix(", " + String(localized: "Failed to send")) == true)
+    }
+
+    @Test func linkPreviewCardFillsTheBubbleAndReservesItsPicture() throws {
+        let url = try #require(URL(string: "https://example.org/page"))
+        let message = try ChatHistoryFixture.message(21, text: "Look https://example.org/page", from: 12)
+        let item = HistoryItem.message(
+            message, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: 21)
+        func layout(_ preview: LinkPreview?) -> ChatRowLayout {
+            var options = ChatRowOptions()
+            options.preview = url
+            options.linkPreview = preview
+            return ChatRowLayout(entry: .item(item), width: 400, style: ChatRowStyle(), options: options)
+        }
+        let pending = layout(nil)
+        let card = try #require(pending.linkCard)
+        #expect(card.rect.minX == 17 && card.rect.width == 400 && pending.size.width == 428)
+        #expect(card.image == nil && card.preview == nil)
+        #expect(pending.targets.contains { if case .url(url) = $0.action { $0.rect == card.rect } else { false } })
+
+        let page = LinkPreview(
+            url: url, site: "Example", title: "A page", description: "What it is about", imageFile: "a.jpg",
+            imageWidth: 64, imageHeight: 64)
+        let small = try #require(layout(page).linkCard)
+        #expect(small.image == CGRect(x: card.rect.maxX - 60, y: small.rect.minY + 6, width: 54, height: 54))
+        #expect(small.rect.height >= 66 && small.rect.width == 400)
+
+        let wide = LinkPreview(
+            url: url, site: "Example", title: "A page", imageFile: "b.jpg", imageWidth: 1200, imageHeight: 600)
+        let large = try #require(layout(wide).linkCard)
+        let image = try #require(large.image)
+        #expect(image.minX == large.rect.minX + 9 && image.width == 385 && image.height == floor(385 / 2))
+        #expect(large.rect.maxY == image.maxY + 6)
+    }
 }
 
 /// A two-reactor 👍 chip and a four-reactor ❤️ chip.
