@@ -52,7 +52,7 @@ enum SettingsSearch {
         case destination(SettingsSection, String?)
     }
 
-    private struct Option {
+    struct Option {
         var title: String
         var keywords: String
 
@@ -68,7 +68,7 @@ enum SettingsSearch {
         (String(localized: "General"), [.privacy, .power, .language, .notifications, .media, .storage, .advanced, .about]),
     ]
 
-    private static func options(_ section: SettingsSection) -> [Option] {
+    static func options(_ section: SettingsSection) -> [Option] {
         switch section {
         case .profile:
             [
@@ -93,7 +93,7 @@ enum SettingsSearch {
                 Option("Theme"), Option("Contacts Tab"), Option("Accent Color"),
                 Option("Chat Background", "wallpaper", related: ["Chat Wallpaper"]),
                 Option("Auto-Night Mode"), Option("Message Text Size", "font"), Option("Bubble Corner Radius"),
-                Option("Large Emoji"), Option("Autoplay GIFs"), Option("Autoplay videos"), Option("Animate stickers"),
+                Option("Large Emoji"), Option("Autoplay GIFs"), Option("Autoplay Videos"), Option("Sticker Animations"),
                 Option("Preload link previews"), Option("Click edges to browse photos and videos"),
             ]
         case .privacy:

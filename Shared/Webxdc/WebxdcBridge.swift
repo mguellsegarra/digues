@@ -46,6 +46,10 @@ enum WebxdcBridge {
             for (const name of ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel"]) {
               try { Object.defineProperty(w, name, { value: undefined, writable: false, configurable: false }); } catch (e) {}
             }
+            // Location and capture devices have no WebKit switch either; the page never sees them.
+            for (const name of ["geolocation", "mediaDevices"]) {
+              try { Object.defineProperty(w.Navigator.prototype, name, { get: () => undefined, configurable: false }); } catch (e) {}
+            }
             // Counted as locked only once the constructors are gone, so a failed frame is retried on every sweep.
             if (w.RTCPeerConnection !== undefined || w.webkitRTCPeerConnection !== undefined) return;
             locked.add(w);

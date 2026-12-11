@@ -98,8 +98,8 @@ final class AppearanceSettingsViewController: NSViewController {
         media.addArrangedSubview(emoji)
         let switches: [(PowerFeature, String)] = [
             (.autoplayGifs, String(localized: "Autoplay GIFs")),
-            (.autoplayVideos, String(localized: "Autoplay videos")),
-            (.stickerAnimations, String(localized: "Animate stickers")),
+            (.autoplayVideos, String(localized: "Autoplay Videos")),
+            (.stickerAnimations, String(localized: "Sticker Animations")),
             (.preloadMedia, String(localized: "Preload link previews")),
         ]
         for (feature, title) in switches {

@@ -86,6 +86,25 @@ struct PeerInfoTests {
         #expect(store.photoChange == nil)
     }
 
+    @MainActor @Test func anEarlierPhotoChangeFinishingLateLeavesTheNewerPreviewAlone() async throws {
+        let core = FakeChatCore()
+        core.hold("set_chat_profile_image#1")
+        core.hold("set_chat_profile_image#2")
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        let first = Task { try await store.changePhoto(Self.pixel(), path: "/tmp/first.jpg") }
+        try await core.waitUntilHeld("set_chat_profile_image#1")
+        let image = try #require(Self.pixel())
+        let second = Task { try await store.changePhoto(image, path: "/tmp/second.jpg") }
+        try await core.waitUntilHeld("set_chat_profile_image#2")
+
+        core.release("set_chat_profile_image#1")
+        try await first.value
+        #expect(store.photoChange?.image === image && store.photoChange?.isSaved == false)
+        core.release("set_chat_profile_image#2")
+        try await second.value
+        #expect(store.photoChange?.isSaved == true)
+    }
+
     @MainActor @Test func aRemovedPhotoStaysUntilTheChatHasNoPhoto() async throws {
         let store = PeerInfoStore(client: FakeChatCore(), accountId: 1, chatId: 10)
         try await store.changePhoto(nil, path: nil)

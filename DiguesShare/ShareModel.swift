@@ -33,6 +33,8 @@ final class ShareModel {
     /// A shared invite link: joined from here instead of sent to a chat.
     struct Invite: Equatable {
         let qr: String
+        /// The profile `check_qr` answered for; Join waits while another profile's answer is pending.
+        let accountId: Int
         let title: String
         let action: String
     }
@@ -41,6 +43,8 @@ final class ShareModel {
     private(set) var profiles: [Profile] = []
     private(set) var accountId: Int?
     private(set) var chats: [ChatListItem] = []
+    /// The profile `chats` came from: after a switch the old list stays on screen until the new one loads.
+    private var chatsAccountId: Int?
     /// Chat ids in the order the user picked them.
     private(set) var selected: [Int] = []
     private(set) var invite: Invite?
@@ -57,6 +61,8 @@ final class ShareModel {
     /// Messages core already took, as "chat/item", so a retry after a failure never sends them twice.
     private var sent = Set<String>()
     private var chatsTask: Task<Void, Never>?
+    /// The shared invite link, kept so a profile switch can check it again.
+    private var inviteQR: String?
     private var generation = 0
 
     var profile: Profile? { profiles.first { $0.id == accountId } }
@@ -79,6 +85,7 @@ final class ShareModel {
                 if let suggested, suggested.accountId == accountId { selected = [suggested.chatId] }
                 guard !content.files.isEmpty || !content.text.isEmpty else { throw ShareError.nothingToSend }
                 if content.files.isEmpty, let qr = DeepLink.sharedInvite(content.text), let accountId {
+                    inviteQR = qr
                     invite = await Self.invite(qr, accountId: accountId, client: client)
                 }
                 if invite == nil { await loadChats() }
@@ -94,10 +101,23 @@ final class ShareModel {
         accountId = id
         selected = []
         query = ""
-        reloadChats()
+        guard let inviteQR, let client else {
+            reloadChats()
+            return
+        }
+        // What the invite does (or whether it is one) depends on the profile, e.g. your own invite in another one.
+        chatsTask?.cancel()
+        chatsTask = Task {
+            let found = await Self.invite(inviteQR, accountId: id, client: client)
+            guard !Task.isCancelled, accountId == id else { return }
+            invite = found
+            if found == nil { await loadChats() }
+        }
     }
 
     func toggle(_ chatId: Int) {
+        // A tap on the previous profile's list would send to that chat id in the new profile.
+        guard chatsAccountId == accountId else { return }
         if let index = selected.firstIndex(of: chatId) {
             selected.remove(at: index)
         } else {
@@ -127,7 +147,7 @@ final class ShareModel {
 
     /// Starts the chat, group or channel the invite is for, in the picked profile.
     func join() {
-        guard phase == .ready, let client, let accountId, let invite else { return }
+        guard phase == .ready, let client, let accountId, let invite, invite.accountId == accountId else { return }
         phase = .sending
         Task {
             do {
@@ -153,14 +173,15 @@ final class ShareModel {
             guard let id = scan.contactId, let contact = try? await client.getContact(accountId: accountId, contactId: id)
             else { return nil }
             return Invite(
-                qr: qr, title: String(localized: "Chat with \(contact.displayName)?"), action: String(localized: "Start Chat"))
+                qr: qr, accountId: accountId, title: String(localized: "Chat with \(contact.displayName)?"),
+                action: String(localized: "Start Chat"))
         case "askVerifyGroup":
             return Invite(
-                qr: qr, title: String(localized: "Join the group \u{201C}\(scan.grpname ?? "")\u{201D}?"),
+                qr: qr, accountId: accountId, title: String(localized: "Join the group \u{201C}\(scan.grpname ?? "")\u{201D}?"),
                 action: String(localized: "Join"))
         case "askJoinBroadcast":
             return Invite(
-                qr: qr, title: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"),
+                qr: qr, accountId: accountId, title: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"),
                 action: String(localized: "Join"))
         default:
             return nil
@@ -229,9 +250,10 @@ final class ShareModel {
             let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: Array(ids.prefix(200)))
             guard request == generation, !Task.isCancelled else { return }
             chats = ids.prefix(200).compactMap { id in
-                guard case .chat(let chat) = items[id], !chat.isContactRequest, !chat.isDeviceTalk else { return nil }
+                guard case .chat(let chat) = items[id], chat.canReceiveForward else { return nil }
                 return chat
             }
+            chatsAccountId = accountId
         } catch {
             // The list keeps what it showed; the search can be typed again.
         }

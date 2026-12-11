@@ -9,7 +9,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     }
 
     private struct Measured {
-        let width: CGFloat
+        var width: CGFloat
         let options: ChatRowOptions
         let layout: ChatRowLayout
     }
@@ -53,6 +53,8 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
     private var style = ChatRowStyle()
     private var entries: [ChatHistoryEntry] = []
     private var cache: [String: Measured] = [:]
+    /// Links with no stored preview, so each update doesn't look for their file again.
+    private var previewMisses: Set<URL> = []
     private var heights: [CGFloat] = []
     private var loop: ObservationLoop?
     private var viewport = CGSize.zero
@@ -488,7 +490,16 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
                         in: store.linkPreviewDefaults)
                 {
                     options.preview = MessageLinks.firstWebURL(in: message.text)
-                    options.linkPreview = options.preview.flatMap(LinkPreviewStore.cached)
+                    if let url = options.preview {
+                        if let warm = LinkPreviewStore.warm(url) {
+                            options.linkPreview = warm
+                            // Fetched since: the file exists from now on, also after the memory cache drops it.
+                            previewMisses.remove(url)
+                        } else if !previewMisses.contains(url) {
+                            options.linkPreview = LinkPreviewStore.cached(url)
+                            if options.linkPreview == nil { previewMisses.insert(url) }
+                        }
+                    }
                 }
             }
             let measured: Measured
@@ -811,6 +822,11 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         cell.player = player
         cell.onDisplay = { [weak self] in self?.willDisplay($0) }
         cell.onLinkPreview = { [weak self] in self?.update() }
+        cell.onPictureSize = { [weak self, id = entries[row].id] in
+            // The row was measured with the fallback size; a width no row has makes the update measure it again.
+            self?.cache[id]?.width = -1
+            self?.update()
+        }
         cell.show(layout)
         cell.showSelection(selection.ids)
         return cell

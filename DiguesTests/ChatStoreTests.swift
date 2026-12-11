@@ -89,6 +89,19 @@ struct ChatStoreTests {
         #expect(core.calls("get_message_reactions") == 2)
     }
 
+    @Test func aFailedReactorsReadLeavesTheChipsShowingCounts() async throws {
+        let core = FakeChatCore()
+        core.setIds([1])
+        core.setReactions(1, [7: ["👍"], 5: ["👍"]])
+        core.failContactsByIds()
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        #expect(store.messages.first { $0.id == 1 }?.reactions != nil)
+        #expect(store.reactors[1] == nil)
+        #expect(core.calls("get_contacts_by_ids") == 1)
+    }
+
     @Test func partialAttachmentSendReturnsOnlyTheUnsentOnes() async throws {
         let core = FakeChatCore()
         core.failSend(call: 2)

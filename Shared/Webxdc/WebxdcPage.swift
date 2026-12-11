@@ -253,7 +253,8 @@ extension WebxdcPage: WKNavigationDelegate, WKUIDelegate {
             decisionHandler(mainFrame && url.scheme?.lowercased() == "data" ? .cancel : .allow)
         case "http", "https":
             decisionHandler(.cancel)
-            onExternalLink?(url)
+            // Only a tapped link may ask; a script setting `location` would raise the sheet with no click.
+            if navigationAction.navigationType == .linkActivated { onExternalLink?(url) }
         default:
             decisionHandler(.cancel)
         }
@@ -267,12 +268,29 @@ extension WebxdcPage: WKNavigationDelegate, WKUIDelegate {
         onFailure?(error)
     }
 
-    /// `target="_blank"` and `window.open` are links, not new windows.
+    /// An app from a chat never gets the camera or microphone; WebKit's prompt wouldn't say who asks.
+    func webView(
+        _ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo,
+        type: WKMediaCaptureType, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+    ) { decisionHandler(.deny) }
+
+    #if os(iOS)
+        func webView(
+            _ webView: WKWebView, requestDeviceOrientationAndMotionPermissionFor origin: WKSecurityOrigin,
+            initiatedByFrame frame: WKFrameInfo, decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
+        ) { decisionHandler(.deny) }
+    #endif
+
+    /// A tapped `target="_blank"` link opens like any link; `window.open` gets nothing, since WebKit can't say it was clicked.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures
     ) -> WKWebView? {
-        if let url = navigationAction.request.url, ["http", "https"].contains(url.scheme?.lowercased()) { onExternalLink?(url) }
+        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url,
+            ["http", "https"].contains(url.scheme?.lowercased())
+        {
+            onExternalLink?(url)
+        }
         return nil
     }
 }

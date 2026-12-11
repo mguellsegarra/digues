@@ -11,7 +11,9 @@ struct ChatmailRelay: Identifiable, Hashable {
     var accountQR: String { "DCACCOUNT:https://\(domain)/new" }
 
     static let all: [ChatmailRelay] = [
-        .init(domain: "nine.testrun.org", location: String(localized: "Default", comment: "Where a relay server is")),
+        .init(
+            domain: "nine.testrun.org",
+            location: String(localized: "relay.location.default", defaultValue: "Default", comment: "Where a relay server is")),
         .init(domain: "mehl.cloud", location: String(localized: "Germany", comment: "Where a relay server is")),
         .init(domain: "mailchat.pl", location: String(localized: "Poland", comment: "Where a relay server is")),
         .init(domain: "chatmail.woodpeckersnest.space", location: String(localized: "Italy", comment: "Where a relay server is")),

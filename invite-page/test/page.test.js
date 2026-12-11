@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { APP_ID, DOWNLOADS, device } from "../src/invite.js";
+import { APP_ID, DOWNLOADS, capName, device } from "../src/invite.js";
 
 const get = (path, method = "GET") => worker.fetch(new Request(`https://i.digues.me${path}`, { method }));
 
@@ -21,8 +21,43 @@ test("any other path is the invite page, which hands the fragment to i.delta.cha
     assert.doesNotMatch(html, /innerHTML/);
 });
 
-test("refuses writes", async () => {
-    assert.equal((await get("/", "POST")).status, 405);
+test("refuses writes with an Allow header", async () => {
+    const res = await get("/", "POST");
+    assert.equal(res.status, 405);
+    assert.equal(res.headers.get("allow"), "GET, HEAD");
+    assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+});
+
+test("sets HSTS alongside existing security and caching headers", async () => {
+    const responses = [
+        { res: await get("/"), cache: "public, max-age=300" },
+        { res: await worker.fetch(new Request("https://get.digues.me/")), cache: "public, max-age=300" },
+        { res: await get("/.well-known/apple-app-site-association"), cache: null },
+    ];
+    for (const { res, cache } of responses) {
+        assert.equal(res.headers.get("strict-transport-security"), "max-age=31536000; includeSubDomains");
+        assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
+        assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+        assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+        assert.equal(res.headers.get("cache-control"), cache);
+    }
+});
+
+test("caps the invited name to 64 characters with an ellipsis", async () => {
+    assert.equal(capName(null), "");
+    assert.equal(capName("   "), "");
+    assert.equal(capName("Alice"), "Alice");
+    const exact = "a".repeat(64);
+    assert.equal(capName(exact), exact);
+    const over = "a".repeat(80);
+    assert.equal(capName(over), "a".repeat(63) + "…");
+    assert.equal([...capName(over)].length, 64);
+    const emojis = "🎉".repeat(70);
+    assert.equal(capName(emojis), "🎉".repeat(63) + "…");
+    const html = await (await get("/")).text();
+    assert.match(html, /capName\(params\.get\("n"\)\) \|\| capName\(params\.get\("g"\)\)/);
+    assert.match(html, /e\.textContent = text/);
+    assert.doesNotMatch(html, /innerHTML/);
 });
 
 test("every language has every string, and keeps the name placeholder", async () => {

@@ -54,6 +54,7 @@ extension AppModel {
                 title: String(localized: "Set Up Digues First"),
                 message: String(localized: "Create or add a profile, then open the link again."))
         case .ready(let accountId):
+            linkTask?.cancel()
             linkTask = Task {
                 switch link {
                 case .qr(let text): await handleQR(text, accountId: accountId)
@@ -113,13 +114,14 @@ extension AppModel {
         do {
             let scan = try await client.request("check_qr", [accountId, text], as: QRScan.self)
             let prompt = try await prompt(for: scan, qr: text, accountId: accountId, client: client)
-            // The user switched profiles meanwhile: the prompt would act on the one no longer shown.
-            guard phase == .ready(accountId: accountId) else { return }
+            // The user switched profiles or opened a newer link meanwhile: this prompt is stale.
+            guard !Task.isCancelled, phase == .ready(accountId: accountId) else { return }
             linkPrompt = prompt
         } catch {
-            guard phase == .ready(accountId: accountId) else { return }
+            guard !Task.isCancelled, phase == .ready(accountId: accountId) else { return }
             DiguesHaptics.error()
-            linkPrompt = LinkPrompt(title: String(localized: "This link doesn\u{2019}t work."), message: nil)
+            linkPrompt = LinkPrompt(
+                title: String(localized: "This link doesn\u{2019}t work."), message: error.localizedDescription)
         }
     }
 
@@ -178,7 +180,10 @@ extension AppModel {
             let relay = scan.domain ?? scan.address ?? ""
             return LinkPrompt(
                 title: String(localized: "Add Relay"),
-                message: String(localized: "Add \(relay) as a relay for this profile? Contacts will reach you through it too."),
+                message: String(
+                    localized:
+                        "Contacts will reach you through \(relay), which can see when you send and receive messages. Only add it to this profile if you trust who sent it."
+                ),
                 actions: [
                     .init(title: String(localized: "Add Relay")) {
                         try await client.addTransportFromQR(accountId: accountId, qr: qr)
@@ -201,7 +206,11 @@ extension AppModel {
                 message: String(localized: "The other device uses a newer version. Update Digues first."))
         case "withdrawVerifyContact", "withdrawVerifyGroup", "withdrawJoinBroadcast":
             return LinkPrompt(
-                title: String(localized: "Turn Off Invite Link?"), message: nil,
+                title: String(localized: "Turn Off Invite Link?"),
+                message: String(
+                    localized:
+                        "This is your own invite link. Once it\u{2019}s off, nobody can use it to reach you or join, but you can turn it on again later."
+                ),
                 actions: [applyConfig(String(localized: "Turn Off"), .destructive)])
         case "reviveVerifyContact", "reviveVerifyGroup", "reviveJoinBroadcast":
             return LinkPrompt(

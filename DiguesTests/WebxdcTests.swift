@@ -143,6 +143,31 @@ extension WebxdcTests {
         #expect(report.allSatisfy { $0 == (hardened ? "undefined" : "function") })
     }
 
+    @MainActor @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func appsSeeNoLocationOrCaptureDevices(hardened: Bool) async throws {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        let probe = WebxdcProbe(
+            page: """
+                <body><iframe></iframe><script>
+                const kinds = (w) => typeof w.navigator.geolocation + ":" + typeof w.navigator.mediaDevices;
+                webkit.messageHandlers.result.postMessage(kinds(window) + "," + kinds(window[0]));
+                </script></body>
+                """)
+        config.setURLSchemeHandler(probe, forURLScheme: "webxdc")
+        config.userContentController.add(probe, name: "result")
+        if hardened {
+            config.userContentController.addUserScript(
+                WKUserScript(source: WebxdcBridge.hardening, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        }
+        let page = WKWebView(frame: .zero, configuration: config)
+        var reports = probe.reports.makeAsyncIterator()
+        page.load(URLRequest(url: try #require(URL(string: "webxdc://acc1-msg1.localhost/index.html"))))
+        let report = try #require(await reports.next())
+        // Without the lock the same page reaches both, so the hardened run proves something.
+        #expect(report == (hardened ? "undefined:undefined,undefined:undefined" : "object:object,object:object"))
+    }
+
     /// Opens message `messageId`'s app in its own store; the page reports whether it found its saved value.
     @MainActor private static func visit(_ messageId: Int, accountId: Int) async throws -> String {
         let config = WKWebViewConfiguration()

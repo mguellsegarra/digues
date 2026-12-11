@@ -44,8 +44,6 @@ struct AddContactView: View {
     @State private var state = QRCodeState.loading
     @State private var scanning = false
     @State private var pasteError: String?
-    @State private var copied = false
-    @State private var copiedReset: Task<Void, Never>?
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -74,7 +72,6 @@ struct AddContactView: View {
         .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
         // The chat a confirmed invite opens shows in Chats; this screen leaves for it.
         .onChange(of: model.openChatSequence) { dismiss() }
-        .onDisappear { copiedReset?.cancel() }
         .task {
             do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
                 state = .failed(error.localizedDescription)
@@ -87,7 +84,7 @@ struct AddContactView: View {
             // Same size while loading, so nothing moves when the code arrives.
             Group {
                 switch state {
-                case .code(let code): QRCodeImage(text: DeepLink.shareable(code))
+                case .code(let code): QRCodeImage(text: code)
                 case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
                 case .loading, .finished:
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -108,19 +105,9 @@ struct AddContactView: View {
             ShareLink(item: InviteLink.message(state.code ?? "")) { Text("Share My Link") }
                 .buttonStyle(.primary)
                 .disabled(state.code == nil)
-            Button(action: copyLink) {
-                Label(copied ? "Copied" : "Copy My Link", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .font(DiguesTypography.primaryButton)
-                    .foregroundStyle(theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-                    .background(
-                        theme.accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
-                    )
+            CopyButton(title: "Copy My Link", isEnabled: state.code != nil) {
+                if let code = state.code { SystemActions.copy(DeepLink.shareable(code)) }
             }
-            .buttonStyle(.pressDim)
-            .disabled(state.code == nil)
-            .opacity(state.code == nil ? 0.5 : 1)
         }
     }
 
@@ -188,18 +175,6 @@ struct AddContactView: View {
         pasteError = nil
         model.handleScanned(text)
     }
-
-    private func copyLink() {
-        guard let code = state.code else { return }
-        SystemActions.copy(DeepLink.shareable(code))
-        DiguesHaptics.success()
-        copied = true
-        copiedReset?.cancel()
-        copiedReset = Task {
-            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-            copied = false
-        }
-    }
 }
 
 /// Offers this profile to a new device; the transfer runs while the screen stays open. The code unlocks the whole
@@ -208,13 +183,13 @@ struct AddSecondDeviceView: View {
     let client: RPCClient
     let accountId: Int
     @State private var state = QRCodeState.loading
-    @State private var attempt = 0
+    @State private var transferTask: Task<Void, Never>?
     // Set once the owner check passed, so leaving never stops a process this screen didn't start.
     @State private var started = false
-    @State private var copied = false
-    @State private var copiedReset: Task<Void, Never>?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isSceneCaptured) private var isSceneCaptured
 
     private static let instructions: LocalizedStringKey =
         "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends."
@@ -243,7 +218,7 @@ struct AddSecondDeviceView: View {
                         if state == .finished {
                             Button("Done") { dismiss() }.buttonStyle(.primary)
                         } else if isFailed {
-                            Button("Try Again") { attempt += 1 }.buttonStyle(.primary)
+                            Button("Try Again") { start() }.buttonStyle(.primary)
                         }
                     }
                     Spacer(minLength: 16)
@@ -264,10 +239,11 @@ struct AddSecondDeviceView: View {
                 AccessibilityNotification.Announcement(String(localized: "Transfer finished. The new device is ready.")).post()
             }
         }
-        .task(id: attempt) { await transfer() }
+        // Back after leaving (another tab): the transfer was stopped, so a new one starts.
+        .onAppear { if transferTask?.isCancelled != false { start() } }
         .onDisappear {
+            transferTask?.cancel()
             UIApplication.shared.isIdleTimerDisabled = false
-            copiedReset?.cancel()
             if started, state != .finished {
                 Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
             }
@@ -280,7 +256,13 @@ struct AddSecondDeviceView: View {
         switch state {
         case .loading:
             RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white).overlay { ProgressView() }
-        case .code(let code): QRCodeImage(text: code)
+        case .code(let code):
+            // The code gives away the profile: kept out of the app switcher's snapshot and screen recordings.
+            if scenePhase == .active, !isSceneCaptured {
+                QRCodeImage(text: code)
+            } else {
+                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white)
+            }
         case .finished:  // the footer says it in words
             Image(systemName: "checkmark.circle.fill")
                 .font(DiguesFont(size: 72))
@@ -304,19 +286,12 @@ struct AddSecondDeviceView: View {
 
     private var copyBlock: some View {
         VStack(spacing: 12) {
-            Button(action: copyCode) {
-                Label(copied ? "Copied" : "Copy Code", systemImage: copied ? "checkmark" : "doc.on.doc")
-                    .font(DiguesTypography.primaryButton)
-                    .foregroundStyle(theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-                    .background(
-                        theme.accent.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
-                    )
+            CopyButton(title: "Copy Code", isEnabled: state.code != nil) {
+                guard let code = state.code else { return }
+                UIPasteboard.general.setItems(
+                    [[UTType.utf8PlainText.identifier: code]],
+                    options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
             }
-            .buttonStyle(.pressDim)
-            .disabled(state.code == nil)
-            .opacity(state.code == nil ? 0.5 : 1)
             VStack(spacing: 4) {
                 Text("Anyone with this code gets your profile, chats and keys.")
                 Text("Pastes only on this iPhone, for 2 minutes.")
@@ -327,23 +302,24 @@ struct AddSecondDeviceView: View {
         }
     }
 
-    private func copyCode() {
-        guard let code = state.code else { return }
-        UIPasteboard.general.setItems(
-            [[UTType.utf8PlainText.identifier: code]],
-            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
-        DiguesHaptics.success()
-        copied = true
-        copiedReset?.cancel()
-        copiedReset = Task {
-            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
-            copied = false
+    /// Starts a transfer once the previous one has ended: core runs one backup process at a time.
+    private func start() {
+        let previous = transferTask
+        transferTask = Task {
+            if let previous {
+                previous.cancel()
+                // A failed code request can leave the earlier provide_backup waiting.
+                if started { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
+                await previous.value
+                // shortcut: this waits for Swift only; the owner prompt in transfer() gives core the time to free its
+                // process slot. Poll core if that prompt ever goes.
+                guard !Task.isCancelled else { return }
+            }
+            await transfer()
         }
     }
 
     private func transfer() async {
-        // A retry after a failed code request: the earlier provide_backup may still be waiting.
-        if started { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
         state = .loading
         started = false
         do {
@@ -360,12 +336,12 @@ struct AddSecondDeviceView: View {
         started = true
         // provide_backup blocks until the transfer ends; get_backup_qr waits until it's ready.
         async let qr: Void = { @MainActor in
-            // A code or error that arrives after the transfer ended is ignored.
+            // A code or error that arrives after the transfer ended, or for an earlier attempt, is ignored.
             do {
                 let code = try await client.request("get_backup_qr", [accountId], as: String.self)
-                if state == .loading { state = .code(code) }
+                if !Task.isCancelled, state == .loading { state = .code(code) }
             } catch {
-                if state == .loading { state = .failed(error.localizedDescription) }
+                if !Task.isCancelled, state == .loading { state = .failed(error.localizedDescription) }
             }
         }()
         do {
@@ -375,5 +351,41 @@ struct AddSecondDeviceView: View {
             if !Task.isCancelled { state = .failed(error.localizedDescription) }
         }
         await qr
+    }
+}
+
+/// The tinted Copy button of the QR screens; it reads "Copied" for a moment after `copy` runs.
+private struct CopyButton: View {
+    let title: LocalizedStringKey
+    let isEnabled: Bool
+    let copy: () -> Void
+    @State private var copied = false
+    @State private var copiedReset: Task<Void, Never>?
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Button {
+            copy()
+            DiguesHaptics.success()
+            copied = true
+            copiedReset?.cancel()
+            copiedReset = Task {
+                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                copied = false
+            }
+        } label: {
+            Label(copied ? "Copied" : title, systemImage: copied ? "checkmark" : "doc.on.doc")
+                .font(DiguesTypography.primaryButton)
+                .foregroundStyle(theme.accent)
+                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                .background(
+                    theme.accent.opacity(0.12),
+                    in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
+                )
+        }
+        .buttonStyle(.pressDim)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.5)
+        .onDisappear { copiedReset?.cancel() }
     }
 }

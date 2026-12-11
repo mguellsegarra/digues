@@ -93,7 +93,7 @@ final class BackupSettingsViewController: NSViewController {
                 try await Self.create(directory)
                 guard operation.canStart(in: model.phase, settingUp: model.isSettingUp) else { throw CancellationError() }
                 let file = try await model.exportBackup(accountId: id, to: directory, passphrase: passphrase)
-                try await Self.save(file, to: destination)
+                try await SystemActions.save(file, to: destination)
                 secret.stringValue = ""
                 status.stringValue = String(localized: "Done")
             } catch {
@@ -146,27 +146,27 @@ final class BackupSettingsViewController: NSViewController {
         return true
     }
 
+    /// Removes what an earlier run left in the temporary folder: unencrypted archives of an export that never finished,
+    /// and the stores of `-DiguesTempStore` runs whose process is gone.
+    @concurrent static func sweepLeftovers(in directory: URL = FileManager.default.temporaryDirectory) async {
+        let files = FileManager.default
+        try? files.removeItem(at: directory.appending(path: exportRoot.lastPathComponent))
+        let prefix = "digues-temp-"
+        for item in (try? files.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? [] {
+            let name = item.lastPathComponent
+            guard name.hasPrefix(prefix), let process = pid_t(name.dropFirst(prefix.count)), process > 0
+            else { continue }
+            // Only "no such process" counts as gone; the sandbox refuses the check for another live process.
+            if kill(process, 0) == -1, errno == ESRCH { try? files.removeItem(at: item) }
+        }
+    }
+
     @concurrent private static func create(_ directory: URL) async throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     @concurrent private static func remove(_ directory: URL) async {
         try? FileManager.default.removeItem(at: directory)
-    }
-
-    @concurrent private static func save(_ file: URL, to url: URL) async throws {
-        let access = url.startAccessingSecurityScopedResource()
-        defer { if access { url.stopAccessingSecurityScopedResource() } }
-        let files = FileManager.default
-        let staging = try files.url(for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: url, create: true)
-        defer { try? files.removeItem(at: staging) }
-        let copy = staging.appending(path: file.lastPathComponent)
-        try files.copyItem(at: file, to: copy)
-        if files.fileExists(atPath: url.path) {
-            _ = try files.replaceItemAt(url, withItemAt: copy)
-        } else {
-            try files.moveItem(at: copy, to: url)
-        }
     }
 
     isolated deinit { observation?.cancel() }

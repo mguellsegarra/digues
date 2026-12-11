@@ -238,13 +238,26 @@ extension MessageNotification {
         return banners
     }
 
+    /// The delivered banners of one chat, or of a whole profile when `chatId` is nil. A chat keeps its
+    /// "Reply not sent" banner (no message in it): with previews on it is the only copy of the typed text.
+    static func clearable(_ requests: [UNNotificationRequest], accountId: Int, chatId: Int?) -> [String] {
+        let thread = "\(accountId)-" + (chatId.map(String.init) ?? "")
+        return requests.filter {
+            let id = $0.content.threadIdentifier
+            return chatId == nil ? id.hasPrefix(thread) : id == thread && message(of: $0) != nil
+        }
+        .map(\.identifier)
+    }
+
     /// The banners of chats with nothing unread left, read on another device after this one showed them.
     static func readElsewhere(_ requests: [UNNotificationRequest], client: any CoreClient) async -> [String] {
         var unread: [String: Bool] = [:]
         var ids: [String] = []
         for request in requests {
             let info = request.content.userInfo
-            guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int else { continue }
+            // Only message and call banners carry `msgId`; a "Reply not sent" banner holds the typed text.
+            guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int, info["msgId"] != nil
+            else { continue }
             let thread = thread(accountId: accountId, chatId: chatId)
             if unread[thread] == nil {
                 // A failed read keeps the banner.

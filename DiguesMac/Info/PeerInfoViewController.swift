@@ -848,7 +848,7 @@ final class PeerInfoViewController: NSViewController {
         guard let chat else { return }
         if chat.isMuted {
             Task { [weak self] in
-                await self?.store.setMuted(seconds: 0)
+                await self?.perform(.mute(0))
                 self?.reloadHeaderInfo()
             }
             return
@@ -873,7 +873,7 @@ final class PeerInfoViewController: NSViewController {
     @objc private func applyMuteDuration(_ sender: NSMenuItem) {
         let seconds: Int64? = sender.tag < 0 ? nil : Int64(sender.tag)
         Task { [weak self] in
-            await self?.store.setMuted(seconds: seconds)
+            await self?.perform(.mute(seconds))
             self?.reloadHeaderInfo()
         }
     }
@@ -906,7 +906,7 @@ final class PeerInfoViewController: NSViewController {
             guard let self, response == .alertFirstButtonReturn else { return }
             Task {
                 do {
-                    _ = try await session.client.request("delete_chat", [accountId, chatId], as: CoreNull.self)
+                    try await ChatChange.delete.perform(client: session.client, accountId: accountId, chatId: chatId)
                     if view.window === window { onDeleted?() }
                 } catch {
                     showError(error.localizedDescription)
@@ -973,7 +973,7 @@ final class PeerInfoViewController: NSViewController {
 
     private func cropPhoto(_ source: ChatAttachmentSource) {
         Task { [weak self] in
-            guard let image = await Self.photo(from: source) else {
+            guard let image = await ChatAttachmentSource.orientedImage(source) else {
                 self?.showError(String(localized: "Couldn't read that image."))
                 return
             }
@@ -1035,21 +1035,6 @@ final class PeerInfoViewController: NSViewController {
         avatarButton.setAccessibilityLabel(title)
         avatarButton.isEnabled = change == nil
         photoButton.isEnabled = change == nil
-    }
-
-    @concurrent private static func photo(from source: ChatAttachmentSource) async -> CGImage? {
-        let image: CGImageSource? =
-            switch source {
-            case .file(let url): CGImageSourceCreateWithURL(url as CFURL, nil)
-            case .image(let data, _): CGImageSourceCreateWithData(data as CFData, nil)
-            case .capturedMovie: nil
-            }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2048,
-        ]
-        return image.flatMap { CGImageSourceCreateThumbnailAtIndex($0, 0, options as CFDictionary) }
     }
 
     @concurrent private static func cropped(_ image: CGImage, quarterTurns: Int, crop: CGRect) async -> CGImage? {
@@ -1159,7 +1144,7 @@ final class PeerInfoViewController: NSViewController {
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
             Task { [weak self] in
-                await self?.store.clearHistory()
+                await self?.perform(.clear)
                 self?.reloadHeaderInfo()
             }
         }
@@ -1176,7 +1161,7 @@ final class PeerInfoViewController: NSViewController {
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
             Task { [weak self] in
-                await self?.store.setBlocked(peer, true)
+                await self?.perform(.block(contactId: peer.id, true))
                 self?.reloadHeaderInfo()
             }
         }
@@ -1185,7 +1170,7 @@ final class PeerInfoViewController: NSViewController {
     @objc private func unblockPeer() {
         guard let peer else { return }
         Task { [weak self] in
-            await self?.store.setBlocked(peer, false)
+            await self?.perform(.block(contactId: peer.id, false))
             self?.reloadHeaderInfo()
         }
     }
@@ -1201,11 +1186,16 @@ final class PeerInfoViewController: NSViewController {
         alert.beginSheetModal(for: window) { [weak self] response in
             guard response == .alertFirstButtonReturn, let self else { return }
             Task { [weak self] in
-                await self?.store.leaveGroup()
+                await self?.perform(.leave)
                 self?.reloadHeaderInfo()
                 self?.onChatLeft?()
             }
         }
+    }
+
+    /// A refused change leaves the chat as it was; the header reload that follows shows what core has.
+    private func perform(_ change: ChatChange) async {
+        try? await change.perform(client: session.client, accountId: accountId, chatId: chatId)
     }
 
     private func showError(_ message: String) {

@@ -208,12 +208,12 @@ extension ChatViewController {
         if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat, let peer = store.peer {
             if peer.isBlocked {
                 add(String(localized: "Unblock User"), "hand.raised.slash") { [weak self] in
-                    self?.performChatChange(.block(peer.id, false))
+                    self?.performChatChange(.block(contactId: peer.id, false))
                 }
             } else {
                 add(String(localized: "Block Contact…"), "hand.raised") { [weak self] in
                     self?.confirmChatChange(
-                        .block(peer.id, true), question: String(localized: "Block \(peer.displayName)?"),
+                        .block(contactId: peer.id, true), question: String(localized: "Block \(peer.displayName)?"),
                         action: String(localized: "Block User"))
                 }
             }
@@ -237,8 +237,6 @@ extension ChatViewController {
         return menu
     }
 
-    private enum ChatChange { case clear, leave, delete, mute(Int64?), block(Int, Bool) }
-
     private func confirmChatChange(_ change: ChatChange, question: String, action: String) {
         history.cancelSelection()
         confirmation.show(question, action: action) { [weak self] in self?.performChatChange(change) }
@@ -248,25 +246,8 @@ extension ChatViewController {
         let account = store.accountId, chat = store.chatId, client = session.client
         Task { [weak self] in
             do {
-                switch change {
-                case .clear:
-                    let ids = try await client.getMessageIds(accountId: account, chatId: chat)
-                    if !ids.isEmpty { try await client.deleteMessages(accountId: account, messageIds: ids) }
-                case .mute(let seconds):
-                    _ = try await client.request(
-                        "set_chat_mute_duration", [account, chat, ChatListStore.MuteDuration(seconds: seconds)],
-                        as: CoreNull.self)
-                case .block(let contact, let blocked):
-                    _ = try await client.request(
-                        blocked ? "block_contact" : "unblock_contact", [account, contact], as: CoreNull.self)
-                case .leave:
-                    _ = try await client.request("leave_group", [account, chat], as: CoreNull.self)
-                case .delete:
-                    _ = try await client.request("delete_chat", [account, chat], as: CoreNull.self)
-                    self?.onDeleted?(chat)
-                    return
-                }
-                self?.store.reload()
+                try await change.perform(client: client, accountId: account, chatId: chat)
+                if case .delete = change { self?.onDeleted?(chat) } else { self?.store.reload() }
             } catch {
                 if self?.view.window != nil { self?.showError(error) }
             }
@@ -302,25 +283,8 @@ extension ChatViewController {
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let url = panel.url else { return }
             Task {
-                do { try await Self.copy(source, to: url) } catch { self?.showError(error) }
+                do { try await SystemActions.save(source, to: url) } catch { self?.showError(error) }
             }
-        }
-    }
-
-    @concurrent private static func copy(_ source: URL, to destination: URL) async throws {
-        let scoped = destination.startAccessingSecurityScopedResource()
-        defer { if scoped { destination.stopAccessingSecurityScopedResource() } }
-        let manager = FileManager.default
-        if manager.fileExists(atPath: destination.path) {
-            let directory = try manager.url(
-                for: .itemReplacementDirectory, in: .userDomainMask,
-                appropriateFor: destination, create: true)
-            defer { try? manager.removeItem(at: directory) }
-            let copy = directory.appending(path: destination.lastPathComponent)
-            try manager.copyItem(at: source, to: copy)
-            _ = try manager.replaceItemAt(destination, withItemAt: copy)
-        } else {
-            try manager.copyItem(at: source, to: destination)
         }
     }
 

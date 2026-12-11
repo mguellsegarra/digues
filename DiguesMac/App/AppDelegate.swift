@@ -34,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
             syncActivity(active: NSApp.isActive)
             controller.showWindow(nil)
         }
+        Task { await BackupSettingsViewController.sweepLeftovers() }
         Task { await model.start() }
     }
 

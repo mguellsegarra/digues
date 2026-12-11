@@ -4,7 +4,8 @@ import Chatmail
 @MainActor
 enum ChatRecipientPicker {
     static func choices(client: any CoreClient, accountId: Int) async throws -> [ChatListItem] {
-        let active = try await client.getChatlistEntries(accountId: accountId)
+        // DC_GCL_FOR_FORWARDING (0x08) drops chats that can't receive; it skips the archive, fetched on its own.
+        let active = try await client.getChatlistEntries(accountId: accountId, listFlags: 0x08)
         let archived = try await client.getChatlistEntries(accountId: accountId, listFlags: 1)
         let ids = (active + archived).filter { $0 > DeepLink.lastSpecialChatId }
         var chats: [ChatListItem] = []
@@ -13,7 +14,7 @@ enum ChatRecipientPicker {
             let page = Array(ids[start..<min(ids.count, start + 100)])
             let found = try await client.getChatlistItemsByEntries(accountId: accountId, entries: page)
             chats += page.compactMap { id in
-                guard case .chat(let item) = found[id], !item.isDeviceTalk, !item.isContactRequest else { return nil }
+                guard case .chat(let item) = found[id], item.canReceiveForward else { return nil }
                 return item
             }
         }

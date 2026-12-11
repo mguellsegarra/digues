@@ -122,6 +122,46 @@ struct ChatCompositionTests {
         #expect(composer.buffer?.input.isEmpty == true)
     }
 
+    @Test func aFilePickedInASheetIsStagedOnceThatSheetHasEnded() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appending(path: "notes.txt")
+        try Data("notes".utf8).write(to: file)
+        let core = FakeChatCore(), chat = store(core)
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        await chat.loadNow()
+        let composer = ChatComposerView(store: chat)
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 540, height: 52), styleMask: [], backing: .buffered, defer: false)
+        window.setFrameOrigin(CGPoint(x: (NSScreen.screens.map(\.frame.maxX).max() ?? 0) + 2000, y: 0))
+        window.contentView = composer
+        composer.bind()
+        defer { composer.leave(); window.orderOut(nil) }
+        window.orderBack(nil)
+        let changes = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        defer { changes.continuation.finish() }
+        composer.onResize = { changes.continuation.yield(()) }
+
+        let picker = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 200, height: 100), styleMask: [], backing: .buffered, defer: false)
+        var attachedWhenPicked = false
+        window.beginSheet(picker) { _ in
+            attachedWhenPicked = window.attachedSheet != nil
+            composer.stageAfterSheet([.file(file)], mode: .file)
+        }
+        window.endSheet(picker, returnCode: .OK)
+
+        for await _ in changes.stream where window.attachedSheet is ChatAttachmentSheet { break }
+        // Staging straight from the handler would be refused: the picker still counts as attached there.
+        #expect(attachedWhenPicked)
+        #expect(composer.buffer?.attachments.map(\.url.lastPathComponent) == ["notes.txt"])
+        if let sheet = window.attachedSheet { window.endSheet(sheet, returnCode: .cancel) }
+    }
+
     @Test func sendsTheLoadedPreviewOnlyWhenItBelongsToTheCurrentURL() async throws {
         defer {
             defaults.removePersistentDomain(forName: suite)

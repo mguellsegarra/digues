@@ -1,4 +1,4 @@
-// Copy reviewed by Neon; translations by Astra. Same 16 languages as the app.
+// Same 16 languages as the app.
 // download_mac and credits are the website's own strings (digues-web translations.ts).
 export const STRINGS = {
     en: {

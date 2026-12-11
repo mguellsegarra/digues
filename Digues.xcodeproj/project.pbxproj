@@ -34,6 +34,7 @@
 		D10000000000000000000071 /* DiguesNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = D10000000000000000000020 /* DiguesNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C10000000000000000000115 /* CoreIOLock.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000022 /* CoreIOLock.swift */; };
 		C10000000000000000000116 /* DeepLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000025 /* DeepLink.swift */; };
+		C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000026 /* ChatListItem+Forward.swift */; };
 		D1000000000000000000011A /* ColorHex.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000029 /* ColorHex.swift */; };
 		D1000000000000000000011B /* Platform.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002A /* Platform.swift */; };
 /* End PBXBuildFile section */
@@ -51,6 +52,7 @@
 		C10000000000000000000023 /* ShareSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/ShareSuggestions.swift; sourceTree = SOURCE_ROOT; };
 		C10000000000000000000024 /* ShareHandoff.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/ShareHandoff.swift; sourceTree = SOURCE_ROOT; };
 		C10000000000000000000025 /* DeepLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/DeepLink.swift; sourceTree = SOURCE_ROOT; };
+		C10000000000000000000026 /* ChatListItem+Forward.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Shared/ChatList/ChatListItem+Forward.swift"; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000020 /* DiguesNotificationService.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DiguesNotificationService.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000021 /* MessageNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/MessageNotification.swift; sourceTree = SOURCE_ROOT; };
 		D10000000000000000000022 /* CoreIOLock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/CoreIOLock.swift; sourceTree = SOURCE_ROOT; };
@@ -513,6 +515,7 @@
 				C10000000000000000000114 /* ShareHandoff.swift in Sources */,
 				C10000000000000000000115 /* CoreIOLock.swift in Sources */,
 				C10000000000000000000116 /* DeepLink.swift in Sources */,
+				C10000000000000000000117 /* ChatListItem+Forward.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

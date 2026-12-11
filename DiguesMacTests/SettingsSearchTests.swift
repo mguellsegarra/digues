@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 
@@ -14,25 +15,16 @@ struct SettingsSearchTests {
         #expect(SettingsSearch.rows(for: "zzzzzz").isEmpty)
     }
 
-    @Test(arguments: [BackupOperation.export(7), .restore(.ready(accountId: 7))])
-    func backupPickerCannotStartAgainstAnotherProfileOrDuringSetup(action: BackupOperation) {
-        let original = AppModel.Phase.ready(accountId: 7)
-        #expect(action.canStart(in: original, settingUp: false))
-        #expect(!action.canStart(in: .ready(accountId: 8), settingUp: false))
-        #expect(!action.canStart(in: original, settingUp: true))
-    }
-
-    @Test func welcomeRestoreCannotReplaceAProfileActivatedAfterThePickerOpened() {
-        let onboarding = BackupOperation.restore(.onboarding)
-        #expect(onboarding.canStart(in: .onboarding, settingUp: false))
-        #expect(!onboarding.canStart(in: .ready(accountId: 7), settingUp: false))
-    }
-
-    @Test func highQualityKeepsMoreOfALargeVideoWithoutUpscalingSmallClips() {
-        let size = CGSize(width: 1920, height: 1080)
-        #expect(VideoCompressor.outputSize(for: size).width == 848)
-        #expect(VideoCompressor.outputSize(for: size, quality: .high) == size)
-        let small = CGSize(width: 320, height: 240)
-        #expect(VideoCompressor.outputSize(for: small, quality: .high) == small)
+    /// Profile and Link a Device only build their controls for a signed-in profile, so they are not covered here.
+    @MainActor
+    @Test(arguments: [
+        SettingsSection.profiles, .backup, .relays, .appearance, .stickers, .privacy, .notifications, .media, .storage, .power,
+        .language, .advanced, .about,
+    ])
+    func everySearchResultNamesAControlOnItsPage(section: SettingsSection) {
+        let pane = SettingsDetailViewController(model: AppModel(), onBadgePreferenceChanged: {})
+        pane.select(section)
+        let missing = SettingsSearch.options(section).map(\.title).filter { pane.control(titled: $0) == nil }
+        #expect(missing.isEmpty)
     }
 }

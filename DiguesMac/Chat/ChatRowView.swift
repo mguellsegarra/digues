@@ -16,6 +16,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     var onDisplay: ((ChatRowView) -> Void)?
     /// Page data for this row's link arrived: the history lays the row out again with the whole card.
     var onLinkPreview: (() -> Void)?
+    /// A picture core gave no dimensions for was decoded: its bubble can take its real shape.
+    var onPictureSize: (() -> Void)?
     private var dragStart: CGPoint?
     /// The table a sideways gesture scrolls; undecided until the gesture's first movement.
     private var scrolledTable: (decided: Bool, index: Int?) = (true, nil)
@@ -193,14 +195,20 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         pictures = warm
         let missing = files.filter { warm[$0.path] == nil }
         guard !missing.isEmpty else { return }
+        let unsized = Set(
+            tiles.filter { $0.message.dimensionsWidth <= 0 || $0.message.dimensionsHeight <= 0 }
+                .compactMap(\.message.file).filter { BubbleImageCache.pixelSize($0) == nil })
         pictureTask = Task { [weak self] in
+            var resized = false
             for file in missing {
                 guard !Task.isCancelled else { return }
                 let picture = await BubbleImageCache.load(file.path, isVideo: file.isVideo)?.image
                 guard !Task.isCancelled else { return }
                 self?.pictures[file.path] = picture
                 self?.needsDisplay = true
+                if picture != nil, unsized.contains(file.path) { resized = true }
             }
+            if resized { self?.onPictureSize?() }
         }
     }
 

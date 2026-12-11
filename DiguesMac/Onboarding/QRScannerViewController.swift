@@ -52,10 +52,16 @@ final class QRScannerViewController: NSViewController {
     override func viewDidAppear() {
         super.viewDidAppear()
         camera.onCode = { [weak self] code in self?.deliver(code) }
+        camera.onRunning = { [weak self] in
+            // A mirrored preview shows the code reversed and makes people move the phone the wrong way.
+            guard let connection = self?.preview.connection, connection.isVideoMirroringSupported else { return }
+            connection.automaticallyAdjustsVideoMirroring = false
+            connection.isVideoMirrored = false
+        }
         permissionTask = Task { [weak self] in
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
             guard let self, !Task.isCancelled else { return }
-            if allowed && camera.start(preview: preview) { return }
+            if allowed && camera.start() { return }
             status.stringValue =
                 allowed
                 ? String(localized: "No camera available.")
@@ -87,9 +93,11 @@ private final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleBuffe
     private let queue = DispatchQueue(label: "dev.ondori.Digues.camera")
     private let frames = DispatchQueue(label: "dev.ondori.Digues.camera.frames")
     @MainActor var onCode: ((String) -> Void)?
+    /// Called once the session runs, when the preview has its connection.
+    @MainActor var onRunning: (() -> Void)?
 
     /// False when there is no camera to read from.
-    @MainActor func start(preview: AVCaptureVideoPreviewLayer) -> Bool {
+    @MainActor func start() -> Bool {
         guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device)
         else { return false }
         queue.async { [self] in
@@ -103,12 +111,7 @@ private final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleBuffe
             }
             session.commitConfiguration()
             session.startRunning()
-            DispatchQueue.main.async {
-                // A mirrored preview shows the code reversed and makes people move the phone the wrong way.
-                guard let connection = preview.connection, connection.isVideoMirroringSupported else { return }
-                connection.automaticallyAdjustsVideoMirroring = false
-                connection.isVideoMirrored = false
-            }
+            DispatchQueue.main.async { [self] in MainActor.assumeIsolated { onRunning?() } }
         }
         return true
     }

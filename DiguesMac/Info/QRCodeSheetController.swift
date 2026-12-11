@@ -42,12 +42,16 @@ final class QRCodeSheetController: NSViewController {
     private let saveButton = NSButton()
     private let scanButton = NSButton()
     private let doneButton = NSButton()
+    /// In Settings the page is reached by arrow keys and restored after a profile switch: the owner prompt waits for this.
+    private let startButton = NSButton()
+    private var waitsForStart: Bool
 
     init(client: any CoreClient, accountId: Int, mode: Mode, embedded: Bool = false) {
         self.client = client
         self.accountId = accountId
         self.mode = mode
         self.embedded = embedded
+        if case .linkDevice = mode { waitsForStart = embedded } else { waitsForStart = false }
         super.init(nibName: nil, bundle: nil)
         preferredContentSize = NSSize(width: 380, height: 480)
     }
@@ -98,13 +102,20 @@ final class QRCodeSheetController: NSViewController {
         waitingLabel.alignment = .center
         waitingLabel.isHidden = true
 
-        for child in [spinner, statusIcon, errorLabel, waitingLabel] as [NSView] {
+        startButton.title = String(localized: "Link Device")
+        startButton.bezelStyle = .push
+        startButton.keyEquivalent = "\r"
+        startButton.target = self
+        startButton.action = #selector(startTapped)
+        for child in [spinner, statusIcon, errorLabel, waitingLabel, startButton] as [NSView] {
             child.translatesAutoresizingMaskIntoConstraints = false
             qrCard.addSubview(child)
         }
         NSLayoutConstraint.activate([
             spinner.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
             spinner.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
+            startButton.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
+            startButton.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
             statusIcon.centerXAnchor.constraint(equalTo: qrCard.centerXAnchor),
             statusIcon.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
             errorLabel.centerYAnchor.constraint(equalTo: qrCard.centerYAnchor),
@@ -192,6 +203,11 @@ final class QRCodeSheetController: NSViewController {
 
     override func viewDidAppear() {
         super.viewDidAppear()
+        if !waitsForStart { startLoading() }
+    }
+
+    @objc private func startTapped() {
+        waitsForStart = false
         startLoading()
     }
 
@@ -225,7 +241,7 @@ final class QRCodeSheetController: NSViewController {
                 do {
                     let code = try await client.getChatSecurejoinQRCode(accountId: accountId, chatId: nil)
                     guard !Task.isCancelled else { return }
-                    state = .code(DeepLink.shareable(code))
+                    state = .code(code)
                 } catch {
                     guard !Task.isCancelled else { return }
                     state = .failed(error.localizedDescription)
@@ -288,7 +304,7 @@ final class QRCodeSheetController: NSViewController {
     private func applyState() {
         switch state {
         case .loading:
-            spinner.startAnimation(nil)
+            if waitsForStart { spinner.stopAnimation(nil) } else { spinner.startAnimation(nil) }
             qrLayer.contents = nil
             statusIcon.isHidden = true
             errorLabel.isHidden = true
@@ -309,6 +325,7 @@ final class QRCodeSheetController: NSViewController {
             errorLabel.stringValue = message
             errorLabel.isHidden = false
         }
+        startButton.isHidden = !waitsForStart
         let hasCode = state.code != nil
         copyButton.isEnabled = hasCode
         saveButton.isEnabled = hasCode
@@ -347,7 +364,8 @@ final class QRCodeSheetController: NSViewController {
                 if NSPasteboard.general.changeCount == copy { NSPasteboard.general.clearContents() }
             }
         } else {
-            SystemActions.copy(code)
+            // The QR keeps core's host for every scanner; a copied invite opens Digues.
+            SystemActions.copy(DeepLink.shareable(code))
         }
         copyButton.title = String(localized: "Copied")
         copyFeedbackTask?.cancel()

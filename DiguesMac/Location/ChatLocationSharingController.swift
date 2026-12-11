@@ -141,6 +141,8 @@ private final class ChatLocationSharingController: NSViewController {
                 if sent { closeSheet() } else { feedback = store.error ?? String(localized: "Couldn't share location") }
             } catch let error as CLError where error.code == .denied {
                 feedback = String(localized: "Location access is off")
+            } catch is CLError {
+                if !Task.isCancelled { feedback = String(localized: "Location unavailable") }
             } catch {
                 if !Task.isCancelled { feedback = error.localizedDescription }
             }
@@ -173,8 +175,8 @@ private final class ChatLocationSharingController: NSViewController {
             if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {
                 throw CLError(.denied)
             }
+            // "Unavailable" is often only the first answer; the caller's timeout decides when to give up.
             if let fix = update.location, fix.horizontalAccuracy >= 0, abs(fix.timestamp.timeIntervalSinceNow) < 60 { return fix }
-            if update.locationUnavailable { throw CLError(.locationUnknown) }
         }
         throw CLError(.locationUnknown)
     }

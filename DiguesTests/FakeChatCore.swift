@@ -30,6 +30,7 @@ final class FakeChatCore: CoreClient {
         var summaries: [Int: String] = [:]
         /// Emojis by contact id, by message id.
         var reactions: [Int: [Int: [String]]] = [:]
+        var failingContactsByIds = false
         var holds: Set<String> = []
         var muted: Set<Int> = []
         var fresh: [Int: Int] = [:]
@@ -65,6 +66,7 @@ final class FakeChatCore: CoreClient {
     }
     /// Message `id` carries these reactions, emojis by contact id.
     func setReactions(_ id: Int, _ byContact: [Int: [String]]) { state.withLock { $0.reactions[id] = byContact } }
+    func failContactsByIds() { state.withLock { $0.failingContactsByIds = true } }
     /// Banners skip a muted chat and one with nothing fresh left (read elsewhere); others hold one fresh message.
     func setMuted(_ chatId: Int) { state.withLock { _ = $0.muted.insert(chatId) } }
     func setFresh(_ chatId: Int, _ count: Int) { state.withLock { $0.fresh[chatId] = count } }
@@ -144,6 +146,7 @@ final class FakeChatCore: CoreClient {
             let byContact = state.withLock { $0.reactions[params[1] as? Int ?? 0] }
             json = byContact.map(Self.reactionsJSON) ?? "null"
         case "get_contacts_by_ids":
+            if state.withLock({ $0.failingContactsByIds }) { throw CoreError.rpc(code: -1, message: "contacts read failed") }
             let ids = params[1] as? [Int] ?? []
             json =
                 "{"
@@ -183,8 +186,8 @@ final class FakeChatCore: CoreClient {
         case "remove_draft", "misc_set_draft", "marknoticed_chat":
             json = "null"
         case "get_chatlist_entries":
-            // One chat per profile, id 100 + account; nothing archived.
-            json = params[1] as? Int == nil ? "[\(100 + (params[0] as? Int ?? 0))]" : "[]"
+            // One chat per profile, id 100 + account; nothing archived (flag 0x01).
+            json = (params[1] as? Int ?? 0) & 1 == 0 ? "[\(100 + (params[0] as? Int ?? 0))]" : "[]"
         case "get_chatlist_items_by_entries":
             json =
                 "{"

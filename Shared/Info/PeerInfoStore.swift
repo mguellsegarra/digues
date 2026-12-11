@@ -184,15 +184,19 @@ final class PeerInfoStore {
     }
 
     private(set) var photoChange: PhotoChange?
+    private var photoAttempt = 0
 
     /// Shows `image` until core answers; a failure drops it so the previous avatar comes back, and rethrows.
     func changePhoto(_ image: CGImage?, path: String?) async throws {
+        photoAttempt += 1
+        let attempt = photoAttempt
         photoChange = PhotoChange(image: image)
         do {
             try await setChatPhoto(path)
-            photoChange?.isSaved = true
+            // A newer change replaced this one meanwhile: its preview stays until core answers for it.
+            if attempt == photoAttempt { photoChange?.isSaved = true }
         } catch {
-            photoChange = nil
+            if attempt == photoAttempt { photoChange = nil }
             throw error
         }
     }

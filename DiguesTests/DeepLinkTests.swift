@@ -43,6 +43,7 @@ struct DeepLinkTests {
         "https://i.delta.chat/#\(invite)",
         "Chat with me on Digues: https://i.digues.me/#\(invite)",
         "Xateja amb mi a Digues:\nhttps://i.delta.chat/#\(invite)",
+        "https://i.digues.me/#\(invite) see you there",  // the words after the link stay out of its last parameter
         invite,
         "#\(invite)",
     ])

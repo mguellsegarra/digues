@@ -1,6 +1,5 @@
 import AVFoundation
 import Chatmail
-import NaturalLanguage
 import Observation
 
 /// Reads a message aloud with the system voice for the language it is written in; the chat's playback bar drives it.

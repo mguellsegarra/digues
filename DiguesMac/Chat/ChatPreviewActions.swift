@@ -34,19 +34,12 @@ extension ChatQuickLookView {
             guard response == .OK, let destination = panel.url else { return }
             Task {
                 do {
-                    try await Self.export(item.url, to: destination)
+                    try await SystemActions.save(item.url, to: destination)
                 } catch {
                     if let window { await NSAlert(error: error).beginSheetModal(for: window) }
                 }
             }
         }
-    }
-
-    @concurrent private static func export(_ source: URL, to destination: URL) async throws {
-        let scoped = destination.startAccessingSecurityScopedResource()
-        defer { if scoped { destination.stopAccessingSecurityScopedResource() } }
-        let data = try Data(contentsOf: source, options: .mappedIfSafe)
-        try data.write(to: destination, options: .atomic)
     }
 
     @objc func copyMedia() {

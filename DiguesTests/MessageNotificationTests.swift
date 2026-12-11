@@ -95,13 +95,35 @@ struct MessageNotificationTests {
     @Test func bannersOfChatsReadElsewhereGo() async {
         let core = FakeChatCore()
         core.setFresh(12, 0)
-        func request(_ id: String, chatId: Int?) -> UNNotificationRequest {
+        func request(_ id: String, chatId: Int?, msgId: Int? = 1) -> UNNotificationRequest {
             let content = UNMutableNotificationContent()
-            if let chatId { content.userInfo = ["accountId": 1, "chatId": chatId, "msgId": 1] }
+            if let chatId { content.userInfo = ["accountId": 1, "chatId": chatId] }
+            if let msgId, chatId != nil { content.userInfo["msgId"] = msgId }
             return UNNotificationRequest(identifier: id, content: content, trigger: nil)
         }
-        let requests = [request("a", chatId: 10), request("b", chatId: 12), request("c", chatId: 12), request("q", chatId: nil)]
+        // "r" is a failed reply's banner: the only copy of what was typed, so it stays.
+        let requests = [
+            request("a", chatId: 10), request("b", chatId: 12), request("c", chatId: 12), request("q", chatId: nil),
+            request("r", chatId: 12, msgId: nil),
+        ]
         #expect(await MessageNotification.readElsewhere(requests, client: core) == ["b", "c"])
+    }
+
+    /// Reading a chat clears its banners but keeps a failed reply's; removing the profile clears everything.
+    @Test(arguments: [(Int?.some(12), ["1-5"]), (nil, ["1-5", "reply", "1-9"])])
+    func clearingAChatKeepsItsFailedReply(chatId: Int?, cleared: [String]) {
+        func request(_ id: String, thread: String, msgId: Int?) -> UNNotificationRequest {
+            let content = UNMutableNotificationContent()
+            content.threadIdentifier = thread
+            content.userInfo = ["accountId": 1, "chatId": 12]
+            if let msgId { content.userInfo["msgId"] = msgId }
+            return UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        }
+        let requests = [
+            request("1-5", thread: "1-12", msgId: 5), request("reply", thread: "1-12", msgId: nil),
+            request("1-9", thread: "1-13", msgId: 9), request("2-1", thread: "2-12", msgId: 1),
+        ]
+        #expect(MessageNotification.clearable(requests, accountId: 1, chatId: chatId) == cleared)
     }
 
     @Test(arguments: [true, false])

@@ -157,16 +157,10 @@ extension AppModel {
     /// Clears the delivered notifications of one chat, or of a whole profile when `chatId` is nil.
     func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil) {
         guard Self.supportsUserNotifications else { return }
-        let thread = "\(accountId)-" + (chatId.map(String.init) ?? "")
         Task {
             let center = UNUserNotificationCenter.current()
             let notifications = await center.deliveredNotifications()
-            let ids =
-                notifications.filter {
-                    let id = $0.request.content.threadIdentifier
-                    return chatId == nil ? id.hasPrefix(thread) : id == thread
-                }
-                .map(\.request.identifier)
+            let ids = MessageNotification.clearable(notifications.map(\.request), accountId: accountId, chatId: chatId)
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
         }
     }

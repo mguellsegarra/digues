@@ -224,9 +224,9 @@ final class PrivacySettingsViewController: NSViewController {
             UserDefaults.standard.set(on, forKey: MacPrivacyCover.key)
         }
         let relay = SettingsToggle(
-            String(localized: "Always Relay Calls"), on: UserDefaults.standard.bool(forKey: "callsRelayOnly")
+            String(localized: "Always Relay Calls"), on: UserDefaults.standard.bool(forKey: CallConnection.relayOnlyKey)
         ) { on in
-            UserDefaults.standard.set(on, forKey: "callsRelayOnly")
+            UserDefaults.standard.set(on, forKey: CallConnection.relayOnlyKey)
         }
         let appLinks = SettingsToggle(String(localized: "Open in Apps"), on: SystemActions.opensAppLinks) {
             UserDefaults.standard.set($0, forKey: SystemActions.appLinksKey)

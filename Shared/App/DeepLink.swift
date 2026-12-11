@@ -16,7 +16,8 @@ enum DeepLink: Equatable {
     /// Opens Digues on iPhone; its page sends everyone else to the same invite on `coreInviteHost`.
     static let inviteHost = "i.digues.me"
 
-    /// Core's invite link moved to `inviteHost`, for the links and QR codes people share.
+    /// Core's invite link moved to `inviteHost`, for the links people share. QR codes keep core's host, which every
+    /// Delta Chat scanner reads as an invite.
     static func shareable(_ invite: String) -> String {
         let prefix = "https://\(coreInviteHost)/#"
         guard invite.hasPrefix(prefix) else { return invite }
@@ -78,9 +79,9 @@ enum DeepLink: Equatable {
     /// message ("Chat with me on Digues: https://…"), or an invite's code copied without its link ("FPR&a=…").
     /// Anything else goes to core as it is.
     static func pasted(_ text: String) -> String {
-        let words = [text] + text.split(whereSeparator: \.isWhitespace).map(String.init)
-        for word in words {
-            if let url = URL(string: word), case .qr(let qr)? = DeepLink(url) { return qr }
+        // Word by word only: URL(string:) escapes spaces, so the whole text would glue a sentence onto the last parameter.
+        for word in text.split(whereSeparator: \.isWhitespace) {
+            if let url = URL(string: String(word)), case .qr(let qr)? = DeepLink(url) { return qr }
         }
         // An invite code is a 40-digit hex fingerprint, then `&a=…`; core reads it only on its invite link.
         let code = text.hasPrefix("#") ? String(text.dropFirst()) : text

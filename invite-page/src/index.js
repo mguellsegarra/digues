@@ -3,7 +3,7 @@
 // The icon, the Minai and the fonts are static assets in public/, served before this worker runs.
 
 import { STRINGS } from "./strings.js";
-import { APP_ID, DOWNLOADS, GET, device } from "./invite.js";
+import { APP_ID, DOWNLOADS, GET, capName, device } from "./invite.js";
 
 const AASA = JSON.stringify({ applinks: { details: [{ appIDs: [APP_ID], components: [{ "/": "/*" }] }] } });
 
@@ -139,6 +139,7 @@ footer > a:hover { text-decoration-color: var(--brand-dark); }
 <script>
 const STRINGS = ${JSON.stringify(STRINGS)};
 ${device.toString()}
+${capName.toString()}
 const lang = [...navigator.languages, "en"].map((l) => (/^zh/i.test(l) ? "zh-Hans" : l.split("-")[0].toLowerCase()))
   .find((l) => STRINGS[l]);
 const t = STRINGS[lang];
@@ -147,7 +148,7 @@ document.title = t.page_title;
 const el = (id, text) => { const e = document.getElementById(id); e.textContent = text; return e; };
 const hash = location.hash;
 const params = new URLSearchParams(hash.slice(1));
-const name = params.get("n") || params.get("g");
+const name = capName(params.get("n")) || capName(params.get("g"));
 el("title", name ? t.title_name.replace("{name}", () => name) : t.title_no_name);
 el("get", t.get);
 el("note", t.get_note);
@@ -207,13 +208,16 @@ const SECURITY = {
     "content-security-policy":
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     "referrer-policy": "no-referrer",
+    "strict-transport-security": "max-age=31536000; includeSubDomains",
     "x-content-type-options": "nosniff",
 };
 
 export default {
     async fetch(request) {
         const { hostname, pathname } = new URL(request.url);
-        if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
+        if (request.method !== "GET" && request.method !== "HEAD") {
+            return new Response(null, { status: 405, headers: { allow: "GET, HEAD", ...SECURITY } });
+        }
         if (hostname === "get.digues.me") {
             return new Response(GET_PAGE, {
                 headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY },

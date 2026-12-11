@@ -16,3 +16,10 @@ export function device(userAgent, platform, touchPoints) {
     if (/Macintosh/.test(userAgent)) return "mac";
     return "other";
 }
+
+// Keep attacker-controlled fragment names from turning the heading into a paragraph.
+export function capName(name, max = 64) {
+    if (!name) return "";
+    const chars = [...name.trim()];
+    return chars.length > max ? chars.slice(0, max - 1).join("").trimEnd() + "…" : chars.join("");
+}

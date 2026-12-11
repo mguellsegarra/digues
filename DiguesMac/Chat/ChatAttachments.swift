@@ -153,9 +153,9 @@ enum ChatAttachmentSource: Sendable {
 
     /// A folder that holds Digues' own container or backup exports (home, Library) is refused like a file in them.
     nonisolated static func holdsOwn(_ folder: URL) -> Bool {
-        let path = folder.resolvingSymlinksInPath().standardizedFileURL.path
+        let path = comparablePath(folder)
         return [URL(filePath: NSHomeDirectory()), BackupSettingsViewController.exportRoot].contains { own in
-            let ownPath = own.resolvingSymlinksInPath().standardizedFileURL.path
+            let ownPath = comparablePath(own)
             return ownPath == path || ownPath.hasPrefix(path == "/" ? "/" : path + "/")
         }
     }
@@ -164,15 +164,21 @@ enum ChatAttachmentSource: Sendable {
     /// own data. The temporary folder and files directly in the active profile's blob folder stay allowed: the history
     /// lets the user drag those out anyway. Unencrypted backup archives in the temporary folder stay refused.
     nonisolated static func isOwn(_ url: URL, blobDirectory: URL?) -> Bool {
-        let resolved = url.resolvingSymlinksInPath().standardizedFileURL
+        let path = comparablePath(url)
         func inside(_ folder: URL) -> Bool {
-            let folder = folder.resolvingSymlinksInPath().standardizedFileURL.path
-            return resolved.path == folder || resolved.path.hasPrefix(folder + "/")
+            let folder = comparablePath(folder)
+            return path == folder || path.hasPrefix(folder + "/")
         }
         if inside(BackupSettingsViewController.exportRoot) { return true }
         guard inside(URL(filePath: NSHomeDirectory())), !inside(FileManager.default.temporaryDirectory) else { return false }
         guard let blobDirectory else { return true }
-        return resolved.deletingLastPathComponent().path != blobDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        return comparablePath(url.deletingLastPathComponent()) != comparablePath(blobDirectory)
+    }
+
+    /// Lowercased, because the default volume ignores case: `/users/x/library/...` names the same container.
+    /// On a case-sensitive volume this refuses a file whose path differs from an own one only by case.
+    nonisolated private static func comparablePath(_ url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path.lowercased()
     }
 
     nonisolated private static func writePhoto(_ source: CGImageSource?, to target: URL) throws -> URL {
@@ -198,6 +204,17 @@ enum ChatAttachmentSource: Sendable {
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
         return url
+    }
+
+    /// The picture `source` holds, as it would be sent; nil for a movie or a file that can't be read.
+    @concurrent static func orientedImage(_ source: ChatAttachmentSource) async -> CGImage? {
+        let image: CGImageSource? =
+            switch source {
+            case .file(let url): CGImageSourceCreateWithURL(url as CFURL, nil)
+            case .image(let data, _): CGImageSourceCreateWithData(data as CFData, nil)
+            case .capturedMovie: nil
+            }
+        return image.flatMap(orientedImage)
     }
 
     /// The staged picture the editor shows; nil when it can't be read.

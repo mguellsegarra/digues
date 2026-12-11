@@ -104,6 +104,33 @@ struct ChatHistoryViewTests {
         return Pane(window: window, history: history, store: store, scroll: scroll, table: table)
     }
 
+    @Test func aPictureWithoutDimensionsTakesItsRealShapeOnceDecoded() async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let context = try #require(
+            CGContext(
+                data: nil, width: 100, height: 400, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let picture = try #require(context.makeImage())
+        let destination = try #require(CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, picture, nil)
+        try #require(CGImageDestinationFinalize(destination))
+        let message = try ChatHistoryFixture.message(1, text: "", from: 12, fields: ["viewType": "Image", "file": file.path])
+        let pane = try await pane(HistoryCore([message]))
+        let row = pane.table.numberOfRows - 1
+        let fallback = pane.table.rect(ofRow: row).height
+        let cell = try pane.cell(row)
+        let decoded = AsyncStream<Void>.makeStream()
+        let remeasure = cell.onPictureSize
+        cell.onPictureSize = {
+            remeasure?()
+            decoded.continuation.finish()
+        }
+        for await _ in decoded.stream {}
+        // 100×400 is taller than the 300×200 the row was reserved with.
+        #expect(pane.table.rect(ofRow: row).height > fallback)
+    }
+
     @Test func albumUsesItsFirstQuoteAndRoutesTheMiddleTileToTheViewerAndMenu() async throws {
         let original = try ChatHistoryFixture.message(1, text: "Which photos?")
         let quote: [String: Any] = ["kind": "WithMessage", "text": original.text, "authorDisplayName": "Me", "messageId": 1]

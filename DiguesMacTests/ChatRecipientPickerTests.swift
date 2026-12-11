@@ -1,3 +1,5 @@
+import Chatmail
+import Foundation
 import Testing
 
 @testable import Digues
@@ -22,5 +24,20 @@ struct ChatRecipientPickerTests {
         let chat = try #require(choices.chats.first)
         #expect(await store.forward([2, 3], to: chat.id, in: choices.accountId))
         #expect(core.forwards == [#"forward_messages_to_account ["1", "[2, 3]", "3", "103"]"#])
+    }
+
+    /// Forwarding to a channel someone else sends to ends in a core error, so it isn't offered.
+    @Test(arguments: [
+        ("Group", false, false, true), ("InBroadcast", false, false, false), ("Single", true, false, false),
+        ("Single", false, true, false),
+    ])
+    func onlyChatsThatCanReceiveAreOffered(type: String, deviceTalk: Bool, request: Bool, offered: Bool) throws {
+        let json = """
+            {"id":20,"name":"c","color":"#876492","chatType":"\(type)","summaryText1":"","summaryText2":"","summaryStatus":0,\
+            "freshMessageCounter":0,"lastUpdated":0,"isGroup":false,"isDeviceTalk":\(deviceTalk),"isSelfTalk":false,\
+            "isArchived":false,"isPinned":false,"isMuted":false,"isContactRequest":\(request)}
+            """
+        let item = try JSONDecoder().decode(ChatListItem.self, from: Data(json.utf8))
+        #expect(item.canReceiveForward == offered)
     }
 }

@@ -38,7 +38,12 @@ enum MacPrivacyCover {
 @MainActor
 final class MacBrowser: NSWindowController, NSWindowDelegate, WKNavigationDelegate {
     private static var windows: [MacBrowser] = []
-    private let web = WKWebView()
+    /// Nothing a site stores outlives its window, so sites can't link profiles or visits.
+    private let web: WKWebView = {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        return WKWebView(frame: .zero, configuration: configuration)
+    }()
     private var location: NSKeyValueObservation?
 
     static func open(_ url: URL) {

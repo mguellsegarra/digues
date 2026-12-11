@@ -83,7 +83,15 @@ final class SettingsDetailViewController: NSViewController {
     }
 
     private func reveal(_ option: String) {
-        guard let page = stack.last else { return }
+        guard let target = control(titled: option) else { return }
+        target.scrollToVisible(target.bounds.insetBy(dx: -8, dy: -12))
+        if target.acceptsFirstResponder { view.window?.makeFirstResponder(target) }
+        NSAccessibility.post(element: target, notification: .focusedUIElementChanged)
+    }
+
+    /// The shown page's control that a search result names: the two are tied only by this text.
+    func control(titled option: String) -> NSView? {
+        guard let page = stack.last else { return nil }
         func find(_ candidate: NSView) -> NSView? {
             guard !candidate.isHidden else { return nil }
             if candidate.accessibilityLabel() == option || candidate.toolTip == option { return candidate }
@@ -99,10 +107,7 @@ final class SettingsDetailViewController: NSViewController {
             return nil
         }
         page.view.layoutSubtreeIfNeeded()
-        guard let target = find(page.view) else { return }
-        target.scrollToVisible(target.bounds.insetBy(dx: -8, dy: -12))
-        if target.acceptsFirstResponder { view.window?.makeFirstResponder(target) }
-        NSAccessibility.post(element: target, notification: .focusedUIElementChanged)
+        return find(page.view)
     }
 
     func push(_ page: NSViewController, title: String) {

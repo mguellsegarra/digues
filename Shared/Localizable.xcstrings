@@ -3222,194 +3222,6 @@
         }
       }
     },
-    "Activate" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activa"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktibatu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activer"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attiva"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "有効にする"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "활성화"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ativar"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activează"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Активировать"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Активувати"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启用"
-          }
-        }
-      }
-    },
-    "Activate QR Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activa el codi QR"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-Code aktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar código QR"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktibatu QR kodea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activer le code QR"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar código QR"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Attiva codice QR"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QRコードを有効にする"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR 코드 활성화"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activar eth còdi QR"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ativar código QR"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activează codul QR"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Активировать QR-код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Активувати QR-код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "启用 QR 码"
-          }
-        }
-      }
-    },
     "Add" : {
       "comment" : "Button that adds a contact or a link",
       "localizations" : {
@@ -10143,100 +9955,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "美国阿什本"
-          }
-        }
-      }
-    },
-    "Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demana al contacte el seu enllaç d'invitació (Ajustos › QR d'invitació) i enganxa'l aquí. Un cop establerta la connexió, el xat quedarà xifrat d'extrem a extrem."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bitte deinen Kontakt um seinen Einladungslink (Einstellungen › Einladungs-QR-Code) und füge ihn hier ein. Sobald ihr verbunden seid, ist euer Chat Ende-zu-Ende-verschlüsselt."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pide a tu contacto su enlace de invitación (Ajustes › QR de invitación) y pégalo aquí. El chat se cifra de extremo a extremo al conectar."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eskatu gonbidapen-esteka kontaktuari (Ezarpenak › Gonbidapeneko QR kodea) eta itsatsi hemen. Konektatutakoan, txatak muturretik muturrerako zifratzea izango du."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demande son lien d’invitation à ton contact (Réglages › QR d’invitation) et colle-le ici. Une fois la connexion établie, la discussion est chiffrée de bout en bout."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pídelle ao contacto a ligazón de convite (Axustes › QR de convite) e pégaa aquí. Ao conectar, a conversa cífrase de extremo a extremo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiedi al contatto il suo link d’invito (Impostazioni › QR d’invito) e incollalo qui. Una volta stabilita la connessione, la chat sarà crittografata end-to-end."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相手に招待リンク（設定 › 招待QRコード）を送ってもらい、ここにペーストしてください。接続後のチャットはエンドツーエンドで暗号化されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "상대방에게 설정 › 초대 QR 코드에서 초대 링크를 보내 달라고 한 뒤 여기에 붙여넣으세요. 연결되면 채팅에 종단간 암호화가 적용됩니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demana ath tòn contacte eth sòn ligam d’invitacion (Ajustaments › QR d’invitacion) e pega-lo aciu. Quan sigatz connectadi, era convèrsa serà chifrada d’extrèm a extrèm."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pede ao contacto a ligação de convite (Definições › QR de convite) e cola-a aqui. Quando se ligarem, a conversa será cifrada ponto a ponto."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cere-i contactului linkul de invitație (Configurări › QR de invitație) și lipește-l aici. După conectare, conversația este criptată de la un capăt la altul."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Попроси у собеседника ссылку-приглашение (Настройки › QR-код приглашения) и вставь её сюда. После подключения чат будет защищён сквозным шифрованием."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Попроси в співрозмовника посилання для запрошення (Параметри › QR-код запрошення) і встав його сюди. Після з’єднання чат матиме наскрізне шифрування."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请对方在“设置 › 邀请 QR 码”中获取邀请链接，然后将它粘贴到这里。建立连接后，聊天将使用端到端加密。"
           }
         }
       }
@@ -18443,194 +18161,6 @@
         }
       }
     },
-    "Deactivate" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deaktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desaktibatu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactiver"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disattiva"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無効にする"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "비활성화"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desativar"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezactivează"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Деактивировать"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Деактивувати"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停用"
-          }
-        }
-      }
-    },
-    "Deactivate QR Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactiva el codi QR"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-Code deaktivieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar código QR"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desaktibatu QR kodea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactiver le code QR"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar código QR"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disattiva codice QR"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QRコードを無効にする"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR 코드 비활성화"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar eth còdi QR"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desativar código QR"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dezactivează codul QR"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Деактивировать QR-код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Деактивувати QR-код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "停用 QR 码"
-          }
-        }
-      }
-    },
     "Decline" : {
       "comment" : "Caption under the red button when a call is ringing; rejects the incoming call",
       "localizations" : {
@@ -18727,7 +18257,7 @@
       }
     },
     "Default" : {
-      "comment" : "App icon name\nWhere a relay server is",
+      "comment" : "App icon name",
       "localizations" : {
         "ca" : {
           "stringUnit" : {
@@ -20509,100 +20039,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "设备消息"
-          }
-        }
-      }
-    },
-    "Digues can’t use this QR code." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues no pot fer servir aquest codi QR."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues kann diesen QR-Code nicht verwenden."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues no puede usar este código QR."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Diguesek ezin du QR kode hau erabili."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues ne peut pas utiliser ce code QR."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non pode usar este código QR."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non può usare questo codice QR."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DiguesではこのQRコードを使用できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues에서 이 QR 코드를 사용할 수 없습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non pòt usar aguest còdi QR."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Digues não consegue usar este código QR."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues nu poate folosi acest cod QR."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues не может использовать этот QR-код."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues не може використати цей QR-код."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 无法使用此 QR 码。"
           }
         }
       }
@@ -22772,100 +22208,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "文件"
-          }
-        }
-      }
-    },
-    "Fingerprint Mismatch" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les empremtes digitals no coincideixen"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fingerabdruck stimmt nicht überein"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La huella digital no coincide"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hatz-marka ez dator bat"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Empreinte différente"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A pegada dixital non coincide"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impronta non corrispondente"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "フィンガープリントが一致しません"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지문 불일치"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Era emprenta digitau non coincidís"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A impressão digital não corresponde"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amprentă diferită"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отпечаток не совпадает"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відбиток не збігається"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "指纹不匹配"
           }
         }
       }
@@ -26737,100 +26079,6 @@
         }
       }
     },
-    "Invalid QR Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codi QR no vàlid"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ungültiger QR-Code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR no válido"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR kode baliogabea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code QR non valide"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR non válido"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codice QR non valido"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "無効なQRコード"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "유효하지 않은 QR 코드"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còdi QR non valid"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR inválido"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cod QR nevalid"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Недействительный QR-код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Недійсний QR-код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR 码无效"
-          }
-        }
-      }
-    },
     "Invite QR" : {
       "localizations" : {
         "ca" : {
@@ -26921,100 +26169,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "邀请 QR 码"
-          }
-        }
-      }
-    },
-    "Invite link" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enllaç d'invitació"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einladungslink"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enlace de invitación"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gonbidapen-esteka"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lien d’invitation"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ligazón de convite"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link d’invito"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "招待リンク"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "초대 링크"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ligam d’invitacion"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ligação de convite"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Link de invitație"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ссылка-приглашение"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Посилання для запрошення"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "邀请链接"
           }
         }
       }
@@ -32956,100 +32110,6 @@
         }
       }
     },
-    "No Address" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sense adreça"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keine Adresse"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sin dirección"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Helbiderik ez"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aucune adresse"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sen enderezo"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nessun indirizzo"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アドレスなし"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "주소 없음"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sense adreça"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sem endereço"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicio adresă"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Нет адреса"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Немає адреси"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无地址"
-          }
-        }
-      }
-    },
     "No Pattern" : {
       "localizations" : {
         "ca" : {
@@ -35403,100 +34463,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "粘贴"
-          }
-        }
-      }
-    },
-    "Paste Invite Link" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enganxa l'enllaç d'invitació"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Einladungslink einsetzen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pegar enlace de invitación"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Itsatsi gonbidapen-esteka"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coller le lien d’invitation"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pegar ligazón de convite"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Incolla link d’invito"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "招待リンクをペースト"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "초대 링크 붙여넣기"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pegar eth ligam d’invitacion"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Colar ligação de convite"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lipește linkul de invitație"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вставить ссылку-приглашение"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вставити посилання для запрошення"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粘贴邀请链接"
           }
         }
       }
@@ -38417,100 +37383,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "下拉即可查看归档聊天。"
-          }
-        }
-      }
-    },
-    "QR Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codi QR"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-Code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR kodea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code QR"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codice QR"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QRコード"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR 코드"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còdi QR"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cod QR"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR-код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR 码"
           }
         }
       }
@@ -42473,100 +41345,6 @@
         }
       }
     },
-    "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qui escanegi aquest codi amb Delta Chat o Digues podrà iniciar un xat xifrat d'extrem a extrem amb tu"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wer diesen Code mit Delta Chat oder Digues scannt, kann einen Ende-zu-Ende-verschlüsselten Chat mit dir starten"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea este código con Delta Chat o Digues para iniciar un chat contigo cifrado de extremo a extremo"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eskaneatu hau Delta Chat edo Diguesekin zurekin muturretik muturrera zifratutako txat bat hasteko"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanner ce code avec Delta Chat ou Digues permet de discuter avec toi avec un chiffrement de bout en bout"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea este código con Delta Chat ou Digues para iniciar contigo unha conversa cifrada de extremo a extremo"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scansiona questo codice con Delta Chat o Digues per avviare una chat con te con crittografia end-to-end"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相手がDelta ChatまたはDiguesでこのコードをスキャンすると、あなたとエンドツーエンド暗号化チャットを始められます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "상대방이 Delta Chat 또는 Digues로 이 코드를 스캔하면 나와 종단간 암호화된 채팅을 시작할 수 있습니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanèja aguest còdi damb Delta Chat o Digues entà encetar damb tu ua convèrsa chifrada d’extrèm a extrèm"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê este código com o Delta Chat ou o Digues para iniciar contigo uma conversa cifrada ponto a ponto"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanează acest cod cu Delta Chat sau Digues pentru a începe o conversație criptată de la un capăt la altul cu tine"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отсканировав этот код в Delta Chat или Digues, другие смогут начать с тобой чат со сквозным шифрованием"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зісканувавши цей код у Delta Chat або Digues, інші зможуть почати з тобою чат із наскрізним шифруванням"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "对方使用 Delta Chat 或 Digues 扫描此码后，就能与你开始端到端加密聊天"
-          }
-        }
-      }
-    },
     "Scheduled" : {
       "localizations" : {
         "ca" : {
@@ -44824,100 +43602,6 @@
         }
       }
     },
-    "Share Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparteix el codi"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code teilen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir código"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partekatu kodea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partager le code"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir código"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Condividi codice"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "コードを共有"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "코드 공유"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartir eth còdi"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partilhar código"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partajează codul"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поделиться кодом"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поширити код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "共享代码"
-          }
-        }
-      }
-    },
     "Share Colors" : {
       "localizations" : {
         "ca" : {
@@ -45102,100 +43786,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "不限数量地共享照片和视频。"
-          }
-        }
-      }
-    },
-    "Share your invite link or scan a friend's QR code." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparteix el teu enllaç d'invitació o escaneja el codi QR d'un amic."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Teile deinen Einladungslink oder scanne den QR-Code eines Freundes."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparte tu enlace de invitación o escanea el código QR de un amigo."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partekatu zure gonbidapen-esteka edo eskaneatu lagun baten QR kodea."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partage ton lien d’invitation ou scanne le code QR d’un ami."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comparte a túa ligazón de convite ou escanea o código QR dunha amizade."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Condividi il tuo link d’invito o scansiona il codice QR di un amico."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "招待リンクを共有するか、友達のQRコードをスキャンしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "초대 링크를 공유하거나 친구의 QR 코드를 스캔하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Compartís eth tòn ligam d’invitacion o escanèja eth còdi QR d’un amic."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partilha a tua ligação de convite ou lê o código QR de um amigo."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Partajează linkul de invitație sau scanează codul QR al unui prieten."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поделись ссылкой-приглашением или отсканируй QR-код друга."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поділися посиланням для запрошення або зіскануй QR-код друга."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "分享你的邀请链接，或扫描朋友的 QR 码。"
           }
         }
       }
@@ -46326,194 +44916,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "开始聊天"
-          }
-        }
-      }
-    },
-    "Start a chat with %@?" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vols iniciar un xat amb %@?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chat mit %@ starten?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Iniciar un chat con %@?"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasi txata kontaktu honekin: %@?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Discuter avec %@ ?"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar unha conversa con %@?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avviare una chat con %@?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@とチャットを始めますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 님과 채팅을 시작할까요?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòs encetar ua convèrsa damb %@?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar uma conversa com %@?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Începi o conversație cu %@?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Начать чат с %@?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Почати чат із %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开始与 %@ 聊天？"
-          }
-        }
-      }
-    },
-    "Start an end-to-end encrypted chat with %@?" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vols iniciar un xat xifrat d'extrem a extrem amb %@?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ende-zu-Ende-verschlüsselten Chat mit %@ starten?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Iniciar un chat cifrado de extremo a extremo con %@?"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hasi muturretik muturrera zifratutako txata kontaktu honekin: %@?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Démarrer une discussion chiffrée de bout en bout avec %@ ?"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar unha conversa cifrada de extremo a extremo con %@?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avviare una chat con crittografia end-to-end con %@?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@とエンドツーエンド暗号化チャットを始めますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 님과 종단간 암호화된 채팅을 시작할까요?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòs encetar ua convèrsa chifrada d’extrèm a extrèm damb %@?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iniciar uma conversa cifrada ponto a ponto com %@?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Începi o conversație criptată de la un capăt la altul cu %@?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Начать чат со сквозным шифрованием с %@?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Почати чат із наскрізним шифруванням із %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "开始与 %@ 进行端到端加密聊天？"
           }
         }
       }
@@ -47744,100 +46146,6 @@
         }
       }
     },
-    "That device runs a newer Delta Chat core than Digues. Update Digues first." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "L'altre dispositiu fa servir una versió del nucli de Delta Chat més recent que la de Digues. Actualitza Digues abans de continuar."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das andere Gerät verwendet einen neueren Delta Chat-Kern als Digues. Aktualisiere zuerst Digues."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ese dispositivo usa una versión del núcleo de Delta Chat más reciente que la de Digues. Actualiza Digues primero."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gailu horretako Delta Chat nukleoa Diguesena baino berriagoa da. Eguneratu Digues lehenik."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le moteur Delta Chat de cet appareil est plus récent que celui de Digues. Mets d’abord Digues à jour."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ese dispositivo usa unha versión do núcleo de Delta Chat máis recente ca a de Digues. Actualiza Digues primeiro."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il dispositivo usa una versione del motore Delta Chat più recente di quella di Digues. Aggiorna prima Digues."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "そのデバイスのDelta ChatコアはDiguesより新しいバージョンです。先にDiguesをアップデートしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "해당 기기의 Delta Chat 코어가 Digues보다 최신 버전입니다. 먼저 Digues를 업데이트하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aguest dispositiu use ua version deth nuclèu de Delta Chat mès recenta qu’era de Digues. Actualiza Digues prumèr."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esse dispositivo usa uma versão do núcleo do Delta Chat mais recente do que a do Digues. Atualiza primeiro o Digues."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acel dispozitiv folosește o versiune a nucleului Delta Chat mai nouă decât cea din Digues. Actualizează mai întâi Digues."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На том устройстве установлена более новая версия ядра Delta Chat, чем в Digues. Сначала обнови Digues."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На тому пристрої новіша версія ядра Delta Chat, ніж у Digues. Спочатку онови Digues."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "那台设备使用的 Delta Chat 核心版本比 Digues 更新。请先更新 Digues。"
-          }
-        }
-      }
-    },
     "That isn't a Delta Chat invite link." : {
       "localizations" : {
         "ca" : {
@@ -48211,100 +46519,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "此聊天及其中的消息将从此设备、你的其他设备和服务器上删除。此操作无法撤销。"
-          }
-        }
-      }
-    },
-    "The clipboard has no text." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hi ha text al porta-retalls."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Zwischenablage enthält keinen Text."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El portapapeles no contiene texto."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ez dago testurik arbelean."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Le presse-papiers ne contient pas de texte."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O portapapeis non contén texto."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gli appunti non contengono testo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "クリップボードにテキストがありません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "클립보드에 텍스트가 없습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eth pòrta-retalhs non conten tèxte."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O porta-papéis não contém texto."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clipboardul nu conține text."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В буфере обмена нет текста."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У буфері обміну немає тексту."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "剪贴板中没有文本。"
           }
         }
       }
@@ -48967,382 +47181,6 @@
         }
       }
     },
-    "This QR code has a fingerprint but no address. Scan the contact’s invite QR code instead." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquest codi QR conté una empremta digital, però no inclou cap adreça. Escaneja el codi QR d'invitació del contacte."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser QR-Code enthält einen Fingerabdruck, aber keine Adresse. Scanne stattdessen den Einladungs-QR-Code des Kontakts."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código QR contiene una huella digital, pero no una dirección. Escanea el QR de invitación del contacto."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "QR kode honek hatz-marka dauka baina ez helbiderik. Eskaneatu kontaktuaren gonbidapeneko QR kodea."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce code QR contient une empreinte mais aucune adresse. Scanne le code QR d’invitation du contact."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código QR contén unha pegada dixital, pero non un enderezo. Escanea o QR de convite do contacto."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo codice QR contiene un’impronta ma nessun indirizzo. Scansiona il QR d’invito del contatto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このQRコードにはフィンガープリントがありますが、アドレスがありません。相手の招待QRコードをスキャンしてください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 QR 코드에는 지문은 있지만 주소가 없습니다. 상대방의 초대 QR 코드를 스캔하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aguest còdi QR conten ua emprenta digitau mès non cap d’adreça. Escanèja eth QR d’invitacion deth contacte."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código QR contém uma impressão digital, mas não tem endereço. Lê o QR de convite do contacto."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acest cod QR conține o amprentă, dar nu și o adresă. Scanează codul QR de invitație al contactului."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В этом QR-коде есть отпечаток, но нет адреса. Отсканируй QR-код приглашения от контакта."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цей QR-код містить відбиток, але не адресу. Зіскануй QR-код запрошення від контакту."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此 QR 码包含指纹，但没有地址。请扫描对方的邀请 QR 码。"
-          }
-        }
-      }
-    },
-    "This fingerprint doesn’t match the key Digues has for this contact." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquesta empremta digital no coincideix amb la clau que Digues té desada per a aquest contacte."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Fingerabdruck stimmt nicht mit dem Schlüssel überein, den Digues für diesen Kontakt hat."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta huella digital no coincide con la clave que Digues tiene para este contacto."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hatz-marka hau ez dator bat Diguesek kontaktu honentzat duen gakoarekin."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cette empreinte ne correspond pas à la clé que Digues possède pour ce contact."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta pegada dixital non coincide coa chave que Digues ten para este contacto."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questa impronta non corrisponde alla chiave che Digues ha per questo contatto."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このフィンガープリントは、Diguesに保存されているこの連絡先の鍵と一致しません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 지문은 Digues에 저장된 이 연락처의 키와 일치하지 않습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aguesta emprenta digitau non coincidís damb era clau que Digues a entad aguest contacte."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esta impressão digital não corresponde à chave que o Digues tem para este contacto."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Această amprentă nu corespunde cheii pe care Digues o are pentru acest contact."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отпечаток не совпадает с ключом, сохранённым в Digues для этого контакта."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цей відбиток не відповідає ключу, який Digues має для цього контакту."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此指纹与 Digues 为此联系人保存的密钥不匹配。"
-          }
-        }
-      }
-    },
-    "This invite code of yours is deactivated. Activate it again?" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El teu codi d'invitació està desactivat. El vols tornar a activar?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieser Einladungscode von dir ist deaktiviert. Wieder aktivieren?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código de invitación tuyo está desactivado. ¿Volver a activarlo?"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zure gonbidapen-kode hau desaktibatuta dago. Aktibatu berriro?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce code d’invitation à toi est désactivé. Le réactiver ?"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este código de convite teu está desactivado. Activalo de novo?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo tuo codice d’invito è disattivato. Vuoi riattivarlo?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたのこの招待コードは無効です。もう一度有効にしますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내 초대 코드가 비활성화되어 있습니다. 다시 활성화할까요?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aguest còdi d’invitacion tòn ei desactivat. Lo vòs tornar a activar?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este teu código de convite está desativado. Queres reativá-lo?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acest cod de invitație al tău este dezactivat. Îl reactivezi?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Этот твой код приглашения отключён. Активировать снова?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цей твій код запрошення деактивовано. Активувати його знову?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的此邀请码已停用。要重新启用吗？"
-          }
-        }
-      }
-    },
-    "This is your own invite code. Deactivate it? Nobody can join with it afterwards." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquest és el teu codi d'invitació. El vols desactivar? Si ho fas, ningú més no el podrà fer servir per unir-s'hi."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Das ist dein eigener Einladungscode. Deaktivieren? Danach kann niemand mehr damit beitreten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este es tu propio código de invitación. ¿Desactivarlo? Después nadie podrá usarlo para unirse."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zure gonbidapen-kodea da hau. Desaktibatu? Ondoren, inork ezingo du erabili elkartzeko."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "C’est ton propre code d’invitation. Le désactiver ? Plus personne ne pourra l’utiliser pour te rejoindre."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este é o teu propio código de convite. Desactivalo? Ninguén poderá usalo para unirse despois."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo è il tuo codice d’invito. Vuoi disattivarlo? Poi nessuno potrà più usarlo per unirsi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "これはあなたの招待コードです。無効にしますか？無効にすると、このコードでは誰も参加できなくなります。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내 초대 코드입니다. 비활성화할까요? 이후에는 누구도 이 코드로 참여할 수 없습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aguest ei eth tòn còdi d’invitacion. Lo vòs desactivar? Dempués arrés non lo poderà usar entà entrar."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Este é o teu próprio código de convite. Queres desativá-lo? Depois ninguém o poderá usar para aderir."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acesta este propriul tău cod de invitație. Îl dezactivezi? Nimeni nu se va mai putea alătura cu el."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Это твой собственный код приглашения. Отключить его? Тогда по нему больше никто не сможет присоединиться."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Це твій власний код запрошення. Деактивувати його? Після цього ніхто не зможе приєднатися за цим кодом."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这是你自己的邀请码。要停用吗？停用后，其他人将无法通过此码加入。"
-          }
-        }
-      }
-    },
     "This isn't a QR code for linking a device." : {
       "localizations" : {
         "ca" : {
@@ -49997,100 +47835,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "传输完成。新设备已就绪。"
-          }
-        }
-      }
-    },
-    "Transfer finished. The new device is ready" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La transferència ha acabat. El dispositiu nou ja està a punt"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Übertragung abgeschlossen. Das neue Gerät ist bereit"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferencia completada. El nuevo dispositivo está listo"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferentzia amaitu da. Gailu berria prest dago"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transfert terminé. Le nouvel appareil est prêt"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferencia completada. O novo dispositivo está listo"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Trasferimento completato. Il nuovo dispositivo è pronto"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "転送が完了しました。新しいデバイスを使用できます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "전송을 완료했습니다. 새 기기가 준비되었습니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferéncia acabada. Eth nau dispositiu ei prèst"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transferência concluída. O novo dispositivo está pronto"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transfer finalizat. Noul dispozitiv este pregătit"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перенос завершён. Новое устройство готово к работе"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перенесення завершено. Новий пристрій готовий до роботи"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "传输完成。新设备已就绪"
           }
         }
       }
@@ -51032,100 +48776,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "标为未读"
-          }
-        }
-      }
-    },
-    "Unsupported QR Code" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codi QR no compatible"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nicht unterstützter QR-Code"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR no compatible"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bateragarria ez den QR kodea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code QR non pris en charge"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR non compatible"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Codice QR non supportato"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "非対応のQRコード"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "지원하지 않는 QR 코드"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còdi QR non compatible"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Código QR incompatível"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cod QR neacceptat"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Неподдерживаемый QR-код"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Непідтримуваний QR-код"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "不支持的 QR 码"
           }
         }
       }
@@ -64621,100 +62271,6 @@
         }
       }
     },
-    "Animate stickers" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anima els adhesius"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sticker animieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animar stickers"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animatu eranskailuak"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animer les autocollants"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animar adhesivos"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Anima gli sticker"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ステッカーをアニメーション表示"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "스티커 애니메이션 재생"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animar es adesius"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animar autocolantes"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Animează stickerele"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Анимировать стикеры"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Анімувати стікери"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "播放贴纸动画"
-          }
-        }
-      }
-    },
     "Another profile change is in progress." : {
       "localizations" : {
         "ca" : {
@@ -64899,100 +62455,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "音频"
-          }
-        }
-      }
-    },
-    "Autoplay videos" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reprodueix els vídeos automàticament"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Videos automatisch abspielen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reproducir vídeos automáticamente"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bideoak automatikoki erreproduzitu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lecture automatique des vidéos"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reproducir vídeos automaticamente"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Riproduzione automatica dei video"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ビデオを自動再生"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "동영상 자동 재생"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reprodusir vidèos automaticament"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reproduzir vídeos automaticamente"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Redare automată a videoclipurilor"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автовоспроизведение видео"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автовідтворення відео"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动播放视频"
           }
         }
       }
@@ -92894,100 +90356,6 @@
         }
       }
     },
-    "Anyone with this code gets your profile, chats and keys" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Amb aquest codi, qualsevol persona accedeix al teu perfil, als xats i a les claus"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wer diesen Code hat, erhält Zugriff auf dein Profil, deine Chats und deine Schlüssel"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cualquiera con este código tendrá acceso a tu perfil, tus chats y tus claves"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kode hau duen edonork zure profila, txatak eta gakoak eskuratuko ditu"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Toute personne ayant ce code accède à ton profil, tes discussions et tes clés"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calquera con este código terá acceso ao teu perfil, ás túas conversas e ás túas chaves"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiunque abbia questo codice avrà accesso al tuo profilo, alle tue chat e alle tue chiavi"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このコードを持つ人は誰でもあなたのプロフィール、チャット、鍵にアクセスできます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 코드가 있는 사람은 누구나 내 프로필, 채팅 및 키에 접근할 수 있습니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qui age aguest còdi aurà accès ath tòn perfil, as tues convèrses e as tues claus"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Quem tiver este código terá acesso ao teu perfil, às tuas conversas e às tuas chaves"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Oricine are acest cod va avea acces la profilul, conversațiile și cheile tale"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Любой, у кого есть этот код, получит доступ к твоему профилю, чатам и ключам"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Кожен, хто має цей код, отримає доступ до твого профілю, чатів і ключів"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "任何持有此代码的人都能访问你的个人资料、聊天记录和密钥"
-          }
-        }
-      }
-    },
     "App Language" : {
       "localizations" : {
         "ca" : {
@@ -93737,100 +91105,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "“联系人”标签页"
-          }
-        }
-      }
-    },
-    "Contacts are still there when you start a new chat" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Els contactes continuen disponibles en iniciar un xat nou"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontakte sind weiterhin da, wenn du einen neuen Chat startest"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Los contactos siguen ahí cuando inicias un chat nuevo"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kontaktuak hor jarraitzen dute txat berri bat hasten duzunean"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tes contacts restent accessibles quand tu crées une discussion"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os contactos seguen aí cando inicias unha conversa nova"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I contatti restano disponibili quando avvii una nuova chat"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいチャットを始めるときに連絡先は引き続き表示されます"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 채팅을 시작할 때 연락처를 계속 볼 수 있습니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Es contactes contunhen disponibles quan encetes ua convèrsa naua"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os contactos continuam disponíveis quando inicias uma nova conversa"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contactele rămân disponibile când începi o conversație nouă"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Контакты остаются доступны при создании нового чата"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Контакти залишаються доступними під час створення нового чату"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "发起新聊天时仍可查看联系人"
           }
         }
       }
@@ -94866,100 +92140,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "夜间主题"
-          }
-        }
-      }
-    },
-    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Al dispositiu nou, tria \"Ja tinc un perfil\" i escaneja o enganxa aquest codi. Deixa aquesta pantalla oberta fins que acabi la transferència"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle auf dem neuen Gerät „Ich habe bereits ein Profil“ und scanne diesen Code oder füge ihn ein. Lass diesen Bildschirm geöffnet, bis die Übertragung abgeschlossen ist"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En el nuevo dispositivo, elige \"Ya tengo un perfil\" y escanea o pega este código. Mantén esta pantalla abierta hasta que termine la transferencia"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gailu berrian, aukeratu «Badut dagoeneko profil bat» eta eskaneatu edo itsatsi kode hau. Mantendu pantaila hau irekita transferentzia amaitu arte"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sur le nouvel appareil, choisis « J’ai déjà un profil », puis scanne ou colle ce code. Garde cet écran ouvert jusqu’à la fin du transfert"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolle \"Xa teño un perfil\" e escanea ou pega este código. Mantén esta pantalla aberta ata que remate a transferencia"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sul nuovo dispositivo scegli “Ho già un profilo” e scansiona o incolla questo codice. Tieni aperta questa schermata fino alla fine del trasferimento"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "新しいデバイスで「すでにプロフィールを持っている」を選び、このコードをスキャンするかペーストしてください。転送が終わるまでこの画面を開いたままにしてください"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "새 기기에서 ‘이미 프로필이 있습니다’를 선택한 후 이 코드를 스캔하거나 붙여넣으세요. 전송이 끝날 때까지 이 화면을 열어 두세요"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "En nau dispositiu, triga «Ja è un perfil» e escanèja o pega aguest còdi. Deisha aguesta pantalha dubèrta enquia qu’acabe era transferéncia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No novo dispositivo, escolhe “Já tenho um perfil” e lê ou cola este código. Mantém este ecrã aberto até a transferência terminar"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pe noul dispozitiv, alege „Am deja un profil” și scanează sau lipește acest cod. Lasă ecranul deschis până la finalizarea transferului"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новом устройстве выбери «У меня уже есть профиль» и отсканируй или вставь этот код. Оставь этот экран открытым до завершения переноса"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "На новому пристрої вибери «У мене вже є профіль» і зіскануй або встав цей код. Не закривай цей екран до завершення перенесення"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在新设备上选取“我已有个人资料”，然后扫描或粘贴此代码。传输完成前，请保持此屏幕打开"
           }
         }
       }
@@ -102858,6 +100038,296 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "重试"
+          }
+        }
+      }
+    },
+    "Contacts will reach you through %@, which can see when you send and receive messages. Only add it to this profile if you trust who sent it." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els missatges dels teus contactes t’arribaran per %@. Aquest retransmissor pot veure quan envies i reps missatges. Afegeix-lo a aquest perfil només si confies en la persona que t’ha enviat l’enllaç."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Kontakte erreichen dich über das Relay %@. Dieses Relay kann sehen, wann du Nachrichten sendest und empfängst. Füge es diesem Profil nur hinzu, wenn du der Person vertraust, die dir den Link geschickt hat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus contactos podrán escribirte a través del repetidor %@. Este repetidor puede ver cuándo envías y recibes mensajes. Añádelo a este perfil solo si confías en la persona que te envió el enlace."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure kontaktuek %@ errelearen bidez idatzi ahalko dizute. Erreleak mezuak noiz bidaltzen eta jasotzen dituzun ikus dezake. Gehitu errelea profil honi soilik esteka bidali dizun pertsonaz fidatzen bazara."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes contacts pourront te joindre par le relais %@. Ce relais peut voir quand tu envoies et reçois des messages. Ajoute-le à ce profil seulement si tu fais confiance à la personne qui t’a envoyé le lien."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus contactos poderán escribirche a través do servidor de retransmisión %@. Este servidor pode ver cando envías e recibes mensaxes. Engádeo a este perfil só se confías na persoa que che enviou a ligazón."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi contatti potranno scriverti tramite il relay %@. Il relay può vedere quando invii e ricevi messaggi. Aggiungilo a questo profilo solo se ti fidi della persona che ti ha inviato il link."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連絡先の相手は%@を通じてあなたに連絡できます。このリレーには、あなたがいつメッセージを送ったり受け取ったりしたかが分かります。リンクを送ってきた相手を信頼できる場合だけ、このプロフィールにリレーを追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연락처에 있는 사람들은 %@ 서버를 통해 내게 연락할 수 있습니다. 이 릴레이는 내가 언제 메시지를 보내고 받는지 알 수 있습니다. 링크를 보낸 사람을 신뢰할 때만 이 릴레이를 현재 프로필에 추가하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es tòns contactes te poderàn contactar a trauès deth servidor de retransmission %@. Aguest servidor pòt veir quan envies messatges e quan te n’arriben. Hig eth servidor ad aguest perfil sonque se confies ena persona que t’a enviat eth ligam."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus contactos poderão contactar-te através do retransmissor %@. Este retransmissor pode ver quando envias e recebes mensagens. Adiciona-o a este perfil só se confiares na pessoa que te enviou a ligação."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contactele tale îți vor putea scrie prin releul %@. Acest releu poate vedea când trimiți și primești mesaje. Adaugă-l la acest profil doar dacă ai încredere în persoana care ți-a trimis linkul."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твои контакты смогут писать тебе через ретранслятор %@. Он может видеть, когда ты отправляешь и получаешь сообщения. Добавляй его в этот профиль, только если доверяешь человеку, который прислал тебе ссылку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твої контакти зможуть писати тобі через ретранслятор %@. Він може бачити, коли ти надсилаєш і отримуєш повідомлення. Додавай його до цього профілю, лише якщо довіряєш людині, яка надіслала тобі посилання."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的联系人会通过 %@ 联系你。这个中继服务器可以看到你收发消息的时间。只有在你信任发来链接的人时，才把这个服务器添加到当前个人资料中。"
+          }
+        }
+      }
+    },
+    "This is your own invite link. Once it’s off, nobody can use it to reach you or join, but you can turn it on again later." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquest és el teu enllaç d’invitació. Si el desactives, ningú no el podrà fer servir per escriure’t ni per unir-se al teu grup o canal. El podràs tornar a activar més endavant."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das ist dein eigener Einladungslink. Wenn du ihn deaktivierst, kann ihn niemand mehr nutzen, um dir zu schreiben oder deiner Gruppe oder deinem Kanal beizutreten. Du kannst den Link später wieder aktivieren."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este es tu propio enlace de invitación. Si lo desactivas, nadie podrá usarlo para escribirte ni para unirse a tu grupo o canal. Puedes volver a activarlo más adelante."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hau zure gonbidapen-esteka da. Desaktibatzen baduzu, inork ezingo du esteka hori erabili zuri idazteko edo zure taldean edo kanalean sartzeko. Gero berriro aktiba dezakezu."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est ton propre lien d’invitation. Si tu le désactives, personne ne pourra s’en servir pour t’écrire ou rejoindre ton groupe ou ton canal. Tu pourras le réactiver plus tard."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é a túa propia ligazón de convite. Se a desactivas, ninguén poderá usala para escribirche nin para unirse ao teu grupo ou á túa canle. Podes volver activala máis adiante."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo è il tuo link d’invito. Se lo disattivi, nessuno potrà usarlo per scriverti o per unirsi al tuo gruppo o al tuo canale. Potrai riattivarlo più avanti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これはあなた自身の招待リンクです。オフにすると、誰もこのリンクからあなたに連絡したり、あなたのグループやチャンネルに参加したりできなくなります。後からまたオンにできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 링크는 내 초대 링크입니다. 링크를 끄면 아무도 이 링크로 내게 연락하거나 내 그룹이나 채널에 참여할 수 없습니다. 나중에 다시 켤 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aguest ei eth tòn ligam d’invitacion. Se lo desactives, arrés lo poderà utilizar entà contactar damb tu o entrar en tòn grop o ena tua canau. Mès tard lo pòs tornar a activar."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta é a tua ligação de convite. Se a desativares, ninguém poderá usá-la para te contactar ou aderir ao teu grupo ou canal. Podes voltar a ativá-la mais tarde."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acesta este linkul tău de invitație. Dacă îl dezactivezi, nimeni nu îl va mai putea folosi ca să îți scrie, să intre în grupul tău sau pe canalul tău. Îl poți activa din nou mai târziu."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Это твоя ссылка-приглашение. Если её выключить, никто не сможет по ней написать тебе, вступить в твою группу или присоединиться к твоему каналу. Позже ты сможешь снова её включить."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це твоє посилання для запрошення. Якщо його вимкнути, ніхто не зможе скористатися ним, щоб написати тобі чи приєднатися до твоєї групи або каналу. Пізніше ти зможеш знову ввімкнути посилання."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这是你自己的邀请链接。关闭后，别人就不能用这个链接联系你，也不能用它加入你的群组或频道。你以后可以重新开启这个链接。"
+          }
+        }
+      }
+    },
+    "relay.location.default" : {
+      "comment" : "Where a relay server is",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per omissió"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Default"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por omisión"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lehenetsia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Par défaut"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por defecto"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predefinito"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "デフォルト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기본값"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predeterminat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Predefinido"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Implicit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "По умолчанию"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Типово"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "默认"
           }
         }
       }

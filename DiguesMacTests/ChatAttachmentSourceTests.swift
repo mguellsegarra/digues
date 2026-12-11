@@ -32,6 +32,12 @@ struct ChatAttachmentSourceTests {
         #expect(ChatAttachmentSource.isOwn(url, blobDirectory: nil))
     }
 
+    @Test func aPathThatDiffersOnlyByCaseIsStillTheContainer() {
+        let url = URL(filePath: NSHomeDirectory().uppercased()).appending(path: "Library/Application Support/accounts.toml")
+        #expect(ChatAttachmentSource.isOwn(url, blobDirectory: nil))
+        #expect(ChatAttachmentSource.holdsOwn(URL(filePath: NSHomeDirectory().uppercased())))
+    }
+
     @Test func aDroppedHEICPhotoGoesAsJPEG() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

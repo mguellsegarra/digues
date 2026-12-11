@@ -97,7 +97,7 @@ struct ChatPicker: View {
         guard !Task.isCancelled, accountId == shownAccountId, search == query.trimmingCharacters(in: .whitespaces)
         else { return }
         chats = entries.compactMap {
-            if case .chat(let item) = items[$0], !item.isDeviceTalk, !item.isContactRequest { item } else { nil }
+            if case .chat(let item) = items[$0], item.canReceiveForward { item } else { nil }
         }
     }
 }

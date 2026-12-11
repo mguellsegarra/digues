@@ -225,6 +225,8 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         super.layout()
         background.frame = bounds
         let area = background.bounds.insetBy(dx: Self.inset, dy: Self.inset)
+        // A closed list has no size; insetting that gives the null rect, whose origin is infinite.
+        guard !area.isNull else { return }
         let credit: CGFloat = attribution.isHidden ? 0 : 18
         attribution.frame = CGRect(x: area.minX, y: area.minY, width: area.width, height: credit)
         let lines = status.cell?.cellSize(forBounds: area).height ?? 18
