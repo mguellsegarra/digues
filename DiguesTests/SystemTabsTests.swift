@@ -16,7 +16,8 @@ struct SystemTabsTests {
         appearance.settings.fixedTheme = .classic
         let router = TabRouter(model: AppModel(), appearance: appearance)
         let chats = UINavigationController(rootViewController: router.host(Text("Chats")))
-        let stack = TabNavigationController(contacts: UINavigationController(), chats: chats, settings: UINavigationController())
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = stack
@@ -49,7 +50,8 @@ struct SystemTabsTests {
         let rootRouter = TabRouter(model: model, appearance: appearance)
         let chats = UINavigationController(rootViewController: rootRouter.host(Text("Chats")))
         let contacts = UINavigationController(rootViewController: UIViewController())
-        let stack = TabNavigationController(contacts: contacts, chats: chats, settings: UINavigationController())
+        let stack = TabNavigationController(
+            contacts: contacts, chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
         let shell = stack.topViewController
 
         #expect(stack.tabs.selectedViewController === chats)
@@ -78,7 +80,8 @@ struct SystemTabsTests {
         let settingsRouter = TabRouter(model: model, appearance: appearance)
         let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
         let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
-        let stack = TabNavigationController(contacts: UINavigationController(), chats: chats, settings: settings)
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
         stack.tabs.selectedViewController = settings
         settingsRouter.push(Text("Advanced"))
         let advanced = try #require(stack.topViewController)
@@ -101,6 +104,50 @@ struct SystemTabsTests {
         stack.popToRootViewController(animated: false)
         stack.tabs.selectedViewController = settings
         stack.tabBarController(stack.tabs, didSelect: settings)
+        #expect(stack.topViewController === advanced)
+    }
+
+    @Test func splitKeepsOpenScreensAcrossWidthChanges() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chatRouter = TabRouter(model: model, appearance: appearance)
+        let settingsRouter = TabRouter(model: model, appearance: appearance)
+        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+        let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = stack
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func setRegular(_ regular: Bool) {
+            window.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
+            window.traitOverrides.verticalSizeClass = regular ? .regular : .compact
+            window.layoutIfNeeded()
+        }
+        setRegular(false)
+
+        // A link leaves Settings with a page open, then the window widens.
+        stack.tabs.selectedViewController = settings
+        let advanced = UIViewController()
+        stack.pushViewController(advanced, animated: false)
+        chatRouter.openFromTabRoot(Text("Linked chat"))
+        let chat = try #require(stack.topViewController)
+        setRegular(true)
+        #expect(stack.isSplit)
+        #expect(stack.viewControllers.count == 1)
+        let pane = try #require(chat.navigationController)
+        #expect(pane !== stack)
+
+        // Back on Settings, its page comes back in the pane, not over both columns.
+        stack.tabs.selectedViewController = settings
+        stack.tabBarController(stack.tabs, didSelect: settings)
+        #expect(stack.viewControllers.count == 1)
+        #expect(advanced.navigationController === pane)
+
+        setRegular(false)
+        #expect(!stack.isSplit)
         #expect(stack.topViewController === advanced)
     }
 }

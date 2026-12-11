@@ -27,7 +27,9 @@ struct SystemTabs: UIViewControllerRepresentable {
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(client: session.client, accountId: chats.accountId, events: session.events, profile: $profile))
-        let tabs = TabNavigationController(contacts: people, chats: messages, settings: settings)
+        let tabs = TabNavigationController(
+            contacts: people, chats: messages, settings: settings,
+            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))
         model.screens.tabs = tabs
         return tabs
     }
@@ -53,13 +55,29 @@ struct SystemTabs: UIViewControllerRepresentable {
     }
 }
 
+/// The right pane before a chat is chosen in the split layout: the chat wallpaper, without a bar.
+private struct EmptyDetailPane: View {
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        ChatWallpaperView(wallpaper: theme.wallpaper)
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+    }
+}
+
 /// The tab controller is the first screen in the stack. Its bar is clipped and moves with the list,
 /// including while an interactive pop is held or cancelled. Each tab supplies its own navigation items.
+/// With regular width and height (an unfolded iPhone Duo in landscape, iPad) the tabs keep a left column and
+/// what they open goes to a pane beside them; every other iPhone keeps the single stack.
 final class TabNavigationController: UINavigationController, UINavigationControllerDelegate, UITabBarControllerDelegate {
     /// The number last put on the app icon, so it is set only when it changes.
     var appBadge: Int?
     let tabs = UITabBarController()
-    private let root = UIViewController()
+    private let root: SplitRoot
+    private let emptyDetail: UIViewController
+    private var detail: UINavigationController { root.detail }
+    var isSplit: Bool { root.isSplit }
     private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
@@ -95,27 +113,98 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         if offersProfileTransitions { profileSwipe.arrive() }
     }
 
-    init(contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController) {
+    init(
+        contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController,
+        emptyDetail: UIViewController
+    ) {
         self.contacts = contacts
         self.chats = chats
         self.settings = settings
+        self.emptyDetail = emptyDetail
+        root = SplitRoot(tabs: tabs, detail: UINavigationController(rootViewController: emptyDetail))
         super.init(nibName: nil, bundle: nil)
         tabs.viewControllers = [contacts, chats, settings]
         tabs.selectedViewController = chats
         tabs.delegate = self
-        root.addChild(tabs)
-        root.view.addSubview(tabs.view)
-        tabs.view.frame = root.view.bounds
-        tabs.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        tabs.didMove(toParent: root)
         root.title = chats.tabBarItem.title
         setNavigationBarHidden(true, animated: false)
+        detail.setNavigationBarHidden(true, animated: false)
         viewControllers = [root]
         delegate = self
+        registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) {
+            (self: Self, _: UITraitCollection) in self.updateSplit()
+        }
     }
 
     @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:)") }
+    required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:emptyDetail:)") }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        updateSplit()
+    }
+
+    /// Folding, unfolding and rotating keep what is open: the screens move between the stack and the pane.
+    private func updateSplit() {
+        let split = traitCollection.horizontalSizeClass == .regular && traitCollection.verticalSizeClass == .regular
+        guard split != root.isSplit else { return }
+        // A fold during a push or a back swipe waits for it, or the screens would move mid-transition.
+        if let transition = transitionCoordinator ?? detail.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { [weak self] _ in self?.updateSplit() }
+            return
+        }
+        if split {
+            let opened = Array(viewControllers.dropFirst())
+            setViewControllers([root], animated: false)
+            setNavigationBarHidden(true, animated: false)
+            setDetail(opened.isEmpty ? [emptyDetail] : opened)
+        } else {
+            let opened = detail.viewControllers.filter { $0 !== emptyDetail }
+            setDetail([emptyDetail])
+            setViewControllers([root] + opened, animated: false)
+            setNavigationBarHidden(opened.isEmpty, animated: false)
+        }
+        root.isSplit = split
+    }
+
+    /// A tab root opens a screen in place of the pane's; a screen in the pane pushes onto it.
+    func show(_ controller: UIViewController, from source: UIViewController) {
+        guard isSplit else {
+            pushViewController(controller, animated: true)
+            return
+        }
+        if source.tabBarController === tabs {
+            setDetail([controller])
+        } else {
+            detail.pushViewController(controller, animated: true)
+        }
+    }
+
+    /// The empty pane has no bar; whatever replaces it brings its own.
+    private func setDetail(_ controllers: [UIViewController]) {
+        detail.setViewControllers(controllers, animated: false)
+        detail.setNavigationBarHidden(controllers == [emptyDetail], animated: false)
+    }
+
+    /// The stack that holds `source`, for returning to it.
+    func stack(containing source: UIViewController) -> UINavigationController? {
+        if viewControllers.contains(source) { return self }
+        return detail.viewControllers.contains(source) ? detail : nil
+    }
+
+    /// Closing the pane's first screen leaves the empty pane.
+    func pop(_ source: UIViewController) {
+        guard isSplit else {
+            popViewController(animated: true)
+            return
+        }
+        guard detail.viewControllers.contains(source) else { return }
+        if detail.viewControllers.count > 1 {
+            detail.popViewController(animated: true)
+        } else {
+            setDetail([emptyDetail])
+        }
+    }
 
     func navigationController(
         _ navigationController: UINavigationController, willShow controller: UIViewController,
@@ -167,7 +256,12 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
         root.title = tab.tabBarItem.title
-        if let detail = suspended.removeValue(forKey: tab) { setViewControllers([root] + detail, animated: false) }
+        guard let detail = suspended.removeValue(forKey: tab) else { return }
+        if isSplit {
+            setDetail(detail)
+        } else {
+            setViewControllers([root] + detail, animated: false)
+        }
     }
 
     func navigationController(
@@ -212,6 +306,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         view.window?.rootViewController?.dismiss(animated: false)
         suspended = [:]
         popToRootViewController(animated: false)
+        setDetail([emptyDetail])
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {
@@ -225,21 +320,107 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             return topViewController === root && source.navigationController === tabs.selectedViewController
                 && transitionCoordinator?.viewController(forKey: .from) !== root
         }
+        if isSplit {
+            return detail.topViewController === source
+                && detail.transitionCoordinator?.viewController(forKey: .from) !== source
+        }
         return topViewController === source && transitionCoordinator?.viewController(forKey: .from) !== source
     }
 
     /// Only a link can change tabs while a detail is on screen. Keep that detail for the next visit.
     func openLinkedChat(_ detail: UIViewController) {
         let wasAtRoot = topViewController === root
-        if let tab = tabs.selectedViewController, tab !== chats, !wasAtRoot {
-            suspended[tab] = Array(viewControllers.dropFirst())
+        let opened = isSplit ? self.detail.viewControllers.filter { $0 !== emptyDetail } : Array(viewControllers.dropFirst())
+        if let tab = tabs.selectedViewController, tab !== chats, !opened.isEmpty {
+            suspended[tab] = opened
         }
         dismiss(animated: false)
         setRootModeHidden(false, animated: false)
         tabs.selectedViewController = chats
         suspended[chats] = nil
         root.title = chats.tabBarItem.title
-        setViewControllers([root, detail], animated: wasAtRoot)
+        if isSplit {
+            setDetail([detail])
+        } else {
+            setViewControllers([root, detail], animated: wasAtRoot)
+        }
+    }
+}
+
+/// The first screen of the stack: the tabs fill it, or with `isSplit` keep a left column beside the pane.
+final class SplitRoot: UIViewController {
+    let tabs: UITabBarController
+    let detail: UINavigationController
+    private let divider = UIView()
+
+    var isSplit = false {
+        didSet {
+            guard isSplit != oldValue else { return }
+            detail.view.isHidden = !isSplit
+            divider.isHidden = !isSplit
+            // The column lays out as a phone's list, not as the wide window it sits in.
+            if isSplit {
+                tabs.traitOverrides.horizontalSizeClass = .compact
+            } else {
+                tabs.traitOverrides.remove(UITraitHorizontalSizeClass.self)
+            }
+            viewIfLoaded?.setNeedsLayout()
+        }
+    }
+
+    init(tabs: UITabBarController, detail: UINavigationController) {
+        self.tabs = tabs
+        self.detail = detail
+        super.init(nibName: nil, bundle: nil)
+        // Before the view loads, so the router finds the stack from a tab's screen right away.
+        addChild(tabs)
+        addChild(detail)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(tabs:detail:)") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        for child in [tabs, detail] as [UIViewController] {
+            view.addSubview(child.view)
+            child.didMove(toParent: self)
+        }
+        detail.view.isHidden = !isSplit
+        divider.backgroundColor = .separator
+        divider.isHidden = !isSplit
+        view.addSubview(divider)
+        if #available(iOS 27.1, *) {
+            // Half-opening moves the fold without resizing the window.
+            view.addInteraction(UIHingeInteraction { [weak self] _, _ in self?.view.setNeedsLayout() })
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let bounds = view.bounds
+        guard isSplit else {
+            tabs.view.frame = bounds
+            return
+        }
+        let column = Self.columnWidth(container: bounds.size, fold: fold)
+        tabs.view.frame = CGRect(x: 0, y: 0, width: column, height: bounds.height)
+        detail.view.frame = CGRect(x: column, y: 0, width: bounds.width - column, height: bounds.height)
+        divider.frame = CGRect(x: column, y: 0, width: 1 / max(1, traitCollection.displayScale), height: bounds.height)
+    }
+
+    private var fold: CGRect? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return view.reservedRegions(kind: .division).first { $0.isActive }?.frame
+    }
+
+    /// On a fold running top to bottom (half open) each side gets one pane; otherwise a third of the width,
+    /// at least 320pt and at most half.
+    nonisolated static func columnWidth(container: CGSize, fold: CGRect?) -> CGFloat {
+        if let fold, fold.width < container.width, fold.minY <= 0.5, fold.maxY >= container.height - 0.5 {
+            return fold.midX.rounded(.down)
+        }
+        return min(max(320, (container.width / 3).rounded(.down)), (container.width / 2).rounded(.down))
     }
 }
 
@@ -256,9 +437,9 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         self.appearance = appearance
     }
 
+    /// The stack, the tabs or the split pane all sit inside it.
     private var navigation: TabNavigationController? {
-        source?.navigationController as? TabNavigationController
-            ?? source?.tabBarController?.navigationController as? TabNavigationController
+        source.flatMap { sequence(first: $0, next: \.parent).lazy.compactMap { $0 as? TabNavigationController }.first }
     }
 
     private var isCurrent: Bool { source.map { navigation?.isShowing($0) == true } ?? false }
@@ -275,13 +456,15 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     func push<V: View>(_ view: @autoclosure () -> V) {
-        guard isCurrent else { return }
+        guard isCurrent, let source, let navigation else { return }
         UIApplication.shared.dismissKeyboard()
-        navigation?.pushViewController(detail(view()), animated: true)
+        navigation.show(detail(view()), from: source)
     }
 
     func push<V: View>(_ view: @autoclosure () -> V, zoomFrom kind: ProfileSourceKind, needsInitials: Bool) {
         guard isCurrent, let source, let navigation else { return }
+        // shortcut: the split pane opens a profile without the avatar zoom, add it if the pane needs one.
+        if navigation.isSplit { return push(view()) }
         let arrival = ProfileArrival(source: source, sources: profileSources, kind: kind, needsInitials: needsInitials)
         let controller = detail(view().environment(\.profileArrival, arrival))
         UIApplication.shared.dismissKeyboard()
@@ -304,7 +487,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     func returnHere(completion: (() -> Void)? = nil) {
-        guard let source, let navigation, navigation.viewControllers.contains(source) else { return }
+        guard let source, let navigation = navigation?.stack(containing: source) else { return }
         if navigation.topViewController === source {
             completion?()
             return
@@ -322,8 +505,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     /// Leaves this screen, for its own Cancel or Done buttons.
     func pop() {
-        guard isCurrent else { return }
-        navigation?.popViewController(animated: true)
+        guard isCurrent, let source else { return }
+        navigation?.pop(source)
     }
 
     func setRootBarHidden(_ hidden: Bool, animated: Bool) {
