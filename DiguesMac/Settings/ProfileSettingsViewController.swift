@@ -340,7 +340,7 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
         }
     }
 
-    @concurrent private static func prepareAvatarJPEG(from url: URL) async -> URL? {
+    @concurrent static func prepareAvatarJPEG(from url: URL) async -> URL? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

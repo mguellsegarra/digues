@@ -496,6 +496,7 @@ class Driver:
 
 FLOWS = {}
 DEVICE_CHAT = "Device messages"
+GROUP_NAME = "QA Group"
 
 
 class Skip(Exception):
@@ -869,6 +870,34 @@ def photo_editor(d):
     d.key("escape")
     d.key("escape")
     return "the photo staged into the attachment sheet and the editor opened from Edit"
+
+
+def edit_menu(d, title):
+    """Open the group page's pencil menu and choose `title`."""
+    edit = wait_until(lambda: [e for e in d.elements() if e.get("role") == "AXButton"
+                               and "Edit" in (e.get("label"), e.get("title"))], "the Edit pencil", 6)[0]
+    # The menu tracks modally, so the press itself reports "cannot complete" while the menu is open.
+    cua("click", check=False, **d.target, element_token=edit["element_token"], action="press")
+    item = wait_until(lambda: [e for e in d.elements(visible=False)
+                               if e["role"] == "AXMenuItem" and e["text"].strip().startswith(title)], f"“{title}”", 4)[0]
+    cua("click", **d.target, element_token=item["element_token"], action="press")
+
+
+@flow
+def group_photo(d):
+    """On a group's page, the pencil menu sets the group photo and removes it."""
+    shutil.copyfile(ROOT / "scripts/test-peer/fixtures/photo.jpg", STAGED_PHOTO)
+    open_chat(d, GROUP_NAME)
+    header = wait_until(lambda: [e for e in d.find("Chat Info", pane=True, roles=("AXButton",))], "the Chat Info header", 4)[0]
+    d.click(header)
+    edit_menu(d, "Set Photo")
+    time.sleep(3)  # shortcut: the core is locked by the app, so the screenshots are the check; read it via the peer later
+    d.shot("set")
+    edit_menu(d, "Remove")
+    time.sleep(3)
+    d.shot("removed")
+    d.key("escape")
+    return "the pencil menu set the group photo and removed it (check the two screenshots)"
 
 
 @flow

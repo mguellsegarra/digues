@@ -24,6 +24,7 @@ final class FakeChatCore: CoreClient {
         var incoming: Set<Int> = []
         var seen: [Int] = []
         var forwards: [String] = []
+        var chatPhotos: [String] = []
         var texts: [Int: String] = [:]
         var summaries: [Int: String] = [:]
         /// Emojis by contact id, by message id.
@@ -51,6 +52,8 @@ final class FakeChatCore: CoreClient {
     var seen: [Int] { state.withLock { $0.seen } }
     /// Forward requests as "method [params]".
     var forwards: [String] { state.withLock { $0.forwards } }
+    /// The photo parameter of each set_chat_profile_image call, as JSON.
+    var chatPhotos: [String] { state.withLock { $0.chatPhotos } }
     /// Message `id` carries `text`; its summary, the whole text core keeps, is `summary`.
     func setText(_ id: Int, _ text: String, summary: String) {
         state.withLock {
@@ -192,6 +195,12 @@ final class FakeChatCore: CoreClient {
                 }.joined(separator: ",") + "}"
         case "forward_messages", "forward_messages_to_account":
             state.withLock { $0.forwards.append("\(method) \(params.map { "\($0)" })") }
+            json = "null"
+        case "set_chat_profile_image":
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .withoutEscapingSlashes
+            let photo = String(decoding: try encoder.encode(params[2]), as: UTF8.self)
+            state.withLock { $0.chatPhotos.append(photo) }
             json = "null"
         case "markseen_msgs":
             state.withLock { $0.seen += params[1] as? [Int] ?? [] }

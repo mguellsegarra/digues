@@ -57,6 +57,14 @@ struct PeerInfoTests {
         await store.loadNow(isGroup: false)
         #expect(store.panes.isEmpty)
     }
+
+    @MainActor @Test func chatPhotoSendsThePathAndNullToRemoveIt() async throws {
+        let core = FakeChatCore()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        try await store.setChatPhoto("/tmp/group.jpg")
+        try await store.setChatPhoto(nil)
+        #expect(core.chatPhotos == [#""/tmp/group.jpg""#, "null"])
+    }
 }
 
 private actor ProfileFilesCore: CoreClient {

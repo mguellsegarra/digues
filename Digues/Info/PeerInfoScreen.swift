@@ -1,4 +1,5 @@
 import Chatmail
+import PhotosUI
 import SwiftUI
 
 /// The peer's profile: a 100pt avatar header that collapses into the bar title or, pulled down, expands into the full
@@ -21,6 +22,8 @@ struct PeerInfoScreen: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var viewerMessage: ChatMessage?
     @State private var confirmation: Confirmation?
+    @State private var pickingPhoto = false
+    @State private var pickedPhoto: PhotosPickerItem?
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -52,6 +55,10 @@ struct PeerInfoScreen: View {
     private var chat: ChatInfo? { chatStore.chat }
     private var peer: PeerContact? { chatStore.peer }
     private var isGroup: Bool { chat?.chatType == "Group" }
+    private var canEditGroup: Bool {
+        guard let chat else { return false }
+        return (chat.chatType == "Group" || chat.chatType == "OutBroadcast") && chat.canSend != false
+    }
     private var pane: PeerInfoPane? {
         let panes = store.panes
         return selectedPane.flatMap { panes.contains($0) ? $0 : nil } ?? panes.first
@@ -59,8 +66,9 @@ struct PeerInfoScreen: View {
 
     private var photoPath: String? { PeerInfoPhoto.path(chat: chat, peer: peer) }
 
+    /// A changed photo keeps the previous one until the new one is decoded, so the header doesn't flash the initials.
     private var photo: PeerInfoPhoto? {
-        guard loadedPhoto?.path == photoPath else { return nil }
+        guard photoPath != nil else { return nil }
         return loadedPhoto
     }
 
@@ -104,7 +112,22 @@ struct PeerInfoScreen: View {
                     PeerInfoEditButton(
                         client: session.client, accountId: chatStore.accountId, peer: peer, onSave: chatStore.reload)
                 }
+            } else if canEditGroup {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Edit") {
+                        Button("Set New Photo", systemImage: "camera") { pickingPhoto = true }
+                        if chat?.profileImage != nil {
+                            Button("Remove", systemImage: "trash", role: .destructive) { setPhoto(nil) }
+                        }
+                    }
+                }
             }
+        }
+        .photosPicker(isPresented: $pickingPhoto, selection: $pickedPhoto, matching: .images)
+        .onChange(of: pickedPhoto) { _, item in
+            guard let item else { return }
+            pickedPhoto = nil
+            setPhoto(item)
         }
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
@@ -359,6 +382,28 @@ struct PeerInfoScreen: View {
             }
         }
         .padding(.horizontal, narrow ? 12 : 16)
+    }
+
+    /// nil removes the photo. An unreadable pick is dropped, as in Settings.
+    private func setPhoto(_ item: PhotosPickerItem?) {
+        model.run(
+            LinkPrompt.Action(title: "") { [store, chatStore] in
+                guard let item else {
+                    try await store.setChatPhoto(nil)
+                    chatStore.reload()
+                    return
+                }
+                guard let data = try? await item.loadTransferable(type: Data.self), let url = await SettingsView.writeAvatar(data)
+                else { return }
+                do {
+                    try await store.setChatPhoto(url.path)
+                    await SettingsView.remove(url)
+                } catch {
+                    await SettingsView.remove(url)
+                    throw error
+                }
+                chatStore.reload()
+            })
     }
 
     private func mute(_ seconds: Int64?) {

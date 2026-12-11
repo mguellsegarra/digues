@@ -15,7 +15,7 @@ enum Snapshot {
 
     static let isInteractive = isEnabled && ProcessInfo.processInfo.arguments.contains("-DiguesSnapshotInteractive")
     static let usesNetwork = isEnabled && ProcessInfo.processInfo.arguments.contains("-DiguesSnapshotNetwork")
-    /// `-DiguesSnapshotStage <path>`: "Photo or Video" stages this file; QA can't drive the system panel.
+    /// `-DiguesSnapshotStage <path>`: "Photo or Video" and a group's "Set Photo…" take this file; QA can't drive the system panel.
     static let stagedMedia =
         isEnabled ? UserDefaults.standard.string(forKey: "DiguesSnapshotStage").map { URL(filePath: $0) } : nil
 

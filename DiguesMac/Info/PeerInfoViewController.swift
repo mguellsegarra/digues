@@ -137,7 +137,7 @@ final class PeerInfoViewController: NSViewController {
         editButton.isBordered = false
         editButton.toolTip = String(localized: "Edit")
         editButton.target = self
-        editButton.action = #selector(editName)
+        editButton.action = #selector(editTapped)
         editButton.isHidden = true
 
         closeButton.image = NSImage(systemSymbolName: "chevron.backward", accessibilityDescription: String(localized: "Back"))
@@ -884,6 +884,59 @@ final class PeerInfoViewController: NSViewController {
             } catch {
                 self.showError(error.localizedDescription)
             }
+        }
+    }
+
+    /// A group or channel also gets its photo here; a contact goes straight to its name.
+    @objc private func editTapped() {
+        guard let chat, isGroup || isChannel else { return editName() }
+        let menu = NSMenu()
+        let items = [
+            NSMenuItem(
+                title: isGroup ? String(localized: "Edit Group Name") : String(localized: "Edit Channel Name"),
+                action: #selector(editName), keyEquivalent: ""),
+            NSMenuItem(title: String(localized: "Set Photo…"), action: #selector(choosePhoto), keyEquivalent: ""),
+        ]
+        for item in items { menu.addItem(item) }
+        if chat.profileImage != nil {
+            menu.addItem(NSMenuItem(title: String(localized: "Remove"), action: #selector(removePhoto), keyEquivalent: ""))
+        }
+        for item in menu.items { item.target = self }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: editButton.bounds.height + 4), in: editButton)
+    }
+
+    @objc private func choosePhoto() {
+        guard let window = view.window else { return }
+        if let staged = Snapshot.stagedMedia { return setPhoto(from: staged) }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        panel.beginSheetModal(for: window) { [weak self] response in
+            guard response == .OK, let url = panel.url else { return }
+            self?.setPhoto(from: url)
+        }
+    }
+
+    private func setPhoto(from url: URL) {
+        Task { [weak self] in
+            guard let temp = await ProfileSettingsViewController.prepareAvatarJPEG(from: url) else {
+                self?.showError(String(localized: "Couldn't read that image."))
+                return
+            }
+            defer { try? FileManager.default.removeItem(at: temp) }
+            await self?.setPhoto(temp.path)
+        }
+    }
+
+    @objc private func removePhoto() {
+        Task { [weak self] in await self?.setPhoto(nil) }
+    }
+
+    private func setPhoto(_ path: String?) async {
+        do {
+            try await store.setChatPhoto(path)
+            reloadHeaderInfo()
+        } catch {
+            showError(error.localizedDescription)
         }
     }
 

@@ -170,6 +170,12 @@ final class PeerInfoStore {
         reload()
     }
 
+    /// nil removes the photo; core copies and scales the file, so the caller may delete it afterwards.
+    func setChatPhoto(_ path: String?) async throws {
+        _ = try await client.request("set_chat_profile_image", [accountId, chatId, path], as: CoreNull.self)
+        reload()
+    }
+
     func renameContact(_ contactId: Int, to name: String) async throws {
         _ = try await client.request("change_contact_name", [accountId, contactId, name], as: CoreNull.self)
         reload()
