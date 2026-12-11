@@ -59,6 +59,33 @@ struct PeerInfoTests {
         #expect(store.panes.isEmpty)
     }
 
+    @MainActor @Test func aContactsProfileListsTheSharedGroupsAndTheDisappearingTimer() async {
+        let store = PeerInfoStore(client: FakeChatCore(), accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: false, peerId: 5)
+        #expect(store.commonGroups.map(\.id) == [101])
+        #expect(store.panes == [.groups])
+        #expect(store.ephemeralTimer == 604_800)
+    }
+
+    @MainActor @Test func aTimerChangeByAnotherMemberReloads() async throws {
+        let core = FakeChatCore()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: true)
+        core.hold("get_chat_ephemeral_timer#2")
+        let json = #"{"contextId":1,"event":{"kind":"ChatEphemeralTimerModified","chatId":10,"timer":3600}}"#
+        store.handle(try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8)))
+        try await core.waitUntilHeld("get_chat_ephemeral_timer#2")
+        core.release("get_chat_ephemeral_timer#2")
+    }
+
+    @Test(arguments: [
+        (0, "Off"), (300, "5 minutes"), (86400, "1 day"), (3_024_000, "5 weeks"), (31_536_000, "1 year"),
+        (90, "1 minute, 30 seconds"),
+    ])
+    func disappearingTimerLabels(seconds: Int, label: String) {
+        #expect(DisappearingTimer.label(seconds, locale: Locale(identifier: "en_US")) == label)
+    }
+
     @MainActor @Test func chatPhotoSendsThePathAndNullToRemoveIt() async throws {
         let core = FakeChatCore()
         let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)

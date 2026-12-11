@@ -31,6 +31,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     /// The scroll-to-newest button was tapped.
     var onShowNewest: () -> Void = {}
     @AppStorage(MediaPreferences.largeEmoji) private var showsLargeEmoji = true
+    @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
 
@@ -45,6 +46,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
         controller.showsLargeEmoji = showsLargeEmoji
+        controller.cleansReceivedLinks = cleansReceivedLinks
+        controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
         controller.appOpenURL = context.environment.openURL
@@ -104,6 +107,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+    }
+    /// Cleaned received text changes the rows' text and height.
+    var cleansReceivedLinks = false {
+        didSet { if cleansReceivedLinks != oldValue { refreshPresentation = true } }
+    }
+    var filterRevision = 0 {
+        didSet { if filterRevision != oldValue { refreshPresentation = true } }
     }
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }
@@ -968,7 +978,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         return gesture === swipe || bubble(at: gesture.location(in: collectionView)) != nil
     }
 
+    /// Bumped on every long press; a menu still waiting for read receipts opens only for the latest one.
+    private var menuRequest = 0
+
     func removeMessageMenu() {
+        menuRequest += 1
         menu?.removeFromConversation()
         menu = nil
     }
@@ -1005,21 +1019,36 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.contentView.layer.render(in: context.cgContext)
         }
         let source = cell.contentView.convert(rect, to: window)
-        let menu = HistoryMessageMenu(
-            message: message, actions: actions, snapshot: snapshot,
-            originalFrame: { [weak cell] in
-                guard let cell, cell.message?.id == rowMessage.id else { return source }
-                return cell.contentView.convert(rect, to: window)
-            },
-            setExtracted: { [weak cell] extracted in
-                guard let cell, cell.message?.id == rowMessage.id else { return }
-                cell.setExtracted(extracted ? cell.bubbleFrame : nil)
-            })
+        let origin = press.location(in: window)
+        let present = { [weak self, weak cell] (receipts: [MessageReadReceipt]) in
+            guard let self else { return }
+            let menu = HistoryMessageMenu(
+                message: message, actions: actions, receipts: receipts, snapshot: snapshot,
+                originalFrame: { [weak cell] in
+                    guard let cell, cell.message?.id == rowMessage.id else { return source }
+                    return cell.contentView.convert(rect, to: window)
+                },
+                setExtracted: { [weak cell] extracted in
+                    guard let cell, cell.message?.id == rowMessage.id else { return }
+                    cell.setExtracted(extracted ? cell.bubbleFrame : nil)
+                })
+            scrubbing = false
+            pressOrigin = origin
+            self.menu = menu
+            menu.show(over: self)
+        }
         DiguesHaptics.impact(.light)
-        scrubbing = false
-        pressOrigin = press.location(in: window)
-        self.menu = menu
-        menu.show(over: self)
+        menuRequest += 1
+        guard message.isOutgoing, message.state == 28 else { return present([]) }
+        // The menu waits for the read time so its status row never changes while it is open.
+        let request = menuRequest
+        Task { [weak self, actions] in
+            let receipts = await actions.readReceipts(message)
+            guard let self, request == menuRequest, menu == nil, view.window != nil, presentedViewController == nil else {
+                return
+            }
+            present(receipts)
+        }
     }
 
     @objc private func dragReply() {

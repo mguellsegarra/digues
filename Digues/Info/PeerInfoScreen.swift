@@ -32,6 +32,8 @@ struct PeerInfoScreen: View {
     @State private var croppingPhoto: CropPhoto?
     @State private var addingMembers = false
     @State private var memberError: String?
+    @State private var encryptionError: String?
+    @State private var loadingEncryption = false
     @State private var bioExpanded = false
     @State private var bioHeights = (shown: CGFloat(0), full: CGFloat(0))
     @Environment(\.tabRouter) private var router
@@ -70,6 +72,11 @@ struct PeerInfoScreen: View {
     private var chat: ChatInfo? { chatStore.chat }
     private var peer: PeerContact? { chatStore.peer }
     private var isGroup: Bool { chat?.chatType == "Group" }
+    /// The contact whose shared groups the Groups tab lists.
+    private var sharedGroupsPeer: Int? {
+        guard let chat, chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat else { return nil }
+        return peer?.id
+    }
     private var canEditGroup: Bool {
         guard let chat else { return false }
         return (chat.chatType == "Group" || chat.chatType == "OutBroadcast") && chat.canSend != false
@@ -199,9 +206,15 @@ struct PeerInfoScreen: View {
         } message: {
             Text(memberError ?? "")
         }
+        .alert("Encryption", isPresented: Binding(get: { encryptionError != nil }, set: { if !$0 { encryptionError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(encryptionError ?? "")
+        }
         .coreEvents(session.events) { [store] in store.handle($0) }
-        .onAppear { store.reload(isGroup: isGroup) }
-        .onChange(of: isGroup) { store.reload(isGroup: isGroup) }
+        .onAppear { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
+        .onChange(of: isGroup) { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
+        .onChange(of: sharedGroupsPeer) { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
     }
 
     private var subtitle: String? { chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } }
@@ -235,6 +248,7 @@ struct PeerInfoScreen: View {
                     bio(layout)
                     actionButtons(expansion: layout.expansion, height: layout.actionHeight, width: layout.width)
                     infoCard
+                    settingsCard
                     membersCard
                     if !mediaPanes.isEmpty {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -437,6 +451,9 @@ struct PeerInfoScreen: View {
                     Button("Chat Wallpaper", systemImage: "photo") {
                         let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
                         router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                    }
+                    if isGroup {
+                        Button("Duplicate Group", systemImage: "rectangle.portrait.on.rectangle.portrait") { cloneChat() }
                     }
                     Button("Clear Messages", systemImage: "eraser") { confirmation = .clear }
                     if isGroup {
@@ -680,6 +697,94 @@ struct PeerInfoScreen: View {
         return rows
     }
 
+    // MARK: - Chat settings
+
+    /// Disappearing messages in chats that can send, encryption for contacts and groups; each opens its own screen.
+    @ViewBuilder private var settingsCard: some View {
+        if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
+            let timer = chat.canSend != false ? store.ephemeralTimer : nil
+            let encrypted = isGroup || sharedGroupsPeer != nil ? store.isEncrypted : nil
+            if timer != nil || encrypted != nil {
+                VStack(spacing: 0) {
+                    if let timer {
+                        settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
+                            router?.push(DisappearingMessagesView(store: store, events: session.events))
+                        }
+                    }
+                    if let encrypted {
+                        if timer != nil {
+                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                        }
+                        settingsRow(
+                            "Encryption",
+                            value: encrypted
+                                ? String(
+                                    localized: "End-to-End",
+                                    comment: "Encryption: messages with this contact are end-to-end encrypted")
+                                : String(localized: "Not Encrypted")
+                        ) {
+                            showEncryption()
+                        }
+                    }
+                }
+                .background(
+                    theme.list.blockCardBackground,
+                    in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, infoRows.isEmpty ? 32 : 16)
+            }
+        }
+    }
+
+    private func settingsRow(_ title: LocalizedStringKey, value: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                Spacer(minLength: 0)
+                Text(value).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.list.secondaryText.opacity(0.6))
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(minHeight: 52)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressDim)
+    }
+
+    /// Opens once core's report is in, so the screen never arrives empty.
+    private func showEncryption() {
+        guard !loadingEncryption else { return }
+        loadingEncryption = true
+        let contactId = isGroup ? nil : sharedGroupsPeer
+        Task {
+            defer { loadingEncryption = false }
+            do {
+                let details = try await store.encryptionInfo(contactId: contactId)
+                router?.push(EncryptionInfoView(details: details))
+            } catch {
+                encryptionError = error.localizedDescription
+            }
+        }
+    }
+
+    /// Duplicate Group: a new group with this one's name and members, named and created on the New Group screen.
+    private func cloneChat() {
+        let members = Set(store.members.filter { $0.id != 1 })
+        let accountId = chatStore.accountId
+        router?.push(
+            NewGroupNameView(
+                client: session.client, accountId: accountId, members: members, name: chat?.name ?? "",
+                photo: chat?.profileImage
+            ) { [model] chatId in
+                Task { await model.openChat(accountId: accountId, chatId: chatId) }
+            })
+    }
+
     // MARK: - Panes
 
     private var tabs: some View {
@@ -730,6 +835,7 @@ struct PeerInfoScreen: View {
         case .media: mediaGrid
         case .links: linksList
         case .files, .music, .voice, .apps: fileList(pane.flatMap { store.media[$0] } ?? [])
+        case .groups: groupsList
         case .members, nil: EmptyView()
         }
     }
@@ -780,6 +886,32 @@ struct PeerInfoScreen: View {
             )
             .padding(.horizontal, 16)
             .padding(.top, 32)
+        }
+    }
+
+    private var groupsList: some View {
+        VStack(spacing: 0) {
+            ForEach(store.commonGroups) { group in
+                Button {
+                    Task { await model.openChat(accountId: chatStore.accountId, chatId: group.id) }
+                } label: {
+                    HStack(spacing: 12) {
+                        AvatarView(
+                            id: group.id, name: group.name, coreColor: group.avatarContactColor,
+                            image: group.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                            size: 40)
+                        Text(group.name)
+                            .font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 56)
+                    .overlay(alignment: .bottom) { memberSeparator }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 

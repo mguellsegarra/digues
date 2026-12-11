@@ -1,12 +1,19 @@
 import Chatmail
 import Foundation
 
-@MainActor
+@MainActor @Observable
 final class TrackingFilterStore {
     static let shared = TrackingFilterStore()
     private let key = "pastedLinkFilter"
     private let defaults: UserDefaults
-    private(set) var filter: TrackingFilter?
+    private(set) var filter: TrackingFilter? {
+        didSet {
+            PastedLinkCleaner.forgetReceived()
+            revision += 1
+        }
+    }
+    /// Changes with every new list, so open chats clean their rows again.
+    private(set) var revision = 0
     private(set) var address = ""
     private var expires = Date.distantPast
     private var refresh: Task<Void, Never>?
@@ -26,7 +33,8 @@ final class TrackingFilterStore {
     func accountChanged(model: AppModel) {
         generation += 1
         refresh?.cancel()
-        guard defaults.bool(forKey: PastedLinkCleaner.preferenceKey), !address.isEmpty, expires <= Date(),
+        guard defaults.bool(forKey: PastedLinkCleaner.preferenceKey) || defaults.bool(forKey: PastedLinkCleaner.receivedKey),
+            !address.isEmpty, expires <= Date(),
             case .ready = model.phase
         else { return }
         let request = generation

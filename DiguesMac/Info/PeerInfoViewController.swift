@@ -595,6 +595,8 @@ final class PeerInfoViewController: NSViewController {
         case .media: buildMediaPane()
         case .files, .music, .voice, .apps: buildFilesPane(store.media[active] ?? [])
         case .links: buildLinksPane()
+        // shortcut: the Mac doesn't load shared groups, so this pane never shows; build it when the Mac lists them.
+        case .groups: break
         }
     }
 

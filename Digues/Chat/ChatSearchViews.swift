@@ -72,7 +72,10 @@ struct ChatSearchResults: View {
 
     private func row(_ message: ChatMessage) -> some View {
         let name = message.overrideSenderName ?? message.sender.displayName
-        let text = message.text.isEmpty ? message.fileName ?? message.kindName ?? "" : message.text
+        let shown =
+            PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
+            ?? message.text
+        let text = shown.isEmpty ? message.fileName ?? message.kindName ?? "" : shown
         return ChatListRowLayout(
             avatar: {
                 AvatarView(

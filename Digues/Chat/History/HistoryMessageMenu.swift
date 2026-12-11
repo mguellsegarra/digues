@@ -27,6 +27,7 @@ final class HistoryMessageMenu: UIViewController {
     private let viewport = UILayoutGuide()
     private var buttons: [UIButton] = []
     private var actionRows: [UIButton] = []
+    private let receipts: [MessageReadReceipt]
     private var hovered: UIButton?
     private var closing = false
     /// The bar opened in place into the full reaction panel; the actions step aside.
@@ -35,11 +36,12 @@ final class HistoryMessageMenu: UIViewController {
     private static let expandedHeight: CGFloat = 360
 
     init(
-        message: ChatMessage, actions: ChatActions, snapshot: UIImage,
+        message: ChatMessage, actions: ChatActions, receipts: [MessageReadReceipt] = [], snapshot: UIImage,
         originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
     ) {
         self.message = message
         self.actions = actions
+        self.receipts = receipts
         self.originalFrame = originalFrame
         self.setExtracted = setExtracted
         imageView = UIImageView(image: snapshot)
@@ -113,9 +115,22 @@ final class HistoryMessageMenu: UIViewController {
         let cardScrub = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
         cardScrub.require(toFail: actionScroll.panGestureRecognizer)
         card.addGestureRecognizer(cardScrub)
+        if let status = MessageStatusLine.make(message, isGroup: actions.isGroup(), receipts: receipts) {
+            addStatusRow(status)
+        }
+        if message.isFailed {
+            addRow(String(localized: "Resend"), icon: "arrow.clockwise") { [actions, message] in actions.resend(message) }
+        }
         addRow(String(localized: "Reply"), icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
+        }
+        if PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
+            != nil
+        {
+            addRow(String(localized: "Show Original"), icon: "shield.lefthalf.filled") { [actions, message] in
+                actions.showOriginal(message)
+            }
         }
         if MessageSpeech.shared.isReading(message, accountId: actions.accountId) {
             addRow(String(localized: "Stop Speaking"), icon: "speaker.slash") { MessageSpeech.shared.stop() }
@@ -159,17 +174,60 @@ final class HistoryMessageMenu: UIViewController {
         ])
     }
 
-    private func addRow(_ title: String, icon: String, destructive: Bool = false, action: @escaping () -> Void) {
+    /// When the message was read, sent or received, at the top of the card; it opens Message Info.
+    private func addStatusRow(_ status: (kind: MessageStatusLine.Kind, text: String)) {
+        let icon =
+            switch status.kind {
+            case .sending: "clock"
+            case .sent: "checkmark"
+            case .read: "checkmark.message"
+            case .received: "arrow.down.message"
+            case .failed: "exclamationmark.circle"
+            }
+        let button = addRow(status.text, icon: icon, secondary: true, red: status.kind == .failed) {
+            [actions, message] in actions.info(message)
+        }
+        button.accessibilityHint = String(localized: "Shows message info.")
+        let chevron = UIImageView(
+            image: UIImage(
+                systemName: "chevron.right", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .semibold)))
+        chevron.tintColor = .tertiaryLabel
+        let separator = UIView()
+        separator.backgroundColor = .separator
+        for child in [chevron, separator] {
+            button.addSubview(child)
+            child.translatesAutoresizingMaskIntoConstraints = false
+        }
+        NSLayoutConstraint.activate([
+            chevron.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+            chevron.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -16),
+            separator.leadingAnchor.constraint(equalTo: button.leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: button.trailingAnchor),
+            separator.bottomAnchor.constraint(equalTo: button.bottomAnchor),
+            separator.heightAnchor.constraint(equalToConstant: 1 / max(view.traitCollection.displayScale, 1)),
+        ])
+    }
+
+    @discardableResult
+    private func addRow(
+        _ title: String, icon: String, secondary: Bool = false, red: Bool = false, destructive: Bool = false,
+        action: @escaping () -> Void
+    ) -> UIButton {
         let button = UIButton(type: .system)
         button.accessibilityLabel = title
-        let color: UIColor = destructive ? .systemRed : .label
+        let color: UIColor = destructive || red ? .systemRed : secondary ? .secondaryLabel : .label
         let label = UILabel()
-        label.font = .systemFont(ofSize: 17)
+        label.font = .systemFont(ofSize: secondary ? 14 : 17)
         label.text = title
         label.textColor = color
-        // Long translations shrink a little instead of running past the card.
-        label.adjustsFontSizeToFitWidth = true
-        label.minimumScaleFactor = 0.8
+        if secondary {
+            // A status with a date wraps instead of shrinking or cutting the time off.
+            label.numberOfLines = 0
+        } else {
+            // Long translations shrink a little instead of running past the card.
+            label.adjustsFontSizeToFitWidth = true
+            label.minimumScaleFactor = 0.8
+        }
         let symbol = UIImageView(image: UIImage(systemName: icon))
         symbol.tintColor = color
         symbol.contentMode = .scaleAspectFit
@@ -180,10 +238,15 @@ final class HistoryMessageMenu: UIViewController {
         }
         NSLayoutConstraint.activate([
             label.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 60),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: -16),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: button.trailingAnchor, constant: secondary ? -32 : -16),
             symbol.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 36),
-            button.heightAnchor.constraint(equalToConstant: 44),
+            secondary
+                ? button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
+                : button.heightAnchor.constraint(equalToConstant: 44),
         ])
+        if secondary {
+            label.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 8).isActive = true
+        }
         // Menu action: highlight while touched, fading out over 0.3 s.
         button.addAction(
             UIAction { [weak button] _ in
@@ -199,6 +262,7 @@ final class HistoryMessageMenu: UIViewController {
             }, for: .touchUpInside)
         actionRows.append(button)
         rows.addArrangedSubview(button)
+        return button
     }
 
     override func viewDidLayoutSubviews() {
@@ -210,8 +274,13 @@ final class HistoryMessageMenu: UIViewController {
         let safe = viewport.layoutFrame.insetBy(dx: 12, dy: 8)
         guard safe.width > 0, safe.height > 0 else { return }
         let source = view.convert(originalFrame(), from: view.window)
-        // Menu container: 8pt above the first and below the last 44pt row.
-        let fullCardHeight = rows.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize).height + 16
+        let cardWidth = min(220, safe.width)
+        // Menu container: 8pt above the first and below the last row; measured at the card width so the status wraps.
+        let fullCardHeight =
+            rows.systemLayoutSizeFitting(
+                CGSize(width: cardWidth, height: 0), withHorizontalFittingPriority: .required,
+                verticalFittingPriority: .fittingSizeLevel
+            ).height + 16
         let stripHeight: CGFloat = 46
         let minimumPreview = min(source.height, 44, safe.height / 3)
         let cardHeight = min(fullCardHeight, max(1, safe.height - stripHeight - 18 - 8 - minimumPreview))
@@ -250,7 +319,6 @@ final class HistoryMessageMenu: UIViewController {
             panel?.view.frame = strip.bounds
         }
 
-        let cardWidth = min(220, safe.width)
         place(card, CGRect(x: alignedX(cardWidth), y: bubble.maxY + 8, width: cardWidth, height: cardHeight))
         actionScroll.frame = card.bounds
         actionScroll.isScrollEnabled = cardHeight < fullCardHeight

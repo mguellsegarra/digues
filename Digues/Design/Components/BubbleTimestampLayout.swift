@@ -266,6 +266,7 @@ public struct BubbleTimestampView: View {
     private let isEdited: Bool
     private let status: MessageDeliveryStatus?
     private let isUnencrypted: Bool
+    private let isCleaned: Bool
     private let baseFontSize: CGFloat
 
     public init(
@@ -274,6 +275,7 @@ public struct BubbleTimestampView: View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isCleaned: Bool = false,
         baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
     ) {
         self.timeText = timeText
@@ -281,6 +283,7 @@ public struct BubbleTimestampView: View {
         self.isEdited = isEdited
         self.status = status
         self.isUnencrypted = isUnencrypted
+        self.isCleaned = isCleaned
         self.baseFontSize = baseFontSize
     }
 
@@ -290,6 +293,7 @@ public struct BubbleTimestampView: View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isCleaned: Bool = false,
         baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
     ) {
         self.init(
@@ -298,6 +302,7 @@ public struct BubbleTimestampView: View {
             isEdited: isEdited,
             status: status,
             isUnencrypted: isUnencrypted,
+            isCleaned: isCleaned,
             baseFontSize: baseFontSize
         )
     }
@@ -315,6 +320,13 @@ public struct BubbleTimestampView: View {
                 Text("edited")
                     .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
                     .foregroundStyle(secondaryColor)
+            }
+
+            if isCleaned {
+                Image(systemName: "shield.lefthalf.filled")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(secondaryColor)
+                    .accessibilityLabel("Tracking removed")
             }
 
             Text(timeText)

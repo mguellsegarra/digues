@@ -241,7 +241,10 @@ struct ChatListSearchResults: View {
 
     private func messageRow(_ hit: ChatListSearch.Hit) -> some View {
         let message = hit.message
-        let text = message.text.isEmpty ? (message.fileName ?? message.kindName ?? String(localized: "Message")) : message.text
+        let shown =
+            PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
+            ?? message.text
+        let text = shown.isEmpty ? (message.fileName ?? message.kindName ?? String(localized: "Message")) : shown
         let snippet = MessageSearch.snippet(text, query: search.term)
         return ChatListRowLayout(
             avatar: { ChatListAvatar(item: hit.chat).accessibilityHidden(true) },

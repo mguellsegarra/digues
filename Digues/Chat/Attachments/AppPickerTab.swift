@@ -100,7 +100,16 @@ struct AppPickerTab: View {
             if catalogue.failed {
                 VStack(spacing: 12) {
                     Text("Couldn't load apps").foregroundStyle(theme.list.secondaryText)
+                    if catalogue.source != .digues, let host = AppCatalogue.base?.host() {
+                        Text(verbatim: host).font(DiguesFont(size: 13)).foregroundStyle(theme.list.secondaryText)
+                    }
                     Button("Retry") { Task { await catalogue.load(using: fetch) } }
+                    if catalogue.source != .digues {
+                        Button("Use Default Catalog") {
+                            catalogue.use(.digues)
+                            Task { await catalogue.load(using: fetch) }
+                        }
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
