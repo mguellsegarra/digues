@@ -1,27 +1,14 @@
 <p align="center">
-  <img src="assets/icon.png" width="56" height="56" align="absmiddle" alt="Digues app icon">&nbsp;&nbsp;<picture><source media="(prefers-color-scheme: dark)" srcset="assets/digues-wordmark-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/digues-wordmark-light.svg"><img src="assets/digues-wordmark-light.svg" width="120" height="40" align="absmiddle" alt="Digues"></picture>
+  <img src="assets/icon.png" width="88" height="88" alt="Digues app icon"><br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/digues-wordmark-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="assets/digues-wordmark-light.svg">
+    <img src="assets/digues-wordmark-light.svg" width="160" height="56" alt="Digues">
+  </picture>
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-sprites-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="assets/minai-sprites-light.png">
-    <img src="assets/minai-sprites-light.png" width="760" alt="Four tiny minairons in Digues purple hooded tunics">
-  </picture>
-  <br>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-bubble-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="assets/minai-bubble-light.svg">
-    <img src="assets/minai-bubble-light.svg" width="760" alt="Speech bubble from Minai: Què farem, què direm? (What shall we do, what shall we say?) Digues means say in Catalan. The mascot is Minai, a minairó from Pyrenean Catalan folklore: tiny, tireless sprites packed inside a small tube (canut) that burst out the moment it is opened, as retold in Pep Coll's novel of the same name.">
-  </picture>
-  <br>
-  <sub><a href="https://en.wikipedia.org/wiki/Catalan_language">Catalan</a> &nbsp;·&nbsp; <a href="https://en.wikipedia.org/wiki/Minair%C3%B3">Minairó folklore</a> &nbsp;·&nbsp; <a href="https://en.wikipedia.org/wiki/Pep_Coll">Pep Coll</a> &nbsp;·&nbsp; <a href="https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F"><em>Què farem, què direm?</em></a></sub>
-</p>
-
-<p align="center">·&nbsp;&nbsp;·&nbsp;&nbsp;·</p>
-
-<p align="center">
-  <strong>Digues</strong> is a native <a href="https://delta.chat">Delta Chat</a> client for iPhone and Mac<br>
+  <strong>Native <a href="https://delta.chat">Delta Chat</a> client for iPhone and Mac</strong><br>
   Encrypted messaging over email, on <a href="https://chatmail.at">chatmail</a> relays
 </p>
 
@@ -30,16 +17,15 @@
 </p>
 
 <p align="center">
-  <strong>iOS 26+ &amp; macOS 26+</strong> &nbsp; · &nbsp; <strong>Swift 6</strong> &nbsp; · &nbsp; <strong>16 Languages</strong> &nbsp; · &nbsp; <strong>GPL-3.0</strong>
+  <sub>iOS 26+ &amp; macOS 26+ &nbsp;·&nbsp; Swift 6 &nbsp;·&nbsp; 16 Languages &nbsp;·&nbsp; GPL-3.0</sub>
 </p>
 
 <p align="center">
-  <a href="#about">About</a> &nbsp; · &nbsp;
-  <a href="#download">Download</a> &nbsp; · &nbsp;
-  <a href="#features">Features</a> &nbsp; · &nbsp;
-  <a href="#privacy-and-security">Privacy</a> &nbsp; · &nbsp;
-  <a href="#appearance-and-customization">Customization</a> &nbsp; · &nbsp;
-  <a href="#build-and-run">Build &amp; Run</a> &nbsp; · &nbsp;
+  <a href="#about">About</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#privacy-and-security">Privacy</a> &nbsp;·&nbsp;
+  <a href="#appearance-and-customization">Customization</a> &nbsp;·&nbsp;
+  <a href="#build-and-run">Build &amp; Run</a> &nbsp;·&nbsp;
   <a href="#credits">Credits</a>
 </p>
 
@@ -50,6 +36,20 @@
 Digues brings [Delta Chat](https://delta.chat) into a native iPhone and Mac interface with the layout, speed and visual polish people expect from a modern messenger
 
 The app is built around customization: themes, bubble corners, wallpapers, app icons, Auto-Night Mode, tabs, privacy rules and relays can all be configured to fit how you like to chat
+
+### Meet Minai
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/minai-sprites-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/minai-sprites-light.png">
+    <img src="assets/minai-sprites-light.png" width="560" alt="Four tiny minairons in Digues purple hooded tunics">
+  </picture>
+</p>
+
+> *"Què farem, què direm?"* — "What shall we do, what shall we say?"
+>
+> **Digues** means "say" in [Catalan](https://en.wikipedia.org/wiki/Catalan_language). The mascot is **Minai**, a [*minairó*](https://en.wikipedia.org/wiki/Minair%C3%B3) from Pyrenean folklore: tiny, tireless sprites packed inside a small tube (*canut*) that burst out the moment it is opened, as retold in [Pep Coll](https://en.wikipedia.org/wiki/Pep_Coll)'s novel [*Què farem, què direm?*](https://ca.wikipedia.org/wiki/Qu%C3%A8_farem,_qu%C3%A8_direm%3F)
 
 ### ⚙️ Under the hood
 
