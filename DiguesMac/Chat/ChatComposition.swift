@@ -21,6 +21,7 @@ final class ChatComposition {
     private(set) var attachments: [OutgoingAttachment] = []
     private(set) var caption = ""
     private var attachmentRevision = 0
+    private var attachmentClearsText = true
     private var attachmentQuote: ChatMessage?
     let link = ComposerLinkPreview()
     private var attachmentFragment: String?
@@ -35,6 +36,9 @@ final class ChatComposition {
     @ObservationIgnored private var debounce: Task<Void, Never>?
     @ObservationIgnored private var operation: Task<Void, Never>?
     private var sequence = 0
+    private var voice: ChatVoiceRecorder.Recording?
+    /// The recorder of the composer showing this chat, so quitting counts its recording.
+    @ObservationIgnored weak var liveVoice: ChatVoiceRecorder?
 
     var input: String { edit == nil ? text : editText }
     private var canStartWork: Bool { Self.retained[key] === self && !Self.removingAccounts.contains(key.account) }
@@ -147,7 +151,7 @@ final class ChatComposition {
     }
 
     private func releaseIfClean() {
-        if !active, !dirty, !sending, attachments.isEmpty, failedText == nil, Self.retained[key] === self {
+        if !active, !dirty, !sending, attachments.isEmpty, failedText == nil, voice == nil, Self.retained[key] === self {
             Self.retained[key] = nil
         }
     }
@@ -197,12 +201,22 @@ final class ChatComposition {
         _ = enqueue { [self] in
             defer { sending = false; _ = save() }
             do {
-                let file = try await download(result)
+                let file = try await Self.uploadFolder(for: try await download(result))
                 let item = OutgoingAttachment(
                     url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
                 let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
-                await Self.discardInlineFile(file)
-                if !remaining.isEmpty { error = destination.error; return }
+                guard remaining.isEmpty else {
+                    error = destination.error
+                    // Keep the downloaded file and its quote for Retry instead of a new search.
+                    guard canStartWork, destination === store, attachments.isEmpty else {
+                        await ChatAttachmentSource.discard(remaining)
+                        return
+                    }
+                    (attachments, caption, attachmentQuote, attachmentFragment) = (remaining, "", quote, fragment)
+                    (attachmentRevision, attachmentClearsText) = (version, clearsQuery)
+                    return
+                }
+                await ChatAttachmentSource.discard([item])
                 if revision == version {
                     if clearsQuery { text = "" }
                     reply = nil
@@ -231,8 +245,19 @@ final class ChatComposition {
         }
     }
 
-    @concurrent private static func discardInlineFile(_ url: URL) async {
-        try? FileManager.default.removeItem(at: url)
+    /// Moves a download where `ChatAttachmentSource.discard` cleans it up.
+    @concurrent private static func uploadFolder(for file: URL) async throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "DiguesUpload-\(UUID())")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let moved = folder.appending(path: file.lastPathComponent)
+            try FileManager.default.moveItem(at: file, to: moved)
+            return moved
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            try? FileManager.default.removeItem(at: file)
+            throw error
+        }
     }
 
     func dismissFailedText() { failedText = nil; error = nil }
@@ -277,6 +302,7 @@ final class ChatComposition {
         }
         if attachments.isEmpty {
             caption = text; attachmentQuote = reply; attachmentFragment = replyFragment; attachmentRevision = revision
+            attachmentClearsText = true
         }
         attachments.append(contentsOf: items)
     }
@@ -316,7 +342,10 @@ final class ChatComposition {
             if sent > 0 { attachmentQuote = nil; attachmentFragment = nil }
             if remaining.isEmpty {
                 self.caption = ""
-                if revision == version { text = ""; reply = nil; changed() }
+                if revision == version {
+                    if attachmentClearsText { text = "" }
+                    reply = nil; changed()
+                }
             } else {
                 error = destination.error
             }
@@ -344,12 +373,30 @@ final class ChatComposition {
         var files: [OutgoingAttachment] = []
         for (key, buffer) in retained where key.account == account {
             files.append(contentsOf: buffer.attachments)
+            if let voice = buffer.voice { files.append(voice.file) }
             retained[key] = nil
         }
         await ChatAttachmentSource.discard(files)
     }
 
     static var hasUnsentItems: Bool {
-        retained.values.contains { !$0.attachments.isEmpty || $0.failedText != nil }
+        retained.values.contains {
+            !$0.attachments.isEmpty || $0.failedText != nil || $0.voice != nil
+                || ($0.liveVoice.map { $0.phase != .idle } ?? false)
+        }
+    }
+
+    /// Keeps a finished, unsent recording with this chat until the composer shows it again.
+    func keepVoice(_ recording: ChatVoiceRecorder.Recording) {
+        guard canStartWork, voice == nil else {
+            Task { await ChatAttachmentSource.discard([recording.file]) }
+            return
+        }
+        voice = recording
+    }
+
+    func takeVoice() -> ChatVoiceRecorder.Recording? {
+        defer { voice = nil }
+        return voice
     }
 }

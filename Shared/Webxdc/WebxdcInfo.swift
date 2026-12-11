@@ -122,17 +122,25 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
         }.value
     }
 
-    /// A summary or name change reaches core as a message change on the instance; a deleted one takes its storage.
+    /// A deleted instance takes its storage. Chatmail decodes MsgDeleted without ids, so the caller reads the raw event.
+    // shortcut: only the Mac reads the raw event, the iPhone keeps a deleted app's storage until its profile goes.
+    func remove(_ key: Key) {
+        loads[key] = nil
+        infos[key] = nil
+        icons[key] = nil
+        Task {
+            let id = Self.dataStore(accountId: key.accountId, messageId: key.messageId)
+            // Opening a store creates it, so a deleted message that was never an open app gets none.
+            _ = WKWebsiteDataStore.default()
+            guard await WKWebsiteDataStore.allDataStoreIdentifiers.contains(id) else { return }
+            await Self.removeStore(id)
+        }
+    }
+
+    /// A summary or name change reaches core as a message change on the instance.
     private func handle(_ event: CoreEvent) {
         guard let messageId = event.msgId else { return }
         let key = Key(accountId: event.contextId, messageId: messageId)
-        if event.kind == .unknown("MsgDeleted") {
-            loads[key] = nil
-            infos[key] = nil
-            icons[key] = nil
-            Task { await Self.removeStore(Self.dataStore(accountId: key.accountId, messageId: messageId)) }
-            return
-        }
         guard event.kind == .msgsChanged else { return }
         guard loads[key] != nil else { return }
         Task { await load(accountId: key.accountId, messageId: key.messageId) }

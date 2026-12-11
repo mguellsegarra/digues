@@ -13,11 +13,9 @@ final class ComposerLinkPreview {
         guard url != requestedURL else { return }
         requestedURL = url
         loading?.cancel()
-        guard let url, url != dismissedURL else {
-            displayedURL = nil
-            preview = nil
-            return
-        }
+        displayedURL = nil
+        preview = nil
+        guard let url, url != dismissedURL else { return }
         if let hit = cached(url), hit.imageFile != nil {
             displayedURL = url
             preview = hit
@@ -35,7 +33,8 @@ final class ComposerLinkPreview {
     }
 
     func dismiss() {
-        dismissedURL = requestedURL
+        guard let shown = displayedURL else { return }
+        dismissedURL = shown
         loading?.cancel()
         displayedURL = nil
         preview = nil

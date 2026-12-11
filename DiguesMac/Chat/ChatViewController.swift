@@ -16,6 +16,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private var loop: ObservationLoop?
     private var memberIds: [Int]?
     private var membersTask: Task<Void, Never>?
+    private var mentionsTask: Task<Void, Never>?
     private let activity: ChatActivity
     private let activityChat: ChatActivity.Chat
     private var pendingIncoming: [Int] = []
@@ -82,6 +83,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         if let eventToken { session.macEvents.unregister(eventToken) }
         eventToken = nil
         membersTask?.cancel()
+        mentionsTask?.cancel()
         memberIds = nil
     }
 
@@ -141,16 +143,19 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         let fresh = store.messages.filter { !$0.isOutgoing && $0.state == 10 }
         if fresh.count >= count { recordMentions(fresh); return }
         do {
+            // Newest first: unread messages are the newest, so the lookup ends at the first read incoming match.
             let ids = try await MessageSearch.ids(session.client, accountId: store.accountId, query: "@", chatId: store.chatId)
-                .reversed()
-            var rest = Array(ids)[...]
-            while !rest.isEmpty {
+            var rest = ids[...]
+            var unread: [ChatMessage] = []
+            while !rest.isEmpty, unread.count < count {
                 let batch = rest.prefix(64)
                 let found = try await MessageSearch.messages(session.client, accountId: store.accountId, ids: Array(batch))
                 guard !Task.isCancelled else { return }
-                recordMentions(found.filter { $0.state == 10 })
+                unread += found.filter { $0.state == 10 }
+                if found.contains(where: { !$0.isOutgoing && $0.state != 10 }) { break }
                 rest = rest.dropFirst(batch.count)
             }
+            recordMentions(unread.reversed())
         } catch {
             if !Task.isCancelled { recordMentions(fresh) }
         }
@@ -182,10 +187,9 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         history.onReply = { [weak composer] in composer?.reply($0) }
         history.contextMenu = { [weak self] in self?.showMessageMenu(for: $0, link: $1, at: $2) }
         history.bind()
-        async let mentions: Void = prepareMentions()
         await history.prepareWallpaper()
-        await mentions
         guard !Task.isCancelled else { return }
+        mentionsTask = Task { [weak self] in await self?.prepareMentions() }
         loop = ObservationLoop { [weak self] in self?.apply() }
         view.layoutSubtreeIfNeeded()
         if let initialMessage { history.jump(to: initialMessage) }
@@ -491,6 +495,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
 
     isolated deinit {
         membersTask?.cancel()
+        mentionsTask?.cancel()
         if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         NotificationCenter.default.removeObserver(self)

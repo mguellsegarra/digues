@@ -47,7 +47,7 @@ final class ChatActivity {
     }
 }
 
-/// Keep the address of IncomingReaction before Chatmail decodes it as an unknown event without IDs.
+/// Keep the address of IncomingReaction and MsgDeleted before Chatmail decodes them as unknown events without IDs.
 /// The normal dispatcher reads the same batch once and continues delivering every event to its observers.
 struct ReactionEventClient: CoreClient {
     let client: RPCClient
@@ -65,15 +65,17 @@ struct ReactionEventClient: CoreClient {
         }
         let value: R
         var reactions: [(ChatActivity.Chat, Int)] = []
+        var deleted: [WebxdcStore.Key] = []
         init(from decoder: Decoder) throws {
             value = try R(from: decoder)
             var list = try decoder.unkeyedContainer()
             while !list.isAtEnd {
                 let element = try list.superDecoder()
-                if let row = try? Envelope(from: element), row.event.kind == "IncomingReaction",
-                    let chat = row.event.chatId, let id = row.event.msgId
-                {
+                guard let row = try? Envelope(from: element), let id = row.event.msgId else { continue }
+                if row.event.kind == "IncomingReaction", let chat = row.event.chatId {
                     reactions.append((.init(account: row.contextId, id: chat), id))
+                } else if row.event.kind == "MsgDeleted" {
+                    deleted.append(.init(accountId: row.contextId, messageId: id))
                 }
             }
         }
@@ -83,9 +85,13 @@ struct ReactionEventClient: CoreClient {
         -> R
     {
         let batch = try await client.request(method, params, as: Batch<R>.self)
-        if !batch.reactions.isEmpty {
+        if !batch.reactions.isEmpty || !batch.deleted.isEmpty {
             await MainActor.run {
                 for (chat, id) in batch.reactions { activity.add([id], kind: .reaction, in: chat) }
+                for key in batch.deleted {
+                    WebxdcWindow.close(key)
+                    WebxdcStore.shared.remove(key)
+                }
             }
         }
         return batch.value

@@ -75,7 +75,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
         guard !Snapshot.isEnabled else { return .terminateNow }
         Task { @MainActor in
             let canQuit = await Self.canQuit(confirmDiscard: confirmDiscardOnQuit)
-            if canQuit { await model.calls.endBeforeQuitting() }
+            if canQuit {
+                await model.calls.endBeforeQuitting()
+                await BackupSettingsViewController.runningExport?.value
+            }
             sender.reply(toApplicationShouldTerminate: canQuit)
         }
         return .terminateLater

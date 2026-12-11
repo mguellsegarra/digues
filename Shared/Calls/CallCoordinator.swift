@@ -264,6 +264,13 @@ class CallCoordinator: NSObject {
         }
     }
 
+    /// Calls only happen in an accepted one-to-one chat with a contact who isn't blocked.
+    static func canCall(_ chat: ChatInfo?, peer: PeerContact?) -> Bool {
+        guard let chat else { return false }
+        return chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat && !chat.isContactRequest
+            && chat.canSend != false && peer?.isBlocked != true
+    }
+
     /// A second call while one is going on keeps ringing elsewhere until core ends it as missed.
     private func ring(accountId: Int, chatId: Int, messageId: Int, offer: String, video: Bool) {
         guard call == nil, let client else { return }
@@ -271,8 +278,9 @@ class CallCoordinator: NSObject {
         guard pendingRings.insert(ring).inserted else { return }
         Task {
             let chat = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
-            // A muted chat doesn't ring; core ends the call as missed.
-            guard pendingRings.remove(ring) != nil, let chat, !chat.isMuted, self.call == nil else { return }
+            // A muted chat, a contact request or a chat we couldn't call from doesn't ring; core ends it as missed.
+            guard pendingRings.remove(ring) != nil, let chat, !chat.isMuted, Self.canCall(chat, peer: nil), self.call == nil
+            else { return }
             let profile = profileName?(accountId)
             let call = Call(
                 accountId: accountId, chat: chat, direction: .incoming, hasVideo: video, messageId: messageId, offer: offer,

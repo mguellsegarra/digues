@@ -8,12 +8,6 @@ final class CallManager: CallCoordinator {
     private var controller: CallWindowController?
     private var cameraTask: Task<Void, Never>?
 
-    static func canCall(_ chat: ChatInfo?, peer: PeerContact?) -> Bool {
-        guard let chat else { return false }
-        return chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat && !chat.isContactRequest
-            && chat.canSend != false && peer?.isBlocked != true
-    }
-
     override func beginOutgoing(_ call: Call) {
         MessageSpeech.shared.stop()
         present(call, bringForward: true)
@@ -40,6 +34,7 @@ final class CallManager: CallCoordinator {
     private func present(_ call: Call, bringForward: Bool) {
         let controller = CallWindowController(manager: self, call: call)
         self.controller = controller
+        if let window = controller.window { MacPrivacyCover.coverIfInactive(window) }
         if bringForward { controller.showWindow(nil) } else { controller.window?.orderBack(nil) }
     }
 

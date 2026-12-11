@@ -231,7 +231,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
 
     func bind() {
         guard buffer == nil else { return }
-        buffer = ChatComposition.open(store)
+        let buffer = ChatComposition.open(store)
+        self.buffer = buffer
+        buffer.liveVoice = voice
+        if let recording = buffer.takeVoice() { voice.restore(recording) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(previewPreferenceChanged), name: UserDefaults.didChangeNotification,
             object: store.linkPreviewDefaults)
@@ -795,6 +798,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         loop?.cancel()
         loop = nil
         cancelPreparation()
+        if let buffer, let recording = voice.detachPreview() { buffer.keepVoice(recording) }
         voice.discard()
         cameraSheet?.cancelCapture()
         cameraSheet = nil
@@ -806,6 +810,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             alert = nil
             window?.endSheet(sheet.window, returnCode: .cancel)
         }
+        buffer?.liveVoice = nil
         buffer?.leave()
         buffer = nil
         autocomplete.update(nil)

@@ -540,8 +540,20 @@ final class ChatStore {
             }
             if let fragment, let quoteId {
                 let saved = SavedFragment(quoteId: quoteId, fragment: fragment, body: text)
+                let previous = await Self.readPending(fragmentFile)
                 try await Self.writePending(try JSONEncoder().encode(saved), to: fragmentFile)
-                try await client.setDraft(accountId: accountId, chatId: chatId, text: saved.draftText(text), quotedMessageId: nil)
+                do {
+                    try await client.setDraft(
+                        accountId: accountId, chatId: chatId, text: saved.draftText(text), quotedMessageId: nil)
+                } catch {
+                    // Core kept its previous draft, so put back the record that describes it.
+                    if let previous {
+                        try? await Self.writePending(previous, to: fragmentFile)
+                    } else {
+                        await Self.removePending(fragmentFile)
+                    }
+                    throw error
+                }
             } else {
                 try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: quoteId)
             }

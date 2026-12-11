@@ -118,13 +118,14 @@ enum ChatAttachmentSource: Sendable {
 
     /// A file inside Digues' own container (profiles, keys) is refused, so a pasted path can't make the user send their
     /// own data. The temporary folder and files directly in the active profile's blob folder stay allowed: the history
-    /// lets the user drag those out anyway.
+    /// lets the user drag those out anyway. Unencrypted backup archives in the temporary folder stay refused.
     nonisolated static func isOwn(_ url: URL, blobDirectory: URL?) -> Bool {
         let resolved = url.resolvingSymlinksInPath().standardizedFileURL
         func inside(_ folder: URL) -> Bool {
             let folder = folder.resolvingSymlinksInPath().standardizedFileURL.path
             return resolved.path == folder || resolved.path.hasPrefix(folder + "/")
         }
+        if inside(BackupSettingsViewController.exportRoot) { return true }
         guard inside(URL(filePath: NSHomeDirectory())), !inside(FileManager.default.temporaryDirectory) else { return false }
         guard let blobDirectory else { return true }
         return resolved.deletingLastPathComponent().path != blobDirectory.resolvingSymlinksInPath().standardizedFileURL.path

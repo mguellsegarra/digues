@@ -27,6 +27,11 @@ struct ChatAttachmentSourceTests {
         #expect(!ChatAttachmentSource.isOwn(url, blobDirectory: nil))
     }
 
+    @Test func aBackupArchiveInTheTemporaryFolderIsRefused() {
+        let url = BackupSettingsViewController.exportRoot.appending(path: "\(UUID())/backup.tar")
+        #expect(ChatAttachmentSource.isOwn(url, blobDirectory: nil))
+    }
+
     @Test func aDroppedHEICPhotoGoesAsJPEG() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

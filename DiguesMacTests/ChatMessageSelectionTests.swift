@@ -59,4 +59,37 @@ struct ChatMessageSelectionTests {
         let sent = try await client.getMessage(accountId: account, messageId: sentId)
         #expect(sent.quote?.text == "Saturday" && sent.quote?.messageId == nil)
     }
+
+    @Test func aRejectedDraftWriteKeepsTheSavedFragment() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let session = try CoreSession(directory: directory.appending(path: "accounts"))
+        let client = session.client, account = try await client.addAccount()
+        _ = try await client.request("add_pseudo_transport", [account, "user@example.invalid"], as: CoreNull.self)
+        let chat = try await client.request("create_chat_by_contact_id", [account, 1], as: Int.self)
+        let originalId = try await client.miscSendTextMessage(accountId: account, chatId: chat, text: "See you Saturday")
+        let original = try await client.getMessage(accountId: account, messageId: originalId)
+        func open(_ core: any CoreClient) -> ChatStore {
+            ChatStore(client: core, accountId: account, chatId: chat, draftDirectory: directory)
+        }
+        let first = open(client)
+        await first.loadNow()
+        try #require(await first.saveDraft("Yes", replyingTo: original, fragment: "Saturday"))
+        let rejecting = open(RejectingDraftWrites(base: client))
+        await rejecting.loadNow()
+        #expect(await !rejecting.saveDraft("Yes", replyingTo: original, fragment: "See you"))
+        let reopened = open(client)
+        await reopened.loadNow()
+        #expect(reopened.draftReply?.id == original.id && reopened.draftFragment == "Saturday" && reopened.draft == "Yes")
+    }
+}
+
+/// Passes every call to core except draft writes, which fail.
+private struct RejectingDraftWrites: CoreClient {
+    let base: any CoreClient
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
+        if method == "misc_set_draft" { throw CoreError.rpc(code: -1, message: "draft write failed") }
+        return try await base.request(method, params, as: R.self)
+    }
 }

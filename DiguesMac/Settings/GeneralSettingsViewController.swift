@@ -10,7 +10,7 @@ final class GeneralSettingsViewController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "")
     private var observation: ObservationLoop?
     private var load: Task<Void, Never>?
-    private var loadedLimit: Int?
+    private var loadedLimit: (accountId: Int, limit: Int)?
     private var limits = [0, 1_000_000, 5_000_000, 25_000_000]
     private var thresholds = [0, 15, 100]
     private let power = PowerSaving.shared
@@ -103,7 +103,7 @@ final class GeneralSettingsViewController: NSViewController {
                                     : ByteCountFormatter.string(fromByteCount: Int64($0), countStyle: .file)
                             })
                         popup.selectItem(at: limits.firstIndex(of: limit) ?? 0)
-                        loadedLimit = limit
+                        loadedLimit = (id, limit)
                         popup.isEnabled = true
                     } catch { if !Task.isCancelled { self?.status.stringValue = error.localizedDescription } }
                 }
@@ -121,14 +121,17 @@ final class GeneralSettingsViewController: NSViewController {
             AppLanguage.select(index == 0 ? nil : AppLanguage.all[index - 1].code)
         case .power: power.threshold = thresholds[index]
         case .storage:
-            guard let previous = loadedLimit, let client = model.client, case .ready(let id) = model.phase else { return }
+            // The pane may outlive a profile switch: only write the value back to the profile it was read from.
+            guard let loaded = loadedLimit, let client = model.client, model.phase == .ready(accountId: loaded.accountId)
+            else { return }
+            let id = loaded.accountId, previous = loaded.limit
             let limit = limits[index]
             popup.isEnabled = false
             load = Task { [weak self] in
                 do {
                     try await client.setConfig(accountId: id, key: "download_limit", value: String(limit))
                     guard let self, !Task.isCancelled, model.phase == .ready(accountId: id) else { return }
-                    loadedLimit = limit
+                    loadedLimit = (id, limit)
                     status.stringValue = ""
                     popup.isEnabled = true
                 } catch {

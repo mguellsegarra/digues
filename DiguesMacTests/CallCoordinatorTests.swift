@@ -60,4 +60,13 @@ struct CallCoordinatorTests {
         #expect(calls.call == nil)
         #expect(core.calls("end_call") == 0)
     }
+
+    /// Incoming calls ring under the same rules as calling out, so a group or a contact request never rings.
+    @Test(arguments: [("Single", false, true), ("Group", false, false), ("Single", true, false)])
+    func onlyAnAcceptedOneToOneChatCanCall(type: String, request: Bool, expected: Bool) throws {
+        let json =
+            ##"{"id":10,"name":"C","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":\##(request)}"##
+        let chat = try JSONDecoder().decode(ChatInfo.self, from: Data(json.utf8))
+        #expect(CallCoordinator.canCall(chat, peer: nil) == expected)
+    }
 }

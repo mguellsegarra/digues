@@ -26,6 +26,8 @@ import WebKit
         return controller
     }
 
+    static func close(_ key: WebxdcStore.Key) { instances[key]?.close() }
+
     static func closeAll() {
         for controller in instances.values { controller.close() }
     }

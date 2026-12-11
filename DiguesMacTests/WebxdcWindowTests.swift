@@ -75,6 +75,57 @@ import WebKit
         #expect(json == ["payload": "saved:undefined", "blocked": "connect-src"])
         #expect(page.webView.url?.host == WebxdcInfo.host(accountId: 3, messageId: 12))
     }
+
+    @Test(.timeLimit(.minutes(1))) func closingTheAppStillSendsTheUpdatesItAlreadyAccepted() async throws {
+        let core = HeldUpdateCore()
+        let page = WebxdcPage(
+            client: core, events: EventDispatcher(client: core), accountId: 3, messageId: 12, dataStore: .nonPersistent())
+        let (loaded, finished) = AsyncStream<Void>.makeStream()
+        page.onFinish = { finished.yield() }
+        let info = WebxdcInfo(
+            name: "Counter", icon: "", document: nil, summary: nil, sourceCodeUrl: nil,
+            internetAccess: false, selfAddr: "test", isAppSender: true, isBroadcast: false,
+            sendUpdateInterval: 0, sendUpdateMaxSize: 1024)
+        try await page.load(info: info, allowsInternet: false)
+        var load = loaded.makeAsyncIterator()
+        try #require(await load.next() != nil)
+        _ = try await page.webView.evaluateJavaScript(
+            #"webxdc.sendUpdate({payload: "first"}); webxdc.sendUpdate({payload: "second"}); 0"#)
+        var sent = core.sent.makeAsyncIterator()
+        #expect(await sent.next()?.contains("first") == true)
+        page.stop()
+        core.open.yield()
+        #expect(await sent.next()?.contains("second") == true)
+    }
+}
+
+/// Holds the first status update in core until the test opens the gate.
+private struct HeldUpdateCore: CoreClient {
+    let sent: AsyncStream<String>
+    let started: AsyncStream<String>.Continuation
+    let gate: AsyncStream<Void>
+    let open: AsyncStream<Void>.Continuation
+
+    init() {
+        (sent, started) = AsyncStream.makeStream()
+        (gate, open) = AsyncStream.makeStream()
+    }
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
+        switch method {
+        case "get_config": return try #require("Guest" as? R)
+        case "get_webxdc_blob": return try #require(Data(#"<script src="/webxdc.js"></script>"#.utf8).base64EncodedString() as? R)
+        case "send_webxdc_status_update":
+            let update = try #require(params[2] as? String)
+            started.yield(update)
+            if update.contains("first") {
+                var wait = gate.makeAsyncIterator()
+                _ = await wait.next()
+            }
+            return try JSONDecoder().decode(R.self, from: Data("null".utf8))
+        default: throw CoreError.invalidResponse
+        }
+    }
 }
 
 private struct WebxdcTestCore: CoreClient {

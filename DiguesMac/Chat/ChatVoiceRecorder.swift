@@ -168,9 +168,7 @@ final class ChatVoiceRecorder {
             self.input = nil
             guard duration.isFinite, duration >= 0.5 else { discard(); return }
             elapsed = duration
-            let trim = VoiceRecordingTrim(source: file.url, duration: duration) { [player = self.player] url in
-                if player.path == url.path { player.stop() }
-            }
+            let trim = makeTrim(file.url, duration: duration)
             if !send {
                 let wave = try? await VoiceWaveforms.shared.envelope(file.url)
                 guard !Task.isCancelled else { return }
@@ -180,6 +178,44 @@ final class ChatVoiceRecorder {
             phase = .preview
             if send { submit() }
         }
+    }
+
+    private func makeTrim(_ source: URL, duration: Double) -> VoiceRecordingTrim {
+        VoiceRecordingTrim(source: source, duration: duration) { [player] url in
+            if player.path == url.path { player.stop() }
+        }
+    }
+
+    /// A finished recording and its trim selection, owned by the chat's composition while another chat is open.
+    struct Recording {
+        let file: OutgoingAttachment
+        let duration: Double
+        let selection: ClosedRange<Double>
+        let envelope: VoiceEnvelope?
+    }
+
+    /// Hands over the previewed recording instead of deleting it; nil when there is none.
+    func detachPreview() -> Recording? {
+        guard phase == .preview, let file, let trim else { return nil }
+        let recording = Recording(file: file, duration: trim.duration, selection: trim.selection, envelope: envelope)
+        self.file = nil
+        discard()
+        return recording
+    }
+
+    func restore(_ recording: Recording) {
+        guard phase == .idle else {
+            Task { await ChatAttachmentSource.discard([recording.file]) }
+            return
+        }
+        let trim = makeTrim(recording.file.url, duration: recording.duration)
+        trim.move(.start, to: recording.selection.lowerBound)
+        trim.move(.end, to: recording.selection.upperBound)
+        file = recording.file
+        self.trim = trim
+        envelope = recording.envelope
+        elapsed = recording.duration
+        phase = .preview
     }
 
     func move(_ edge: VoiceRecordingTrim.Edge, to seconds: Double) {

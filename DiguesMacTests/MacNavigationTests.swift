@@ -51,4 +51,14 @@ struct MacNavigationTests {
         #expect(activity.take(.reaction, in: .init(account: 2, id: 5)) == 7)
         #expect(activity.take(.reaction, in: .init(account: 2, id: 5)) == nil)
     }
+
+    @Test func deletedMessagesKeepTheirProfileAndId() throws {
+        struct Events: Decodable, Sendable { init(from decoder: Decoder) throws {} }
+        let source = #"""
+            [{"contextId":2,"event":{"kind":"MsgDeleted","chatId":5,"msgId":12}},
+             {"contextId":1,"event":{"kind":"MsgsChanged","chatId":5,"msgId":13}}]
+            """#
+        let batch = try JSONDecoder().decode(ReactionEventClient.Batch<Events>.self, from: Data(source.utf8))
+        #expect(batch.deleted == [WebxdcStore.Key(accountId: 2, messageId: 12)])
+    }
 }

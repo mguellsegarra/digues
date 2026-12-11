@@ -27,6 +27,10 @@ final class BackupSettingsViewController: NSViewController {
     private lazy var restore = NSButton(title: String(localized: "Choose Backup File"), target: self, action: #selector(open))
     private let status = NSTextField(wrappingLabelWithString: "")
     private var task: Task<Void, Never>?
+    /// Quitting waits for this, so the unencrypted archive never outlives the app in temporary storage.
+    private(set) static var runningExport: Task<Void, Never>?
+    /// Holds unencrypted archives only; attachments refuse anything inside it.
+    nonisolated static let exportRoot = FileManager.default.temporaryDirectory.appending(path: "Digues-backup")
     private var observation: ObservationLoop?
 
     init(model: AppModel) {
@@ -79,8 +83,12 @@ final class BackupSettingsViewController: NSViewController {
         let passphrase = secret.stringValue.isEmpty ? nil : secret.stringValue
         status.stringValue = String(localized: "Exporting…")
         task = Task {
-            defer { task = nil; sync() }
-            let directory = FileManager.default.temporaryDirectory.appending(path: "Digues-backup-\(UUID())")
+            defer {
+                task = nil
+                Self.runningExport = nil
+                sync()
+            }
+            let directory = Self.exportRoot.appending(path: UUID().uuidString)
             do {
                 try await Self.create(directory)
                 guard operation.canStart(in: model.phase, settingUp: model.isSettingUp) else { throw CancellationError() }
@@ -93,6 +101,7 @@ final class BackupSettingsViewController: NSViewController {
             }
             await Self.remove(directory)
         }
+        Self.runningExport = task
         sync()
     }
 
@@ -138,7 +147,7 @@ final class BackupSettingsViewController: NSViewController {
     }
 
     @concurrent private static func create(_ directory: URL) async throws {
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
     @concurrent private static func remove(_ directory: URL) async {

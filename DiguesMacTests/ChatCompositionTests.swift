@@ -147,6 +147,22 @@ struct ChatCompositionTests {
         await buffer.save()?.value
     }
 
+    @Test func replacingTheLinkClearsTheOldCardAndDismissesOnlyWhatIsShown() throws {
+        let link = ComposerLinkPreview()
+        let first = try #require(URL(string: "https://example.invalid/first"))
+        let second = try #require(URL(string: "https://example.invalid/second"))
+        let hit = LinkPreview(url: first, site: "Example", title: "First", imageFile: "test.jpg", imageWidth: 48, imageHeight: 32)
+        link.update(first, cached: { _ in hit })
+        #expect(link.displayedURL == first)
+        link.update(second, cached: { _ in nil })
+        #expect(link.displayedURL == nil && link.preview == nil)
+        link.dismiss()
+        #expect(link.dismissedURL == nil)
+        link.update(first, cached: { _ in hit })
+        link.dismiss()
+        #expect(link.dismissedURL == first && link.displayedURL == nil)
+    }
+
     @Test func retryingADismissedPreviewSendsOnlyText() async throws {
         defer {
             defaults.removePersistentDomain(forName: suite)
@@ -156,8 +172,9 @@ struct ChatCompositionTests {
         await chat.loadNow()
         let buffer = ChatComposition.open(chat)
         let url = try #require(URL(string: "https://example.invalid"))
+        let hit = LinkPreview(url: url, site: "Example", title: "Example", imageFile: "test.jpg", imageWidth: 48, imageHeight: 32)
         buffer.setInput(url.absoluteString)
-        buffer.link.update(buffer.typedURL)
+        buffer.link.update(buffer.typedURL, cached: { _ in hit })
         buffer.link.dismiss()
         core.failSend(call: 1)
         buffer.sendText()
@@ -200,6 +217,71 @@ struct ChatCompositionTests {
         #expect(FileManager.default.fileExists(atPath: fixture.url.path) == sticker)
         buffer.leave()
         await buffer.save()?.value
+    }
+
+    @Test func aFailedGIFStaysWithItsQuoteForRetry() async throws {
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: drafts)
+        }
+        let core = FakeChatCore(), chat = store(core)
+        await chat.loadNow()
+        let buffer = ChatComposition.open(chat)
+        let quote = try #require(chat.messages.last)
+        buffer.setReply(quote)
+        buffer.setInput("Unfinished draft")
+        let fixture = try stagedFile(filename: "wave.gif")
+        defer { try? FileManager.default.removeItem(at: fixture.url.deletingLastPathComponent()) }
+        core.failSend(call: 1)
+        let result = InlineResult(id: "wave", preview: fixture.url, file: fixture.url, size: .zero)
+        buffer.sendInline(result, kind: .gif, clearsQuery: false) { _ in fixture.url }
+        await buffer.save()?.value
+        let kept = try #require(buffer.attachments.first)
+        #expect(buffer.attachments.count == 1 && kept.viewtype == "Gif" && buffer.error != nil)
+        #expect(FileManager.default.fileExists(atPath: kept.url.path) && ChatComposition.hasUnsentItems)
+        buffer.sendAttachments(caption: "")
+        await buffer.save()?.value
+        let sent = try #require(core.sent.first)
+        #expect(core.sent.count == 1 && sent.viewtype == "Gif" && sent.quotedMessageId == quote.id)
+        #expect(buffer.attachments.isEmpty && buffer.reply == nil && buffer.input == "Unfinished draft")
+        #expect(!FileManager.default.fileExists(atPath: kept.url.path))
+        buffer.leave()
+        await buffer.save()?.value
+    }
+
+    @Test func aPreviewedVoiceMessageSurvivesLeavingTheChatAndCountsOnQuit() async throws {
+        let file = try stagedFile(filename: "Voice.m4a")
+        defer {
+            try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+            try? FileManager.default.removeItem(at: drafts)
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let input = FixtureVoiceInput(file: file, seconds: 3, recording: false)
+        let core = FakeChatCore(), store = store(core)
+        await store.loadNow()
+        let voice = ChatVoiceRecorder(authorize: { true }, openInput: { input })
+        let composer = ChatComposerView(store: store, voice: voice)
+        composer.bind()
+        voice.start(locked: true)
+        for await phase in Observations({ voice.phase }) where phase == .preview { break }
+        voice.move(.start, to: 1)
+        #expect(ChatComposition.hasUnsentItems)
+        composer.leave()
+        #expect(voice.phase == .idle && FileManager.default.fileExists(atPath: file.url.path))
+        var prompted = false
+        #expect(
+            await !AppDelegate.canQuit {
+                prompted = true; return false
+            })
+        #expect(prompted)
+        composer.bind()
+        #expect(voice.phase == .preview && voice.trim?.source == file.url && voice.trim?.selection == 1...3)
+        let buffer = try #require(composer.buffer)
+        voice.discard()
+        composer.leave()
+        await buffer.save()?.value
+        #expect(!ChatComposition.hasUnsentItems)
+        #expect(core.calls("send_msg") == 0)
     }
 
     @Test func inlineSendQuotesOnceAndKeepsANewerDraft() async throws {

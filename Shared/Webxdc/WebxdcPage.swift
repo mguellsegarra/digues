@@ -47,7 +47,7 @@ import WebKit
     /// A minimized app stays in memory, so its file cache has a budget.
     private var filesSize = 0
     private static let filesBudget = 32 * 1024 * 1024
-    /// Status updates go to core one at a time, in the order the app sent them.
+    /// Status updates go to core one at a time, in the order the app sent them; stopping lets accepted ones finish.
     private var pendingUpdates: [String] = []
     private var updateTask: Task<Void, Never>?
 
@@ -69,7 +69,6 @@ import WebKit
     private func cancelTasks() {
         if let eventToken { events.unregister(eventToken) }
         eventToken = nil
-        updateTask?.cancel()
         for task in schemeTasks.values { task.cancel() }
     }
 
@@ -198,7 +197,7 @@ import WebKit
             pendingUpdates.append(body)
             guard updateTask == nil else { return }
             updateTask = Task { [self] in
-                while !pendingUpdates.isEmpty, !Task.isCancelled {
+                while !pendingUpdates.isEmpty {
                     let update = pendingUpdates.removeFirst()
                     // core drops an update that is too large or too frequent for the app's declared limits; the next goes on.
                     _ = try? await client.request(
