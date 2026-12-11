@@ -24,19 +24,37 @@ enum PastedLinkCleaner {
         "fbclid gclid gclsrc dclid wbraid gbraid msclkid yclid twclid ttclid li_fat_id mc_cid mc_eid igshid srsltid s_cid _hsenc _hsmi _openstat vero_conv vero_id oly_anon_id oly_enc_id",
         "utm_ pk_ mtm_ piwik_ hsa_")
     private static let sites = [
-        Rule("youtube.com youtu.be", "si feature pp ab_channel embeds_referring_euri source_ve_path"),
-        Rule("x.com twitter.com", "s t ref_src ref_url"),
-        Rule("instagram.com threads.net threads.com", "igsh ig_rid ig_mid xmt"),
+        Rule(
+            "youtube.com youtu.be",
+            "si is feature pp ab_channel embeds_referring_euri embeds_referring_origin source_ve_path"),
+        Rule("x.com twitter.com", "s t ref_src refsrc ref_url cxt"),
+        // Instagram rotates its share token name; scoped here so short keys survive elsewhere.
+        Rule(
+            "instagram.com",
+            "igsh igsi ig_rid ig_mid xmt stkn ndid click_source avpt bqrl cnvx cplk dlrf dmpr evlk exln fqnt gwpx hvrq jplx knvt lqvp mdxt obrf psln rpxt srtk vrfl xtok"
+        ),
+        Rule("threads.net threads.com", "igsh ig_rid ig_mid xmt stkn"),
         Rule(
             "facebook.com fb.com fb.watch fb.me messenger.com",
-            "mibextid rdid share_url refid ref fref hc_ref sfnsn wtsid paipv eav comment_tracking notif_id notif_t", "__"),
+            "mibextid rdid share_url refid ref fref hc_ref sfnsn wtsid paipv eav comment_tracking notif_id notif_t extid xmt fb_ref fb_source fb_action_ids fb_action_types",
+            "__"),
         Rule("linkedin.com lnkd.in", "trk trackingid lipi midtoken midsig trkemail ebp refid otptoken original_referer rcm"),
         Rule(
             "tiktok.com",
-            "_t _r is_from_webapp sender_device sender_web_id web_id u_code tt_from is_copy_url share_app_id share_link_id share_iid ug_btm checksum"
+            "_t _r is_from_webapp sender_device sender_web_id web_id u_code tt_from is_copy_url share_app_id share_link_id share_iid ug_btm checksum _d share_region share_author_id social_share_type trackparams"
         ),
-        Rule("reddit.com redd.it", "share_id ref ref_source rdt correlation_id"),
-        Rule("spotify.com", "si nd _branch_match_id _branch_referrer"),
+        Rule(
+            "reddit.com redd.it",
+            "share_id ref ref_source ref_campaign entry_point rdt correlation_id _branch_match_id _branch_referrer"),
+        Rule("spotify.com", "si nd _branch_match_id _branch_referrer dlsi sp_cid"),
+        Rule("music.apple.com", "itsct itscg"),
+        Rule("netflix.com", "trackid tctx"),
+        Rule("imdb.com", "ref_"),
+        Rule("nytimes.com", "smid referringsource sgrp impression_id"),
+        Rule("github.com", "reference_location email_source"),
+        Rule(
+            "bilibili.com b23.tv",
+            "share_session_id share_source share_medium share_plat share_tag spm_id_from vd_source buvid unique_k"),
         Rule("twitch.tv", "tt_content tt_medium"),
         Rule("substack.com", "r"),
         Rule("ytimg.com", "sqp rs usqp"),

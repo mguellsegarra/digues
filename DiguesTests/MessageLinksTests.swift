@@ -79,6 +79,48 @@ struct MessageLinksTests {
         #expect(PastedLinkCleaner.clean(pasted) == pasted)
     }
 
+    @Test(arguments: [
+        ("See https://www.instagram.com/reel/ExampleReel/?gwpx=c2hhcmU= ", "See https://www.instagram.com/reel/ExampleReel/ "),
+        (
+            "https://m.instagram.com/p/Cxyz/?img_index=2&IGSI=x&stkn=y&avpt=z&mode=grid#comments",
+            "https://m.instagram.com/p/Cxyz/?img_index=2&mode=grid#comments"
+        ),
+        ("https://instagram.com.example.org/?gwpx=1&stkn=2", "https://instagram.com.example.org/?gwpx=1&stkn=2"),
+        ("https://www.threads.com/@user/post/abc?stkn=x&xmt=y&hl=en", "https://www.threads.com/@user/post/abc?hl=en"),
+        ("https://twitter.com/user/status/123?ref_src=twsrc%5Etfw&cxt=abc", "https://twitter.com/user/status/123"),
+        (
+            "https://www.facebook.com/story.php?story_fbid=1&id=2&mibextid=Nif5oz&xmt=abc",
+            "https://www.facebook.com/story.php?story_fbid=1&id=2"
+        ),
+        (
+            "https://www.reddit.com/r/x/comments/abc/foo/?share_id=xyz&context=3&ref_campaign=abc",
+            "https://www.reddit.com/r/x/comments/abc/foo/?context=3"
+        ),
+        ("https://youtu.be/abc?is=xyz&t=42&list=PL123", "https://youtu.be/abc?t=42&list=PL123"),
+        ("https://open.spotify.com/episode/abc?dlsi=xyz&sp_cid=123&t=42", "https://open.spotify.com/episode/abc?t=42"),
+        (
+            "https://music.apple.com/us/album/album/123?i=456&itscg=30&itsct=music_box",
+            "https://music.apple.com/us/album/album/123?i=456"
+        ),
+        ("https://www.netflix.com/watch/123?trackId=456&tctx=1", "https://www.netflix.com/watch/123"),
+        ("https://www.imdb.com/title/tt123/?ref_=fn_al_tt_1", "https://www.imdb.com/title/tt123/"),
+        (
+            "https://www.nytimes.com/2026/12/11/example.html?smid=url-share&unlocked_article_code=abc",
+            "https://www.nytimes.com/2026/12/11/example.html?unlocked_article_code=abc"
+        ),
+        (
+            "https://github.com/o/r/pull/1?reference_location=repo&diff=split#files",
+            "https://github.com/o/r/pull/1?diff=split#files"
+        ),
+        (
+            "https://www.bilibili.com/video/BV123/?share_session_id=abc&vd_source=xyz&p=2&t=31",
+            "https://www.bilibili.com/video/BV123/?p=2&t=31"
+        ),
+    ])
+    func dropsSiteShareTokensAndKeepsContentKeys(pasted: String, expected: String) {
+        #expect(PastedLinkCleaner.clean(pasted) == expected)
+    }
+
     @Test func firstWebURLSkipsMailAndPhone() {
         let text =
             "Mail me at a@example.org or call +44 7700 900123, then see https://example.org/x?y=1 and http://second.example.net"
