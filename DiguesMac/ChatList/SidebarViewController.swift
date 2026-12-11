@@ -162,7 +162,7 @@ final class SidebarTabBar: NSView {
             buttons.append(button)
         }
         NotificationCenter.default.addObserver(
-            self, selector: #selector(syncContacts), name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+            self, selector: #selector(defaultsChanged), name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
         syncContacts()
         badge.setAccessibilityElement(false)
         content.addSubview(badge)
@@ -170,7 +170,12 @@ final class SidebarTabBar: NSView {
 
     required init?(coder: NSCoder) { nil }
 
-    @objc private func syncContacts() {
+    // System frameworks (the camera, for one) post this from a background thread.
+    @objc nonisolated private func defaultsChanged() {
+        Task { @MainActor [weak self] in self?.syncContacts() }
+    }
+
+    private func syncContacts() {
         let hidden = !Self.showsContacts
         guard buttons[Tab.contacts.rawValue].isHidden != hidden else { return }
         buttons[Tab.contacts.rawValue].isHidden = hidden

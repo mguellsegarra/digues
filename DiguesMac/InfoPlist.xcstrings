@@ -205,6 +205,108 @@
         }
       }
     },
+    "NSLocationWhenInUseUsageDescription" : {
+      "comment" : "Shown when macOS asks for location access",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa servir la teva ubicació quan l'envies o la comparteixes en temps real en un xat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet deinen Standort, wenn du ihn in einem Chat sendest oder live teilst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses your location when you send it or share it live in a chat."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa tu ubicación cuando la envías o la compartes en tiempo real en un chat."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek zure kokapena erabiltzen du txat batean bidaltzen edo denbora errealean partekatzen duzunean."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilise ta position quand tu l’envoies ou que tu la partages en direct dans une discussion."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa a túa localización cando a envías ou a compartes en tempo real nunha conversa."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa la tua posizione quando la invii o la condividi in tempo reale in una chat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesは、チャットで現在地を送信したり、リアルタイムで共有したりするときに位置情報を使用します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 채팅에서 내 위치를 보내거나 실시간으로 공유할 때 위치 정보를 사용합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues utilize era tua ubicacion quan l'envies o la compartisses en temps reau en ua convèrsa."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa a tua localização quando a envias ou a partilhas em tempo real numa conversa."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues îți folosește locația când o trimiți sau o partajezi în timp real într-o conversație."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues использует твою геопозицию, когда ты отправляешь её в чат или делишься ею в реальном времени."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує твою геопозицію, коли ти надсилаєш її в чат або ділишся нею в реальному часі."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你在聊天中发送位置或共享实时位置时，Digues 会使用你的位置信息。"
+          }
+        }
+      }
+    },
     "NSMicrophoneUsageDescription" : {
       "comment" : "Shown when macOS asks for permission",
       "extractionState" : "manual",

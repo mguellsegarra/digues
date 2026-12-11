@@ -61,4 +61,14 @@ struct MacNavigationTests {
         let batch = try JSONDecoder().decode(ReactionEventClient.Batch<Events>.self, from: Data(source.utf8))
         #expect(batch.deleted == [WebxdcStore.Key(accountId: 2, messageId: 12)])
     }
+
+    /// The camera changes system defaults from a background thread; the tab bar must not trap on it.
+    @Test func theTabBarSurvivesDefaultsChangedOffTheMainThread() async {
+        let bar = SidebarTabBar(frame: .zero)
+        await Task.detached {
+            NotificationCenter.default.post(name: UserDefaults.didChangeNotification, object: UserDefaults.standard)
+        }.value
+        await Task.yield()
+        #expect(bar.onSelect == nil)
+    }
 }

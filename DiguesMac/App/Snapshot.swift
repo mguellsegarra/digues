@@ -139,7 +139,8 @@ enum Snapshot {
             window.displayIfNeeded()
             // Child windows (floating panels) keep their transparent corners.
             let windows = (window.attachedSheet.map { [($0, true)] } ?? []) + (window.childWindows ?? []).map { ($0, false) }
-            let overlays = try windows.filter { $0.0.isVisible }
+            // An open menu is a child too, and rendering it would lead back to this window.
+            let overlays = try windows.filter { $0.0.isVisible && $0.0.level != .popUpMenu }
                 .map { overlay, opaque in
                     (try render(overlay, opaque: opaque), overlay.frame.offsetBy(dx: -window.frame.minX, dy: -window.frame.minY))
                 }

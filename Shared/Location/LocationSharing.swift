@@ -7,11 +7,9 @@ import Foundation
 @MainActor @Observable
 final class LocationSharing {
     static let shared: LocationSharing = {
-        #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
-                return LocationSharing(defaults: nil)
-            }
-        #endif
+        if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
+            return LocationSharing(defaults: nil)
+        }
         return LocationSharing()
     }()
 

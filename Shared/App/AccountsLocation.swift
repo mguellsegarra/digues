@@ -8,14 +8,13 @@ enum AccountsLocation {
 
     static func open() async throws -> Opened {
         let files = FileManager.default
-        #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
-                let dir = files.temporaryDirectory.appending(
-                    path: "digues-temp-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
-                try files.createDirectory(at: dir, withIntermediateDirectories: true)
-                return try await open(support: dir, group: nil, previouslyConfigured: false)
-            }
-        #endif
+        // Also in Release, so a signed build can be tried on real hardware without touching the real profiles.
+        if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") {
+            let dir = files.temporaryDirectory.appending(
+                path: "digues-temp-\(ProcessInfo.processInfo.processIdentifier)", directoryHint: .isDirectory)
+            try files.createDirectory(at: dir, withIntermediateDirectories: true)
+            return try await open(support: dir, group: nil, previouslyConfigured: false)
+        }
         let support = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         #if os(iOS)
             let group = files.containerURL(forSecurityApplicationGroupIdentifier: "group.dev.ondori.Digues")
@@ -32,17 +31,13 @@ enum AccountsLocation {
 
     /// This flag stays in the app's own container if the shared container becomes unavailable.
     static func rememberConfiguredProfile() {
-        #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") { return }
-        #endif
+        if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") { return }
         UserDefaults.standard.set(true, forKey: configuredProfileKey)
     }
 
     /// Clears the flag when the user intentionally deletes their last profile so relaunch offers onboarding.
     static func clearConfiguredProfile() {
-        #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") { return }
-        #endif
+        if ProcessInfo.processInfo.arguments.contains("-DiguesTempStore") { return }
         UserDefaults.standard.removeObject(forKey: configuredProfileKey)
     }
 

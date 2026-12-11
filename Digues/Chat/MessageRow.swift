@@ -46,7 +46,7 @@ struct MessageRow: View {
 
     /// `/me waves` as "Name waves" in a puffy cloud, with two thought dots rising from the sender's avatar.
     private func actionRow(_ action: String) -> some View {
-        let dotBridgeWidth: CGFloat = 21
+        let dotBridgeWidth: CGFloat = 24
         let cloudMaxWidth = max(
             120,
             DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth)
@@ -68,20 +68,20 @@ struct MessageRow: View {
                 .foregroundStyle(textColor)
                 .multilineTextAlignment(.leading)
         }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 16)
-        .frame(minWidth: 82, minHeight: 48)
+        .padding(.horizontal, 22)
+        .padding(.vertical, 15)
+        .frame(minWidth: 84, minHeight: 50)
         .background {
             CumulusCloudBackground(isOutgoing: message.isOutgoing)
         }
         .background(HistoryBubbleMarker())
         .frame(maxWidth: cloudMaxWidth, alignment: message.isOutgoing ? .trailing : .leading)
-        .padding(.bottom, 16)
+        .padding(.bottom, 20)
 
         return HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if message.isOutgoing, isFailed {
-                DeliveryFailedMarker().padding(.trailing, 4).padding(.bottom, 16)
+                DeliveryFailedMarker().padding(.trailing, 4).padding(.bottom, 20)
             }
             if !message.isOutgoing {
                 actionAvatar.padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
@@ -95,7 +95,7 @@ struct MessageRow: View {
             if !message.isOutgoing { Spacer(minLength: 0) }
         }
         .padding(.horizontal, DiguesMetrics.Bubble.edgeInset)
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .accessibilityElement(children: .contain)
     }
 
@@ -517,97 +517,58 @@ private struct OwnedReaction: Identifiable {
 
 // MARK: - Thought Clouds (/me actions)
 
-/// Single-contour puffy cumulus cloud built from overlapping circles along a rounded-rect core.
+/// Even bumps of `chord` length and `sagitta` height around a rounded rect.
 private struct CumulusCloudShape: Shape {
-    func path(in bounds: CGRect) -> Path {
-        let rect = bounds.insetBy(dx: DiguesMetrics.Bubble.backgroundInset, dy: DiguesMetrics.Bubble.backgroundInset)
-        guard rect.width > 16, rect.height > 16 else {
-            return RoundedRectangle(cornerRadius: min(rect.width, rect.height) * 0.5, style: .continuous).path(in: rect)
-        }
+    private static let chord: CGFloat = 17
+    private static let sagitta: CGFloat = 3
+    private static let maxCorner: CGFloat = 26
 
-        let baseR = min(max(rect.height * 0.25, 14.0), 19.0)
-        let insetX = min(baseR * 0.95, rect.width * 0.34)
-        let insetY = min(baseR * 1.02, rect.height * 0.34)
-        let core = rect.insetBy(dx: insetX, dy: insetY)
-        // Cap corner radius so multi-line clouds keep full rectangular clearance at all four corners.
-        let cr = min(core.width * 0.5, core.height * 0.5, 11)
+    func path(in bounds: CGRect) -> Path {
+        let inset = DiguesMetrics.Bubble.backgroundInset + Self.sagitta
+        let core = bounds.insetBy(dx: inset, dy: inset)
+        guard core.width > 16, core.height > 16 else {
+            return RoundedRectangle(cornerRadius: min(bounds.width, bounds.height) * 0.5, style: .continuous).path(in: bounds)
+        }
+        let cr = min(core.width * 0.5, core.height * 0.5, Self.maxCorner)
         let sw = max(0, core.width - 2 * cr)
         let sh = max(0, core.height - 2 * cr)
         let quarterArc = 0.5 * .pi * cr
         let perimeter = 2 * sw + 2 * sh + 4 * quarterArc
-        guard perimeter > 1 else { return Path(ellipseIn: rect) }
-
-        let targetStep = baseR * 1.44
-        var count = max(8, Int((perimeter / targetStep).rounded()))
+        // Even count with a half-step offset keeps the outline mirrored left to right.
+        var count = max(6, Int((perimeter / Self.chord).rounded()))
         if count % 2 != 0 { count += 1 }
         let step = perimeter / CGFloat(count)
-        let minSafeR = step * 0.65
 
-        struct Puff {
-            let center: CGPoint
-            let radius: CGFloat
-        }
-        var puffs: [Puff] = []
-        puffs.reserveCapacity(count)
-
-        for i in 0..<count {
-            let s = CGFloat(i) * step
-            let pt = Self.pointOnRoundedRect(
-                core, cornerRadius: cr, straightW: sw, straightH: sh, quarterArc: quarterArc, distance: s)
-            let isTop = pt.y <= core.minY + 1.0
-            let isBottom = pt.y >= core.maxY - 1.0
-            let centerWeight = 1.0 - min(1.0, abs(pt.x - core.midX) / max(1, core.width * 0.5))
-            // Subtle organic variation so wider clouds feel drawn rather than mechanically scalloped.
-            let rhythm = sin(CGFloat(i) * 2.15) * 0.05
-            var r = max(baseR, minSafeR)
-            var center = pt
-            if isTop {
-                r *= (1.0 + 0.02 + 0.07 * centerWeight + rhythm)
-                center.y = max(rect.minY + r, pt.y)
-            } else if isBottom {
-                r *= (0.98 + rhythm * 0.4)
-                center.y = min(rect.maxY - r, pt.y)
-            } else {
-                r *= 0.96
-                center.x = pt.x < core.midX ? max(rect.minX + r, pt.x) : min(rect.maxX - r, pt.x)
-            }
-            r = max(r, minSafeR)
-            puffs.append(Puff(center: center, radius: r))
-        }
-
-        var joins: [CGPoint] = []
-        joins.reserveCapacity(count)
-        for i in 0..<count {
-            let a = puffs[i]
-            let b = puffs[(i + 1) % count]
-            let dx = b.center.x - a.center.x
-            let dy = b.center.y - a.center.y
-            let d = hypot(dx, dy)
-            guard d > 0.001 else {
-                joins.append(a.center)
-                continue
-            }
-            let ra = a.radius
-            let rb = b.radius
-            let ratio = (ra * ra - rb * rb + d * d) / (2 * d)
-            let hSq = ra * ra - ratio * ratio
-            let h = hSq > 0 ? sqrt(hSq) : 0
-            let mx = a.center.x + ratio * (dx / d)
-            let my = a.center.y + ratio * (dy / d)
-            // Clockwise around core (+y down): outward normal is (dy/d, -dx/d).
-            joins.append(CGPoint(x: mx + h * (dy / d), y: my + h * (-dx / d)))
+        func distance(_ i: Int) -> CGFloat { (CGFloat(i) + 0.5) * step }
+        func point(_ s: CGFloat) -> CGPoint {
+            Self.pointOnRoundedRect(
+                core, cornerRadius: cr, straightW: sw, straightH: sh, quarterArc: quarterArc,
+                distance: s.truncatingRemainder(dividingBy: perimeter))
         }
 
         var path = Path()
-        path.move(to: joins[count - 1])
-        for i in 0..<count {
-            let puff = puffs[i]
-            let startPt = joins[(i - 1 + count) % count]
-            let endPt = joins[i]
-            let startAngle = Angle(radians: atan2(startPt.y - puff.center.y, startPt.x - puff.center.x))
-            let endAngle = Angle(radians: atan2(endPt.y - puff.center.y, endPt.x - puff.center.x))
+        var a = point(distance(0))
+        path.move(to: a)
+        for i in 1...count {
+            let from = distance(i - 1)
+            let to = i == count ? distance(0) + perimeter : distance(i)
+            let b = point(to)
+            let mid = point((from + to) / 2)
+            let dx = b.x - a.x
+            let dy = b.y - a.y
+            let d = max(hypot(dx, dy), 0.001)
+            // The bump rides on the corner's own curvature, so corners stay as round as the sides.
+            let own = abs((mid.x - a.x) * dy - (mid.y - a.y) * dx) / d
+            let s = Self.sagitta + own
+            let radius = (d * d / 4 + s * s) / (2 * s)
+            let h = sqrt(max(0, radius * radius - d * d / 4))
+            // The outward normal is (dy/d, -dx/d), so the centre lies the other way.
+            let center = CGPoint(x: (a.x + b.x) / 2 - h * dy / d, y: (a.y + b.y) / 2 + h * dx / d)
             path.addArc(
-                center: puff.center, radius: puff.radius, startAngle: startAngle, endAngle: endAngle, clockwise: false)
+                center: center, radius: radius,
+                startAngle: .radians(atan2(a.y - center.y, a.x - center.x)),
+                endAngle: .radians(atan2(b.y - center.y, b.x - center.x)), clockwise: false)
+            a = b
         }
         path.closeSubpath()
         return path
@@ -685,15 +646,15 @@ private struct CumulusThoughtDots: View {
     @Environment(\.hairline) private var hairline
 
     var body: some View {
-        let width: CGFloat = 21
+        let width: CGFloat = 24
         let height = DiguesMetrics.Bubble.groupAvatarSize
         let fill = isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill
         let stroke: Color? =
             (isOutgoing ? theme.bubbles.outgoingStroke : theme.bubbles.incomingStroke)
             ?? (theme.isDark ? Color.white.opacity(isOutgoing ? 0.16 : 0.14) : nil)
         let dots: [(x: CGFloat, y: CGFloat, diameter: CGFloat)] = [
-            (5.5, 12.0, 5.5),
-            (14.5, 4.0, 9.5),
+            (6.0, 10.5, 4.5),
+            (16.0, 4.0, 7.5),
         ]
         ZStack {
             ForEach(dots, id: \.diameter) { dot in

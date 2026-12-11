@@ -143,7 +143,21 @@ private final class ChatLocationSharingController: NSViewController {
         update()
     }
 
+    /// Gives up after a minute so the sheet never stays on "Locating…"; the permission prompt counts toward it.
     private static func currentLocation() async throws -> CLLocation {
+        try await withThrowingTaskGroup(of: CLLocation.self) { group in
+            group.addTask { try await firstFix() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(60))
+                throw CLError(.locationUnknown)
+            }
+            defer { group.cancelAll() }
+            guard let fix = try await group.next() else { throw CLError(.locationUnknown) }
+            return fix
+        }
+    }
+
+    private static func firstFix() async throws -> CLLocation {
         for try await update in CLLocationUpdate.liveUpdates() {
             try Task.checkCancellation()
             if update.authorizationDenied || update.authorizationDeniedGlobally || update.authorizationRestricted {

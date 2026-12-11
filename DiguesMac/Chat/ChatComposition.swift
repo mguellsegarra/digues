@@ -206,7 +206,7 @@ final class ChatComposition {
                     url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
                 let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
                 guard remaining.isEmpty else {
-                    error = destination.error
+                    error = String(localized: "Couldn't send")
                     // Keep the downloaded file and its quote for Retry instead of a new search.
                     guard canStartWork, destination === store, attachments.isEmpty else {
                         await ChatAttachmentSource.discard(remaining)
@@ -236,7 +236,7 @@ final class ChatComposition {
         _ = enqueue { [self] in
             let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
             if !remaining.isEmpty {
-                error = destination.error
+                error = String(localized: "Couldn't send")
             } else if reply == quote && replyFragment == fragment {
                 reply = nil; changed()
             }
@@ -279,7 +279,7 @@ final class ChatComposition {
                 submitted, mode: mode, fragment: fragment, hidesLinkPreview: dismissed != nil, linkPreview: preview)
             sending = false
             if !success {
-                error = destination.error
+                error = String(localized: "Couldn't send")
                 if case .edit(let message) = mode, edit == nil {
                     edit = message; editText = submitted
                 } else if version == revision, text.isEmpty, edit == nil {
@@ -347,7 +347,7 @@ final class ChatComposition {
                     reply = nil; changed()
                 }
             } else {
-                error = destination.error
+                error = String(localized: "Couldn't send")
             }
             await ChatAttachmentSource.discard(Array(batch.prefix(sent)))
             sending = false
