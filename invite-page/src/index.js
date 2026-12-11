@@ -16,6 +16,7 @@ const PAGE = `<!doctype html>
 <meta name="theme-color" content="#FAFAFB" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
 <title>Digues invite</title>
+<link rel="icon" type="image/png" href="/icon.png">
 <link rel="preload" href="/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face {
