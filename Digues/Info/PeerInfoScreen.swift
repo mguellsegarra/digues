@@ -30,13 +30,15 @@ struct PeerInfoScreen: View {
     @State private var takenPhoto: UIImage?
     @State private var confirmingPhotoRemoval = false
     @State private var croppingPhoto: CropPhoto?
+    @State private var addingMembers = false
+    @State private var memberError: String?
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(AppModel.self) private var model
 
-    private enum Confirmation: Identifiable {
-        case clear, block, leave
+    private enum Confirmation: Identifiable, Hashable {
+        case clear, block, leave, remove(PeerContact)
         var id: Self { self }
     }
 
@@ -70,8 +72,10 @@ struct PeerInfoScreen: View {
         guard let chat else { return false }
         return (chat.chatType == "Group" || chat.chatType == "OutBroadcast") && chat.canSend != false
     }
+    /// Members have their own card above the tabs.
+    private var mediaPanes: [PeerInfoPane] { store.panes.filter { $0 != .members } }
     private var pane: PeerInfoPane? {
-        let panes = store.panes
+        let panes = mediaPanes
         return selectedPane.flatMap { panes.contains($0) ? $0 : nil } ?? panes.first
     }
 
@@ -183,6 +187,16 @@ struct PeerInfoScreen: View {
         ) { kind in
             Button(confirmationAction(kind), role: .destructive) { perform(kind) }
         }
+        .sheet(isPresented: $addingMembers) {
+            AddMembersSheet(session: session, accountId: chatStore.accountId, members: Set(store.members.map(\.id))) {
+                addMembers($0)
+            }
+        }
+        .alert("Members", isPresented: Binding(get: { memberError != nil }, set: { if !$0 { memberError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(memberError ?? "")
+        }
         .coreEvents(session.events) { [store] in store.handle($0) }
         .onAppear { store.reload(isGroup: isGroup) }
         .onChange(of: isGroup) { store.reload(isGroup: isGroup) }
@@ -218,7 +232,8 @@ struct PeerInfoScreen: View {
                         }
                     actionButtons(expansion: layout.expansion, height: layout.actionHeight, width: layout.width)
                     infoCard
-                    if !store.panes.isEmpty {
+                    membersCard
+                    if !mediaPanes.isEmpty {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                             Section {
                                 paneContent
@@ -624,7 +639,7 @@ struct PeerInfoScreen: View {
 
     private func tabItems(height: CGFloat) -> some View {
         HStack(spacing: 0) {
-            ForEach(store.panes) { item in
+            ForEach(mediaPanes) { item in
                 Button {
                     withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { selectedPane = item }
                 } label: {
@@ -636,7 +651,7 @@ struct PeerInfoScreen: View {
                         .padding(.horizontal, 16)
                         .frame(height: height - 6)
                         .background {
-                            if store.panes.count > 1, pane == item {
+                            if mediaPanes.count > 1, pane == item {
                                 Capsule().fill(Color.black.opacity(theme.isDark ? 0.45 : 0.08))
                                     .matchedGeometryEffect(id: "tab", in: tabSpace)
                             }
@@ -654,11 +669,10 @@ struct PeerInfoScreen: View {
 
     @ViewBuilder private var paneContent: some View {
         switch pane {
-        case .members: membersList
         case .media: mediaGrid
         case .links: linksList
         case .files, .music, .voice, .apps: fileList(pane.flatMap { store.media[$0] } ?? [])
-        case nil: EmptyView()
+        case .members, nil: EmptyView()
         }
     }
 
@@ -671,33 +685,83 @@ struct PeerInfoScreen: View {
         }
     }
 
-    private var membersList: some View {
-        VStack(spacing: 0) {
-            ForEach(store.members, id: \.id) { member in
-                HStack(spacing: 12) {
-                    AvatarView(
-                        id: member.id, name: member.displayName, coreColor: member.color,
-                        image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-                        size: 40)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(member.id == 1 ? String(localized: "You") : member.displayName)
-                            .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)
-                        Text(member.id == 1 ? String(localized: "online") : PeerStatus.lastSeen(member.lastSeen))
-                            .font(.system(size: 15))
-                            .foregroundStyle(member.id == 1 ? theme.accent : theme.list.secondaryText).lineLimit(1)
+    @ViewBuilder private var membersCard: some View {
+        if isGroup, !store.members.isEmpty {
+            VStack(spacing: 0) {
+                if canEditGroup {
+                    Button {
+                        addingMembers = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.badge.plus").font(DiguesFont(size: 21)).frame(width: 40)
+                            Text("Add Member").font(DiguesTypography.listRowTitle)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(theme.accent)
+                        .padding(.horizontal, 16)
+                        .frame(height: 56)
+                        .contentShape(Rectangle())
                     }
-                    Spacer(minLength: 0)
+                    .buttonStyle(.pressDim)
                 }
-                .padding(.horizontal, 16)
-                .frame(height: 56)
-                .accessibilityElement(children: .combine)
+                ForEach(store.members, id: \.id) { member in
+                    if canEditGroup || member.id != store.members.first?.id { memberSeparator }
+                    memberRow(member)
+                        .contextMenu {
+                            if canEditGroup, member.id != 1 {
+                                Button("Remove from Group", systemImage: "person.badge.minus", role: .destructive) {
+                                    confirmation = .remove(member)
+                                }
+                            }
+                        }
+                }
             }
+            .background(
+                theme.list.blockCardBackground,
+                in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 32)
         }
-        .background(
-            theme.list.blockCardBackground,
-            in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
-        )
+    }
+
+    private var memberSeparator: some View {
+        Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 68)
+    }
+
+    private func memberRow(_ member: PeerContact) -> some View {
+        HStack(spacing: 12) {
+            AvatarView(
+                id: member.id, name: member.displayName, coreColor: member.color,
+                image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                size: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(member.id == 1 ? String(localized: "You") : member.displayName)
+                    .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                Text(member.id == 1 ? String(localized: "online") : PeerStatus.lastSeen(member.lastSeen))
+                    .font(.system(size: 15))
+                    .foregroundStyle(member.id == 1 ? theme.accent : theme.list.secondaryText).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
         .padding(.horizontal, 16)
+        .frame(height: 56)
+        .background(theme.list.blockCardBackground)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// One task adds them in turn; a failure stops there and says why, the ones already added stay.
+    private func addMembers(_ contacts: Set<PeerContact>) {
+        Task {
+            do {
+                for contact in contacts.sorted(by: { $0.displayName < $1.displayName }) {
+                    try await store.addMember(contact.id)
+                }
+            } catch {
+                memberError = error.localizedDescription
+            }
+            chatStore.reload()
+        }
     }
 
     private func fileList(_ messages: [ChatMessage]) -> some View {
@@ -787,6 +851,7 @@ struct PeerInfoScreen: View {
         case .block:
             chat.map { String(localized: "Block \($0.name)?") } ?? String(localized: "Block this user?")
         case .leave: String(localized: "Leave this group?")
+        case .remove(let member): String(localized: "Remove \(member.displayName) from this group?")
         case nil: ""
         }
     }
@@ -796,6 +861,7 @@ struct PeerInfoScreen: View {
         case .clear: String(localized: "Clear Messages")
         case .block: String(localized: "Block User")
         case .leave: String(localized: "Leave Group")
+        case .remove: String(localized: "Remove")
         }
     }
 
@@ -805,6 +871,8 @@ struct PeerInfoScreen: View {
             case .clear: await store.clearHistory()
             case .block: if let peer { await store.setBlocked(peer, true) }
             case .leave: await store.leaveGroup()
+            case .remove(let member):
+                do { try await store.removeMember(member.id) } catch { memberError = error.localizedDescription }
             }
             chatStore.reload()
         }
@@ -902,5 +970,32 @@ private struct PeerInfoMediaCell: View {
             .accessibilityElement()
             .accessibilityLabel(message.viewType == "Video" ? "Video" : "Photo")
             .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// Add Member: the contacts not yet in the group, several at a time.
+private struct AddMembersSheet: View {
+    let members: Set<Int>
+    let add: (Set<PeerContact>) -> Void
+    @State private var store: ContactsStore
+    @Environment(\.dismiss) private var dismiss
+
+    init(session: CoreSession, accountId: Int, members: Set<Int>, add: @escaping (Set<PeerContact>) -> Void) {
+        self.members = members
+        self.add = add
+        _store = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
+    }
+
+    var body: some View {
+        NavigationStack {
+            NewGroupMembersView(store: store, title: "Add Member", confirm: "Add", excluding: members) {
+                add($0)
+                dismiss()
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
+            }
+        }
+        .onAppear { store.reload() }
     }
 }

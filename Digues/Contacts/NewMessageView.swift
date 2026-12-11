@@ -63,15 +63,18 @@ struct NewMessageView: View {
     }
 }
 
-/// New Group step 1: pick members, then Next.
+/// New Group step 1: pick members, then Next. Group info reuses it to add members.
 struct NewGroupMembersView: View {
     let store: ContactsStore
+    var title: LocalizedStringKey = "New Group"
+    var confirm: LocalizedStringKey = "Next"
+    var excluding: Set<Int> = []
     let next: (Set<PeerContact>) -> Void
     @State private var selection = Set<PeerContact>()
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        List(store.contacts, id: \.self, selection: $selection) { contact in
+        List(store.contacts.filter { !excluding.contains($0.id) }, id: \.self, selection: $selection) { contact in
             ContactRow(contact: contact)
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(theme.chatList.background)
@@ -80,11 +83,11 @@ struct NewGroupMembersView: View {
         .listStyle(.plain)
         .environment(\.editMode, .constant(.active))
         .scrollDismissesKeyboard(.immediately)
-        .navigationTitle("New Group")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Next") { next(selection) }
+                Button(confirm) { next(selection) }
                     .fontWeight(.semibold)
                     .disabled(selection.isEmpty)
             }
