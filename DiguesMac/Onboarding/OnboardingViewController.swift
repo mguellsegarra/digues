@@ -179,7 +179,14 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         let relay = ChatmailRelay.all[max(0, relayPopUp.indexOfSelectedItem)]
         let name = name
         run(progress: createProgress, error: createError) { model in
-            try await model.createChatmailProfile(name: name, relay: relay)
+            // Set first, so the chats open already covered by the backup offer.
+            model.showsWelcome = true
+            do {
+                try await model.createChatmailProfile(name: name, relay: relay)
+            } catch {
+                model.showsWelcome = false
+                throw error
+            }
         }
     }
 

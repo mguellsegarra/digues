@@ -9,7 +9,7 @@ struct SettingsSearchTests {
         let results = SettingsSearch.rows(for: "  BACKUP   password ")
         #expect(
             results == [
-                .heading(SettingsSection.backup.title), .destination(.backup, String(localized: "Passphrase (optional)")),
+                .heading(SettingsSection.backup.title), .destination(.backup, String(localized: "Show Recovery Key")),
             ])
         #expect(SettingsSearch.rows(for: " ").contains(.destination(.backup, nil)))
         #expect(SettingsSearch.rows(for: "zzzzzz").isEmpty)

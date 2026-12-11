@@ -94495,100 +94495,6 @@
         }
       }
     },
-    "A backup contains your chats, contacts, media and private keys. Save it in a safe place so you can restore your profile on a new device." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una còpia de seguretat conté els xats, els contactes, els fitxers multimèdia i les claus privades. Desa-la en un lloc segur per poder restaurar el perfil en un dispositiu nou."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ein Backup enthält deine Chats, Kontakte, Medien und privaten Schlüssel. Bewahre es sicher auf, um dein Profil auf einem neuen Gerät wiederherzustellen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una copia de seguridad contiene tus chats, contactos, archivos multimedia y claves privadas. Guárdala en un lugar seguro para poder restaurar tu perfil en un dispositivo nuevo."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Babeskopia batek zure txatak, kontaktuak, multimedia eta gako pribatuak ditu. Gorde leku seguru batean zure profila gailu berri batean leheneratzeko."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Une sauvegarde contient vos discussions, contacts, médias et clés privées. Conservez-la en lieu sûr pour restaurer votre profil sur un nouvel appareil."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unha copia de seguridade contén os teus chats, contactos, multimedia e claves privadas. Gárdaa nun lugar seguro para poder restaurar o teu perfil nun dispositivo novo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un backup contiene le tue chat, i contatti, i file multimediali e le chiavi private. Conservalo in un luogo sicuro per ripristinare il tuo profilo su un nuovo dispositivo."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップにはチャット、連絡先、メディア、秘密鍵が含まれます。新しい端末でプロフィールを復元できるよう、安全な場所に保管してください。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백업에는 채팅, 연락처, 미디어 및 개인 키가 포함됩니다. 새 기기에서 프로필을 복원할 수 있도록 안전한 곳에 보관하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Una còpia de seguretat conten los tieus chats, contactes, mèdias e claus privadas. Garda-la dins un luòc segur per poder restaurar lo tieu perfil sus un periferic novèl."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uma cópia de segurança contém as suas conversas, contactos, multimédia e chaves privadas. Guarde-a num local seguro para poder restaurar o seu perfil num novo dispositivo."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O copie de rezervă conține chaturile, contactele, fișierele media și cheile tale private. Păstreaz-o într-un loc sigur pentru a-ți putea restaura profilul pe un dispozitiv nou."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Резервная копия содержит ваши чаты, контакты, медиафайлы и закрытые ключи. Сохраните её в надёжном месте, чтобы восстановить профиль на новом устройстве."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Резервна копія містить ваші чати, контакти, медіафайли та приватні ключі. Збережіть її в надійному місці, щоб відновити профіль на новому пристрої."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份包含你的聊天记录、联系人、媒体文件和私钥。请将其妥善保存，以便在新设备上恢复你的资料。"
-          }
-        }
-      }
-    },
     "Backup" : {
       "localizations" : {
         "ca" : {
@@ -94679,100 +94585,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "备份"
-          }
-        }
-      }
-    },
-    "Backup Passphrase" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contrasenya de la còpia"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup-Passphrase"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contraseña de la copia"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Babeskopiaren pasaesaldia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mot de passe de la sauvegarde"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contrasinal da copia"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passphrase del backup"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップのパスフレーズ"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백업 암호"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senhal de la còpia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Palavra-passe da cópia"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parola copiei de rezervă"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Парольная фраза резервной копии"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Парольна фраза резервної копії"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份密码"
           }
         }
       }
@@ -95059,288 +94871,6 @@
         }
       }
     },
-    "Encryption" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Xifratge"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verschlüsselung"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cifrado"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zifratzea"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiffrement"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cifrado"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Crittografia"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "暗号化"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "암호화"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Chiframent"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Encriptação"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Criptare"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шифрование"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Шифрування"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加密"
-          }
-        }
-      }
-    },
-    "Export Backup" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exporta la còpia"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup exportieren"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar copia"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esportatu babeskopia"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exporter la sauvegarde"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar copia"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esporta backup"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップを書き出す"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백업 내보내기"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar la còpia"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportar cópia"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportă copia"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Экспортировать копию"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Експортувати копію"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "导出备份"
-          }
-        }
-      }
-    },
-    "Exporting…" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportant…"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wird exportiert…"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportando…"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esportatzen…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportation…"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportando…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Esportazione…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "書き出し中…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "내보내는 중…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Exportacion…"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "A exportar…"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se exportă…"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Экспорт…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Експорт…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在导出…"
-          }
-        }
-      }
-    },
     "Import a Delta Chat backup file (.tar) to restore your chats, contacts and keys." : {
       "localizations" : {
         "ca" : {
@@ -95435,100 +94965,6 @@
         }
       }
     },
-    "Leave empty for a standard backup, or enter a passphrase to encrypt the file." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deixa-ho buit per a una còpia estàndard, o escriu una contrasenya per xifrar el fitxer."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Leer lassen für ein Standard-Backup oder eine Passphrase zum Verschlüsseln der Datei eingeben."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déjalo vacío para una copia estándar, o escribe una contraseña para cifrar el archivo."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Utzi hutsik babeskopia estandar baterako, edo sartu pasaesaldi bat fitxategia zifratzeko."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Laissez vide pour une sauvegarde standard, ou saisissez un mot de passe pour chiffrer le fichier."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Déixao baleiro para unha copia estándar, ou escribe un contrasinal para cifrar o ficheiro."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lascia vuoto per un backup standard o inserisci una passphrase per cifrare il file."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "空欄のままにすると通常のバックアップになり、パスフレーズを入力するとファイルが暗号化されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "일반 백업을 만들려면 비워 두고, 파일을 암호화하려면 암호를 입력하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Daissa-lo vuèg per una còpia estandarda, o pica un senhal per chifrar lo fichièr."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deixe em branco para uma cópia padrão ou introduza uma palavra-passe para encriptar o ficheiro."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lasă gol pentru o copie standard sau introdu o parolă pentru a cripta fișierul."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оставьте пустым для обычной копии или введите парольную фразу для шифрования файла."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Залиште порожнім для звичайної копії або введіть парольну фразу для шифрування файлу."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "留空则创建标准备份，或输入密码以加密备份文件。"
-          }
-        }
-      }
-    },
     "Or restore from a backup" : {
       "localizations" : {
         "ca" : {
@@ -95619,100 +95055,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "或从备份恢复"
-          }
-        }
-      }
-    },
-    "Passphrase (optional)" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contrasenya (opcional)"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passphrase (optional)"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contraseña (opcional)"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pasaesaldia (aukerakoa)"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mot de passe (facultatif)"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Contrasinal (opcional)"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Passphrase (facoltativa)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パスフレーズ（任意）"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "암호 (선택 사항)"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Senhal (opcional)"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Palavra-passe (opcional)"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Parolă (opțional)"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Парольная фраза (необязательно)"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Парольна фраза (необов'язково)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "密码（可选）"
           }
         }
       }
@@ -102972,6 +102314,388 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra el codi de Delta Chat"
+          }
+        }
+      }
+    },
+    "Your chats and contacts are locked with your recovery key. Photos and files in the backup are not locked." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els xats i els contactes queden protegits amb la clau de recuperació. Les fotos i els fitxers de la còpia no."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Chats und Kontakte sind mit dem Wiederherstellungsschlüssel geschützt. Fotos und Dateien im Backup nicht."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus chats y contactos quedan protegidos con la clave de recuperación. Las fotos y los archivos de la copia no."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure txatak eta kontaktuak berreskuratze-gakoarekin babestuta daude. Babeskopiako argazkiak eta fitxategiak ez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos discussions et contacts sont protégés par votre clé de récupération. Les photos et fichiers de la sauvegarde ne le sont pas."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus chats e contactos quedan protexidos coa chave de recuperación. As fotos e os ficheiros da copia non."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat e contatti sono protetti dalla chiave di recupero. Foto e file nel backup no."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットと連絡先は復元キーで保護されます。バックアップ内の写真とファイルは保護されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅과 연락처는 복구 키로 보호됩니다. 백업 안의 사진과 파일은 보호되지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tos chats e contactes son protegits amb la clau de recuperacion. Las fòtos e los fichièrs de la còpia, non."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As suas conversas e contactos ficam protegidos com a chave de recuperação. As fotos e os ficheiros da cópia não."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversațiile și contactele sunt protejate cu cheia de recuperare. Fotografiile și fișierele din copie nu sunt."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши чаты и контакты защищены ключом восстановления. Фото и файлы в копии — нет."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші чати й контакти захищені ключем відновлення. Фото й файли в копії — ні."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的聊天和联系人会用恢复密钥锁定，备份中的照片和文件不会。"
+          }
+        }
+      }
+    },
+    "The recovery key couldn't be saved on this Mac." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No s’ha pogut desar la clau de recuperació en aquest Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Wiederherstellungsschlüssel konnte auf diesem Mac nicht gesichert werden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido guardar la clave de recuperación en este Mac."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezin izan da berreskuratze-gakoa gorde Mac honetan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé de récupération n’a pas pu être enregistrée sur ce Mac."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puido gardar a chave de recuperación neste Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile salvare la chiave di recupero su questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この Mac に復元キーを保存できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 복구 키를 저장할 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de salvar la clau de recuperacion sus aqueste Mac."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível guardar a chave de recuperação neste Mac."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cheia de recuperare nu a putut fi salvată pe acest Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось сохранить ключ восстановления на этом Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося зберегти ключ відновлення на цьому Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在此 Mac 上保存恢复密钥。"
+          }
+        }
+      }
+    },
+    "Your profile stays only on this Mac. You can back it up now, or anytime later in Settings > Backup." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El teu perfil només és en aquest Mac. En pots fer una còpia ara o més endavant a Ajustos > Còpia de seguretat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil gibt es nur auf diesem Mac. Du kannst es jetzt sichern oder jederzeit später unter Einstellungen > Backup."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your profile stays only on this Mac. You can back it up now, or anytime later in Settings > Backup."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu perfil solo está en este Mac. Puedes hacer una copia ahora o más adelante en Ajustes > Copia de seguridad."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila Mac honetan bakarrik dago. Babeskopia orain egin dezakezu, edo geroago Ezarpenak > Babeskopia atalean."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre profil n’existe que sur ce Mac. Vous pouvez le sauvegarder maintenant, ou plus tard dans Réglages > Sauvegarde."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil só está neste Mac. Podes facer unha copia agora ou máis adiante en Axustes > Copia de seguridade."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo è solo su questo Mac. Puoi farne il backup ora o più tardi in Impostazioni > Backup."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールはこの Mac にしかありません。今すぐ、またはあとで「設定 > バックアップ」からいつでもバックアップできます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필은 이 Mac에만 있습니다. 지금 백업하거나 나중에 언제든 설정 > 백업에서 할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton perfil es sonque sus aqueste Mac. Ne pòdes far una còpia ara o mai tard dins Ajustaments > Còpia de seguretat."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O seu perfil só existe neste Mac. Pode fazer uma cópia agora ou mais tarde em Definições > Cópia de segurança."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilul tău există doar pe acest Mac. Poți face o copie acum sau oricând mai târziu în Configurări > Copie de rezervă."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш профиль есть только на этом Mac. Создайте копию сейчас или в любой момент позже в «Настройки > Резервная копия»."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваш профіль є лише на цьому Mac. Створіть копію зараз або будь-коли пізніше в «Параметри > Резервна копія»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的资料只在这台 Mac 上。你可以现在备份，也可以之后随时在“设置 > 备份”中备份。"
+          }
+        }
+      }
+    },
+    "You need this key to open your backups. Keep a copy somewhere other than this Mac." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessites aquesta clau per obrir les còpies. Guarda’n una còpia fora d’aquest Mac."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du brauchst diesen Schlüssel, um deine Backups zu öffnen. Bewahre eine Kopie außerhalb dieses Mac auf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas esta clave para abrir tus copias. Guarda una copia fuera de este Mac."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gako hau behar duzu zure babeskopiak irekitzeko. Gorde kopia bat Mac honetatik kanpo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette clé est nécessaire pour ouvrir vos sauvegardes. Gardez-en une copie ailleurs que sur ce Mac."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas esta chave para abrir as túas copias. Garda unha copia fóra deste Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ti serve questa chiave per aprire i tuoi backup. Conservane una copia fuori da questo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "バックアップを開くにはこのキーが必要です。この Mac 以外の場所にも控えを保管してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업을 열려면 이 키가 필요합니다. 이 Mac이 아닌 다른 곳에 사본을 보관하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te cal aquesta clau per dobrir tas còpias. Garda-ne una còpia en defòra d’aqueste Mac."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precisa desta chave para abrir as suas cópias. Guarde uma cópia fora deste Mac."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ai nevoie de această cheie ca să deschizi copiile. Păstrează o copie în altă parte decât pe acest Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот ключ нужен, чтобы открыть резервные копии. Сохраните его копию в другом месте, не только на этом Mac."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей ключ потрібен, щоб відкрити резервні копії. Збережіть його копію деінде, не лише на цьому Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开备份需要此密钥。请在此 Mac 以外的地方保存一份。"
           }
         }
       }

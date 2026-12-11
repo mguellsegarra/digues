@@ -113,6 +113,9 @@ final class MainWindowController: NSWindowController, NSMenuItemValidation, Digu
                 self.pendingWorkspace = nil
                 self.activeWorkspace = workspace
                 self.show(workspace)
+                if self.model.showsWelcome {
+                    workspace.presentAsSheet(BackupWelcomeViewController(model: self.model, accountId: accountId))
+                }
             }
         }
     }
