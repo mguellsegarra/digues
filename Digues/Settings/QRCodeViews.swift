@@ -213,43 +213,30 @@ struct AddSecondDeviceView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isSceneCaptured
 
-    private static let instructions: LocalizedStringKey =
-        "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code."
-
     var body: some View {
         GeometryReader { geometry in
             ScrollView {
-                VStack(spacing: 0) {
-                    Spacer(minLength: 16)
-                    VStack(spacing: 12) {
-                        keepOpenNotice
-                            .opacity(state == .finished || isFailed ? 0 : 1)
-                            .accessibilityHidden(state == .finished || isFailed)
-                        code.frame(width: 280, height: 280)
-                        // The instructions keep their room in every state, so nothing moves.
-                        ZStack {
-                            Text(Self.instructions).hidden()
-                            transferringFooter.hidden()
-                            footer
-                        }
-                        .font(DiguesTypography.listSectionFooter)
-                        .foregroundStyle(theme.list.secondaryText)
-                        .multilineTextAlignment(.center)
-                    }
-                    Spacer(minLength: 24)
+                VStack(spacing: 24) {
+                    Spacer(minLength: 0)
+                    stage
+                    // Every state's action shares one slot, so the card above never moves.
                     ZStack(alignment: .top) {
                         copyBlock
-                            .opacity(isTransferring || state == .finished || isFailed ? 0 : 1)
-                            .accessibilityHidden(isTransferring || state == .finished || isFailed)
-                        if state == .finished {
+                            .opacity(showsCode ? 1 : 0)
+                            .accessibilityHidden(!showsCode)
+                        if isTransferring {
+                            Button("Stop Transfer", role: .destructive) { confirmingStop = true }
+                                .font(DiguesTypography.primaryButton)
+                                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                        } else if state == .finished {
                             Button("Done") { dismiss() }.buttonStyle(.primary)
                         } else if isFailed {
                             Button("Try Again") { start() }.buttonStyle(.primary)
                         }
                     }
-                    Spacer(minLength: 16)
+                    Spacer(minLength: 0)
                 }
-                .padding(.horizontal, DiguesMetrics.List.insetGroupedMargin)
+                .padding(DiguesMetrics.List.insetGroupedMargin)
                 .frame(minHeight: geometry.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -259,11 +246,6 @@ struct AddSecondDeviceView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Hiding Back also turns off the swipe back, so only a confirmed Cancel stops a running transfer.
         .navigationBarBackButtonHidden(isTransferring)
-        .toolbar {
-            if isTransferring {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { confirmingStop = true } }
-            }
-        }
         .alert("Stop the transfer?", isPresented: $confirmingStop) {
             Button("Stop Transfer", role: .destructive) { dismiss() }
             Button("Keep Transferring", role: .cancel) {}
@@ -275,14 +257,14 @@ struct AddSecondDeviceView: View {
             if event.contextId == accountId, event.kind == .unknown("ImexProgress"), state.code != nil { connected = true }
         }
         .onChange(of: isTransferring) { _, transferring in
-            if transferring { AccessibilityNotification.Announcement(String(localized: "Transferring…")).post() }
+            if transferring { AccessibilityNotification.Announcement(String(localized: "Transferring profile\u{2026}")).post() }
         }
         // The transfer dies if the phone locks while the person is busy with the other device.
         .onChange(of: state, initial: true) { _, state in
             UIApplication.shared.isIdleTimerDisabled = state == .loading || state.code != nil
             if state == .finished {
                 DiguesHaptics.success()
-                AccessibilityNotification.Announcement(String(localized: "Transfer finished. The new device is ready.")).post()
+                AccessibilityNotification.Announcement(String(localized: "Device linked")).post()
             }
         }
         // Back after leaving (another tab): the transfer was stopped, so a new one starts.
@@ -298,63 +280,92 @@ struct AddSecondDeviceView: View {
 
     private var isFailed: Bool { if case .failed = state { true } else { false } }
     private var isTransferring: Bool { connected && state.code != nil }
+    private var showsCode: Bool { state == .loading || (state.code != nil && !isTransferring) }
 
-    private var keepOpenNotice: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Keep this screen open").fontWeight(.semibold).foregroundStyle(theme.list.primaryText)
-                Text("Don't leave Digues or lock this iPhone until you see the green checkmark.")
-                    .foregroundStyle(theme.list.secondaryText)
+    /// One card for every state; the code layout is the tallest, so it sets the card's size.
+    private var stage: some View {
+        ZStack {
+            codeLayout.hidden().accessibilityHidden(true)
+            switch state {
+            case .finished:
+                result(symbol: "checkmark.circle.fill", color: .green, title: "Device linked") {
+                    Text("Your profile is ready on the new device. You can leave this screen now.")
+                }
+            case .failed(let message):
+                result(symbol: "exclamationmark.circle.fill", color: .red, title: "Transfer failed") { Text(message) }
+            default:
+                codeLayout
             }
         }
-        .font(DiguesTypography.listSectionFooter)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .accessibilityElement(children: .combine)
+        .padding(24)
+        .frame(maxWidth: .infinity)
+        .background(
+            theme.list.blockCardBackground,
+            in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous))
     }
 
-    private var transferringFooter: some View {
-        VStack(spacing: 4) {
-            Text("Transferring…").fontWeight(.semibold).foregroundStyle(theme.list.primaryText)
-            Text("Copying your profile to the new device.")
+    private var codeLayout: some View {
+        VStack(spacing: 20) {
+            slot.frame(width: 232, height: 232)
+            Text(isTransferring ? "Transferring profile\u{2026}" : "Scan on your new device")
+                .font(DiguesTypography.stageTitle)
+                .foregroundStyle(theme.list.primaryText)
+            steps
         }
     }
 
-    @ViewBuilder private var code: some View {
+    @ViewBuilder private var slot: some View {
         switch state {
-        case .loading:
-            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white).overlay { ProgressView() }
-        case .code where isTransferring:
-            RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white)
-                .overlay { ProgressView().controlSize(.large).tint(.gray) }
+        case .code where isTransferring: progressRing
         case .code(let code):
             // The code gives away the profile: kept out of the app switcher's snapshot and screen recordings.
-            if scenePhase == .active, !isSceneCaptured {
-                QRCodeImage(text: code)
-            } else {
-                RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.white)
-            }
-        case .finished:  // the footer says it in words
-            Image(systemName: "checkmark.circle.fill")
-                .font(DiguesFont(size: 72))
-                .foregroundStyle(.green)
-                .accessibilityHidden(true)
-        case .failed(let message):
-            Text(message)
-                .font(DiguesTypography.listSectionFooter)
-                .foregroundStyle(theme.list.destructive)
-                .multilineTextAlignment(.center)
+            if scenePhase == .active, !isSceneCaptured { QRCodeImage(text: code, quietZone: 0) } else { Color.clear }
+        default: ProgressView()
         }
     }
 
-    @ViewBuilder private var footer: some View {
-        switch state {
-        case .code where isTransferring: transferringFooter
-        case .loading, .code: Text(Self.instructions)
-        case .finished: Text("Transfer finished. The new device is ready. You can leave this screen now.")
-        case .failed: EmptyView()  // the message in the code's place says it
+    private var progressRing: some View {
+        ZStack {
+            Circle().stroke(theme.list.separator.opacity(0.5), lineWidth: 10)
+            ProgressView().controlSize(.large)
+        }
+        .frame(width: 144, height: 144)
+    }
+
+    /// The three steps; the first two tick once the new device connects, so only the waiting stays highlighted.
+    private var steps: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            step(1, "On the new device, choose \u{201C}I Already Have a Profile\u{201D}.", done: isTransferring)
+            Divider().padding(.leading, 32)
+            step(2, "Scan this code, or copy and paste it there.", done: isTransferring)
+            Divider().padding(.leading, 32)
+            step(3, "Keep this screen open and this iPhone unlocked until the transfer finishes.", done: false)
+        }
+    }
+
+    private func step(_ number: Int, _ text: LocalizedStringKey, done: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: done ? "checkmark.circle.fill" : "\(number).circle.fill")
+                .foregroundStyle(done ? theme.list.secondaryText : theme.accent)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Text(text).foregroundStyle(done ? theme.list.secondaryText : theme.list.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(DiguesTypography.listRowTitle)
+        .padding(.vertical, 10)
+    }
+
+    private func result(symbol: String, color: Color, title: LocalizedStringKey, @ViewBuilder body: () -> Text)
+        -> some View
+    {
+        VStack(spacing: 20) {
+            Image(systemName: symbol).font(DiguesFont(size: 72)).foregroundStyle(color).accessibilityHidden(true)
+            VStack(spacing: 8) {
+                Text(title).font(DiguesTypography.stageTitle).foregroundStyle(theme.list.primaryText)
+                body().font(DiguesTypography.listSectionFooter).foregroundStyle(theme.list.secondaryText)
+            }
+            .multilineTextAlignment(.center)
         }
     }
 
@@ -432,7 +443,7 @@ struct AddSecondDeviceView: View {
                 : .failed(
                     String(
                         localized:
-                            "The transfer didn't finish. Try again and keep this screen open until you see the green checkmark."))
+                            "The transfer didn't finish. Try again, and keep this screen open and this iPhone unlocked."))
         } catch {
             if !Task.isCancelled { state = .failed(error.localizedDescription) }
         }
