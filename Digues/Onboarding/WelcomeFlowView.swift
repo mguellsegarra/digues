@@ -274,7 +274,7 @@ struct WelcomeDoneView: View {
                 .padding(.top, 8)
             Spacer()
             VStack(spacing: 8) {
-                ShareLink(item: InviteLink<EmptyView>.message(invite ?? "")) { Text("Share My Link") }
+                ShareLink(item: InviteLink.message(invite ?? "")) { Text("Share My Link") }
                     .buttonStyle(.primary)
                     .disabled(invite == nil)
                 Button {

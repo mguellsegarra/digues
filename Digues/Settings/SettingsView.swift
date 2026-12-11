@@ -10,6 +10,7 @@ struct SettingsView: View {
     let events: EventDispatcher
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
+    @Environment(\.tabRouter) private var router
     @Binding var profile: SettingsProfile
     @State private var editing = false
     @State private var draftName = ""
@@ -278,6 +279,11 @@ struct SettingsView: View {
                     .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
             }
         } else {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Add Contact", systemImage: "qrcode") {
+                    router?.push(AddContactView(client: client, accountId: accountId))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
                     original = (profile.name, profile.bio ?? "")

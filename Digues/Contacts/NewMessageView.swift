@@ -1,36 +1,36 @@
 import Chatmail
 import SwiftUI
 
-/// Compose sheet ("New Message"): search, Invite Someone / New Group / Add Someone, then contacts.
+/// Compose sheet ("New Message"): search, New Group / Add Contact / New Channel, then contacts.
 /// Calls `open` with the chat to show; the presenter dismisses the sheet and pushes it.
 struct NewMessageView: View {
     let session: CoreSession
     let open: (Int) -> Void
+    /// Add Contact, shown by the presenter once this sheet closes, so the invite prompt has the screen.
+    let addContact: () -> Void
     @State private var store: ContactsStore
     @State private var path: [Step] = []
     @State private var searchActive = false
     @Environment(\.dismiss) private var dismiss
 
-    enum Step: Hashable { case newGroup, groupName(Set<PeerContact>), newContact, newChannel }
+    enum Step: Hashable { case newGroup, groupName(Set<PeerContact>), newChannel }
 
-    init(session: CoreSession, accountId: Int, open: @escaping (Int) -> Void) {
+    init(session: CoreSession, accountId: Int, addContact: @escaping () -> Void, open: @escaping (Int) -> Void) {
         self.session = session
         self.open = open
+        self.addContact = addContact
         _store = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
     }
 
     var body: some View {
         @Bindable var store = store
         NavigationStack(path: $path) {
-            ContactList(store: store, showsEmptyInvite: false) { contact in
+            ContactList(store: store) { contact in
                 Task { if let id = try? await store.chatId(for: contact) { open(id) } }
             } header: {
                 if store.query.isEmpty {
-                    ContactActionRow(
-                        title: "Share My Link", systemImage: "square.and.arrow.up", isFirst: true,
-                        inviteAccountId: store.accountId)
-                    ContactActionRow(title: "New Group", systemImage: "person.2") { path.append(.newGroup) }
-                    ContactActionRow(title: "Add Contact", systemImage: "person.badge.plus") { path.append(.newContact) }
+                    ContactActionRow(title: "New Group", systemImage: "person.2", isFirst: true) { path.append(.newGroup) }
+                    ContactActionRow(title: "Add Contact", systemImage: "person.badge.plus", action: addContact)
                     ContactActionRow(title: "New Channel", systemImage: "megaphone") { path.append(.newChannel) }
                 }
             }
@@ -56,8 +56,6 @@ struct NewMessageView: View {
                     NewGroupNameView(client: session.client, accountId: store.accountId, members: members, open: open)
                 case .newChannel:
                     NewGroupNameView(client: session.client, accountId: store.accountId, members: nil, open: open)
-                case .newContact:
-                    NewContactView()
                 }
             }
         }
@@ -164,116 +162,5 @@ struct NewGroupNameView: View {
                 isCreating = false
             }
         }
-    }
-}
-
-/// Adds someone by their invite link: pasted, typed or scanned, checked and confirmed like any opened link.
-struct NewContactView: View {
-    var showsClose = false
-    @State private var link = ""
-    @State private var scanning = false
-    @State private var error: String?
-    @FocusState private var focused: Bool
-    @Environment(AppModel.self) private var model
-    @Environment(\.diguesTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
-
-    private var trimmedLink: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    var body: some View {
-        List {
-            Section {
-                HStack(spacing: 12) {
-                    TextField("Invite link", text: $link, axis: .vertical)
-                        .font(DiguesTypography.listRowTitle)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .keyboardType(.URL)
-                        .submitLabel(.go)
-                        .lineLimit(1...4)
-                        .focused($focused)
-                        .onSubmit {
-                            if !trimmedLink.isEmpty { add() }
-                        }
-                    if link.isEmpty {
-                        // The system paste control reads the clipboard without asking for permission.
-                        PasteButton(payloadType: String.self) { strings in
-                            let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                            if text.isEmpty {
-                                error = String(localized: "No link copied.")
-                            } else {
-                                link = text
-                                add()
-                            }
-                        }
-                        .labelStyle(.titleOnly)
-                        .buttonBorderShape(.capsule)
-                        .controlSize(.small)
-                        .tint(theme.accent)
-                    } else {
-                        Button {
-                            link = ""
-                            error = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(.tertiary)
-                                .frame(minWidth: 32, minHeight: 32)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Clear")
-                    }
-                }
-            } footer: {
-                if let error {
-                    Text(error).foregroundStyle(theme.list.destructive)
-                }
-            }
-            Section {
-                Button {
-                    focused = false
-                    scanning = true
-                } label: {
-                    Label {
-                        Text("Scan QR Code").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
-                    } icon: {
-                        Image(systemName: "qrcode.viewfinder")
-                            .font(.system(size: 20))
-                            .foregroundStyle(theme.accent)
-                            .frame(width: DiguesMetrics.List.settingsIconSize)
-                    }
-                }
-            }
-        }
-        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
-        .scrollContentBackground(.hidden)
-        .background(theme.list.blocksBackground)
-        .scrollDismissesKeyboard(.interactively)
-        .fullScreenCover(isPresented: $scanning) {
-            QRScannerView {
-                link = $0
-                add()
-            }
-        }
-        // Over this sheet: the app's own alert can't show while a sheet is up.
-        .linkPromptAlert(model)
-        .navigationTitle("Add Contact")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if showsClose {
-                ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Add", action: add)
-                    .fontWeight(.semibold)
-                    .disabled(trimmedLink.isEmpty)
-            }
-        }
-    }
-
-    private func add() {
-        error = nil
-        model.handleScanned(trimmedLink)
     }
 }

@@ -6,24 +6,14 @@ struct ContactsView: View {
     let session: CoreSession
     @Bindable var store: ContactsStore
     @Environment(\.tabRouter) private var router
-    @Environment(AppModel.self) private var model
-    @State private var showsNewContact = false
     @State private var searching = false
 
     var body: some View {
-        ContactList(store: store) { contact in
+        ContactList(store: store, addContact: addContact) { contact in
             Task {
                 if let id = try? await store.chatId(for: contact) {
                     await router?.openChat(id, session: session, accountId: store.accountId)
                 }
-            }
-        } header: {
-            if store.query.isEmpty, !store.contacts.isEmpty {
-                ContactActionRow(
-                    title: "Share My Link", systemImage: "square.and.arrow.up", isFirst: true, inviteAccountId: store.accountId)
-                ContactActionRow(
-                    title: "Add Contact", subtitle: "With a QR code or link", systemImage: "person.badge.plus"
-                ) { showsNewContact = true }
             }
         }
         .searchable(
@@ -34,38 +24,33 @@ struct ContactsView: View {
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("My QR Code", systemImage: "qrcode") {
-                    router?.push(InviteQRView(client: session.client, accountId: store.accountId))
-                }
-            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add Contact", systemImage: "plus") { showsNewContact = true }
+                Button("Add Contact", systemImage: "plus", action: addContact)
             }
         }
         .rootTabBarHidden(searching)
-        .sheet(isPresented: $showsNewContact) {
-            NavigationStack { NewContactView(showsClose: true) }
-        }
-        // The chat a confirmed invite opens shows in Chats; the sheet closes for it.
-        .onChange(of: model.openChatSequence) { showsNewContact = false }
+    }
+
+    private func addContact() {
+        router?.push(AddContactView(client: session.client, accountId: store.accountId))
     }
 }
 
-/// Plain list of contact rows; `header` holds quick-action rows (Share My Link, New Group…).
+/// Plain list of contact rows; `header` holds quick-action rows (New Group…).
 struct ContactList<Header: View>: View {
     let store: ContactsStore
-    var showsEmptyInvite = true
+    /// Set: an empty list offers Add Contact.
+    var addContact: (() -> Void)?
     let select: (PeerContact) -> Void
     @ViewBuilder var header: Header
     @Environment(\.diguesTheme) private var theme
 
     init(
-        store: ContactsStore, showsEmptyInvite: Bool = true, select: @escaping (PeerContact) -> Void,
+        store: ContactsStore, addContact: (() -> Void)? = nil, select: @escaping (PeerContact) -> Void,
         @ViewBuilder header: () -> Header = { EmptyView() }
     ) {
         self.store = store
-        self.showsEmptyInvite = showsEmptyInvite
+        self.addContact = addContact
         self.select = select
         self.header = header()
     }
@@ -74,6 +59,7 @@ struct ContactList<Header: View>: View {
         List {
             header
             ForEach(store.contacts) { contact in
+                let isFirst = contact.id == store.contacts.first?.id
                 Button {
                     select(contact)
                 } label: {
@@ -82,6 +68,8 @@ struct ContactList<Header: View>: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(theme.chatList.background)
                 .listRowSeparatorTint(theme.list.separator)
+                // No hairline under the search field when nothing sits above the first contact.
+                .listRowSeparator(isFirst && Header.self == EmptyView.self ? .hidden : .automatic, edges: .top)
                 .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
             }
         }
@@ -91,8 +79,8 @@ struct ContactList<Header: View>: View {
         .overlay {
             if store.isLoaded, store.contacts.isEmpty {
                 if store.query.isEmpty {
-                    if showsEmptyInvite {
-                        InviteEmptyState(title: "No contacts yet", systemImage: "person.2", accountId: store.accountId)
+                    if let addContact {
+                        InviteEmptyState(title: "No contacts yet", systemImage: "person.2", add: addContact)
                     }
                 } else {
                     ContentUnavailableView.search(text: store.query)
@@ -127,50 +115,35 @@ struct ContactRow: View {
             }
             Spacer(minLength: 16)
         }
-        .frame(height: 53)
+        .frame(minHeight: 53)
         .contentShape(Rectangle())
     }
 }
 
-/// Accent quick-action row (Share My Link, New Group, Add Contact): plain accent icon and 17pt accent label.
+/// Accent quick-action row (New Group, Add Contact, New Channel): plain accent icon and 17pt accent label.
 struct ContactActionRow: View {
     let title: LocalizedStringKey
-    var subtitle: LocalizedStringKey? = nil
     let systemImage: String
     var isFirst = false
-    /// Set: the row shares this profile's invite instead of running `action`.
-    var inviteAccountId: Int? = nil
     var action: () -> Void = {}
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        Group {
-            if let inviteAccountId {
-                InviteLink(accountId: inviteAccountId) { label }
-            } else {
-                Button(action: action) { label }
-            }
-        }
-        .listRowInsets(EdgeInsets())
-        .listRowBackground(theme.chatList.background)
-        .listRowSeparatorTint(theme.list.separator)
-        .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
-        .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
+        Button(action: action) { label }
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(theme.chatList.background)
+            .listRowSeparatorTint(theme.list.separator)
+            .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
+            .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
     }
 
     private var label: some View {
         HStack(spacing: 0) {
             Image(systemName: systemImage)
-                .font(.system(size: 21))
+                .font(DiguesFont(size: 21))
                 .frame(width: 30)
                 .padding(.leading, 20)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(DiguesTypography.listRowTitle)
-                if let subtitle {
-                    Text(subtitle).font(DiguesTypography.contactSubtitle).foregroundStyle(theme.chatList.previewText)
-                }
-            }
-            .padding(.leading, 15)
+            Text(title).font(DiguesTypography.listRowTitle).padding(.leading, 15)
             Spacer()
         }
         .foregroundStyle(theme.accent)

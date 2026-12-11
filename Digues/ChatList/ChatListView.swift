@@ -72,7 +72,13 @@ struct ChatListView: View {
             Text(openError ?? "")
         }
         .sheet(isPresented: $showsNewMessage) {
-            NewMessageView(session: session, accountId: store.accountId) { chatId in
+            NewMessageView(
+                session: session, accountId: store.accountId,
+                addContact: {
+                    showsNewMessage = false
+                    router?.push(AddContactView(client: session.client, accountId: store.accountId))
+                }
+            ) { chatId in
                 showsNewMessage = false
                 open(.chat(chatId))
             }

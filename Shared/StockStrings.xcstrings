@@ -11126,97 +11126,97 @@
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Et donem la benvinguda a Digues! 👋\n\nA Contactes, toca «Comparteix el meu enllaç» per enviar una invitació, o toca el botó QR per ensenyar el teu codi.\n\nToca + per enganxar l’enllaç d’algú o escanejar-ne el codi."
+            "value" : "Et donem la benvinguda a Digues! 👋\n\nPer xatejar amb algú, obre Contactes i toca «Afegeix un contacte». Ensenya-li el teu codi o envia-li el teu enllaç.\n\nSi t’ha enviat el seu, escaneja’l o enganxa’l allà mateix."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Willkommen bei Digues! 👋\n\nTippe unter „Kontakte“ auf „Meinen Link teilen“, um eine Einladung zu senden, oder auf die QR-Taste, um deinen Code zu zeigen.\n\nTippe auf +, um den Link einer Person einzufügen oder ihren Code zu scannen."
+            "value" : "Willkommen bei Digues! 👋\n\nUm mit jemandem zu chatten, öffne „Kontakte“ und tippe auf „Kontakt hinzufügen“. Zeig deinen Code oder schick deinen Link.\n\nHat dir jemand seinen geschickt, scanne ihn oder füge ihn dort ein."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Welcome to Digues! 👋\n\nIn Contacts, tap “Share My Link” to send an invite, or tap the QR button to show your code.\n\nTap + to paste someone’s link or scan their code."
+            "value" : "Welcome to Digues! 👋\n\nTo chat with someone, open Contacts and tap Add Contact. Show them your code or send them your link.\n\nIf they sent you theirs, scan it or paste it there."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "¡Te damos la bienvenida a Digues! 👋\n\nEn Contactos, toca «Compartir mi enlace» para enviar una invitación, o toca el botón QR para mostrar tu código.\n\nToca + para pegar el enlace de alguien o escanear su código."
+            "value" : "¡Te damos la bienvenida a Digues! 👋\n\nPara chatear con alguien, abre Contactos y toca «Añadir contacto». Muéstrale tu código o envíale tu enlace.\n\nSi te ha enviado el suyo, escanéalo o pégalo ahí mismo."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ongi etorri Diguesera! 👋\n\nKontaktuak atalean, sakatu «Partekatu nire esteka» gonbidapen bat bidaltzeko, edo sakatu QR botoia zure kodea erakusteko.\n\nSakatu + norbaiten esteka itsasteko edo haren kodea eskaneatzeko."
+            "value" : "Ongi etorri Diguesera! 👋\n\nNorbaitekin txateatzeko, ireki Kontaktuak eta sakatu «Gehitu kontaktua». Erakutsi zure kodea edo bidali zure esteka.\n\nBerea bidali badizu, eskaneatu edo itsatsi bertan."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bienvenue sur Digues ! 👋\n\nDans Contacts, touche « Partager mon lien » pour envoyer une invitation, ou touche le bouton QR pour montrer ton code.\n\nTouche + pour coller le lien de quelqu’un ou scanner son code."
+            "value" : "Bienvenue sur Digues ! 👋\n\nPour discuter avec quelqu’un, ouvre Contacts et touche « Ajouter un contact ». Montre-lui ton code ou envoie-lui ton lien.\n\nS’il t’a envoyé le sien, scanne-le ou colle-le au même endroit."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dámosche a benvida a Digues! 👋\n\nEn Contactos, toca «Compartir a miña ligazón» para enviar un convite, ou toca o botón QR para amosar o teu código.\n\nToca + para pegar a ligazón de alguén ou escanear o seu código."
+            "value" : "Dámosche a benvida a Digues! 👋\n\nPara conversar con alguén, abre Contactos e toca «Engadir contacto». Amósalle o teu código ou envíalle a túa ligazón.\n\nSe che enviou o seu código ou a súa ligazón, escanéao ou pégaa alí mesmo."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ti diamo il benvenuto su Digues! 👋\n\nIn Contatti, tocca «Condividi il mio link» per inviare un invito, oppure tocca il pulsante QR per mostrare il tuo codice.\n\nTocca + per incollare il link di qualcuno o scansionare il suo codice."
+            "value" : "Ti diamo il benvenuto su Digues! 👋\n\nPer chattare con qualcuno, apri Contatti e tocca «Aggiungi contatto». Mostragli il tuo codice o inviagli il tuo link.\n\nSe ti ha inviato il suo, scansionalo o incollalo lì."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diguesへようこそ！👋\n\n「連絡先」で「自分のリンクを共有」をタップして招待を送るか、QRボタンをタップして自分のコードを見せましょう。\n\n＋をタップすると、相手のリンクを貼り付けたり、相手のコードをスキャンしたりできます。"
+            "value" : "Diguesへようこそ！👋\n\n誰かとチャットするには、「連絡先」を開いて「連絡先を追加」をタップします。自分のコードを見せるか、リンクを送りましょう。\n\n相手から届いたものは、同じ画面でスキャンまたは貼り付けできます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues에 오신 것을 환영합니다! 👋\n\n연락처에서 ‘내 링크 공유’를 탭해 초대를 보내거나, QR 버튼을 탭해 내 코드를 보여 주세요.\n\n+를 탭하면 상대방의 링크를 붙여 넣거나 코드를 스캔할 수 있어요."
+            "value" : "Digues에 오신 것을 환영합니다! 👋\n\n누군가와 채팅하려면 연락처를 열고 ‘연락처 추가’를 탭하세요. 내 코드를 보여 주거나 내 링크를 보내세요.\n\n상대방이 보낸 코드나 링크는 같은 화면에서 스캔하거나 붙여 넣을 수 있어요."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Te balham era benvenguda a Digues! 👋\n\nEn Contactes, tòca «Compartir eth mèn ligam» entà mandar ua invitacion, o tòca eth boton QR entà mostrar eth tòn còdi.\n\nTòca + entà pegar eth ligam de quauquarrés o escanejar eth sòn còdi."
+            "value" : "Te balham era benvenguda a Digues! 👋\n\nEntà charrar damb quauquarrés, daurís Contactes e tòca «Híger contacte». Mòstra-li eth tòn còdi o manda-li eth tòn ligam.\n\nSe t’a mandat eth sòn, escanèja-lo o pega-lo aquiu madeish."
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Damos-te as boas-vindas ao Digues! 👋\n\nEm Contactos, toca em «Partilhar a minha hiperligação» para enviar um convite, ou toca no botão QR para mostrar o teu código.\n\nToca em + para colar a hiperligação de alguém ou ler o código dessa pessoa."
+            "value" : "Damos-te as boas-vindas ao Digues! 👋\n\nPara conversar com alguém, abre Contactos e toca em «Adicionar contacto». Mostra-lhe o teu código ou envia-lhe a tua hiperligação.\n\nSe te enviou o seu código ou a sua hiperligação, lê-o ou cola-a aí mesmo."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bine ai venit în Digues! 👋\n\nÎn Contacte, atinge „Partajează linkul meu” ca să trimiți o invitație sau atinge butonul QR ca să-ți arăți codul.\n\nAtinge + ca să lipești linkul cuiva sau să-i scanezi codul."
+            "value" : "Bine ai venit în Digues! 👋\n\nCa să vorbești cu cineva, deschide Contacte și atinge „Adaugă un contact”. Arată-i codul tău sau trimite-i linkul tău.\n\nDacă ți l-a trimis pe al lui, scanează-l sau lipește-l tot acolo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Добро пожаловать в Digues! 👋\n\nВ разделе «Контакты» нажми «Поделиться моей ссылкой», чтобы отправить приглашение, или кнопку QR, чтобы показать свой код.\n\nНажми +, чтобы вставить чью-то ссылку или отсканировать код."
+            "value" : "Добро пожаловать в Digues! 👋\n\nЧтобы пообщаться с кем-то, открой «Контакты» и нажми «Добавить контакт». Покажи свой код или отправь свою ссылку.\n\nЕсли тебе прислали код или ссылку, отсканируй код или вставь ссылку там же."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вітаємо в Digues! 👋\n\nУ розділі «Контакти» торкнися «Поширити моє посилання», щоб надіслати запрошення, або кнопки QR, щоб показати свій код.\n\nТоркнися +, щоб вставити чиєсь посилання або сканувати код."
+            "value" : "Вітаємо в Digues! 👋\n\nЩоб поспілкуватися з кимось, відкрий «Контакти» й торкнися «Додати контакт». Покажи свій код або надішли своє посилання.\n\nЯкщо тобі надіслали код або посилання, зіскануй код або встав посилання там само."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "欢迎使用 Digues！👋\n\n在“联系人”中，轻点“共享我的链接”发送邀请，或轻点 QR 按钮出示你的 QR 码。\n\n轻点 + 粘贴对方的链接或扫描对方的 QR 码。"
+            "value" : "欢迎使用 Digues！👋\n\n要和别人聊天，请打开“联系人”并轻点“添加联系人”。向对方出示你的 QR 码，或发送你的链接。\n\n如果对方发来了自己的 QR 码或链接，可以在同一处扫描或粘贴。"
           }
         }
       }
