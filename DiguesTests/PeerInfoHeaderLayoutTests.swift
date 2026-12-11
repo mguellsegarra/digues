@@ -16,6 +16,12 @@ struct PeerInfoHeaderLayoutTests {
         #expect(l.titleScale == 1)
     }
 
+    @Test func bioGapEndsAtTheStatusLine() {
+        let l = layout()
+        // The status line ends at its centre plus half its 20pt height.
+        #expect(l.buttonsTop - l.labelsToButtons == l.subtitleCenterY + 10)
+    }
+
     @Test func titleLocksAtBarCentre() {
         let distance = layout().titleCollapseDistance
         let locked = layout(offset: distance)

@@ -32,6 +32,8 @@ struct PeerInfoScreen: View {
     @State private var croppingPhoto: CropPhoto?
     @State private var addingMembers = false
     @State private var memberError: String?
+    @State private var bioExpanded = false
+    @State private var bioHeights = (shown: CGFloat(0), full: CGFloat(0))
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -230,6 +232,7 @@ struct PeerInfoScreen: View {
                                 .offset(y: layout.statusBar + 22 - navInset)
                             }
                         }
+                    bio(layout)
                     actionButtons(expansion: layout.expansion, height: layout.actionHeight, width: layout.width)
                     infoCard
                     membersCard
@@ -572,6 +575,62 @@ struct PeerInfoScreen: View {
         .accessibilityShowsLargeContentViewer { Label(title.localizedCapitalized, systemImage: icon) }
     }
 
+    // MARK: - Bio
+
+    /// The peer's bio under the status line, as in Settings. It scrolls away with the cards and gives its height back
+    /// as the photo expands, so the cards land where they always did.
+    @ViewBuilder private func bio(_ layout: PeerInfoHeaderLayout) -> some View {
+        if let peer, !isGroup, !peer.status.isEmpty {
+            let text = Text(MessageLinks.attributed(peer.status))
+            let gap = layout.labelsToButtons
+            ExpansionCollapse(fraction: layout.expansion) {
+                text
+                    .lineLimit(bioExpanded ? nil : 6)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        bioHeights.shown = $0
+                    }
+                    .background(alignment: .top) {
+                        text.fixedSize(horizontal: false, vertical: true).hidden()
+                            .onGeometryChange(for: CGFloat.self) {
+                                $0.size.height
+                            } action: {
+                                bioHeights.full = $0
+                            }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if !bioExpanded, bioHeights.full > bioHeights.shown + 1 {
+                            Button("more") { bioExpanded = true }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(theme.accent)
+                                .padding(.leading, 40)
+                                .background {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .clear, location: 0),
+                                            .init(color: theme.list.blocksBackground, location: 0.6),
+                                        ],
+                                        startPoint: .leading, endPoint: .trailing)
+                                }
+                        }
+                    }
+                    .font(DiguesTypography.peerInfoSubtitle)
+                    .foregroundStyle(theme.list.primaryText)
+                    .tint(theme.accent)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 16)
+                    .contextMenu {
+                        Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = peer.status }
+                    }
+                    .opacity(1 - layout.expansion)
+                    .padding(.top, 8 - gap)
+                    .padding(.bottom, gap)
+            }
+        }
+    }
+
     // MARK: - Info card
 
     @ViewBuilder private var infoCard: some View {
@@ -617,7 +676,6 @@ struct PeerInfoScreen: View {
         var rows: [(String, String, Bool)] = []
         if let peer, !isGroup {
             rows.append((String(localized: "address"), peer.address, true))
-            if !peer.status.isEmpty { rows.append((String(localized: "bio"), peer.status, false)) }
         }
         return rows
     }
@@ -910,6 +968,20 @@ private struct ProfileLabelLayout: Layout {
                     y: bounds.minY + (index == 0 ? header.titleCenterY : header.subtitleCenterY)),
                 anchor: .center, proposal: ProposedViewSize(size))
         }
+    }
+}
+
+/// Reports its content's height scaled down by `1 - fraction`, the content itself keeping its full layout.
+private struct ExpansionCollapse: Layout {
+    let fraction: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(proposal) ?? .zero
+        return CGSize(width: size.width, height: size.height * (1 - fraction))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 

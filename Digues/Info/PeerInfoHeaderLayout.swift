@@ -37,6 +37,12 @@ struct PeerInfoHeaderLayout {
         expandedHeight - 141 - extraActions - extraLabels + (hasSubtitle ? 0 : 10)
     }
 
+    /// From the bottom of the status line, or of the name without one, down to the cards in the compact header.
+    var labelsToButtons: CGFloat {
+        let labelsBottom = compactTitleCenter + titleHeight / 2 + (hasSubtitle ? 1 + subtitleHeight : 0)
+        return statusBar + 221 + extraLabels + photoButtonHeight - labelsBottom
+    }
+
     var titleCollapseDistance: CGFloat { compactTitleCenter - statusBar - 16 - (hasSubtitle ? 0 : 8) }
     var collapseFraction: CGFloat { max(0, min(1, offset / max(1, titleCollapseDistance))) }
     private var compactShift: CGFloat { -min(titleCollapseDistance, offset) }
