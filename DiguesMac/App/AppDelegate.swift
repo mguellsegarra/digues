@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation, 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = MacAppIcon.image(for: MacAppIcon.selected())
+        _ = Updates.controller
         NSApp.mainMenu = MainMenu.make()
         let controller = MainWindowController(model: model)
         windowController = controller

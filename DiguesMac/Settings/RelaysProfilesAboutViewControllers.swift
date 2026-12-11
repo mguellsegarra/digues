@@ -1,5 +1,6 @@
 import AppKit
 import Chatmail
+import Sparkle
 import UniformTypeIdentifiers
 
 // MARK: - Relays Settings Tab
@@ -817,7 +818,7 @@ private final class AddProfileViewController: NSViewController, NSTextFieldDeleg
 final class AboutSettingsViewController: NSViewController {
     init() {
         super.init(nibName: nil, bundle: nil)
-        preferredContentSize = NSSize(width: 540, height: 290)
+        preferredContentSize = NSSize(width: 540, height: 330)
     }
 
     required init?(coder: NSCoder) { nil }
@@ -856,12 +857,18 @@ final class AboutSettingsViewController: NSViewController {
         links.orientation = .horizontal
         links.spacing = 10
 
-        let stack = NSStackView(views: [icon, name, version, summary, links])
+        let updater = Updates.controller.updater
+        let automatic = SettingsToggle(
+            String(localized: "Check for updates automatically"), on: updater.automaticallyChecksForUpdates
+        ) { updater.automaticallyChecksForUpdates = $0 }
+
+        let stack = NSStackView(views: [icon, name, version, summary, links, automatic])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 8
         stack.setCustomSpacing(14, after: version)
         stack.setCustomSpacing(16, after: summary)
+        stack.setCustomSpacing(16, after: links)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
 

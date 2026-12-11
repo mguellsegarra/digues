@@ -1,5 +1,5 @@
 {
-  "originHash" : "afcd266e20e290444f4931269f9d067a1bb7b67d3460f4a045d4c28f0c9dae26",
+  "originHash" : "e3c5de771efda6136e6668e87c5d2a704b4d80cacf571ddcdf6cad8e917484d9",
   "pins" : [
     {
       "identity" : "chatmail-swift",
@@ -7,6 +7,15 @@
       "location" : "https://github.com/mguellsegarra/chatmail-swift",
       "state" : {
         "revision" : "cd02824c58fb5999fa9e0910c9886f33ac7842f1"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     },
     {

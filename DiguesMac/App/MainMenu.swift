@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 
 /// Responder-chain actions wired by the main menu. Each action is validated via `validateMenuItem(_:)`.
 @MainActor
@@ -66,6 +67,10 @@ enum MainMenu {
         menu.addItem(
             withTitle: String(localized: "About Digues"),
             action: #selector(DiguesMenuActions.showAbout(_:)), keyEquivalent: "")
+        let updates = menu.addItem(
+            withTitle: String(localized: "Check for Updates…"),
+            action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+        updates.target = Updates.controller
         menu.addItem(.separator())
         menu.addItem(
             withTitle: String(localized: "Settings…"),
