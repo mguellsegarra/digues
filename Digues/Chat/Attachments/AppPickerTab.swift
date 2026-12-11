@@ -6,7 +6,9 @@ import SwiftUI
 struct AppPickerTab: View {
     let accountId: Int
     let chatName: String
-    let loadRecent: () async -> [ChatMessage]
+    /// The apps this profile sent; nil until the sheet has loaded them.
+    let recent: [ChatMessage]?
+    let fetch: AppCatalogue.Fetch
     let isSending: Bool
     let onPick: (Pick) -> Void
 
@@ -31,7 +33,6 @@ struct AppPickerTab: View {
 
     @Environment(\.diguesTheme) private var theme
     @State private var catalogue = AppCatalogue.shared
-    @State private var recent: [ChatMessage]?
     @State private var query = ""
     @State private var category = Category.all
     @State private var chosen: Choice?
@@ -85,10 +86,9 @@ struct AppPickerTab: View {
         .scrollDismissesKeyboard(.immediately)
         .disabled(isSending)
         .overlay { if isSending { ProgressView().controlSize(.large) } }
-        .task { await catalogue.load() }
-        .task { if recent == nil { recent = await loadRecent() } }
+        .task { await catalogue.load(using: fetch) }
         .sheet(item: $chosen) { choice in
-            AppSendCard(accountId: accountId, chatName: chatName, choice: choice) {
+            AppSendCard(accountId: accountId, chatName: chatName, choice: choice, fetch: fetch) {
                 chosen = nil
                 send(choice)
             }
@@ -100,7 +100,7 @@ struct AppPickerTab: View {
             if catalogue.failed {
                 VStack(spacing: 12) {
                     Text("Couldn't load apps").foregroundStyle(theme.list.secondaryText)
-                    Button("Retry") { Task { await catalogue.load() } }
+                    Button("Retry") { Task { await catalogue.load(using: fetch) } }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -112,7 +112,7 @@ struct AppPickerTab: View {
                 Button {
                     chosen = .catalogue(app)
                 } label: {
-                    CatalogueAppRow(app: app)
+                    CatalogueAppRow(app: app, fetch: fetch)
                 }
                 .buttonStyle(.plain)
             }
@@ -148,11 +148,8 @@ struct AppPickerTab: View {
     }
 
     /// Downloads a catalogue app into a private copy the send can take over.
-    @concurrent static func download(_ url: URL) async throws -> OutgoingAttachment {
-        let (data, response) = try await URLSession.shared.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else {
-            throw AttachmentExport.ExportError.noData
-        }
+    @concurrent static func download(_ url: URL, using fetch: AppCatalogue.Fetch) async throws -> OutgoingAttachment {
+        let data = try await fetch(url, AppCatalogue.maxAppBytes)
         let target = try AttachmentExport.privateURL(filename: url.lastPathComponent)
         try data.write(to: target)
         return OutgoingAttachment(url: target, viewtype: "Webxdc", filename: url.lastPathComponent)
@@ -163,6 +160,7 @@ struct AppPickerTab: View {
         let accountId: Int
         let chatName: String
         let choice: Choice
+        let fetch: AppCatalogue.Fetch
         let send: () -> Void
         @Environment(\.diguesTheme) private var theme
 
@@ -170,7 +168,7 @@ struct AppPickerTab: View {
             VStack(spacing: 16) {
                 switch choice {
                 case .catalogue(let app):
-                    CatalogueIcon(app: app, size: 72)
+                    CatalogueIcon(app: app, size: 72, fetch: fetch)
                     header(app.name, subtitle: app.summary)
                     if let size = app.size {
                         Text(size, format: .byteCount(style: .file))
@@ -216,11 +214,13 @@ struct AppPickerTab: View {
 private struct CatalogueIcon: View {
     let app: AppCatalogue.App
     let size: CGFloat
+    let fetch: AppCatalogue.Fetch
+    @State private var catalogue = AppCatalogue.shared
 
     var body: some View {
-        AsyncImage(url: app.iconURL) { phase in
-            if let image = phase.image {
-                image.resizable().scaledToFill()
+        Group {
+            if let image = app.iconURL.flatMap(catalogue.icon(for:)) {
+                Image(uiImage: image).resizable().scaledToFill()
             } else {
                 WebxdcIcon(image: nil, name: app.name, size: size)
             }
@@ -228,16 +228,18 @@ private struct CatalogueIcon: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size * 0.23, style: .continuous))
         .accessibilityHidden(true)
+        .task(id: app.iconURL) { if let url = app.iconURL { await catalogue.loadIcon(url, using: fetch) } }
     }
 }
 
 private struct CatalogueAppRow: View {
     let app: AppCatalogue.App
+    let fetch: AppCatalogue.Fetch
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
-            CatalogueIcon(app: app, size: 44)
+            CatalogueIcon(app: app, size: 44, fetch: fetch)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: app.name).font(DiguesFont(size: 17)).foregroundStyle(theme.list.primaryText)
                 if !app.summary.isEmpty {

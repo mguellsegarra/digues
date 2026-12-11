@@ -447,12 +447,31 @@ final class ChatStore {
         await newestPerFile(viewtype: "Sticker", chatId: chatId, limit: limit).compactMap(\.file)
     }
 
-    /// Webxdc apps received or sent in any chat of this profile, newest first, one per file; empty when core can't say.
+    /// Webxdc apps this profile sent in any chat, newest first, one per file; empty when core can't say.
+    /// Only sent ones: an app from a stranger or a blocked chat could pose as a catalogue app.
     func appsInChats(limit: Int = 60) async -> [ChatMessage] {
-        await newestPerFile(viewtype: "Webxdc", chatId: nil, limit: limit)
+        await newestPerFile(viewtype: "Webxdc", chatId: nil, limit: limit, sentOnly: true)
     }
 
-    private func newestPerFile(viewtype: String, chatId: Int?, limit: Int) async -> [ChatMessage] {
+    /// Fetches `url` through core, which honours the profile's proxy; throws above `maxBytes`.
+    func fetch(_ url: URL, maxBytes: Int) async throws -> Data {
+        try await Self.fetch(url.absoluteString, account: accountId, client: client, maxBytes: maxBytes)
+    }
+
+    @concurrent private static func fetch(_ url: String, account: Int, client: any CoreClient, maxBytes: Int) async throws
+        -> Data
+    {
+        struct Response: Decodable, Sendable { let blob: String }
+        let blob = try await client.request("get_http_response", [account, url], as: Response.self).blob
+        let size = blob.utf8.count
+        guard size <= (maxBytes + 2) / 3 * 4,
+            let data = Data(base64Encoded: blob + String(repeating: "=", count: (4 - size % 4) % 4)), !data.isEmpty,
+            data.count <= maxBytes
+        else { throw URLError(.cannotParseResponse) }
+        return data
+    }
+
+    private func newestPerFile(viewtype: String, chatId: Int?, limit: Int, sentOnly: Bool = false) async -> [ChatMessage] {
         let params: [any Encodable & Sendable] = [accountId, chatId, viewtype, nil as String?, nil as String?]
         guard let ids = try? await client.request("get_chat_media", params, as: [Int].self), !ids.isEmpty else { return [] }
         // Core keeps one blob per content, so repeats share a file.
@@ -460,7 +479,9 @@ final class ChatStore {
         guard let found = try? await client.getMessages(accountId: accountId, messageIds: newest) else { return [] }
         var seen = Set<String>()
         let messages = newest.compactMap { id -> ChatMessage? in
-            guard case .message(let message) = found[id], let file = message.file, seen.insert(file).inserted else { return nil }
+            guard case .message(let message) = found[id], !sentOnly || message.fromId == 1, let file = message.file,
+                seen.insert(file).inserted
+            else { return nil }
             return message
         }
         return Array(messages.prefix(limit))

@@ -174,13 +174,15 @@ private struct ChatScreenContent: View {
                     return sent
                 },
                 appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
-                loadRecentApps: { await store.appsInChats() }
+                loadRecentApps: { await store.appsInChats() },
+                fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) }
             ) { items, caption in
                 let unsent = await store.send(items, caption: caption, quoting: replyTarget)
                 // The reply went with the first attachment; keep it while nothing was sent.
                 if unsent.count < items.count {
                     composerMode = nil
-                    captionSent = attachmentCaption
+                    // Without a caption (an app, or one the user erased) the composer keeps its draft.
+                    if caption != nil { captionSent = attachmentCaption }
                 }
                 return unsent
             }

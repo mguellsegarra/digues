@@ -260,7 +260,12 @@ struct AddSecondDeviceView: View {
             }
         }
         .onChange(of: isTransferring) { _, transferring in
-            if transferring { AccessibilityNotification.Announcement(String(localized: "Transferring profile\u{2026}")).post() }
+            if transferring {
+                AccessibilityNotification.Announcement(String(localized: "Transferring profile\u{2026}")).post()
+            } else {
+                // A transfer that finished or failed while the alert was up has nothing left to stop.
+                confirmingStop = false
+            }
         }
         // The transfer dies if the phone locks while the person is busy with the other device.
         .onChange(of: state, initial: true) { _, state in
@@ -310,11 +315,21 @@ struct AddSecondDeviceView: View {
     private var codeLayout: some View {
         VStack(spacing: 20) {
             slot.frame(width: 232, height: 232)
-            Text(isTransferring ? "Transferring profile\u{2026}" : "Scan on your new device")
-                .font(DiguesTypography.stageTitle)
-                .foregroundStyle(theme.list.primaryText)
+            // Both titles reserve their height, so a two-line translation never resizes the card.
+            ZStack {
+                stageTitle("Scan on your new device", shown: !isTransferring)
+                stageTitle("Transferring profile\u{2026}", shown: isTransferring)
+            }
             steps
         }
+    }
+
+    private func stageTitle(_ title: LocalizedStringKey, shown: Bool) -> some View {
+        Text(title)
+            .font(DiguesTypography.stageTitle)
+            .foregroundStyle(theme.list.primaryText)
+            .opacity(shown ? 1 : 0)
+            .accessibilityHidden(!shown)
     }
 
     @ViewBuilder private var slot: some View {

@@ -26,6 +26,7 @@ struct SettingsView: View {
     @State private var scrolled = false
     /// The profile a swipe asked to remove, until the alert is answered.
     @State private var removal: Profile?
+    @State private var removalInICloud = false
     @State private var language = AppLanguage.selected()
 
     var body: some View {
@@ -78,9 +79,15 @@ struct SettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text(
-                "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back."
-            )
+            if removalInICloud {
+                Text(
+                    "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back. Its copy in iCloud Keychain is removed too, on all your devices."
+                )
+            } else {
+                Text(
+                    "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back."
+                )
+            }
         }
         .photosPicker(isPresented: $pickingPhoto, selection: $photo, matching: .images)
         .onChange(of: photo) { _, item in
@@ -99,6 +106,12 @@ struct SettingsView: View {
             loaded.bio = loaded.bio ?? profile.bio
             profile = loaded
         }
+    }
+
+    /// Reads the Keychain here, once per tap, so the alert's first frame already has its text.
+    private func confirmRemoval(_ profile: Profile) {
+        removalInICloud = !profile.address.isEmpty && ICloudProfile.isSaved(profile.address)
+        removal = profile
     }
 
     // MARK: Header
@@ -148,7 +161,7 @@ struct SettingsView: View {
                 }
             }
         }
-        ProfilesSection(accountId: accountId) { removal = $0 }
+        ProfilesSection(accountId: accountId) { confirmRemoval($0) }
         Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
             if model.profiles.profiles.count < 2 {
@@ -254,7 +267,7 @@ struct SettingsView: View {
         Section {
             Button("Remove Profile", role: .destructive) {
                 if let current = model.profiles.profiles.first(where: { $0.id == accountId }) {
-                    removal = current
+                    confirmRemoval(current)
                 }
             }
             .disabled(isSaving || model.isSettingUp)

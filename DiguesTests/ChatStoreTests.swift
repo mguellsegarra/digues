@@ -16,6 +16,27 @@ struct ChatStoreTests {
         #expect(ChatStore.pageStart([1, 2], pageSize: 100, including: nil) == 0)
     }
 
+    @Test func recentlyUsedAppsAreOnlyTheOnesThisProfileSent() async {
+        let core = FakeChatCore()
+        core.setApp(1, file: "poll.xdc")
+        core.setApp(2, file: "stranger.xdc")
+        core.setApp(3, file: "poll.xdc")
+        core.setIncoming([2])
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        let apps = await store.appsInChats()
+        #expect(apps.map(\.id) == [3])  // the stranger's app is left out, the repeat counts once
+    }
+
+    @Test(arguments: [("aGVsbG8", 5, "hello"), ("aGVsbG8", 4, nil), ("", 5, nil)] as [(String, Int, String?)])
+    func fetchDecodesCoreBlobsWithinTheCap(blob: String, maxBytes: Int, expected: String?) async throws {
+        let core = FakeChatCore()
+        core.setHTTPBlob(blob)  // unpadded, as core sends it
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        let url = try #require(URL(string: "https://apps.digues.me/x"))
+        let data = try? await store.fetch(url, maxBytes: maxBytes)
+        #expect(data.map { String(decoding: $0, as: UTF8.self) } == expected)
+    }
+
     @Test func aVisibleChatMarksItsIncomingMessagesSeen() async {
         let core = FakeChatCore()
         core.setIds([1, 2, 3])

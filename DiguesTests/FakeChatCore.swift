@@ -24,9 +24,14 @@ final class FakeChatCore: CoreClient {
         var incoming: Set<Int> = []
         var seen: [Int] = []
         var forwards: [String] = []
+        var setup: [String] = []
         var chatPhotos: [String] = []
         var failingChatPhoto = false
+        /// The base64 body `get_http_response` returns.
+        var httpBlob = ""
         var texts: [Int: String] = [:]
+        /// Webxdc files by message id; `get_chat_media` lists these messages.
+        var apps: [Int: String] = [:]
         var summaries: [Int: String] = [:]
         /// Emojis by contact id, by message id.
         var reactions: [Int: [Int: [String]]] = [:]
@@ -51,9 +56,14 @@ final class FakeChatCore: CoreClient {
     func setDraft(_ text: String) { state.withLock { $0.draft = text } }
     /// Messages with these ids arrive from a contact, still fresh.
     func setIncoming(_ ids: Set<Int>) { state.withLock { $0.incoming = ids } }
+    /// Message `id` is a webxdc app with this file.
+    func setApp(_ id: Int, file: String) { state.withLock { $0.apps[id] = file } }
+    func setHTTPBlob(_ blob: String) { state.withLock { $0.httpBlob = blob } }
     var seen: [Int] { state.withLock { $0.seen } }
     /// Forward requests as "method [params]".
     var forwards: [String] { state.withLock { $0.forwards } }
+    /// Profile setup calls in order: "key=value" for set_config, the method name otherwise.
+    var setup: [String] { state.withLock { $0.setup } }
     /// The photo parameter of each set_chat_profile_image call, as JSON.
     var chatPhotos: [String] { state.withLock { $0.chatPhotos } }
     func failChatPhoto() { state.withLock { $0.failingChatPhoto = true } }
@@ -132,13 +142,18 @@ final class FakeChatCore: CoreClient {
             json = "[" + (params[1] as? [Int] ?? []).filter(ids.contains).map(String.init).joined(separator: ",") + "]"
         case "get_message_ids", "search_messages":
             json = "[" + state.withLock { $0.ids }.map(String.init).joined(separator: ",") + "]"
+        case "get_chat_media":
+            json = "[" + state.withLock { $0.apps.keys.sorted() }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            let (incoming, texts, reactions) = state.withLock { ($0.incoming, $0.texts, $0.reactions) }
+            let (incoming, texts, reactions, apps) = state.withLock { ($0.incoming, $0.texts, $0.reactions, $0.apps) }
             json =
                 "{"
                 + ids.map {
-                    let message = Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0])
+                    var message = Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0])
+                    if let file = apps[$0] {
+                        message = String(message.dropLast()) + ##","file":\##(Self.jsonString(file))}"##
+                    }
                     return "\"\($0)\":" + Self.adding(reactions[$0], to: message)
                 }
                 .joined(separator: ",") + "}"
@@ -208,6 +223,15 @@ final class FakeChatCore: CoreClient {
             let photo = String(decoding: try encoder.encode(params[2]), as: UTF8.self)
             state.withLock { $0.chatPhotos.append(photo) }
             json = "null"
+        case "set_config":
+            let entry = "\(params[1])=\(params[2] as? String ?? "")"
+            state.withLock { $0.setup.append(entry) }
+            json = "null"
+        case "import_self_keys", "add_or_update_transport":
+            state.withLock { $0.setup.append(method) }
+            json = "null"
+        case "get_http_response":
+            json = #"{"blob":\#(Self.jsonString(state.withLock { $0.httpBlob }))}"#
         case "markseen_msgs":
             state.withLock { $0.seen += params[1] as? [Int] ?? [] }
             json = "null"

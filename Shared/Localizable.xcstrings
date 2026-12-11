@@ -103629,6 +103629,12 @@
             "value" : "Recupera el teu perfil en un Mac o iPhone nou que faci servir el teu compte d’Apple. Els xats no s’hi inclouen. Qualsevol persona que pugui entrar al teu compte d’Apple també podria fer servir el teu perfil."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holt dein Profil auf einem neuen Mac oder iPhone mit deinem Apple Account zurück. Chats sind nicht enthalten. Alle, die auf deinen Apple Account zugreifen können, könnten auch dein Profil verwenden."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -103641,22 +103647,16 @@
             "value" : "Zure Apple kontua erabiltzen duen Mac edo iPhone berri batean zure profila berreskuratzen du. Txatak ez daude barne. Zure Apple kontuan sar daitekeen edonork zure profila ere erabil lezake."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recupera o teu perfil nun Mac ou iPhone novo que use a túa conta de Apple. As conversas non se inclúen. Calquera persoa que poida entrar na túa conta de Apple tamén podería usar o teu perfil."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recupère eth tòn perfil en un Mac o iPhone nau qu’utilize eth tòn compde d’Apple. Es convèrses non i son includides. Quinsevolh persona que pòsque entrar en tòn compde d’Apple tanben poderie utilizar eth tòn perfil."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Récupère ton profil sur un nouveau Mac ou iPhone utilisant ton compte Apple. Les discussions ne sont pas incluses. Toute personne pouvant accéder à ton compte Apple pourrait aussi utiliser ton profil."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera o teu perfil nun Mac ou iPhone novo que use a túa conta de Apple. As conversas non se inclúen. Calquera persoa que poida entrar na túa conta de Apple tamén podería usar o teu perfil."
           }
         },
         "it" : {
@@ -103665,10 +103665,22 @@
             "value" : "Ripristina il tuo profilo su un nuovo Mac o iPhone collegato al tuo Apple Account. Le chat non sono incluse. Chiunque riesca ad accedere al tuo Apple Account potrebbe usare anche il tuo profilo."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Îți aduce profilul înapoi pe un Mac sau iPhone nou care folosește contul tău Apple. Conversațiile nu sunt incluse. Oricine poate intra în contul tău Apple ar putea folosi și profilul tău."
+            "value" : "あなたのApple Accountを使う新しいMacやiPhoneで、プロフィールを戻せるようにします。チャットは含まれません。あなたのApple Accountにアクセスできる人は、あなたのプロフィールも使える可能性があります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 Apple 계정을 사용하는 새 Mac이나 iPhone에서 프로필을 다시 불러옵니다. 채팅은 포함되지 않습니다. 내 Apple 계정에 들어갈 수 있는 사람은 내 프로필도 사용할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupère eth tòn perfil en un Mac o iPhone nau qu’utilize eth tòn compde d’Apple. Es convèrses non i son includides. Quinsevolh persona que pòsque entrar en tòn compde d’Apple tanben poderie utilizar eth tòn perfil."
           }
         },
         "pt" : {
@@ -103677,28 +103689,10 @@
             "value" : "Recupera o teu perfil num novo Mac ou iPhone que use a tua conta Apple. As conversas não estão incluídas. Qualquer pessoa que consiga entrar na tua conta Apple também poderá usar o teu perfil."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Holt dein Profil auf einem neuen Mac oder iPhone mit deinem Apple Account zurück. Chats sind nicht enthalten. Alle, die auf deinen Apple Account zugreifen können, könnten auch dein Profil verwenden."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在使用你 Apple 账户的新 Mac 或 iPhone 上找回你的个人资料。不包含聊天记录。任何能进入你 Apple 账户的人，也都能使用你的个人资料。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "あなたのApple Accountを使う新しいMacやiPhoneで、プロフィールを戻せるようにします。チャットは含まれません。あなたのApple Accountにアクセスできる人は、あなたのプロフィールも使える可能性があります。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Повертає твій профіль на новому Mac або iPhone із твоїм обліковим записом Apple. Чати сюди не входять. Будь-хто, хто зможе увійти у твій обліковий запис Apple, також зможе скористатися твоїм профілем."
+            "value" : "Îți aduce profilul înapoi pe un Mac sau iPhone nou care folosește contul tău Apple. Conversațiile nu sunt incluse. Oricine poate intra în contul tău Apple ar putea folosi și profilul tău."
           }
         },
         "ru" : {
@@ -103707,10 +103701,16 @@
             "value" : "Возвращает твой профиль на новом Mac или iPhone с твоим Аккаунтом Apple. Чаты сюда не входят. Любой, кто сможет войти в твой Аккаунт Apple, также сможет пользоваться твоим профилем."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 Apple 계정을 사용하는 새 Mac이나 iPhone에서 프로필을 다시 불러옵니다. 채팅은 포함되지 않습니다. 내 Apple 계정에 들어갈 수 있는 사람은 내 프로필도 사용할 수 있습니다."
+            "value" : "Повертає твій профіль на новому Mac або iPhone із твоїм обліковим записом Apple. Чати сюди не входять. Будь-хто, хто зможе увійти у твій обліковий запис Apple, також зможе скористатися твоїм профілем."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在使用你 Apple 账户的新 Mac 或 iPhone 上找回你的个人资料。不包含聊天记录。任何能进入你 Apple 账户的人，也都能使用你的个人资料。"
           }
         }
       }
@@ -103721,6 +103721,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cerca actualitzacions…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Updates suchen …"
           }
         },
         "es" : {
@@ -103735,22 +103741,16 @@
             "value" : "Bilatu eguneratzeak…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar actualizacións…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cercar actualizacions…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechercher les mises à jour…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións…"
           }
         },
         "it" : {
@@ -103759,10 +103759,22 @@
             "value" : "Verifica aggiornamenti…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Căutați actualizări…"
+            "value" : "アップデートを確認…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트 확인…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions…"
           }
         },
         "pt" : {
@@ -103771,28 +103783,10 @@
             "value" : "Procurar atualizações…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach Updates suchen …"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查更新…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アップデートを確認…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перевірити наявність оновлень…"
+            "value" : "Căutați actualizări…"
           }
         },
         "ru" : {
@@ -103801,10 +103795,16 @@
             "value" : "Проверить наличие обновлений…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "업데이트 확인…"
+            "value" : "Перевірити наявність оновлень…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "检查更新…"
           }
         }
       }
@@ -103815,6 +103815,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cerca actualitzacions automàticament"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatisch nach Updates suchen"
           }
         },
         "es" : {
@@ -103829,22 +103835,16 @@
             "value" : "Bilatu eguneratzeak automatikoki"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar actualizacións automaticamente"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cercar actualizacions automaticament"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechercher automatiquement les mises à jour"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar actualizacións automaticamente"
           }
         },
         "it" : {
@@ -103853,10 +103853,22 @@
             "value" : "Verifica automaticamente gli aggiornamenti"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Caută automat actualizări"
+            "value" : "アップデートを自動的に確認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동으로 업데이트 확인"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar actualizacions automaticament"
           }
         },
         "pt" : {
@@ -103865,28 +103877,10 @@
             "value" : "Procurar atualizações automaticamente"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatisch nach Updates suchen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自动检查更新"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アップデートを自動的に確認"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматично перевіряти наявність оновлень"
+            "value" : "Caută automat actualizări"
           }
         },
         "ru" : {
@@ -103895,10 +103889,16 @@
             "value" : "Автоматически проверять наличие обновлений"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "자동으로 업데이트 확인"
+            "value" : "Автоматично перевіряти наявність оновлень"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "自动检查更新"
           }
         }
       }
@@ -103909,6 +103909,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues no ha pogut desar el teu perfil a l’iCloud. Comprova que hagis iniciat sessió a l’iCloud i que Contrasenyes estigui activat a Configuració del Sistema, i torna-ho a provar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues konnte dein Profil nicht in iCloud sichern. Prüfe, ob du bei iCloud angemeldet bist und Passwörter in den Systemeinstellungen aktiviert ist, und versuche es erneut."
           }
         },
         "es" : {
@@ -103923,22 +103929,16 @@
             "value" : "Diguesek ezin izan du zure profila iCloud-en gorde. Egiaztatu iCloud-en saioa hasita duzula eta Sistemaren ezarpenetan Pasahitzak aktibatuta dagoela, eta saiatu berriro."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non puido gardar o teu perfil en iCloud. Comproba que iniciaches sesión en iCloud e que Contrasinais está activado en Axustes do Sistema, e téntao de novo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues non a pogut sauvar eth tòn perfil en iCloud. Verifica qu’ages iniciat session en iCloud e que Contrasenhes sigue activat en Configuracion deth sistèma, e torna-ac a provar."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues n’a pas pu enregistrer ton profil dans iCloud. Vérifie ta connexion à iCloud et que Mots de passe est activé dans Réglages Système, puis réessaie."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non puido gardar o teu perfil en iCloud. Comproba que iniciaches sesión en iCloud e que Contrasinais está activado en Axustes do Sistema, e téntao de novo."
           }
         },
         "it" : {
@@ -103947,10 +103947,22 @@
             "value" : "Digues non è riuscita a salvare il tuo profilo su iCloud. Controlla di aver effettuato l’accesso a iCloud e che Password sia attivo in Impostazioni di Sistema, poi riprova."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues nu a putut salva profilul tău pe iCloud. Verifică dacă te-ai conectat la iCloud și dacă Parole este activat în Configurări sistem, apoi încearcă din nou."
+            "value" : "DiguesはプロフィールをiCloudに保存できませんでした。iCloudにサインインしていることと、「システム設定」で「パスワード」がオンになっていることを確認して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues가 내 프로필을 iCloud에 저장하지 못했습니다. iCloud에 로그인되어 있는지와 시스템 설정에서 암호가 켜져 있는지 확인한 다음 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non a pogut sauvar eth tòn perfil en iCloud. Verifica qu’ages iniciat session en iCloud e que Contrasenhes sigue activat en Configuracion deth sistèma, e torna-ac a provar."
           }
         },
         "pt" : {
@@ -103959,28 +103971,10 @@
             "value" : "O Digues não conseguiu guardar o teu perfil em iCloud. Verifica se tens sessão iniciada em iCloud e se Palavras-passe está ativado nas Definições do Sistema e tenta novamente."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues konnte dein Profil nicht in iCloud sichern. Prüfe, ob du bei iCloud angemeldet bist und Passwörter in den Systemeinstellungen aktiviert ist, und versuche es erneut."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 无法将你的个人资料保存到 iCloud。请检查你是否已登录 iCloud，以及“系统设置”中的“密码”是否已开启，然后再试一次。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "DiguesはプロフィールをiCloudに保存できませんでした。iCloudにサインインしていることと、「システム設定」で「パスワード」がオンになっていることを確認して、もう一度お試しください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues не зміг зберегти твій профіль в iCloud. Перевір, чи виконано вхід в iCloud і чи ввімкнено «Паролі» у «Системних параметрах», а потім спробуй ще раз."
+            "value" : "Digues nu a putut salva profilul tău pe iCloud. Verifică dacă te-ai conectat la iCloud și dacă Parole este activat în Configurări sistem, apoi încearcă din nou."
           }
         },
         "ru" : {
@@ -103989,10 +103983,16 @@
             "value" : "Digues не удалось сохранить твой профиль в iCloud. Проверь, выполнен ли вход в iCloud и включён ли раздел «Пароли» в «Системных настройках», а затем попробуй ещё раз."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues가 내 프로필을 iCloud에 저장하지 못했습니다. iCloud에 로그인되어 있는지와 시스템 설정에서 암호가 켜져 있는지 확인한 다음 다시 시도하세요."
+            "value" : "Digues не зміг зберегти твій профіль в iCloud. Перевір, чи виконано вхід в iCloud і чи ввімкнено «Паролі» у «Системних параметрах», а потім спробуй ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 无法将你的个人资料保存到 iCloud。请检查你是否已登录 iCloud，以及“系统设置”中的“密码”是否已开启，然后再试一次。"
           }
         }
       }
@@ -104003,6 +104003,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si perds o canvies aquest Mac, Digues pot recuperar el teu perfil al nou perquè la gent pugui continuar contactant amb tu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du diesen Mac verlierst oder ersetzt, kann Digues dein Profil auf dem neuen zurückholen, damit andere dich weiter erreichen können."
           }
         },
         "es" : {
@@ -104017,22 +104023,16 @@
             "value" : "Mac hau galtzen edo aldatzen baduzu, Diguesek zure profila berrian berreskura dezake, jendeak zurekin harremanetan jarraitzeko."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se perdes ou cambias este Mac, Digues pode recuperar o teu perfil no novo para que a xente poida seguir contactando contigo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se pèrdes o càmbies aguest Mac, Digues pòt recuperar eth tòn perfil en nau entà qu’era gent te pòsque seguir contactant."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Si tu perds ou remplaces ce Mac, Digues peut récupérer ton profil sur le nouveau pour que les gens puissent continuer à te joindre."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdes ou cambias este Mac, Digues pode recuperar o teu perfil no novo para que a xente poida seguir contactando contigo."
           }
         },
         "it" : {
@@ -104041,10 +104041,22 @@
             "value" : "Se perdi o sostituisci questo Mac, Digues può ripristinare il tuo profilo su quello nuovo, così le persone potranno continuare a contattarti."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dacă pierzi sau schimbi acest Mac, Digues îți poate aduce profilul înapoi pe cel nou, ca oamenii să te poată contacta în continuare."
+            "value" : "このMacをなくしたり買い替えたりしても、新しいMacでDiguesがあなたのプロフィールを戻せるため、これからもみんながあなたに連絡できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac을 잃어버리거나 새것으로 바꿔도 Digues가 새 Mac에서 프로필을 다시 불러올 수 있어 사람들이 계속 연락할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pèrdes o càmbies aguest Mac, Digues pòt recuperar eth tòn perfil en nau entà qu’era gent te pòsque seguir contactant."
           }
         },
         "pt" : {
@@ -104053,28 +104065,10 @@
             "value" : "Se perderes ou trocares este Mac, o Digues pode recuperar o teu perfil no novo, para que as pessoas possam continuar a contactar-te."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du diesen Mac verlierst oder ersetzt, kann Digues dein Profil auf dem neuen zurückholen, damit andere dich weiter erreichen können."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "如果你弄丢或更换了这台 Mac，Digues 可以在新 Mac 上帮你找回个人资料，大家依然能联系到你。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このMacをなくしたり買い替えたりしても、新しいMacでDiguesがあなたのプロフィールを戻せるため、これからもみんながあなたに連絡できます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Якщо загубиш або заміниш цей Mac, Digues зможе повернути твій профіль на новому, щоб люди й надалі могли з тобою зв’язатися."
+            "value" : "Dacă pierzi sau schimbi acest Mac, Digues îți poate aduce profilul înapoi pe cel nou, ca oamenii să te poată contacta în continuare."
           }
         },
         "ru" : {
@@ -104083,10 +104077,16 @@
             "value" : "Если ты потеряешь или заменишь этот Mac, Digues сможет вернуть твой профиль на новом, чтобы люди и дальше могли с тобой связаться."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 Mac을 잃어버리거나 새것으로 바꿔도 Digues가 새 Mac에서 프로필을 다시 불러올 수 있어 사람들이 계속 연락할 수 있습니다."
+            "value" : "Якщо загубиш або заміниш цей Mac, Digues зможе повернути твій профіль на новому, щоб люди й надалі могли з тобою зв’язатися."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你弄丢或更换了这台 Mac，Digues 可以在新 Mac 上帮你找回个人资料，大家依然能联系到你。"
           }
         }
       }
@@ -104097,6 +104097,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El teu perfil continuarà en aquest Mac, però Digues no el podrà recuperar en un de nou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil bleibt auf diesem Mac, aber Digues kann es auf einem neuen nicht zurückholen."
           }
         },
         "es" : {
@@ -104111,22 +104117,16 @@
             "value" : "Zure profila Mac honetan geratuko da, baina Diguesek ezingo du berri batean berreskuratu."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu perfil quedará neste Mac, pero Digues non o poderá recuperar nun novo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eth tòn perfil demorarà en aguest Mac, mès Digues non lo poderà recuperar en un de nau."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ton profil reste sur ce Mac, mais Digues ne pourra pas le récupérer sur un nouveau Mac."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil quedará neste Mac, pero Digues non o poderá recuperar nun novo."
           }
         },
         "it" : {
@@ -104135,10 +104135,22 @@
             "value" : "Il tuo profilo resta su questo Mac, ma Digues non potrà ripristinarlo su uno nuovo."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Profilul tău rămâne pe acest Mac, dar Digues nu îl va putea aduce înapoi pe unul nou."
+            "value" : "プロフィールはこのMacに残りますが、新しいMacでDiguesが戻すことはできなくなります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 프로필은 이 Mac에 그대로 남지만, 새 Mac에서는 Digues가 다시 불러올 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth tòn perfil demorarà en aguest Mac, mès Digues non lo poderà recuperar en un de nau."
           }
         },
         "pt" : {
@@ -104147,28 +104159,10 @@
             "value" : "O teu perfil fica neste Mac, mas o Digues não o vai conseguir recuperar num novo."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Profil bleibt auf diesem Mac, aber Digues kann es auf einem neuen nicht zurückholen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的个人资料仍会留在这台 Mac 上，但 Digues 将无法在新 Mac 上帮你找回。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールはこのMacに残りますが、新しいMacでDiguesが戻すことはできなくなります。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Твій профіль залишиться на цьому Mac, але Digues не зможе повернути його на новому."
+            "value" : "Profilul tău rămâne pe acest Mac, dar Digues nu îl va putea aduce înapoi pe unul nou."
           }
         },
         "ru" : {
@@ -104177,10 +104171,16 @@
             "value" : "Твой профиль останется на этом Mac, но Digues не сможет вернуть его на новом."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "내 프로필은 이 Mac에 그대로 남지만, 새 Mac에서는 Digues가 다시 불러올 수 없습니다."
+            "value" : "Твій профіль залишиться на цьому Mac, але Digues не зможе повернути його на новому."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的个人资料仍会留在这台 Mac 上，但 Digues 将无法在新 Mac 上帮你找回。"
           }
         }
       }
@@ -105591,6 +105591,288 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法载入应用"
+          }
+        }
+      }
+    },
+    "All messages and keys stored for this profile on this Mac will be permanently removed. Its copy in iCloud Keychain is removed too, on all your devices." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’eliminaran definitivament d’aquest Mac tots els missatges i totes les claus d’aquest perfil. També s’eliminarà la seva còpia del Clauer d’iCloud, a tots els teus dispositius."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle auf diesem Mac gespeicherten Nachrichten und Schlüssel dieses Profils werden dauerhaft gelöscht. Die Kopie im iCloud-Schlüsselbund wird ebenfalls auf allen deinen Geräten entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todos los mensajes y claves de este perfil guardados en este Mac se eliminarán de forma permanente. También se eliminará su copia en el Llavero de iCloud, en todos tus dispositivos."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil honetarako Mac honetan gordetako mezu eta gako guztiak behin betiko ezabatuko dira. iCloud-eko gako-sortan duen kopia ere ezabatuko da, zure gailu guztietan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous les messages et toutes les clés de ce profil stockés sur ce Mac seront définitivement supprimés. Sa copie dans le Trousseau iCloud sera également supprimée, sur tous vos appareils."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminaranse permanentemente todas as mensaxes e chaves deste perfil gardadas neste Mac. Tamén se eliminará a súa copia no Chaveiro de iCloud, en todos os teus dispositivos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i messaggi e le chiavi di questo profilo salvati su questo Mac verranno eliminati definitivamente. Verrà eliminata anche la sua copia nel Portachiavi iCloud, su tutti i tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このMacに保存されている、このプロフィールのメッセージと鍵がすべて完全に削除されます。iCloudキーチェーンにあるコピーも、すべてのデバイスから削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 Mac에 저장된 이 프로필의 모든 메시지와 키가 영구적으로 삭제됩니다. iCloud 키체인에 저장된 사본도 모든 기기에서 삭제됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S'eliminaràn definitivament toti es messatges e totes es claus d'aguest perfil sauvadi en aguest Mac. Tanben s’eliminarà era sua còpia en Clauèr d’iCloud, en toti es tòi dispositius."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todas as mensagens e chaves deste perfil guardadas neste Mac serão apagadas permanentemente. A sua cópia no Porta-chaves do iCloud também será removida, em todos os teus dispositivos."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toate mesajele și cheile acestui profil stocate pe acest Mac vor fi șterse definitiv. Copia sa din Portchei iCloud va fi și ea eliminată, de pe toate dispozitivele tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Все сообщения и ключи этого профиля, сохранённые на этом Mac, будут удалены безвозвратно. Его копия в Связке ключей iCloud также будет удалена на всех твоих устройствах."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Усі повідомлення та ключі цього профілю, збережені на цьому Mac, буде видалено назавжди. Його копію у Зв’язці ключів iCloud також буде видалено на всіх твоїх пристроях."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此 Mac 上保存的此个人资料的所有消息和密钥都将被永久删除。它在 iCloud 钥匙串中的副本也会在你的所有设备上被移除。"
+          }
+        }
+      }
+    },
+    "Restore your profile from iCloud" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar el teu perfil de l’iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil aus iCloud wiederherstellen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar tu perfil desde iCloud"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Leheneratu zure profila iCloud-etik"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurer votre profil depuis iCloud"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar o teu perfil desde iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristinare il tuo profilo da iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudからプロフィールを復元"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에서 프로필 복원"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar eth tòn perfil d’iCloud"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar o teu perfil de iCloud"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurează profilul tău de pe iCloud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Восстановить твой профиль из iCloud"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Відновити твій профіль з iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从 iCloud 恢复你的个人资料"
+          }
+        }
+      }
+    },
+    "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back. Its copy in iCloud Keychain is removed too, on all your devices." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’esborraran d’aquest iPhone els xats, els contactes i les claus del perfil. Sense una còpia de seguretat o un altre dispositiu, no els podràs recuperar. També s’eliminarà la seva còpia del Clauer d’iCloud, a tots els teus dispositius."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Chats, Kontakte und Schlüssel dieses Profils werden von diesem iPhone gelöscht. Ohne Backup oder ein anderes Gerät kannst du sie nicht wiederherstellen. Die Kopie im iCloud-Schlüsselbund wird ebenfalls auf allen deinen Geräten entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se borrarán sus chats, contactos y claves de este iPhone. Sin una copia de seguridad u otro dispositivo, no podrás recuperarlos. También se eliminará su copia en el Llavero de iCloud, en todos tus dispositivos."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bere txatak, kontaktuak eta gakoak iPhone honetatik ezabatuko dira. Babeskopiarik edo beste gailurik gabe, ezingo dituzu berreskuratu. iCloud-eko gako-sortan duen kopia ere ezabatuko da, zure gailu guztietan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses discussions, ses contacts et ses clés seront supprimés de cet iPhone. Sans sauvegarde ni autre appareil, vous ne pourrez pas les récupérer. Sa copie dans le Trousseau iCloud sera également supprimée, sur tous vos appareils."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Borraranse deste iPhone as conversas, os contactos e as chaves do perfil. Sen unha copia de seguranza ou outro dispositivo, non poderás recuperalos. Tamén se eliminará a súa copia no Chaveiro de iCloud, en todos os teus dispositivos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le chat, i contatti e le chiavi del profilo verranno eliminati da questo iPhone. Senza un backup o un altro dispositivo non potrai recuperarli. Verrà eliminata anche la sua copia nel Portachiavi iCloud, su tutti i tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロフィールのチャット、連絡先、鍵がこのiPhoneから削除されます。バックアップやほかのデバイスがない場合、元に戻すことはできません。iCloudキーチェーンにあるコピーも、すべてのデバイスから削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로필의 채팅, 연락처, 키가 이 iPhone에서 삭제됩니다. 백업이나 다른 기기가 없으면 복구할 수 없습니다. iCloud 키체인에 저장된 사본도 모든 기기에서 삭제됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’eliminaràn d’aguest iPhone es convèrses, es contactes e es claus d’aguest perfil. Sense ua còpia de seguretat o un aute dispositiu, non poderàs recuperar aguestes donades. Tanben s’eliminarà era sua còpia en Clauèr d’iCloud, en toti es tòi dispositius."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As conversas, os contactos e as chaves deste perfil serão apagados deste iPhone. Sem uma cópia de segurança ou outro dispositivo, não os poderás recuperar. A sua cópia no Porta-chaves do iCloud também será removida, em todos os teus dispositivos."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversațiile, contactele și cheile sale vor fi șterse de pe acest iPhone. Fără o copie de rezervă sau un alt dispozitiv, nu le mai poți recupera. Copia sa din Portchei iCloud va fi și ea eliminată, de pe toate dispozitivele tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чаты, контакты и ключи этого профиля будут удалены с этого iPhone. Без резервной копии или другого устройства восстановить их не получится. Его копия в Связке ключей iCloud также будет удалена на всех твоих устройствах."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Чати, контакти й ключі цього профілю буде видалено з цього iPhone. Без резервної копії чи іншого пристрою відновити їх не вдасться. Його копію у Зв’язці ключів iCloud також буде видалено на всіх твоїх пристроях."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这会从此 iPhone 删除该个人资料的聊天、联系人和密钥。如果没有备份或其他设备，将无法找回。它在 iCloud 钥匙串中的副本也会在你的所有设备上被移除。"
           }
         }
       }

@@ -94,7 +94,9 @@ nonisolated enum ICloudProfile {
 
     /// Saves the profile now. False when iCloud Keychain refused it.
     static func save(_ client: any CoreClient, accountId: Int, service: String = keychainService) async throws -> Bool {
-        store(try await snapshot(client, accountId: accountId), service: service)
+        // Another device may restore it: the relay must keep messages for both, as after a backup export.
+        try await client.setConfig(accountId: accountId, key: "bcc_self", value: "1")
+        return store(try await snapshot(client, accountId: accountId), service: service)
     }
 
     /// Keeps saved profiles current: relays added after the first save would otherwise be missing on a new device.
@@ -109,13 +111,21 @@ nonisolated enum ICloudProfile {
     }
 
     /// Brings a saved profile into an unconfigured account: keys first, so core doesn't make new ones, then the relays.
-    static func restore(_ saved: Saved, into accountId: Int, client: any CoreClient) async throws {
+    static func restore(
+        _ saved: Saved, into accountId: Int, client: any CoreClient,
+        confirm: () async throws -> Void = {
+            try await DeviceOwner.confirm(String(localized: "Restore your profile from iCloud"))
+        }
+    ) async throws {
+        try await confirm()
         try await withKeyDirectory { directory in
             for file in try await write(saved.keys, to: directory) {
                 _ = try await client.request("import_self_keys", [accountId, file.path, String?.none], as: CoreNull.self)
             }
         }
         if !saved.name.isEmpty { try await client.setConfig(accountId: accountId, key: "displayname", value: saved.name) }
+        // The first device may still be in use: without this, the relay deletes what either device downloads.
+        try await client.setConfig(accountId: accountId, key: "bcc_self", value: "1")
         guard let first = saved.transports.first else { throw CoreError.invalidResponse }
         _ = try await client.request("add_or_update_transport", [accountId, first], as: CoreNull.self)
         // The profile works with its first relay; one that no longer answers is left out.

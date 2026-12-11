@@ -586,8 +586,13 @@ final class ProfilesSettingsViewController: NSViewController, NSTableViewDataSou
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = String(localized: "Delete profile \"\(profile.displayName)\"?")
-        alert.informativeText = String(
-            localized: "All messages and keys stored for this profile on this Mac will be permanently removed.")
+        alert.informativeText =
+            !profile.address.isEmpty && ICloudProfile.isSaved(profile.address)
+            ? String(
+                localized:
+                    "All messages and keys stored for this profile on this Mac will be permanently removed. Its copy in iCloud Keychain is removed too, on all your devices."
+            )
+            : String(localized: "All messages and keys stored for this profile on this Mac will be permanently removed.")
         let delete = alert.addButton(withTitle: String(localized: "Delete Profile"))
         delete.hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))

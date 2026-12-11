@@ -1,4 +1,5 @@
 import Chatmail
+import LocalAuthentication
 import PhotosUI
 import SwiftUI
 
@@ -429,6 +430,8 @@ private struct WelcomeRestoreView: View {
         Task {
             do {
                 try await model.restoreFromICloud(chosen)
+            } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
+                // The person said no: the screen stays as it was.
             } catch {
                 self.error = error.localizedDescription
             }

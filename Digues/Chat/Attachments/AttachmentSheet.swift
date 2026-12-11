@@ -17,6 +17,7 @@ struct AttachmentSheet: View {
     /// The profile whose apps the App tab lists; nil hides the tab.
     var appsAccountId: Int?
     var loadRecentApps: () async -> [ChatMessage] = { [] }
+    var fetchApp: AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) }
     /// The chat the App tab's send button names.
     var appsChatName = ""
     /// The chat a place or live location goes to; nil hides the Location tab.
@@ -36,9 +37,12 @@ struct AttachmentSheet: View {
     @State private var unsent: [OutgoingAttachment]?
     /// What a failed send from the File tab or the camera left; the alert's Retry sends only these.
     @State private var retryItems: [OutgoingAttachment] = []
+    @State private var retryWithCaption = true
     @State private var galleryFileItems: [PhotosPickerItem] = []
     @State private var caption = ""
     @State private var isSending = false
+    /// Loaded with the sheet, so the App tab draws its whole layout on its first frame.
+    @State private var recentApps: [ChatMessage]?
     @State private var showsFileImporter = false
     private struct Review: Identifiable {
         let id = UUID()
@@ -72,6 +76,7 @@ struct AttachmentSheet: View {
         library: PhotoLibrary? = nil, caption: String = "", locationChat: LocationSharing.ChatKey? = nil,
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
         appsAccountId: Int? = nil, appsChatName: String = "", loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
+        fetchApp: @escaping AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
     ) {
         self.onSend = onSend
@@ -81,6 +86,7 @@ struct AttachmentSheet: View {
         self.appsAccountId = appsAccountId
         self.appsChatName = appsChatName
         self.loadRecentApps = loadRecentApps
+        self.fetchApp = fetchApp
         _library = State(initialValue: library ?? PhotoLibrary())
     }
 
@@ -117,6 +123,7 @@ struct AttachmentSheet: View {
         .presentationBackground(sheetBackground)
         .interactiveDismissDisabled(isSending)
         .task { if usesPhotoKit { await library.start() } }
+        .task { if appsAccountId != nil { recentApps = await loadRecentApps() } }
         .onDisappear { library.stop() }
         .fileImporter(isPresented: $showsFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             guard case .success(let urls) = result, !urls.isEmpty else { return }
@@ -170,7 +177,7 @@ struct AttachmentSheet: View {
             if !retryItems.isEmpty {
                 Button("Retry") {
                     let items = retryItems
-                    send { items }
+                    send(withCaption: retryWithCaption) { items }
                 }
             }
             Button("OK", role: .cancel) {}
@@ -326,7 +333,7 @@ struct AttachmentSheet: View {
         case .app:
             if let appsAccountId {
                 AppPickerTab(
-                    accountId: appsAccountId, chatName: appsChatName, loadRecent: loadRecentApps, isSending: isSending,
+                    accountId: appsAccountId, chatName: appsChatName, recent: recentApps, fetch: fetchApp, isSending: isSending,
                     onPick: pickApp
                 )
                 .padding(.top, Self.headerHeight)
@@ -526,8 +533,9 @@ struct AttachmentSheet: View {
 
     private func pickApp(_ pick: AppPickerTab.Pick) {
         switch pick {
-        case .download(let url): send { [try await AppPickerTab.download(url)] }
-        case .file(let item): send { [item] }
+        // The caption field belongs to the gallery: an app goes without it, and the composer keeps its draft.
+        case .download(let url): send(withCaption: false) { [try await AppPickerTab.download(url, using: fetchApp)] }
+        case .file(let item): send(withCaption: false) { [item] }
         }
     }
 
@@ -572,12 +580,13 @@ struct AttachmentSheet: View {
     /// Prepares the private copies, hands them to the chat with the caption, and closes on success.
     private func send(
         keepingUnsent: Bool = false, reviewImages: Bool = false,
-        fromCamera: Bool = false, _ prepare: @escaping () async throws -> [OutgoingAttachment]
+        fromCamera: Bool = false, withCaption: Bool = true, _ prepare: @escaping () async throws -> [OutgoingAttachment]
     ) {
         guard !isSending else { return }
         isSending = true
         retryItems = []
-        let text = caption.trimmingCharacters(in: .whitespacesAndNewlines)
+        retryWithCaption = withCaption
+        let text = withCaption ? caption.trimmingCharacters(in: .whitespacesAndNewlines) : ""
         Task {
             do {
                 let items = try await prepare()

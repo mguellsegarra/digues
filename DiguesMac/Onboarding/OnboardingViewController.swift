@@ -1,4 +1,5 @@
 import AppKit
+import LocalAuthentication
 import UniformTypeIdentifiers
 
 /// First launch: create a new profile on a chatmail relay, or link an existing one from another device. A profile kept
@@ -187,7 +188,13 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
     @objc private func restoreFromICloud() {
         guard restoreButton.isEnabled, saved.indices.contains(savedPopUp.indexOfSelectedItem) else { return }
         let profile = saved[savedPopUp.indexOfSelectedItem]
-        run(progress: restoreProgress, error: restoreError) { model in try await model.restoreFromICloud(profile) }
+        run(progress: restoreProgress, error: restoreError) { model in
+            do {
+                try await model.restoreFromICloud(profile)
+            } catch let error as LAError where [.userCancel, .systemCancel, .appCancel].contains(error.code) {
+                // The person said no: the pane stays as it was.
+            }
+        }
     }
 
     @objc private func restoreBackup() {

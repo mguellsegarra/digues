@@ -18,6 +18,8 @@ import WebKit
     private let splash: UIHostingController<AnyView>
     private var eventToken: UUID?
     private var startTask: Task<Void, Never>?
+    /// Set while the sheet goes away to the dock, so that dismissal keeps the page running.
+    private var minimizing = false
 
     init(
         client: any CoreClient, events: EventDispatcher, accountId: Int, messageId: Int, href: String?, chatName: String,
@@ -115,6 +117,18 @@ import WebKit
         capturePreview()
     }
 
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed, !minimizing { discard() }
+        minimizing = false
+    }
+
+    /// A closed runner is never shown again: its page stops, so its scripts can't keep it alive.
+    fileprivate func discard() {
+        startTask?.cancel()
+        page.stop()
+    }
+
     private func capturePreview() {
         guard model.isLoaded, webView.window != nil else { return }
         let generation = loadGeneration
@@ -130,6 +144,7 @@ import WebKit
 
     private func minimize() {
         guard !isBeingDismissed else { return }
+        minimizing = true
         dismiss(animated: true) { self.dock?.minimize(self) }
     }
 
@@ -286,10 +301,12 @@ import WebKit
 
     func close(_ runner: WebxdcViewController) {
         minimized.removeAll { $0 === runner }
+        runner.discard()
         if minimized.isEmpty { showsCards = false }
     }
 
     func reset() {
+        for runner in minimized { runner.discard() }
         minimized.removeAll()
         showsCards = false
     }
@@ -303,7 +320,7 @@ import WebKit
             runner.presentingViewController == nil
         else { return }
         showsCards = false
-        close(runner)
+        minimized.removeAll { $0 === runner }
         runner.dock = self
         runner.configureSheet()
         presenter.present(runner, animated: true)
