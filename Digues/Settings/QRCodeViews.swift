@@ -44,6 +44,8 @@ struct AddContactView: View {
     @State private var state = QRCodeState.loading
     @State private var scanning = false
     @State private var pasteError: String?
+    /// Core's own link, which a Delta Chat app's scanner reads as an invite; the Digues link suits every camera.
+    @State private var showsDeltaChatCode = false
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @Environment(\.dismiss) private var dismiss
@@ -84,7 +86,7 @@ struct AddContactView: View {
             // Same size while loading, so nothing moves when the code arrives.
             Group {
                 switch state {
-                case .code(let code): QRCodeImage(text: code)
+                case .code(let code): QRCodeImage(text: showsDeltaChatCode ? code : DeepLink.shareable(code))
                 case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
                 case .loading, .finished:
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -93,10 +95,26 @@ struct AddContactView: View {
                 }
             }
             .frame(width: 240, height: 240)
-            Text("Scan to chat with me")
+            // Both wordings stay laid out, so switching codes moves nothing.
+            ZStack {
+                Text("Scan to chat with me").opacity(showsDeltaChatCode ? 0 : 1).accessibilityHidden(showsDeltaChatCode)
+                Text("Scan in the Delta Chat app").opacity(showsDeltaChatCode ? 1 : 0).accessibilityHidden(!showsDeltaChatCode)
+            }
+            .font(DiguesTypography.listSectionFooter)
+            .foregroundStyle(theme.list.secondaryText)
+            .multilineTextAlignment(.center)
+            Button {
+                showsDeltaChatCode.toggle()
+            } label: {
+                ZStack {
+                    Text("Show Delta Chat Code").opacity(showsDeltaChatCode ? 0 : 1).accessibilityHidden(showsDeltaChatCode)
+                    Text("Show Digues Code").opacity(showsDeltaChatCode ? 1 : 0).accessibilityHidden(!showsDeltaChatCode)
+                }
                 .font(DiguesTypography.listSectionFooter)
-                .foregroundStyle(theme.list.secondaryText)
-                .multilineTextAlignment(.center)
+            }
+            .buttonStyle(.pressDim)
+            .foregroundStyle(theme.accent)
+            .disabled(state.code == nil)
         }
     }
 

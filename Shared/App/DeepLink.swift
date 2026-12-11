@@ -16,8 +16,8 @@ enum DeepLink: Equatable {
     /// Opens Digues on iPhone; its page sends everyone else to the same invite on `coreInviteHost`.
     static let inviteHost = "i.digues.me"
 
-    /// Core's invite link moved to `inviteHost`, for the links people share. QR codes keep core's host, which every
-    /// Delta Chat scanner reads as an invite.
+    /// Core's invite link moved to `inviteHost`, for links and QR codes. A phone camera opens it in Digues or on its
+    /// page; the invite screen can still show core's link for a Delta Chat app's scanner.
     static func shareable(_ invite: String) -> String {
         let prefix = "https://\(coreInviteHost)/#"
         guard invite.hasPrefix(prefix) else { return invite }

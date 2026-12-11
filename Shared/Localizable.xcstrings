@@ -41251,100 +41251,6 @@
         }
       }
     },
-    "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Qui escanegi aquest codi amb Delta Chat o Digues podrà iniciar un xat xifrat d'extrem a extrem amb tu."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wer diesen Code mit Delta Chat oder Digues scannt, kann einen Ende-zu-Ende-verschlüsselten Chat mit dir starten."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea este código con Delta Chat o Digues para iniciar un chat contigo cifrado de extremo a extremo."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eskaneatu hau Delta Chat edo Diguesekin zurekin muturretik muturrera zifratutako txat bat hasteko."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanner ce code avec Delta Chat ou Digues permet de discuter avec toi avec un chiffrement de bout en bout."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanea este código con Delta Chat ou Digues para iniciar contigo unha conversa cifrada de extremo a extremo."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scansiona questo codice con Delta Chat o Digues per avviare una chat con te con crittografia end-to-end."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "相手がDelta ChatまたはDiguesでこのコードをスキャンすると、あなたとエンドツーエンド暗号化チャットを始められます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "상대방이 Delta Chat 또는 Digues로 이 코드를 스캔하면 나와 종단간 암호화된 채팅을 시작할 수 있습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escanèja aguest còdi damb Delta Chat o Digues entà encetar damb tu ua convèrsa chifrada d’extrèm a extrèm."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lê este código com o Delta Chat ou o Digues para iniciar contigo uma conversa cifrada ponto a ponto."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scanează acest cod cu Delta Chat sau Digues pentru a începe o conversație criptată de la un capăt la altul cu tine."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отсканировав этот код в Delta Chat или Digues, другие смогут начать с тобой чат со сквозным шифрованием."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зісканувавши цей код у Delta Chat або Digues, інші зможуть почати з тобою чат із наскрізним шифруванням."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "对方使用 Delta Chat 或 Digues 扫描此码后，就能与你开始端到端加密聊天。"
-          }
-        }
-      }
-    },
     "Scheduled" : {
       "localizations" : {
         "ca" : {
@@ -102596,6 +102502,476 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的资料只在这台 iPhone 上。你可以现在备份，也可以之后随时在“设置 > 备份”中备份。"
+          }
+        }
+      }
+    },
+    "Show Digues Code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el código de Digues"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erakutsi Diguesen kodea"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amosar o código de Digues"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar eth còdi de Digues"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le code Digues"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il codice di Digues"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arată codul pentru Digues"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o código do Digues"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code für Digues anzeigen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Digues 二维码"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues用のコードを表示"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати код для Digues"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать код для Digues"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues용 코드 보기"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra el codi de Digues"
+          }
+        }
+      }
+    },
+    "Scan in the Delta Chat app" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea el código en la app Delta Chat"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eskaneatu kodea Delta Chat aplikazioan"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código na aplicación Delta Chat"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanèja eth còdi ena aplicacion Delta Chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne le code dans l’appli Delta Chat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona il codice nell’app Delta Chat"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul în aplicația Delta Chat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código na aplicação Delta Chat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code in der App Delta Chat"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Delta Chat 应用扫码"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chatアプリで読み取ってください"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код у застосунку Delta Chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код в приложении Delta Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chat 앱에서 코드를 스캔하세요"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb l’app Delta Chat"
+          }
+        }
+      }
+    },
+    "Scan in the Delta Chat app to start a private chat." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea el código en la app Delta Chat para iniciar un chat privado."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eskaneatu kodea Delta Chat aplikazioan txat pribatu bat hasteko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código na aplicación Delta Chat para iniciar unha conversa privada."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanèja eth còdi ena aplicacion Delta Chat entà encetar ua convèrsa privada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne le code dans l’appli Delta Chat pour discuter en privé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona il codice nell’app Delta Chat per avviare una chat privata."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul în aplicația Delta Chat pentru a începe o conversație privată."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código na aplicação Delta Chat para iniciar uma conversa privada."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code in der App Delta Chat, um einen privaten Chat zu starten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用 Delta Chat 应用扫码，即可开始私聊。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chatアプリでコードを読み取ると、プライベートチャットを始められます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код у застосунку Delta Chat, щоб почати приватний чат."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код в приложении Delta Chat, чтобы начать личный чат."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chat 앱에서 코드를 스캔하면 비공개 채팅을 시작할 수 있어요."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb l’app Delta Chat per començar un xat privat."
+          }
+        }
+      }
+    },
+    "Scan with a phone camera or Digues to start a private chat." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea el código con la cámara del móvil o con Digues para iniciar un chat privado."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eskaneatu kodea telefonoaren kamerarekin edo Diguesekin txat pribatu bat hasteko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanea o código coa cámara do móbil ou con Digues para iniciar unha conversa privada."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escanèja eth còdi damb era camèra deth telefòn o damb Digues entà encetar ua convèrsa privada."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne le code avec l’appareil photo du téléphone ou avec Digues pour discuter en privé."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scansiona il codice con la fotocamera del telefono o con Digues per avviare una chat privata."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanează codul cu camera telefonului sau cu Digues pentru a începe o conversație privată."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lê o código com a câmara do telemóvel ou com o Digues para iniciar uma conversa privada."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scanne den Code mit der Handykamera oder mit Digues, um einen privaten Chat zu starten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用手机相机或 Digues 扫码，即可开始私聊。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スマートフォンのカメラかDiguesでコードを読み取ると、プライベートチャットを始められます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зіскануй код камерою телефона або в Digues, щоб почати приватний чат."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отсканируй код камерой телефона или в Digues, чтобы начать личный чат."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "휴대폰 카메라나 Digues로 코드를 스캔하면 비공개 채팅을 시작할 수 있어요."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escaneja’l amb la càmera d’un mòbil o amb l’app Digues per començar un xat privat."
+          }
+        }
+      }
+    },
+    "Show Delta Chat Code" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar el código de Delta Chat"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erakutsi Delta Chaten kodea"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amosar o código de Delta Chat"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar eth còdi de Delta Chat"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher le code Delta Chat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il codice di Delta Chat"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arată codul pentru Delta Chat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostrar o código do Delta Chat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code für Delta Chat anzeigen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 Delta Chat 二维码"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chat用のコードを表示"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показати код для Delta Chat"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Показать код для Delta Chat"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delta Chat용 코드 보기"
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra el codi de Delta Chat"
           }
         }
       }

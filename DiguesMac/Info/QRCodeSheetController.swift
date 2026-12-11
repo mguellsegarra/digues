@@ -38,6 +38,12 @@ final class QRCodeSheetController: NSViewController {
     /// The Touch ID or password prompt can open behind other windows.
     private let waitingLabel = NSTextField(labelWithString: String(localized: "Waiting for permission…"))
     private let footerLabel = NSTextField(wrappingLabelWithString: "")
+    /// The other code's footer, invisible, so switching codes never resizes the sheet.
+    private let footerTwin = NSTextField(wrappingLabelWithString: "")
+    private let footerBox = NSView()
+    /// Swaps the Digues link for core's own, which a Delta Chat app's scanner reads as an invite.
+    private let codeSwitch = NSButton()
+    private var showsDeltaChatCode = false
     private let copyButton = NSButton()
     private let saveButton = NSButton()
     private let scanButton = NSButton()
@@ -128,6 +134,29 @@ final class QRCodeSheetController: NSViewController {
         footerLabel.font = .systemFont(ofSize: 12)
         footerLabel.textColor = .secondaryLabelColor
         footerLabel.alignment = .center
+        footerTwin.font = footerLabel.font
+        footerTwin.alphaValue = 0
+        footerTwin.setAccessibilityElement(false)
+        for label in [footerLabel, footerTwin] {
+            label.translatesAutoresizingMaskIntoConstraints = false
+            footerBox.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.topAnchor.constraint(equalTo: footerBox.topAnchor),
+                label.leadingAnchor.constraint(equalTo: footerBox.leadingAnchor),
+                label.trailingAnchor.constraint(equalTo: footerBox.trailingAnchor),
+                label.bottomAnchor.constraint(lessThanOrEqualTo: footerBox.bottomAnchor),
+            ])
+        }
+        let hug = footerBox.heightAnchor.constraint(equalToConstant: 0)
+        hug.priority = .defaultLow
+        hug.isActive = true
+
+        codeSwitch.isBordered = false
+        codeSwitch.font = .systemFont(ofSize: 12)
+        codeSwitch.contentTintColor = .linkColor
+        codeSwitch.target = self
+        codeSwitch.action = #selector(switchCode)
+        if case .linkDevice = mode { codeSwitch.isHidden = true }
 
         copyButton.title = String(localized: "Copy Code")
         copyButton.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
@@ -169,7 +198,7 @@ final class QRCodeSheetController: NSViewController {
         actionRow.distribution = .fillEqually
         actionRow.spacing = 8
 
-        let stack = NSStackView(views: [titleLabel, qrCard, footerLabel, actionRow, scanButton, doneButton])
+        let stack = NSStackView(views: [titleLabel, qrCard, footerBox, codeSwitch, actionRow, scanButton, doneButton])
         stack.orientation = .vertical
         stack.alignment = .centerX
         stack.spacing = 14
@@ -182,7 +211,7 @@ final class QRCodeSheetController: NSViewController {
             stack.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -24),
             qrCard.widthAnchor.constraint(equalToConstant: 240),
             qrCard.heightAnchor.constraint(equalToConstant: 240),
-            footerLabel.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            footerBox.widthAnchor.constraint(equalTo: stack.widthAnchor),
             actionRow.widthAnchor.constraint(equalTo: stack.widthAnchor),
             scanButton.widthAnchor.constraint(equalTo: stack.widthAnchor),
             doneButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 88),
@@ -310,7 +339,7 @@ final class QRCodeSheetController: NSViewController {
             errorLabel.isHidden = true
         case .code(let code):
             spinner.stopAnimation(nil)
-            qrLayer.contents = QRImage.renderCGImage(code)
+            qrLayer.contents = QRImage.renderCGImage(shownCode(code))
             statusIcon.isHidden = true
             errorLabel.isHidden = true
         case .finished:
@@ -329,13 +358,31 @@ final class QRCodeSheetController: NSViewController {
         let hasCode = state.code != nil
         copyButton.isEnabled = hasCode
         saveButton.isEnabled = hasCode
-        footerLabel.stringValue = footerText
+        codeSwitch.isEnabled = hasCode
+        codeSwitch.title =
+            showsDeltaChatCode ? String(localized: "Show Digues Code") : String(localized: "Show Delta Chat Code")
+        footerLabel.stringValue = footerText(deltaChatCode: showsDeltaChatCode)
+        footerTwin.stringValue = footerText(deltaChatCode: !showsDeltaChatCode)
     }
 
-    private var footerText: String {
+    /// The link device code is never rewritten; invites show the Digues link unless the switch asks for core's.
+    private func shownCode(_ code: String) -> String {
+        if case .linkDevice = mode { return code }
+        return showsDeltaChatCode ? code : DeepLink.shareable(code)
+    }
+
+    @objc private func switchCode() {
+        showsDeltaChatCode.toggle()
+        applyState()
+    }
+
+    private func footerText(deltaChatCode: Bool) -> String {
         switch mode {
         case .profileInvite:
-            String(localized: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you.")
+            deltaChatCode
+                ? String(localized: "Scan in the Delta Chat app to start a private chat.")
+                : String(
+                    localized: "Scan with a phone camera or Digues to start a private chat.")
         case .chatInvite:
             String(localized: "Scan or share this code to invite people to join.")
         case .linkDevice:
@@ -364,7 +411,6 @@ final class QRCodeSheetController: NSViewController {
                 if NSPasteboard.general.changeCount == copy { NSPasteboard.general.clearContents() }
             }
         } else {
-            // The QR keeps core's host for every scanner; a copied invite opens Digues.
             SystemActions.copy(DeepLink.shareable(code))
         }
         copyButton.title = String(localized: "Copied")
@@ -377,7 +423,7 @@ final class QRCodeSheetController: NSViewController {
     }
 
     @objc private func saveQRImage() {
-        guard let code = state.code, let window = view.window else { return }
+        guard let code = state.code.map(shownCode), let window = view.window else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.png]
         panel.nameFieldStringValue = "digues-qr.png"
