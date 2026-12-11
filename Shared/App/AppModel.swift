@@ -690,6 +690,14 @@ final class AppModel {
             if let group = try? await client.request("create_group_chat_unencrypted", [accountId, "Design Team"], as: Int.self) {
                 if let alice { _ = try? await client.request("add_contact_to_chat", [accountId, group, alice], as: Int?.self) }
                 if let bob { _ = try? await client.request("add_contact_to_chat", [accountId, group, bob], as: Int?.self) }
+                _ = try? await client.request(
+                    "misc_send_text_message", [accountId, group, "See you at the review"], as: Int.self)
+            }
+            // DC_CONTACT_ID_SELF: a pinned Saved Messages row with a note.
+            if let saved = try? await client.request("create_chat_by_contact_id", [accountId, 1], as: Int.self) {
+                _ = try? await client.request(
+                    "misc_send_text_message", [accountId, saved, "Groceries for Saturday"], as: Int.self)
+                _ = try? await client.request("set_chat_visibility", [accountId, saved, "Pinned"], as: Int?.self)
             }
             _ = try? await client.request("create_broadcast", [accountId, "Release Notes"], as: Int.self)
         }

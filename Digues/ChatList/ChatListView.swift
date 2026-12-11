@@ -186,11 +186,15 @@ struct ChatListView: View {
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
     /// safe area without animation and the rows jump. The items draw their own glass so they leave without an empty
     /// capsule fading behind.
+    /// The bar's items sit 2pt lower than the system puts them, as in the reference.
+    private static let barDrop: CGFloat = 2
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             title
                 .foregroundStyle(theme.chrome.navBarPrimaryText)
                 .accessibilityAddTraits(.isHeader)
+                .offset(y: Self.barDrop)
                 .opacity(searchActive ? 0 : 1)
                 .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
                 .accessibilityHidden(searchActive)
@@ -199,11 +203,14 @@ struct ChatListView: View {
             ToolbarItem(placement: .topBarLeading) {
                 let profiles = model.profiles.profiles
                 // Profiles load before the first screen, so this never flips after it appears.
-                if profiles.count > 1, !isEditing {
-                    profileButton(profiles)
-                } else {
-                    editButton
+                Group {
+                    if profiles.count > 1, !isEditing {
+                        profileButton(profiles)
+                    } else {
+                        editButton
+                    }
                 }
+                .offset(y: Self.barDrop)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -212,16 +219,14 @@ struct ChatListView: View {
                 Button {
                     showsNewMessage = true
                 } label: {
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 15, weight: .regular))
+                    Image("ChatListCompose")
                         .foregroundStyle(.white)
-                        // Centres the square, not the symbol's box: the pencil tip sticks out to the top right.
-                        .offset(y: -2)
                         .frame(width: 44, height: 44)
                         .diguesGlassCircle(.tinted(theme.accent), interactive: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("New Message")
+                .offset(y: Self.barDrop)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -231,16 +236,13 @@ struct ChatListView: View {
         Button {
             setEditing(!isEditing)
         } label: {
-            StableTitle(
-                isEditing ? String(localized: "Done") : String(localized: "Edit"),
-                among: [String(localized: "Edit"), String(localized: "Done")]
-            )
-            .font(.system(size: 17, weight: .medium))
-            .foregroundStyle(theme.chrome.navBarPrimaryText)
-            .fixedSize()
-            .padding(.horizontal, 15)
-            .frame(height: 44)
-            .diguesGlassPill(.panel, interactive: true)
+            Group { if isEditing { Text("Done") } else { Text("Edit") } }
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                .fixedSize()
+                .padding(.horizontal, 12.5)
+                .frame(height: 44)
+                .diguesGlassPill(.panel, interactive: true)
         }
         .buttonStyle(.plain)
         .disabled(store.rows.isEmpty && !isEditing)
@@ -416,7 +418,7 @@ struct ChatListContent: View {
         @Bindable var search = search
         let layout = SearchPillScroll.layout(offset: active.wrappedValue ? 0 : scrollOffset)
         return SearchPill(
-            query: $search.query, isActive: active, visibleHeight: layout.height,
+            query: $search.query, isActive: active, visibleHeight: active.wrappedValue ? SearchPill.fieldHeight : layout.height,
             isEnabled: editMode?.wrappedValue.isEditing != true
         )
         .offset(y: active.wrappedValue ? activeTop : layout.top)
@@ -495,12 +497,14 @@ struct ChatListContent: View {
         return String(localized: "Delete \(pendingDelete.count) chats?")
     }
 
-    /// Full-width separators go under the Archived Chats row, the last pinned chat and the last row.
-    static func fullWidthSeparator(rows: [ChatListStore.Row], index: Int) -> Bool {
+    /// Full-width separators go under a hidden Archived Chats row, the last pinned row (a shown archive counts as
+    /// pinned) and the last row.
+    static func fullWidthSeparator(rows: [ChatListStore.Row], index: Int, archiveHidden: Bool) -> Bool {
         guard index + 1 < rows.count else { return true }
+        let nextIsPinned = rows[index + 1].chat?.isPinned == true
         switch rows[index] {
-        case .archive: return true
-        case .chat(let item): return item.isPinned && rows[index + 1].chat?.isPinned != true
+        case .archive: return archiveHidden || !nextIsPinned
+        case .chat(let item): return item.isPinned && !nextIsPinned
         }
     }
 
@@ -789,6 +793,11 @@ struct ChatPreviewCard: View {
     private var chat: String { AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId) }
 }
 
+extension ChatListItem {
+    /// Saved Messages keeps one title across the list and search, whatever the core calls it.
+    var displayName: String { isSelfTalk ? String(localized: "Saved Messages") : name }
+}
+
 struct ChatListRow: View {
     let item: ChatListItem
     var selfName: String? = nil
@@ -798,8 +807,8 @@ struct ChatListRow: View {
         ChatListRowLayout(
             avatar: { ChatListAvatar(item: item) },
             title: {
-                HStack(spacing: 4) {
-                    Text(item.name)
+                HStack(spacing: 3) {
+                    Text(item.displayName)
                         .font(DiguesTypography.chatListTitle)
                         .foregroundStyle(theme.chatList.titleText)
                         .lineLimit(1)
@@ -812,15 +821,21 @@ struct ChatListRow: View {
                             .background(theme.accent.opacity(0.12), in: .capsule)
                     }
                     if item.isMuted {
-                        Image(systemName: "speaker.slash.fill")
-                            .font(.system(size: 12))
+                        // A 24pt canvas centred on the title line; the zero-height frame keeps it from moving the date.
+                        Image(decorative: "ChatListMuted")
+                            .resizable()
+                            .frame(width: 24, height: 24)
+                            .frame(width: 24, height: 0)
+                            .offset(y: 1)
+                            .padding(.leading, -5)
                             .foregroundStyle(theme.chatList.mutedIcon)
                     }
                 }
             },
             accessory: {
-                HStack(spacing: 4) {
-                    if let status = MessageDeliveryStatus(coreState: item.summaryStatus) {
+                HStack(spacing: 0) {
+                    // Saved Messages never shows receipts, only the sending clock.
+                    if let status = MessageDeliveryStatus(coreState: item.summaryStatus), !item.isSelfTalk || status == .sending {
                         CheckmarksView(status: status, context: .chatList)
                     }
                     if let date = item.lastUpdatedDate {
@@ -835,9 +850,7 @@ struct ChatListRow: View {
                     UnreadBadgeView(count: item.freshMessageCounter, isMuted: item.isMuted)
                         .transition(.scale.combined(with: .opacity))
                 } else if item.isPinned {
-                    Image(systemName: "pin.fill")
-                        .font(.system(size: 13))
-                        .rotationEffect(.degrees(45))
+                    Image(decorative: "ChatListPinned").resizable().frame(width: 20, height: 20)
                         .foregroundStyle(theme.chatList.pinnedIcon)
                 }
             }
@@ -847,25 +860,31 @@ struct ChatListRow: View {
 
     private var previewText: String { MessageMarkup.summaryPreview(item.summaryText2) }
 
-    private var preview: some View {
+    @ViewBuilder private var preview: some View {
         // Core puts its translated "Draft" (or the group sender) in summaryText1, so the state tells a draft apart.
         let isDraft = item.summaryStatus == 19  // DC_STATE_OUT_DRAFT
-        let prefix = item.summaryText1.isEmpty ? "" : item.summaryText1 + ": "
-        let prefixColor = isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText
         // Core's prefix is "Me" for our own messages and empty for the peer's in a 1:1 chat.
         let isOutgoing = (20...28).contains(item.summaryStatus)  // DC_STATE_OUT_*
         let name = isOutgoing ? selfName ?? item.summaryText1 : item.summaryText1.isEmpty ? item.name : item.summaryText1
         let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: name)
-        let label =
-            action.map { Text($0).italic().foregroundStyle(theme.chatList.previewText) }
-            ?? Text(
-                "\(Text(prefix).foregroundStyle(prefixColor))\(Text(previewText).foregroundStyle(theme.chatList.previewText))"
-            )
-        return
-            label
+        // A draft, or a group's sender, gets a line of its own above a one-line message; a 1:1 chat shows the text bare.
+        let header =
+            action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group" || item.chatType == "Mailinglist")
+        if let action {
+            Text(action).italic().foregroundStyle(theme.chatList.previewText)
+                .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(2)
+        } else if header {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.summaryText1)
+                    .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
+                Text(previewText).foregroundStyle(theme.chatList.previewText)
+            }
             .font(DiguesTypography.chatListPreview)
-            .lineSpacing(2)
-            .lineLimit(2)
+            .lineLimit(1)
+        } else {
+            Text(previewText).foregroundStyle(theme.chatList.previewText)
+                .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(2)
+        }
     }
 }
 
@@ -908,7 +927,7 @@ struct StableTitle: View {
 struct ArchivedChatsRow: View {
     let unread: Int
     let names: [String]
-    /// A hidden archive (shown by pulling down) gets the grey avatar; a pinned one the accent.
+    /// A hidden archive (shown by pulling down) gets the grey avatar; a pinned one the blue.
     var isHidden = false
     @Environment(\.diguesTheme) private var theme
 
@@ -935,7 +954,7 @@ struct ArchivedChatsRow: View {
     }
 }
 
-/// ChatListItem geometry: 76pt row, 60pt avatar at 16pt, text column at 84pt, 8pt top inset, 16pt trailing.
+/// ChatListItem geometry: 76pt row, 60pt avatar at 16pt, text column at 86pt, 8pt top inset, 16pt trailing.
 struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: View, Badge: View>: View {
     @ViewBuilder let avatar: Avatar
     @ViewBuilder let title: Title
@@ -951,11 +970,12 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
             avatar
                 .frame(width: M.avatarSize, height: M.avatarSize)
                 .padding(.leading, M.avatarLeadingInset)
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 1 + 1.0 / 3) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     title
                     Spacer(minLength: 4)
-                    accessory
+                    // The date sits a third of a point above the title's baseline.
+                    accessory.alignmentGuide(.firstTextBaseline) { $0[.firstTextBaseline] + 1.0 / 3 }
                 }
                 HStack(alignment: .bottom, spacing: M.trailingFirstBadgeGap) {
                     // Two preview lines always, so the pin and the counter sit in the same slot on one-line rows.
@@ -964,11 +984,12 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
                         preview
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
-                    badge.padding(.bottom, 2)
+                    // The badge and the pin end 17pt above the bottom of a 76pt row.
+                    badge.padding(.bottom, 7 + 2.0 / 3)
                 }
             }
             .padding(.trailing, M.trailingInset)
-            .padding(.top, M.topContentInset - 1)
+            .padding(.top, M.topContentInset)
             // Larger text sizes grow the row past 76pt; the default size never reaches the bottom inset.
             .padding(.bottom, M.topContentInset)
             .frame(minHeight: M.rowHeight, alignment: .top)

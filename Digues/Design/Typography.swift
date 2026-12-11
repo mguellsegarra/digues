@@ -195,8 +195,8 @@ public enum DiguesTypography {
     public static let composerTimer: Font = .system(size: 15, weight: .regular, design: .monospaced)
 
     public static func avatarInitials(diameter: CGFloat) -> Font {
-        // Chat avatars beside group bubbles use a larger fixed size than the 0.4 ratio gives.
-        let size = diameter == DiguesMetrics.Bubble.groupAvatarSize ? 16 : max(8, (diameter * 0.40).rounded())
+        // 26pt on a 60pt avatar. Chat avatars beside group bubbles use a larger fixed size than the ratio gives.
+        let size = diameter == DiguesMetrics.Bubble.groupAvatarSize ? 16 : max(8, (diameter * 26 / 60).rounded(.down))
         return .system(size: size, weight: .bold, design: .rounded)
     }
 }

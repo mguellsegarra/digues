@@ -15,14 +15,14 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> TabNavigationController {
         let people = tab(
-            String(localized: "Contacts"), image: "person.crop.circle.fill",
+            String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
         let messages = tab(
-            String(localized: "Chats"), image: "message.fill", router: chatRouter,
+            String(localized: "Chats"), image: "TabChats", router: chatRouter,
             root: ChatListView(session: session, store: chats, contacts: contacts))
         let settings = tab(
-            String(localized: "Settings"), image: "gear", router: TabRouter(model: model, appearance: appearance),
+            String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(client: session.client, accountId: chats.accountId, events: session.events, profile: $profile))
         let tabs = TabNavigationController(contacts: people, chats: messages, settings: settings)
         model.screens.tabs = tabs
@@ -39,7 +39,7 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     private func tab(_ title: String, image: String, router: TabRouter, root: some View) -> UINavigationController {
         let navigation = UINavigationController(rootViewController: router.host(root))
-        navigation.tabBarItem = UITabBarItem(title: title, image: UIImage(systemName: image), selectedImage: nil)
+        navigation.tabBarItem = UITabBarItem(title: title, image: UIImage(named: image), selectedImage: nil)
         return navigation
     }
 }

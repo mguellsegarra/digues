@@ -78,10 +78,22 @@ public struct AvatarView: View {
                     endPoint: .bottom
                 )
 
-                if let symbolName {
+                if case .savedMessages = style {
+                    // The icon's 30pt canvas is drawn for a 60pt avatar.
+                    Image(decorative: "AvatarSavedMessages")
+                        .resizable()
+                        .frame(width: size / 2, height: size / 2)
+                        .foregroundStyle(.white)
+                } else if case .archived = style {
+                    // A 26x25pt glyph drawn for a 60pt avatar.
+                    Image(decorative: "AvatarArchive")
+                        .resizable()
+                        .frame(width: size * 26 / 60, height: size * 25 / 60)
+                        .foregroundStyle(symbolColor)
+                } else if let symbolName {
                     Image(systemName: symbolName)
                         .font(.system(size: (size * 0.45).rounded(), weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(symbolColor)
                 } else {
                     let letters = DiguesAvatarPalette.initials(for: name)
                     if !letters.isEmpty {
@@ -118,13 +130,15 @@ public struct AvatarView: View {
         switch style {
         case .peer(let id):
             DiguesAvatarPalette.gradient(for: id, coreColor: coreColor)
-        case .deviceMessages, .savedMessages:
+        case .deviceMessages:
             accentGradient
+        case .savedMessages:
+            DiguesAvatarPalette.blueGradient
         case .contactRequests:
             DiguesAvatarPalette.contactRequestsGradient
         case .archived(let isActive):
             if isActive {
-                accentGradient
+                DiguesAvatarPalette.blueGradient
             } else if theme.isDark {
                 DiguesAvatarPalette.archivedInactiveDarkGradient
             } else {
@@ -143,18 +157,20 @@ public struct AvatarView: View {
         return (theme.accent.mix(with: .white, by: 0.2), theme.accent)
     }
 
+    /// A hidden archive in the dark theme is a flat grey disc with a black box.
+    private var symbolColor: Color {
+        if case .archived(false) = style, theme.isDark { return .black }
+        return .white
+    }
+
     private var symbolName: String? {
         switch style {
-        case .peer, .initials:
+        case .peer, .initials, .savedMessages, .archived:
             nil
         case .deviceMessages:
             "iphone"
-        case .savedMessages:
-            "bookmark.fill"
         case .contactRequests:
             "person.crop.circle.badge.questionmark"
-        case .archived:
-            "archivebox.fill"
         case .deletedAccount:
             "person.fill"
         case .symbol(let name, _, _):

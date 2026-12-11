@@ -3,6 +3,8 @@ import SwiftUI
 // MARK: - Palette & Initials
 
 public enum DiguesAvatarPalette {
+    /// Saved Messages and a shown archive.
+    public static var blueGradient: (top: Color, bottom: Color) { peerGradients[5] }
     /// 7 deterministic peer avatar gradients (top lighter -> bottom saturated).
     public static let peerGradients: [(top: Color, bottom: Color)] = [
         (Color(hex: 0xFF885E), Color(hex: 0xFF516A)),  // 0 Red
@@ -36,7 +38,7 @@ public enum DiguesAvatarPalette {
 
     public static let archivedInactiveDarkGradient: (top: Color, bottom: Color) = (
         Color(hex: 0x666666),
-        Color(hex: 0x525252)
+        Color(hex: 0x666666)
     )
 
     /// Deterministic gradient pair for `abs(id) % 7` (safe for `Int.min`).

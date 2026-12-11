@@ -62,7 +62,7 @@ struct ChatListSearchResults: View {
                             } label: {
                                 VStack(spacing: 4) {
                                     ChatListAvatar(item: item, size: 60).accessibilityHidden(true)
-                                    Text(item.name)
+                                    Text(item.displayName)
                                         .font(DiguesTypography.searchSuggestionName)
                                         .lineLimit(1)
                                 }
@@ -201,7 +201,7 @@ struct ChatListSearchResults: View {
             open(.search(item, messageId: nil))
         } label: {
             peerRow(
-                name: item.name, subtitle: subtitle, unread: item.freshMessageCounter, isMuted: item.isMuted,
+                name: item.displayName, subtitle: subtitle, unread: item.freshMessageCounter, isMuted: item.isMuted,
                 reserveSubtitle: reserveSubtitle, showsSeparator: showsSeparator
             ) { ChatListAvatar(item: item, size: 40) }
         }
@@ -246,10 +246,11 @@ struct ChatListSearchResults: View {
         return ChatListRowLayout(
             avatar: { ChatListAvatar(item: hit.chat).accessibilityHidden(true) },
             title: {
-                Text(hit.chat.name).font(DiguesTypography.chatListTitle).foregroundStyle(theme.chatList.titleText).lineLimit(1)
+                Text(hit.chat.displayName).font(DiguesTypography.chatListTitle).foregroundStyle(theme.chatList.titleText)
+                    .lineLimit(1)
             },
             accessory: {
-                HStack(spacing: 3) {
+                HStack(spacing: 0) {
                     if message.isOutgoing, let status = MessageDeliveryStatus(coreState: message.state) {
                         CheckmarksView(status: status, context: .chatList)
                     }

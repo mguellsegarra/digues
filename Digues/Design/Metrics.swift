@@ -32,12 +32,9 @@ extension DiguesMetrics {
         public static let topContentInset: CGFloat = 8
         public static let avatarSize: CGFloat = 60
         public static let avatarLeadingInset: CGFloat = 16
-        public static let avatarTextGap: CGFloat = 8
-        public static let textLeadingInset: CGFloat = 84
         public static let trailingInset: CGFloat = 16
         public static let separatorLeadingInset: CGFloat = 86
         public static let separatorTrailingInset: CGFloat = 16
-        public static let previewLineSpacing: CGFloat = 0.2
         public static let unreadBadgeHeight: CGFloat = 20
         public static let unreadBadgeHorizontalPadding: CGFloat = 5
         public static let trailingFirstBadgeGap: CGFloat = 5

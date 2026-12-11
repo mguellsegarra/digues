@@ -33,7 +33,8 @@ public struct UnreadBadgeView: View {
                 if count > 0 {
                     Text(formattedCount)
                         .font(labelFont)
-                        .foregroundStyle(theme.chatList.unreadBadgeText)
+                        // Dark themes cut the muted badge's digits out in the list background.
+                        .foregroundStyle(isMuted && theme.isDark ? theme.chatList.background : theme.chatList.unreadBadgeText)
                         .contentTransition(.numericText(value: Double(count)))
                         .padding(.horizontal, horizontalPadding)
                         .frame(

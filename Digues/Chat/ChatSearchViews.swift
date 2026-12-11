@@ -87,7 +87,7 @@ struct ChatSearchResults: View {
                     .foregroundStyle(theme.chatList.titleText)
             },
             accessory: {
-                HStack(spacing: 4) {
+                HStack(spacing: 0) {
                     if message.isOutgoing, let status = MessageDeliveryStatus(coreState: message.state) {
                         CheckmarksView(status: status, context: .chatList)
                     }

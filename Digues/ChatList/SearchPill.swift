@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Glass search field: a 44pt pill with 16pt side margins, 3pt under the bar and 8pt above the first row. Idle, the magnifier and placeholder sit
+/// Glass search field: a 44pt pill with 16pt side margins (40pt idle in the chat list, 2pt under the bar and 3pt above
+/// the first row). Idle, the magnifier and placeholder sit
 /// centred; activating slides them to the leading edge and slides in a round close button from the trailing edge.
-/// `visibleHeight` (0...44) squeezes the pill as the list scrolls under the bar: the text fades out below 77% of the
+/// `visibleHeight` (0...idle height) squeezes the pill as the list scrolls under the bar: the text fades out below 77% of the
 /// height and the glass below 30%.
 struct SearchPill: View {
     @Binding var query: String
@@ -21,14 +22,15 @@ struct SearchPill: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     nonisolated static let fieldHeight: CGFloat = 44
-    nonisolated static let topInset: CGFloat = 3
+    nonisolated static let idleHeight: CGFloat = 40
+    nonisolated static let topInset: CGFloat = 2
     static var activeTopInset: CGFloat { (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) >= 59 ? 0 : 8 }
-    nonisolated static let bandHeight: CGFloat = topInset + fieldHeight + 8
+    nonisolated static let bandHeight: CGFloat = topInset + idleHeight + 3
     static let sideInset: CGFloat = 16
     private static let iconWidth: CGFloat = 20
 
     var body: some View {
-        let progress = min(max(visibleHeight / Self.fieldHeight, 0), 1)
+        let progress = min(max(visibleHeight / (isActive ? Self.fieldHeight : Self.idleHeight), 0), 1)
         let innerAlpha = max(0, progress - 0.77) / 0.23
         let outerAlpha = min(0.3, progress) / 0.3
         HStack(spacing: 8) {
@@ -155,8 +157,8 @@ struct SearchPill: View {
 enum SearchPillScroll {
     static func layout(offset: CGFloat) -> (top: CGFloat, height: CGFloat) {
         let top = max(SearchPill.topInset - offset, 0)
-        let bottom = SearchPill.topInset + SearchPill.fieldHeight - offset
-        return (top, min(max(bottom - top, 0), SearchPill.fieldHeight))
+        let bottom = SearchPill.topInset + SearchPill.idleHeight - offset
+        return (top, min(max(bottom - top, 0), SearchPill.idleHeight))
     }
 
     /// A scroll that stops with the band half shown settles fully open or fully closed.

@@ -41,36 +41,17 @@ public struct CheckmarksView: View {
                     animate: !reduceMotion
                 )
                 // Clock centre 8.5pt past the date: 3pt item spacing + half the 13pt slot - 1.
-                .padding(.leading, -1)
-            case .sent where context != .chatList, .delivered where context != .chatList, .read where context != .chatList:
+                .padding(.leading, isList ? 0 : -1)
+            case .sent where isList, .delivered where isList, .read where isList:
+                ListChecksShape(isRead: status == .read)
+                    .stroke(resolvedTint, style: StrokeStyle(lineWidth: 4.0 / 3, lineCap: .round, lineJoin: .round))
+            case .sent, .delivered, .read:
                 // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
                 // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
                 DoubleChecksShape(isRead: status == .read)
                     .stroke(resolvedTint, style: StrokeStyle(lineWidth: 0.99 * size / 11, lineCap: .round, lineJoin: .round))
                     .frame(width: checkWidth, height: size * 9 / 11)
                     .padding(.leading, checkLeadingInset)
-            case .sent, .delivered:
-                SingleCheckmarkShape()
-                    .stroke(
-                        resolvedTint,
-                        style: StrokeStyle(
-                            lineWidth: strokeWidth,
-                            lineCap: .round,
-                            lineJoin: .round
-                        )
-                    )
-                    .frame(width: size * 1.15, height: size)
-            case .read:
-                DoubleCheckmarkShape(overlapRatio: 6.0 / 11.0)
-                    .stroke(
-                        resolvedTint,
-                        style: StrokeStyle(
-                            lineWidth: strokeWidth,
-                            lineCap: .round,
-                            lineJoin: .round
-                        )
-                    )
-                    .frame(width: size * 1.68, height: size)
             case .failed:
                 FailedIndicatorView(
                     color: theme.bubbles.failedIndicator,
@@ -78,14 +59,11 @@ public struct CheckmarksView: View {
                 )
             }
         }
-        .frame(width: isList ? nil : receiptWidth, height: isList ? nil : failedDiameter, alignment: .leading)
+        // The list gives every status a 24pt slot before the date, so a check ends 4pt short of it.
+        .frame(width: isList ? 24 : receiptWidth, height: isList ? 17 : failedDiameter, alignment: isList ? .center : .leading)
         .animation(.easeInOut(duration: DiguesMotion.checkmarkCrossfadeDuration), value: status)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
-    }
-
-    private var strokeWidth: CGFloat {
-        max(1.15, size * 0.125)
     }
 
     private var resolvedTint: Color {
@@ -106,13 +84,38 @@ public struct CheckmarksView: View {
         case .bubble:
             return theme.bubbles.outgoingSecondaryText
         case .chatList:
-            return theme.chatList.timestampText
+            // The dark themes draw the clock as bright as the title, the light ones as grey as the date.
+            return theme.isDark ? theme.chatList.titleText : theme.chatList.timestampText
         case .mediaOverlay:
             return theme.bubbles.mediaOverlayPillText
         }
     }
 
     private var accessibilityLabel: String { status.label }
+}
+
+/// Chat list checks in a 24pt box centred on the date line: a 3.5pt and a 7.5x8pt arm; read adds a second long arm
+/// 4pt to the right.
+private struct ListChecksShape: Shape {
+    let isRead: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let y = rect.midY - 12.83
+        func p(_ px: CGFloat, _ py: CGFloat) -> CGPoint { CGPoint(x: rect.minX + px, y: y + py) }
+        var path = Path()
+        if isRead {
+            path.move(to: p(5, 13))
+            path.addLine(to: p(8.5, 16.5))
+            path.addLine(to: p(15.7, 8.46))
+            path.move(to: p(12.5, 16.5))
+            path.addLine(to: p(19.7, 8.46))
+        } else {
+            path.move(to: p(9, 13))
+            path.addLine(to: p(12.5, 16.5))
+            path.addLine(to: p(19.7, 8.46))
+        }
+        return path
+    }
 }
 
 private struct SendingClockView: View {

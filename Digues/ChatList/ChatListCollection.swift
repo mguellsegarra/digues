@@ -114,6 +114,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                 if case .row(let id) = item { id } else { nil }
             }
             rows = order.compactMap { rowsById[$0] }
+            // The last pinned row, and so its full-width separator, may have moved.
+            for cell in collectionView.visibleCells { cell.setNeedsUpdateConfiguration() }
             actions.reorderPinned(rows.compactMap { $0.chat?.isPinned == true ? $0.chat?.id : nil })
         }
     }
@@ -135,7 +137,21 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         let fill = UIColor(pinned ? theme.chatList.pinnedBackground : theme.chatList.background)
         // A swiped row lifts off the band in the highlight shade.
         let swiped = UIColor(pinned ? theme.chatList.pinnedHighlightedBackground : theme.chatList.highlightedBackground)
-        cell.configurationUpdateHandler = { cell, state in
+        let separatorColor = UIColor(theme.list.separator)
+        cell.configurationUpdateHandler = { [weak self] cell, state in
+            let line = Hairline.installed(in: cell)
+            let fullWidth =
+                self.flatMap { list in
+                    list.rows.firstIndex { $0.id == row.id }.map {
+                        ChatListContent.fullWidthSeparator(rows: list.rows, index: $0, archiveHidden: list.archiveHidden)
+                    }
+                } ?? false
+            line.update(
+                color: separatorColor, scale: cell.window?.traitCollection.displayScale ?? UITraitCollection.current.displayScale,
+                leading: fullWidth ? 0 : DiguesMetrics.ChatList.separatorLeadingInset,
+                trailing: fullWidth ? 0 : DiguesMetrics.ChatList.separatorTrailingInset)
+            // A pressed, selected or swiped row covers its separator.
+            line.isHidden = state.isHighlighted || state.isSwiped || (state.isSelected && !state.isEditing)
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
             if state.isSwiped {
                 background.backgroundColor = swiped
@@ -175,6 +191,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         let animate = hasApplied && removedAbove == 0 && view.window != nil
         let offset = collectionView.contentOffset.y
         dataSource.apply(snapshot, animatingDifferences: animate)
+        // Which separator runs full width depends on the neighbours, so rows that didn't change may need it too.
+        for cell in collectionView.visibleCells { cell.setNeedsUpdateConfiguration() }
         if removedAbove > 0 || collectionView.isTracking {
             // Under the finger, sizing an inserted row from its estimate nudges the offset; the pull must not move.
             collectionView.layoutIfNeeded()
@@ -203,8 +221,12 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             return
         }
         pinnedBand.backgroundColor = UIColor(theme.chatList.pinnedBackground)
+        // Pinned chats at the top also fill everything above them: the search band, the bars and a pull-down.
+        let minY =
+            rows.first.map(looksPinned) == true
+            ? min(0, top - collectionView.contentOffset.y) : top - collectionView.contentOffset.y
         pinnedBand.frame = CGRect(
-            x: 0, y: top - collectionView.contentOffset.y, width: collectionView.bounds.width, height: bottom - top)
+            x: 0, y: minY, width: collectionView.bounds.width, height: bottom - collectionView.contentOffset.y - minY)
     }
 
     /// Like a long list, a short one can scroll the search band and a revealed hidden archive out of sight.
@@ -257,18 +279,11 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
 
     // MARK: Separators and swipes
 
+    /// The rows draw their own one-pixel `Hairline`: the system separator is a full point.
     private func separator(at indexPath: IndexPath, _ separator: UIListSeparatorConfiguration) -> UIListSeparatorConfiguration {
         var separator = separator
-        separator.color = UIColor(theme.list.separator)
         separator.topSeparatorVisibility = .hidden
-        guard let id = rowId(indexPath), let index = rows.firstIndex(where: { $0.id == id }) else {
-            separator.bottomSeparatorVisibility = .hidden
-            return separator
-        }
-        let fullWidth = ChatListContent.fullWidthSeparator(rows: rows, index: index)
-        separator.bottomSeparatorInsets = NSDirectionalEdgeInsets(
-            top: 0, leading: fullWidth ? 0 : DiguesMetrics.ChatList.separatorLeadingInset, bottom: 0,
-            trailing: fullWidth ? 0 : DiguesMetrics.ChatList.separatorTrailingInset)
+        separator.bottomSeparatorVisibility = .hidden
         return separator
     }
 
@@ -287,6 +302,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     // MARK: Selection and menus
+
+    func collectionView(
+        _ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath
+    ) {
+        // A prepared cell may have missed the post-apply refresh of its full-width separator.
+        cell.setNeedsUpdateConfiguration()
+    }
 
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         guard let row = row(at: indexPath) else { return false }
@@ -378,5 +400,40 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         guard showsSearchBand, let reveal = SearchPillScroll.snapTarget(offset: targetContentOffset.pointee.y + inset)
         else { return }
         targetContentOffset.pointee.y = (reveal ? 0 : SearchPill.bandHeight) - inset
+    }
+}
+
+/// A one-pixel separator at the bottom of a row. A full-width one runs from the cell's edge; an inset one starts at the
+/// text column of the content view, so it follows the edit-mode indent, and ends 16pt before the cell's edge.
+private final class Hairline: UIView {
+    private var fromCell: NSLayoutConstraint?
+    private var fromContent: NSLayoutConstraint?
+    private var trailing: NSLayoutConstraint?
+    private var height: NSLayoutConstraint?
+
+    static func installed(in cell: UICollectionViewCell) -> Hairline {
+        if let line = cell.subviews.lazy.compactMap({ $0 as? Hairline }).first { return line }
+        let line = Hairline()
+        line.translatesAutoresizingMaskIntoConstraints = false
+        line.isUserInteractionEnabled = false
+        cell.addSubview(line)
+        line.fromCell = line.leadingAnchor.constraint(equalTo: cell.leadingAnchor)
+        line.fromContent = line.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor)
+        line.trailing = cell.trailingAnchor.constraint(equalTo: line.trailingAnchor)
+        line.height = line.heightAnchor.constraint(equalToConstant: 1)
+        NSLayoutConstraint.activate(
+            [
+                line.fromCell, line.trailing, line.height, line.bottomAnchor.constraint(equalTo: cell.bottomAnchor),
+            ].compactMap { $0 })
+        return line
+    }
+
+    func update(color: UIColor, scale: CGFloat, leading: CGFloat, trailing: CGFloat) {
+        backgroundColor = color
+        fromCell?.isActive = leading == 0
+        fromContent?.constant = leading
+        fromContent?.isActive = leading != 0
+        self.trailing?.constant = trailing
+        height?.constant = 1 / max(scale, 1)
     }
 }

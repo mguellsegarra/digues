@@ -15,14 +15,15 @@ struct ChatListTests {
         return .chat(try JSONDecoder().decode(ChatListItem.self, from: Data(json.utf8)))
     }
 
-    @Test func fullWidthSeparators() throws {
+    @Test(arguments: [(true, [true, false, true, false, true]), (false, [false, false, true, false, true])])
+    func fullWidthSeparators(archiveHidden: Bool, expected: [Bool]) throws {
         let rows: [ChatListStore.Row] = [
             .archive(unread: 0, names: []), try chat(1, pinned: true),
             try chat(2, pinned: true), try chat(3, pinned: false), try chat(4, pinned: false),
         ]
-        let full = rows.indices.map { ChatListContent.fullWidthSeparator(rows: rows, index: $0) }
-        // Archive row, last pinned chat and the last row; inset everywhere else.
-        #expect(full == [true, false, true, false, true])
+        let full = rows.indices.map { ChatListContent.fullWidthSeparator(rows: rows, index: $0, archiveHidden: archiveHidden) }
+        // A hidden archive, the last pinned row and the last row run full width; a shown archive joins the pinned rows.
+        #expect(full == expected)
     }
 
     @Test(
