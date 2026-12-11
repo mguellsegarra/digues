@@ -23,26 +23,6 @@ struct PendingChat: Equatable {
     var messageId: Int? = nil
 }
 
-/// What `check_qr` returns; only the fields the prompts show. Field names are snake_case on the wire.
-struct QRScan: Decodable, Sendable {
-    let kind: String
-    let contactId: Int?
-    let grpname: String?
-    let name: String?
-    let domain: String?
-    let address: String?
-    let url: String?
-    let text: String?
-    let draft: String?
-    let host: String?
-    let port: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case kind, grpname, name, domain, address, url, text, draft, host, port
-        case contactId = "contact_id"
-    }
-}
-
 extension AppModel {
     /// Handles links Digues owns (invites, relay codes, fingerprints, mailto, `digues://chat`).
     /// Returns false for any other URL, and for malformed ones, so the caller can hand it to the system.
@@ -59,24 +39,23 @@ extension AppModel {
     /// Text from the scanner or clipboard, checked by core like a link.
     func handleScanned(_ text: String) {
         guard text.utf8.count <= DeepLink.maxQRLength else {
-            linkPrompt = LinkPrompt(
-                title: String(localized: "Unsupported QR Code"),
-                message: String(localized: "Digues can\u{2019}t use this QR code."))
+            linkPrompt = Self.unsupportedLink
             return
         }
-        handle(.qr(text))
+        // Our own invite links reach core on its host; any other text goes to core as it is.
+        if let url = URL(string: text), case .qr(let qr)? = DeepLink(url) { handle(.qr(qr)) } else { handle(.qr(text)) }
     }
 
     func handle(_ link: DeepLink) {
         switch phase {
-        case .starting:
-            queuedLink = link  // start() hands it back once the profile is known
-        case .onboarding, .failed:
+        case .starting, .onboarding:
+            queuedLink = link  // handed back once a profile is on screen
+        case .failed:
             linkPrompt = LinkPrompt(
                 title: String(localized: "Set Up Digues First"),
                 message: String(localized: "Create or add a profile, then open the link again."))
         case .ready(let accountId):
-            Task {
+            linkTask = Task {
                 switch link {
                 case .qr(let text): await handleQR(text, accountId: accountId)
                 case .chat(let account, let chat): _ = await openChat(accountId: account, chatId: chat)
@@ -141,7 +120,7 @@ extension AppModel {
         } catch {
             guard phase == .ready(accountId: accountId) else { return }
             DiguesHaptics.error()
-            linkPrompt = LinkPrompt(title: String(localized: "Invalid QR Code"), message: error.localizedDescription)
+            linkPrompt = LinkPrompt(title: String(localized: "This link doesn\u{2019}t work."), message: nil)
         }
     }
 
@@ -165,8 +144,7 @@ extension AppModel {
         case "askVerifyContact":
             let name = try await contactName()
             return LinkPrompt(
-                title: String(localized: "Start Chat"),
-                message: String(localized: "Start an end-to-end encrypted chat with \(name)?"),
+                title: String(localized: "Chat with \(name)?"), message: nil,
                 actions: [.init(title: String(localized: "Start Chat"), run: join.run)])
         case "askVerifyGroup":
             return LinkPrompt(
@@ -179,7 +157,7 @@ extension AppModel {
         case "fprOk", "addr":
             let name = try await contactName()
             return LinkPrompt(
-                title: String(localized: "Start Chat"), message: String(localized: "Start a chat with \(name)?"),
+                title: String(localized: "Chat with \(name)?"), message: nil,
                 actions: [
                     .init(title: String(localized: "Start Chat")) { [self] in
                         guard let contactId = scan.contactId else { return }
@@ -192,14 +170,11 @@ extension AppModel {
                 ])
         case "fprMismatch":
             return LinkPrompt(
-                title: String(localized: "Fingerprint Mismatch"),
-                message: String(localized: "This fingerprint doesn\u{2019}t match the key Digues has for this contact."))
+                title: String(localized: "Invite Doesn\u{2019}t Match"),
+                message: String(localized: "This doesn\u{2019}t match the person Digues knows. Ask for a new invite."))
         case "fprWithoutAddr":
             return LinkPrompt(
-                title: String(localized: "No Address"),
-                message: String(
-                    localized: "This QR code has a fingerprint but no address. Scan the contact\u{2019}s invite QR code instead.")
-            )
+                title: String(localized: "Incomplete Invite"), message: String(localized: "Ask them to send a new invite link."))
         case "account", "login":
             let relay = scan.domain ?? scan.address ?? ""
             return LinkPrompt(
@@ -224,17 +199,15 @@ extension AppModel {
         case "backupTooNew":
             return LinkPrompt(
                 title: String(localized: "Second Device"),
-                message: String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first."))
+                message: String(localized: "The other device uses a newer version. Update Digues first."))
         case "withdrawVerifyContact", "withdrawVerifyGroup", "withdrawJoinBroadcast":
             return LinkPrompt(
-                title: String(localized: "Deactivate QR Code"),
-                message: String(localized: "This is your own invite code. Deactivate it? Nobody can join with it afterwards."),
-                actions: [applyConfig(String(localized: "Deactivate"), .destructive)])
+                title: String(localized: "Turn Off Invite Link?"), message: nil,
+                actions: [applyConfig(String(localized: "Turn Off"), .destructive)])
         case "reviveVerifyContact", "reviveVerifyGroup", "reviveJoinBroadcast":
             return LinkPrompt(
-                title: String(localized: "Activate QR Code"),
-                message: String(localized: "This invite code of yours is deactivated. Activate it again?"),
-                actions: [applyConfig(String(localized: "Activate"), nil)])
+                title: String(localized: "Turn On Invite Link?"), message: nil,
+                actions: [applyConfig(String(localized: "Turn On"), nil)])
         case "proxy":
             return LinkPrompt(
                 title: String(localized: "Use Proxy"),
@@ -255,13 +228,17 @@ extension AppModel {
         case "text":
             let text = scan.text ?? qr
             return LinkPrompt(
-                title: String(localized: "QR Code"), message: text,
+                title: String(localized: "Scanned Text"), message: text,
                 actions: [.init(title: String(localized: "Copy")) { SystemActions.copy(text) }])
         default:
-            return LinkPrompt(
-                title: String(localized: "Unsupported QR Code"),
-                message: String(localized: "Digues can\u{2019}t use this QR code."))
+            return Self.unsupportedLink
         }
+    }
+
+    private static var unsupportedLink: LinkPrompt {
+        LinkPrompt(
+            title: String(localized: "Can\u{2019}t Open Link"),
+            message: String(localized: "This link doesn\u{2019}t work in Digues."))
     }
 
     /// Runs a prompt action; a failure replaces the prompt with the error.

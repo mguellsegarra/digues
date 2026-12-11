@@ -82,7 +82,7 @@ struct SecondDeviceView: View {
                 Text("Import a Delta Chat backup file (.tar) to restore your chats, contacts and keys.")
             }
         }
-        .fullScreenCover(isPresented: $scanning) { QRScannerView { code = $0 } }
+        .fullScreenCover(isPresented: $scanning) { QRScannerView(scansInvites: false) { code = $0 } }
         .fileImporter(isPresented: $pickingBackup, allowedContentTypes: [.item]) { result in
             switch result {
             case .success(let url):

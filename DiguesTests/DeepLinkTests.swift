@@ -25,8 +25,21 @@ struct DeepLinkTests {
         )
     }
 
+    @Test func ourInviteLinksReachCoreOnItsHost() {
+        let fragment = "ABCDEF&a=bob%40example.org&n=Bob%20B&i=xyz&s=abc"
+        let core = "https://i.delta.chat/#\(fragment)"
+        #expect(DeepLink.shareable(core) == "https://i.digues.me/#\(fragment)")
+        #expect(link("https://i.digues.me/#\(fragment)") == .qr(core))
+        #expect(link("HTTPS://I.DIGUES.ME#\(fragment)") == .qr(core))
+        #expect(DeepLink.sharedInvite([DeepLink.shareable(core)]) == core)
+        #expect(DeepLink.shareable("openpgp4fpr:ABCDEF#a=b") == "openpgp4fpr:ABCDEF#a=b")
+    }
+
     @Test(arguments: [
         "https://example.org/#abc",
+        "https://i.digues.me/",
+        "https://i.digues.me.evil.org/#ABC",
+        "http://i.digues.me/#ABC",
         "https://i.delta.chat/",  // no invite in the fragment
         "https://i.delta.chat/#",
         "https://i.delta.chat.evil.org/#ABC",
@@ -114,6 +127,25 @@ struct DeepLinkTests {
         // A good link that arrives while the app starts waits for the profile.
         #expect(model.open(try #require(URL(string: "digues://chat?accountId=1&chatId=10"))))
         #expect(model.queuedLink == .chat(accountId: 1, chatId: 10))
+    }
+
+    @Test func aSharedInviteSkipsTheChatPicker() {
+        let invite = "https://i.delta.chat/#ABCDEF&a=bob%40example.org&n=Bob&i=xyz&s=abc"
+        #expect(DeepLink.sharedInvite([invite]) == invite)
+        #expect(DeepLink.sharedInvite([" \(invite)\n"]) == invite)
+        #expect(DeepLink.sharedInvite(["openpgp4fpr:ABCDEF#a=bob%40example.org"]) == "openpgp4fpr:ABCDEF#a=bob%40example.org")
+    }
+
+    @Test(arguments: [
+        [],
+        ["https://example.org/#abc"],  // any other web link is still shared to a chat
+        ["mailto:bob@example.org"],
+        ["dcaccount:https://nine.testrun.org/new"],
+        ["Look: https://i.delta.chat/#ABC"],
+        ["https://i.delta.chat/#ABC", "https://i.delta.chat/#DEF"],
+    ])
+    func otherSharesKeepTheChatPicker(texts: [String]) {
+        #expect(DeepLink.sharedInvite(texts) == nil)
     }
 
     @MainActor @Test func chatLinksInsideMessagesAreIgnored() throws {

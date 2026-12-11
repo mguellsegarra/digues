@@ -20,22 +20,7 @@ struct RootView: View {
             .modifier(AutoNightUpdates())
             .appEnvironment(model, appearance: appearance)
             .onOpenURL { model.open($0) }
-            .alert(
-                model.linkPrompt?.title ?? "",
-                isPresented: Binding {
-                    model.linkPrompt != nil
-                } set: {
-                    if !$0 { model.linkPrompt = nil }
-                },
-                presenting: model.linkPrompt
-            ) { prompt in
-                ForEach(prompt.actions) { action in
-                    Button(action.title, role: action.role) { model.run(action) }
-                }
-                Button(prompt.actions.isEmpty ? "OK" : "Cancel", role: .cancel) {}
-            } message: { prompt in
-                if let message = prompt.message { Text(message) }
-            }
+            .linkPromptAlert(model)
             .alert(
                 "Call Failed",
                 isPresented: Binding {
@@ -75,6 +60,26 @@ struct RootView: View {
 }
 
 extension View {
+    /// The confirmation for an opened link or scanned invite (`AppModel.linkPrompt`).
+    func linkPromptAlert(_ model: AppModel) -> some View {
+        alert(
+            model.linkPrompt?.title ?? "",
+            isPresented: Binding {
+                model.linkPrompt != nil
+            } set: {
+                if !$0 { model.linkPrompt = nil }
+            },
+            presenting: model.linkPrompt
+        ) { prompt in
+            ForEach(prompt.actions) { action in
+                Button(action.title, role: action.role) { model.run(action) }
+            }
+            Button(prompt.actions.isEmpty ? "OK" : "Cancel", role: .cancel) {}
+        } message: { prompt in
+            if let message = prompt.message { Text(message) }
+        }
+    }
+
     /// Each UIKit host starts a new SwiftUI tree. Give it the same live settings and link handler as the window.
     func appEnvironment(_ model: AppModel, appearance: AppearanceStore) -> some View {
         appearanceTheme()

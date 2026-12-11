@@ -6,6 +6,8 @@ import SwiftUI
 /// 62.5% of 0.8 black outside a square viewfinder (screen width - 132pt, at least 240pt), 4pt white corner strokes,
 /// 32pt bold title and 17pt text 48pt above it, 72pt glass gallery and torch buttons 98pt below it.
 struct QRScannerView: View {
+    /// false for codes that aren't invites, such as linking a device.
+    var scansInvites = true
     /// Called once with the first code read; the scanner dismisses itself.
     let onCode: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -38,15 +40,17 @@ struct QRScannerView: View {
                         .offset(x: frame.minX, y: frame.minY)
 
                     // The title hides when it would run into the top buttons.
-                    let instructions = Text(
-                        cameraDenied
-                            ? "Allow camera access in Settings, or choose a picture of the QR code."
-                            : "Point the camera at a Delta Chat or Digues QR code."
-                    )
-                    .font(.system(size: 17))
+                    let text: LocalizedStringKey =
+                        switch (cameraDenied, scansInvites) {
+                        case (true, true): "Allow camera access in Settings, or choose a picture with an invite."
+                        case (true, false): "Allow camera access in Settings, or choose a picture of the QR code."
+                        case (false, true): "Point the camera at someone\u{2019}s Digues invite."
+                        case (false, false): "Point the camera at a Delta Chat or Digues QR code."
+                        }
+                    let instructions = Text(text).font(.system(size: 17))
                     ViewThatFits(in: .vertical) {
                         VStack(spacing: 18) {
-                            Text("Scan QR Code").font(.system(size: 32, weight: .bold))
+                            Text(scansInvites ? "Scan Invite" : "Scan QR Code").font(.system(size: 32, weight: .bold))
                             instructions
                         }
                         instructions
@@ -92,11 +96,11 @@ struct QRScannerView: View {
                         .diguesGlassCircle(.clear, interactive: true)
                         .accessibilityLabel("Close")
                         Spacer()
-                        Button("Paste", action: paste)
-                            .font(.system(size: 17, weight: .semibold))
-                            .padding(.horizontal, 16)
-                            .frame(height: 44)
-                            .diguesGlassPill(.clear, interactive: true)
+                        // The system paste control reads the clipboard without asking for permission.
+                        PasteButton(payloadType: String.self, onPaste: paste)
+                            .labelStyle(.titleOnly)
+                            .buttonBorderShape(.capsule)
+                            .tint(.white.opacity(0.2))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -115,7 +119,10 @@ struct QRScannerView: View {
                 if let data = try? await item.loadTransferable(type: Data.self), let code = await Self.decode(data) {
                     finish(code)
                 } else {
-                    showError(String(localized: "No QR code found in that picture."))
+                    showError(
+                        scansInvites
+                            ? String(localized: "No invite found in that picture.")
+                            : String(localized: "No QR code found in that picture."))
                 }
             }
         }
@@ -132,9 +139,9 @@ struct QRScannerView: View {
         return size.width > size.height ? max(240, min(side, size.height - 240)) : side
     }
 
-    private func paste() {
-        let text = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if text.isEmpty { showError(String(localized: "The clipboard has no text.")) } else { finish(text) }
+    private func paste(_ strings: [String]) {
+        let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if text.isEmpty { showError(String(localized: "No link copied.")) } else { finish(text) }
     }
 
     private func showError(_ message: String) {

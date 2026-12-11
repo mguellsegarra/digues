@@ -24,6 +24,7 @@ final class ChatListStore {
                     && x.summaryText1 == y.summaryText1 && x.freshMessageCounter == y.freshMessageCounter
                     && x.isPinned == y.isPinned && x.isMuted == y.isMuted && x.summaryStatus == y.summaryStatus
                     && x.name == y.name && x.color == y.color && x.avatarPath == y.avatarPath
+                    && x.isContactRequest == y.isContactRequest
             case let (.archive(u1, n1), .archive(u2, n2)): u1 == u2 && n1 == n2
             default: false
             }
@@ -158,6 +159,7 @@ final class ChatListStore {
                 archiveRow = rows.first
                 top = archivedTop
             }
+            chats = await namingPlaces(in: chats)
             // Core appends the archive link; it goes on top of the list.
             let newRows = (archiveRow.map { [$0] } ?? []) + chats
             guard edit == edits else { return }
@@ -173,6 +175,22 @@ final class ChatListStore {
             guard edit == edits else { return }
             self.error = error.localizedDescription
         }
+    }
+
+    /// Core summarizes a place sent without text as nothing; such a chat reads "Location", like its bubble.
+    private func namingPlaces(in chats: [Row]) async -> [Row] {
+        let blank = chats.compactMap { row in
+            row.chat.flatMap { $0.summaryText2.isEmpty && $0.summaryStatus != 19 ? $0.lastMessageId : nil }  // not a draft
+        }
+        guard !blank.isEmpty,
+            // A failed read leaves those previews empty, as core gave them.
+            let messages = try? await client.getMessages(accountId: accountId, messageIds: blank)
+        else { return chats }
+        let places = Set(
+            messages.values.compactMap { result -> Int? in
+                if case .message(let message) = result, message.isLocation { message.chatId } else { nil }
+            })
+        return places.isEmpty ? chats : Self.patching(places, in: chats, ["summaryText2": String(localized: "Location")])
     }
 
     /// Unread messages in unmuted chats (the default badge).
@@ -275,9 +293,18 @@ final class ChatListStore {
         run("set_chat_visibility", chatIds.map { [accountId, $0, archive ? "Archived" : "Normal"] }, removing: chatIds)
     }
 
-    private struct MuteDuration: Encodable, Sendable {
+    struct MuteDuration: Encodable, Sendable {
         let kind: String
         var duration: Int64?
+
+        /// nil seconds mutes forever; 0 unmutes; positive values mute for that duration.
+        init(seconds: Int64?) {
+            switch seconds {
+            case .none: kind = "Forever"
+            case .some(0): kind = "NotMuted"
+            case .some(let value): (kind, duration) = ("Until", value)
+            }
+        }
     }
 
     func setMuted(_ chat: ChatListItem, _ muted: Bool) {
@@ -286,17 +313,12 @@ final class ChatListStore {
 
     /// nil seconds mutes forever; 0 unmutes; positive values mute for that duration.
     func setMuted(_ chat: ChatListItem, seconds: Int64?) {
-        let payload: MuteDuration =
-            switch seconds {
-            case .none: MuteDuration(kind: "Forever")
-            case .some(0): MuteDuration(kind: "NotMuted")
-            case .some(let value): MuteDuration(kind: "Until", duration: value)
-            }
         show(Self.patching([chat.id], in: rows, ["isMuted": seconds != 0]))
-        run("set_chat_mute_duration", [[accountId, chat.id, payload]])
+        run("set_chat_mute_duration", [[accountId, chat.id, MuteDuration(seconds: seconds)]])
     }
 
     func acceptContactRequest(_ chatId: Int) {
+        show(Self.patching([chatId], in: rows, ["isContactRequest": false]))
         run("accept_chat", [[accountId, chatId]])
     }
 

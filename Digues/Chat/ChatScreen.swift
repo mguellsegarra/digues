@@ -63,6 +63,7 @@ private struct ChatScreenContent: View {
     /// The map sheet: a message's place or session, or nil for everyone live in the chat.
     @State private var mapFocus: LocationMapFocus?
     @State private var keyboardHold = KeyboardHold()
+    @State private var confirmsBlock = false
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -130,7 +131,7 @@ private struct ChatScreenContent: View {
         .safeAreaInset(edge: .top, spacing: 0) { if search == nil { topBars } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
-                bottomBar
+                bottomBar.animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
                 if let search {
                     ChatSearchPanel(
                         client: session.client, accountId: store.accountId, chatId: store.chatId,
@@ -196,6 +197,14 @@ private struct ChatScreenContent: View {
             guard store.chat?.canSend == true, !showsAttachments else { return false }
             pasted = PastedMedia(providers: providers)
             return true
+        }
+        .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
+            Button("Block & Delete", role: .destructive) {
+                Task { if await store.block() { tabRouter?.pop() } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You will no longer receive messages from this contact, and the chat will be deleted.")
         }
         .sheet(item: $forwarding) { message in
             ChatPicker(client: session.client, accountId: store.accountId) { chatId in
@@ -707,7 +716,11 @@ private struct ChatScreenContent: View {
 
     /// Device chat is read-only: a glass pill shows where the composer would be.
     @ViewBuilder private var bottomBar: some View {
-        if store.chat?.isDeviceChat == true, search == nil {
+        switch ChatBottomBar.kind(
+            for: store.chat, hasReadDraft: store.hasReadDraft, hasDraftError: store.draftReadError != nil,
+            isSearching: search != nil)
+        {
+        case .deviceNotice:
             Text("Messages from Digues about your profile")
                 .font(DiguesTypography.servicePill)
                 .foregroundStyle(.primary.opacity(0.85))
@@ -718,7 +731,11 @@ private struct ChatScreenContent: View {
                 .frame(minHeight: 40)
                 .diguesGlassPill()
                 .padding(.bottom, 8)
-        } else if store.chat?.canSend == true, store.hasReadDraft {
+        case .request:
+            ChatRequestBar(
+                name: store.chat?.name ?? "", aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
+        case .composer:
             ComposerBar(
                 mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                 keyboardPresented: keyboardHold.isPresented,
@@ -767,9 +784,9 @@ private struct ChatScreenContent: View {
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                     Task { await store.saveDraft(text, replyingTo: reply) }
                 })
-        } else if store.chat?.canSend == true, let error = store.draftReadError, search == nil {
+        case .draftError:
             HStack {
-                Text(error)
+                Text(store.draftReadError ?? "")
                     .font(DiguesTypography.servicePill)
                 Button("Retry", action: store.retryRead)
             }
@@ -777,6 +794,8 @@ private struct ChatScreenContent: View {
             .padding(.vertical, 8)
             .diguesGlassPill()
             .padding(.bottom, 8)
+        case .none:
+            EmptyView()
         }
     }
 }

@@ -133,6 +133,14 @@ struct SettingsView: View {
                         .frame(width: DiguesMetrics.List.settingsIconSize)
                 }
             }
+            InviteLink(accountId: accountId) {
+                Label {
+                    Text("Invite Someone").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                } icon: {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 20)).foregroundStyle(theme.accent)
+                        .frame(width: DiguesMetrics.List.settingsIconSize)
+                }
+            }
         }
         ProfilesSection(accountId: accountId) { removal = $0 }
         Section {
@@ -282,7 +290,7 @@ struct SettingsView: View {
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
-                Button("QR Code", systemImage: "qrcode") { router?.push(InviteQRView(client: client, accountId: accountId)) }
+                Button("My Invite", systemImage: "qrcode") { router?.push(InviteQRView(client: client, accountId: accountId)) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {

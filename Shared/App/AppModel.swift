@@ -57,8 +57,10 @@ final class AppModel {
     var addProfile: AddProfileRequest?
     /// The iPhone's last onboarding step, over the new profile's chats; the notification prompt waits until it closes.
     var showsWelcome = false
-    /// Link that arrived before the profile was known.
+    /// Link that arrived before a profile was on screen (starting or onboarding).
     var queuedLink: DeepLink?
+    /// The last link being checked; tests await it.
+    @ObservationIgnored var linkTask: Task<Void, Never>?
 
     private(set) var client: (any CoreClient)?
     let calls = CallManager()
@@ -206,6 +208,7 @@ final class AppModel {
     func finishWelcome() {
         showsWelcome = false
         requestNotificationPermission()
+        handleQueuedLink()
     }
 
     /// Joins an existing Delta Chat profile as a second device, from the QR the other device shows.
@@ -219,7 +222,7 @@ final class AppModel {
             guard kind == "backup2" else {
                 throw OnboardingError(
                     kind == "backupTooNew"
-                        ? String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first.")
+                        ? String(localized: "The other device uses a newer version. Update Digues first.")
                         : String(localized: "This isn't a QR code for linking a device."))
             }
             try await client.getBackup(accountId: accountId, qr: qr)
@@ -302,6 +305,8 @@ final class AppModel {
         await screens.prepare(accountId, client: client)
         addProfile = nil
         publish(accountId)
+        // The iPhone's welcome step hands it back as it closes.
+        if !showsWelcome { handleQueuedLink() }
         await writeDebugInvite(client, accountId: accountId)
     }
 
@@ -433,7 +438,7 @@ final class AppModel {
             guard kind == "backup2" else {
                 throw OnboardingError(
                     kind == "backupTooNew"
-                        ? String(localized: "That device runs a newer Delta Chat core than Digues. Update Digues first.")
+                        ? String(localized: "The other device uses a newer version. Update Digues first.")
                         : String(localized: "This isn't a QR code for linking a device."))
             }
             try await client.getBackup(accountId: accountId, qr: qr)

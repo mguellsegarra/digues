@@ -1,7 +1,7 @@
 import Chatmail
 import SwiftUI
 
-/// Compose sheet ("New Message"): search, New Group / New Contact, then contacts.
+/// Compose sheet ("New Message"): search, Invite Someone / New Group / Add Someone, then contacts.
 /// Calls `open` with the chat to show; the presenter dismisses the sheet and pushes it.
 struct NewMessageView: View {
     let session: CoreSession
@@ -26,8 +26,11 @@ struct NewMessageView: View {
                 Task { if let id = try? await store.chatId(for: contact) { open(id) } }
             } header: {
                 if store.query.isEmpty {
-                    ContactActionRow(title: "New Group", systemImage: "person.2", isFirst: true) { path.append(.newGroup) }
-                    ContactActionRow(title: "New Contact", systemImage: "person.badge.plus") { path.append(.newContact) }
+                    ContactActionRow(
+                        title: "Invite Someone", systemImage: "square.and.arrow.up", isFirst: true,
+                        inviteAccountId: store.accountId)
+                    ContactActionRow(title: "New Group", systemImage: "person.2") { path.append(.newGroup) }
+                    ContactActionRow(title: "Add Someone", systemImage: "person.badge.plus") { path.append(.newContact) }
                     ContactActionRow(title: "New Channel", systemImage: "megaphone") { path.append(.newChannel) }
                 }
             }
@@ -54,7 +57,7 @@ struct NewMessageView: View {
                 case .newChannel:
                     NewGroupNameView(client: session.client, accountId: store.accountId, members: nil, open: open)
                 case .newContact:
-                    NewContactView(client: session.client, accountId: store.accountId, open: open)
+                    NewContactView()
                 }
             }
         }
@@ -164,73 +167,59 @@ struct NewGroupNameView: View {
     }
 }
 
-/// Delta Chat adds contacts by invite link (secure-join), not by phone number: paste a friend's link.
+/// Adds someone by their invite link: pasted, typed or scanned, checked and confirmed like any opened link.
 struct NewContactView: View {
-    let client: any CoreClient
-    let accountId: Int
-    let open: (Int) -> Void
     @State private var link = ""
-    @State private var isJoining = false
-    @State private var error: String?
     @State private var scanning = false
+    @State private var error: String?
+    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         Form {
             Section {
-                TextField("https://i.delta.chat/#…", text: $link, axis: .vertical)
+                TextField("Paste an invite link", text: $link, axis: .vertical)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .keyboardType(.URL)
                     .lineLimit(1...4)
-                if UIPasteboard.general.hasStrings {
-                    Button("Paste Invite Link", systemImage: "doc.on.clipboard") {
-                        link = UIPasteboard.general.string ?? ""
+                // The system paste control reads the clipboard without asking for permission.
+                PasteButton(payloadType: String.self) { strings in
+                    let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                    if text.isEmpty {
+                        error = String(localized: "No link copied.")
+                    } else {
+                        link = text
+                        add()
                     }
                 }
-                Button("Scan QR Code", systemImage: "qrcode.viewfinder") { scanning = true }
-            } header: {
-                Text("Invite link")
+                Button("Scan an Invite", systemImage: "qrcode.viewfinder") { scanning = true }
             } footer: {
-                Text(
-                    "Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected."
-                )
+                Text("Ask them to send you an invite link and paste it here.")
             }
             if let error { Section { Text(error).foregroundStyle(theme.list.destructive) } }
         }
         .fullScreenCover(isPresented: $scanning) {
             QRScannerView {
                 link = $0
-                join()
+                add()
             }
         }
-        .navigationTitle("New Contact")
+        // Over this sheet: the app's own alert can't show while a sheet is up.
+        .linkPromptAlert(model)
+        .navigationTitle("Add Someone")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add") { join() }
+                Button("Add", action: add)
                     .fontWeight(.semibold)
-                    .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isJoining)
+                    .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
     }
 
-    private func join() {
-        let qr = link.trimmingCharacters(in: .whitespacesAndNewlines)
-        isJoining = true
+    private func add() {
         error = nil
-        Task {
-            do {
-                let kind = try await client.request("check_qr", [accountId, qr], as: QRResult.self).kind
-                // askVerifyContact = someone's invite; askVerifyGroup = a group invite.
-                guard kind == "askVerifyContact" || kind == "askVerifyGroup" else {
-                    throw OnboardingError(String(localized: "That isn't a Delta Chat invite link."))
-                }
-                open(try await client.request("secure_join", [accountId, qr], as: Int.self))
-            } catch {
-                self.error = error.localizedDescription
-                isJoining = false
-            }
-        }
+        model.handleScanned(link.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 }

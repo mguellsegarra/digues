@@ -600,6 +600,16 @@ final class ChatStore {
         _ = await perform { try await client.downloadFullMessage(accountId: accountId, messageId: message.id) }
     }
 
+    /// Accepts a contact request; the chat can send from then on.
+    func acceptRequest() async {
+        _ = await perform { _ = try await client.request("accept_chat", [accountId, chatId], as: Int?.self) }
+    }
+
+    /// Blocks the chat's sender; core hides the chat.
+    func block() async -> Bool {
+        await perform { _ = try await client.request("block_chat", [accountId, chatId], as: Int?.self) }
+    }
+
     private func perform(_ work: () async throws -> Void) async -> Bool {
         do {
             try await work()

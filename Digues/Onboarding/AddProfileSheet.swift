@@ -69,7 +69,7 @@ struct InviteCodeView: View {
                 .listRowInsets(EdgeInsets())
             }
         }
-        .fullScreenCover(isPresented: $scanning) { QRScannerView { code = $0 } }
+        .fullScreenCover(isPresented: $scanning) { QRScannerView(scansInvites: false) { code = $0 } }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Use Invite Code")
         .navigationBarTitleDisplayMode(.inline)

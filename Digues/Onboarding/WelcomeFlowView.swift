@@ -51,22 +51,6 @@ private struct WelcomeStartView: View {
                 .font(DiguesTypography.onboardingSubtitle)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 6) {
-                Image("DeltaGlyph")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 15)
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [Color(hex: 0x8E2A78), Color(hex: 0xC73BA6), Color(hex: 0x9B6BFF)],
-                            startPoint: .bottomLeading, endPoint: .topTrailing)
-                    )
-                    .accessibilityHidden(true)
-                Text("Powered by Delta Chat")
-                    .font(DiguesTypography.listSectionFooter)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.top, 4)
             Spacer()
             Button("Get Started", action: start)
                 .buttonStyle(.primary)
@@ -245,11 +229,12 @@ private struct WelcomeRelayView: View {
     }
 }
 
-/// Last step, over the new profile's chats: its address and invite QR. Closing it asks for notifications.
+/// Last step, over the new profile's chats: its invite QR and Invite Someone. Closing it asks for notifications.
 struct WelcomeDoneView: View {
     let client: any CoreClient
     let accountId: Int
     @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
     @State private var invite: String?
 
     var body: some View {
@@ -263,20 +248,10 @@ struct WelcomeDoneView: View {
                 .padding(.top, 16)
             Text("Your profile is ready")
                 .font(DiguesTypography.onboardingTitle)
-            Text("Share this QR code or address with people you want to chat with.")
+            Text("Send an invite to anyone you want to chat with.")
                 .font(DiguesTypography.onboardingSubtitle)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-            // Loaded before the chats appear, so it is there on the first frame.
-            Text(verbatim: model.profiles.profiles.first { $0.id == accountId }?.address ?? " ")
-                .font(.system(.callout, design: .monospaced).weight(.semibold))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity)
-                .padding(14)
-                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.top, 4)
             Group {
                 if let invite {
                     QRCodeImage(text: invite)
@@ -297,8 +272,15 @@ struct WelcomeDoneView: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
             Spacer()
-            Button("Start Chatting") { withAnimation(.smooth) { model.finishWelcome() } }
+            ShareLink(item: InviteLink<EmptyView>.message(invite ?? "")) { Text("Invite Someone") }
                 .buttonStyle(.primary)
+                .disabled(invite == nil)
+            Button {
+                withAnimation(.smooth) { model.finishWelcome() }
+            } label: {
+                Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+            }
         }
         .welcomeStep()
         .background(Color(.systemBackground))

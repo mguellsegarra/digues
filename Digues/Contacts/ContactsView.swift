@@ -6,6 +6,7 @@ struct ContactsView: View {
     let session: CoreSession
     @Bindable var store: ContactsStore
     @Environment(\.tabRouter) private var router
+    @Environment(AppModel.self) private var model
     @State private var showsNewContact = false
     @State private var searching = false
 
@@ -26,22 +27,19 @@ struct ContactsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add Contact", systemImage: "plus") { showsNewContact = true }
+                Button("Add Someone", systemImage: "plus") { showsNewContact = true }
             }
         }
         .rootTabBarHidden(searching)
         .sheet(isPresented: $showsNewContact) {
-            NavigationStack {
-                NewContactView(client: session.client, accountId: store.accountId) { id in
-                    showsNewContact = false
-                    Task { await router?.openChat(id, session: session, accountId: store.accountId) }
-                }
-            }
+            NavigationStack { NewContactView() }
         }
+        // The chat a confirmed invite opens shows in Chats; the sheet closes for it.
+        .onChange(of: model.openChatSequence) { showsNewContact = false }
     }
 }
 
-/// Plain list of contact rows; `header` holds quick-action rows (New Message's New Group / New Contact).
+/// Plain list of contact rows; `header` holds quick-action rows (New Message's Invite Someone, New Group…).
 struct ContactList<Header: View>: View {
     let store: ContactsStore
     let select: (PeerContact) -> Void
@@ -75,9 +73,7 @@ struct ContactList<Header: View>: View {
         .overlay {
             if store.isLoaded, store.contacts.isEmpty {
                 if store.query.isEmpty {
-                    ContentUnavailableView(
-                        "No contacts yet", systemImage: "person.2",
-                        description: Text("Share your invite link or scan a friend's QR code."))
+                    InviteEmptyState(title: "No contacts yet", systemImage: "person.2", accountId: store.accountId)
                 } else {
                     ContentUnavailableView.search(text: store.query)
                 }
@@ -116,32 +112,42 @@ struct ContactRow: View {
     }
 }
 
-/// Accent quick-action row (New Group, New Contact): plain accent icon and 17pt accent label.
+/// Accent quick-action row (Invite Someone, New Group, Add Someone): plain accent icon and 17pt accent label.
 struct ContactActionRow: View {
     let title: LocalizedStringKey
     let systemImage: String
     var isFirst = false
-    let action: () -> Void
+    /// Set: the row shares this profile's invite instead of running `action`.
+    var inviteAccountId: Int? = nil
+    var action: () -> Void = {}
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 0) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 21))
-                    .frame(width: 30)
-                    .padding(.leading, 20)
-                Text(title).font(DiguesTypography.listRowTitle).padding(.leading, 15)
-                Spacer()
+        Group {
+            if let inviteAccountId {
+                InviteLink(accountId: inviteAccountId) { label }
+            } else {
+                Button(action: action) { label }
             }
-            .foregroundStyle(theme.accent)
-            .frame(height: 55)
-            .contentShape(Rectangle())
         }
         .listRowInsets(EdgeInsets())
         .listRowBackground(theme.chatList.background)
         .listRowSeparatorTint(theme.list.separator)
         .listRowSeparator(isFirst ? .hidden : .automatic, edges: .top)
         .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
+    }
+
+    private var label: some View {
+        HStack(spacing: 0) {
+            Image(systemName: systemImage)
+                .font(.system(size: 21))
+                .frame(width: 30)
+                .padding(.leading, 20)
+            Text(title).font(DiguesTypography.listRowTitle).padding(.leading, 15)
+            Spacer()
+        }
+        .foregroundStyle(theme.accent)
+        .frame(height: 55)
+        .contentShape(Rectangle())
     }
 }

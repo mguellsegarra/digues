@@ -81,7 +81,7 @@ struct CallScreen: View {
             HStack {
                 CallButton(title: "Decline", icon: "phone.down.fill", fill: .red) { manager.end() }
                 Spacer()
-                CallButton(title: "Accept", icon: call.hasVideo ? "video.fill" : "phone.fill", fill: .green) {
+                CallButton(title: "Answer", icon: call.hasVideo ? "video.fill" : "phone.fill", fill: .green) {
                     manager.answer()
                 }
             }

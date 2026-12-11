@@ -30,16 +30,12 @@ private enum QRCodeState: Equatable {
     var code: String? { if case .code(let code) = self { code } else { nil } }
 }
 
-/// Shows a QR with its text below and a copy button.
+/// A code that unlocks the whole profile: a QR, a warning under Copy, and a copy that stays on this device for two
+/// minutes. No Share.
 private struct QRCodeScreen: View {
     let title: LocalizedStringKey
     let footer: LocalizedStringKey
     let state: QRCodeState
-    /// Adds a "Scan QR Code" row when set.
-    var onScan: (() -> Void)?
-    /// A code that unlocks the whole profile: no Share, a warning under Copy, and a copy that stays on this device for
-    /// two minutes.
-    var isSecret = false
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -63,40 +59,26 @@ private struct QRCodeScreen: View {
             } footer: {
                 Text(footer).frame(maxWidth: .infinity)
             }
-            // Always laid out (disabled while loading) so the rows don't pop in when the code arrives.
+            // Always laid out (disabled while loading) so the row doesn't pop in when the code arrives.
             Section {
                 Button {
                     guard let code = state.code else { return }
-                    if isSecret {
-                        UIPasteboard.general.setItems(
-                            [[UTType.utf8PlainText.identifier: code]],
-                            options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
-                    } else {
-                        UIPasteboard.general.string = code
-                    }
+                    UIPasteboard.general.setItems(
+                        [[UTType.utf8PlainText.identifier: code]],
+                        options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(120)])
                 } label: {
                     Label {
-                        if isSecret {
-                            SettingsRowText(
-                                "Copy Code", detail: "Anyone with this code gets your profile, chats and keys",
-                                titleColor: actionColor)
-                        } else {
-                            Text("Copy Code")
-                        }
+                        SettingsRowText(
+                            "Copy Code", detail: "Anyone with this code gets your profile, chats and keys",
+                            titleColor: actionColor)
                     } icon: {
                         Image(systemName: "doc.on.doc")
                     }
-                }
-                if !isSecret {
-                    ShareLink(item: state.code ?? "") { Label("Share Code", systemImage: "square.and.arrow.up") }
                 }
             }
             // Icon and title dim together while there is nothing to copy.
             .foregroundStyle(actionColor)
             .disabled(state.code == nil)
-            if let onScan {
-                Section { Button("Scan QR Code", systemImage: "qrcode.viewfinder", action: onScan) }
-            }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         .scrollContentBackground(.hidden)
@@ -108,20 +90,57 @@ private struct QRCodeScreen: View {
     private var actionColor: Color { state.code == nil ? theme.list.secondaryText : theme.accent }
 }
 
-/// Securejoin invite: whoever scans it gets a verified chat with this profile.
+/// This profile's invite: a big QR to scan in person, Invite Someone to send the link, and Scan an Invite.
 struct InviteQRView: View {
     let client: RPCClient
     let accountId: Int
     @State private var state = QRCodeState.loading
     @State private var scanning = false
     @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        QRCodeScreen(
-            title: "Invite QR",
-            footer: "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you",
-            state: state, onScan: { scanning = true }
-        )
+        VStack(spacing: 16) {
+            // Same size while loading, so nothing moves when the code arrives.
+            Group {
+                switch state {
+                case .code(let code): QRCodeImage(text: code)
+                case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
+                case .loading, .finished: ProgressView()
+                }
+            }
+            .frame(maxWidth: 320, maxHeight: 320)
+            .aspectRatio(1, contentMode: .fit)
+            .padding(.top, 24)
+            Text("Have someone scan this with Digues to start chatting with you.")
+                .font(DiguesTypography.listSectionFooter)
+                .foregroundStyle(theme.list.secondaryText)
+                .multilineTextAlignment(.center)
+            Spacer(minLength: 16)
+            ShareLink(item: InviteLink<EmptyView>.message(state.code ?? "")) { Text("Invite Someone") }
+                .buttonStyle(.primary)
+                .disabled(state.code == nil)
+            Button("Scan an Invite") { scanning = true }
+                .font(DiguesTypography.primaryButton)
+                .foregroundStyle(theme.accent)
+                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+        }
+        .padding(.horizontal, 24)
+        .padding(.bottom, 8)
+        .frame(maxWidth: 500)
+        .frame(maxWidth: .infinity)
+        .background(theme.list.blocksBackground)
+        .navigationTitle("My Invite")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Copy Link", systemImage: "doc.on.doc") {
+                    guard let code = state.code else { return }
+                    SystemActions.copy(DeepLink.shareable(code))
+                }
+                .disabled(state.code == nil)
+            }
+        }
         .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
         .task {
             do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
@@ -143,7 +162,7 @@ struct AddSecondDeviceView: View {
             footer: state == .finished
                 ? "Transfer finished. The new device is ready"
                 : "On the new device, choose \u{201C}I Already Have a Profile\u{201D} and scan or paste this code. Keep this screen open until the transfer ends",
-            state: state, isSecret: true
+            state: state
         )
         .task {
             do {

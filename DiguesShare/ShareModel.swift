@@ -30,12 +30,20 @@ final class ShareModel {
         let name: String
     }
 
+    /// A shared invite link: joined from here instead of sent to a chat.
+    struct Invite: Equatable {
+        let qr: String
+        let title: String
+        let action: String
+    }
+
     private(set) var phase = Phase.loading
     private(set) var profiles: [Profile] = []
     private(set) var accountId: Int?
     private(set) var chats: [ChatListItem] = []
     /// Chat ids in the order the user picked them.
     private(set) var selected: [Int] = []
+    private(set) var invite: Invite?
     var comment = ""
     /// Why the last send stopped; the chats stay picked so Send can try again.
     var sendError: String?
@@ -70,7 +78,10 @@ final class ShareModel {
                     ?? first.id
                 if let suggested, suggested.accountId == accountId { selected = [suggested.chatId] }
                 guard !content.files.isEmpty || !content.text.isEmpty else { throw ShareError.nothingToSend }
-                await loadChats()
+                if content.files.isEmpty, let qr = DeepLink.sharedInvite(content.text), let accountId {
+                    invite = await Self.invite(qr, accountId: accountId, client: client)
+                }
+                if invite == nil { await loadChats() }
                 phase = .ready
             } catch {
                 phase = .failed(error.localizedDescription)
@@ -111,6 +122,48 @@ final class ShareModel {
             // Cancelled or not, the sheet closes after its check mark.
             try? await Task.sleep(for: .milliseconds(700))
             finish()
+        }
+    }
+
+    /// Starts the chat, group or channel the invite is for, in the picked profile.
+    func join() {
+        guard phase == .ready, let client, let accountId, let invite else { return }
+        phase = .sending
+        Task {
+            do {
+                _ = try await client.request("secure_join", [accountId, invite.qr], as: Int.self)
+            } catch {
+                sendError = error.localizedDescription
+                phase = .ready
+                return
+            }
+            // The handshake's first message goes out now; the app finishes it the next time its network runs.
+            await Self.deliver(client)
+            phase = .sent
+            try? await Task.sleep(for: .milliseconds(700))
+            finish()
+        }
+    }
+
+    /// What the invite is for, or nil when it isn't one; then the share goes to a chat as text.
+    private static func invite(_ qr: String, accountId: Int, client: RPCClient) async -> Invite? {
+        guard let scan = try? await client.request("check_qr", [accountId, qr], as: QRScan.self) else { return nil }
+        switch scan.kind {
+        case "askVerifyContact":
+            guard let id = scan.contactId, let contact = try? await client.getContact(accountId: accountId, contactId: id)
+            else { return nil }
+            return Invite(
+                qr: qr, title: String(localized: "Chat with \(contact.displayName)?"), action: String(localized: "Start Chat"))
+        case "askVerifyGroup":
+            return Invite(
+                qr: qr, title: String(localized: "Join the group \u{201C}\(scan.grpname ?? "")\u{201D}?"),
+                action: String(localized: "Join"))
+        case "askJoinBroadcast":
+            return Invite(
+                qr: qr, title: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"),
+                action: String(localized: "Join"))
+        default:
+            return nil
         }
     }
 

@@ -316,6 +316,7 @@ struct ChatListContent: View {
     @State private var archiveRevealed = false
     @State private var toast: ArchiveToast?
     @State private var toastDismissal: Task<Void, Never>?
+    @State private var pendingBlock: ChatListItem?
 
     private static let archiveRevealPull: CGFloat = 60
 
@@ -396,10 +397,26 @@ struct ChatListContent: View {
                     Button("Retry") { store.reload() }
                 }
             } else if store.isLoaded, rows.isEmpty {
-                ContentUnavailableView(
-                    store.archived ? "No archived chats" : "No chats yet",
-                    systemImage: store.archived ? "archivebox" : "bubble.left.and.bubble.right")
+                if store.archived {
+                    ContentUnavailableView("No archived chats", systemImage: "archivebox")
+                } else {
+                    InviteEmptyState(
+                        title: "No chats yet", systemImage: "bubble.left.and.bubble.right", accountId: store.accountId)
+                }
             }
+        }
+        .alert(
+            String(localized: "Block \(pendingBlock?.name ?? "")?"),
+            isPresented: Binding(
+                get: { pendingBlock != nil },
+                set: { if !$0 { pendingBlock = nil } })
+        ) {
+            Button("Block & Delete", role: .destructive) {
+                if let pendingBlock { store.blockChat(pendingBlock.id) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You will no longer receive messages from this contact, and the chat will be deleted.")
         }
         .alert(
             deleteTitle,
@@ -508,31 +525,44 @@ struct ChatListContent: View {
     /// Long-press: the chat's latest messages over a menu; tapping the preview opens the chat.
     private func rowMenu(_ item: ChatListItem) -> RowContextMenu {
         let unread = item.freshMessageCounter > 0
-        let store = store, session = session, open = open, pendingDelete = $pendingDelete
+        let store = store, session = session, open = open, pendingDelete = $pendingDelete, pendingBlock = $pendingBlock
+        let request: [UIMenuElement] =
+            item.isContactRequest
+            ? [
+                UIAction(title: String(localized: "Accept"), image: UIImage(systemName: "checkmark.bubble")) { _ in
+                    store.acceptContactRequest(item.id)
+                },
+                UIAction(title: String(localized: "Block"), image: UIImage(systemName: "hand.raised"), attributes: .destructive) {
+                    _ in pendingBlock.wrappedValue = item
+                },
+            ] : []
         return RowContextMenu(
             menu: {
-                UIMenu(children: [
-                    UIAction(
-                        title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
-                        image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
-                    ) { _ in store.toggleRead(item) },
-                    UIAction(
-                        title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
-                        image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
-                    ) { _ in store.setPinned(item, !item.isPinned) },
-                    UIAction(
-                        title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                        image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")
-                    ) { _ in store.setMuted(item, !item.isMuted) },
-                    UIAction(
-                        title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
-                        image: UIImage(systemName: "archivebox")
-                    ) { _ in store.setArchived(item.id, !store.archived) },
-                    UIAction(title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive) {
-                        _ in
-                        pendingDelete.wrappedValue = [item.id]
-                    },
-                ])
+                UIMenu(
+                    children: request + [
+                        UIAction(
+                            title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
+                            image: UIImage(systemName: unread ? "checkmark.message" : "message.badge")
+                        ) { _ in store.toggleRead(item) },
+                        UIAction(
+                            title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                            image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
+                        ) { _ in store.setPinned(item, !item.isPinned) },
+                        UIAction(
+                            title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
+                            image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")
+                        ) { _ in store.setMuted(item, !item.isMuted) },
+                        UIAction(
+                            title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
+                            image: UIImage(systemName: "archivebox")
+                        ) { _ in store.setArchived(item.id, !store.archived) },
+                        UIAction(
+                            title: String(localized: "Delete"), image: UIImage(systemName: "trash"), attributes: .destructive
+                        ) {
+                            _ in
+                            pendingDelete.wrappedValue = [item.id]
+                        },
+                    ])
             },
             preview: { environment in
                 let card = ChatPreviewCard(session: session, accountId: store.accountId, chatId: item.id, title: item.name)
@@ -724,6 +754,13 @@ struct ChatListRow: View {
                         .foregroundStyle(theme.chatList.titleText)
                         .lineLimit(1)
                     if item.isDeviceTalk { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+                    if item.isContactRequest {
+                        Text("Request")
+                            .font(DiguesTypography.contactSubtitle)
+                            .foregroundStyle(theme.accent)
+                            .padding(.horizontal, 6)
+                            .background(theme.accent.opacity(0.12), in: .capsule)
+                    }
                     if item.isMuted {
                         Image(systemName: "speaker.slash.fill")
                             .font(.system(size: 12))

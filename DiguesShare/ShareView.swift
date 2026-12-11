@@ -49,14 +49,40 @@ struct ShareView: View {
                 Text(message)
             }
         case .ready, .sending, .sent:
-            grid
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !model.selected.isEmpty { composer }
-                }
-                .overlay {
+            if let invite = model.invite {
+                inviteView(invite).overlay {
                     if model.phase != .ready { progress }
                 }
+            } else {
+                chats
+            }
         }
+    }
+
+    private func inviteView(_ invite: ShareModel.Invite) -> some View {
+        VStack(spacing: 20) {
+            Text(invite.title)
+                .font(.title2.weight(.semibold))
+                .multilineTextAlignment(.center)
+            Button(action: model.join) {
+                Text(invite.action).font(.headline).frame(maxWidth: .infinity, minHeight: 50)
+            }
+            .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 14))
+            .disabled(model.phase != .ready)
+        }
+        .padding(.horizontal, 24)
+        .frame(maxWidth: 500, maxHeight: .infinity)
+    }
+
+    private var chats: some View {
+        grid
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !model.selected.isEmpty { composer }
+            }
+            .overlay {
+                if model.phase != .ready { progress }
+            }
     }
 
     private var grid: some View {

@@ -12,15 +12,27 @@ enum DeepLink: Equatable {
     static let lastSpecialChatId = 9
     /// Longest text passed to `check_qr`; real codes are a few hundred bytes.
     static let maxQRLength = 4096
+    static let coreInviteHost = "i.delta.chat"
+    /// Opens Digues on iPhone; its page sends everyone else to the same invite on `coreInviteHost`.
+    static let inviteHost = "i.digues.me"
+
+    /// Core's invite link moved to `inviteHost`, for links people share; QR codes keep core's link.
+    static func shareable(_ invite: String) -> String {
+        let prefix = "https://\(coreInviteHost)/#"
+        guard invite.hasPrefix(prefix) else { return invite }
+        return "https://\(inviteHost)/#" + invite.dropFirst(prefix.count)
+    }
 
     init?(_ url: URL) {
         switch url.scheme?.lowercased() {
         case "openpgp4fpr", "dcaccount", "dclogin", "mailto":
             self.init(qrText: url.absoluteString)
         case "https":
-            // Delta Chat invite links carry the whole invite in the fragment.
-            guard url.host()?.lowercased() == "i.delta.chat", url.fragment?.isEmpty == false else { return nil }
-            self.init(qrText: url.absoluteString)
+            // Invite links carry the whole invite in the fragment; core's `check_qr` only knows its own host.
+            guard let host = url.host()?.lowercased(), [Self.coreInviteHost, Self.inviteHost].contains(host),
+                let fragment = url.fragment(percentEncoded: true), !fragment.isEmpty
+            else { return nil }
+            self.init(qrText: host == Self.inviteHost ? "https://\(Self.coreInviteHost)/#\(fragment)" : url.absoluteString)
         case "digues":
             guard url.host() == "chat",
                 let query = Self.query(url),
@@ -56,5 +68,34 @@ enum DeepLink: Equatable {
             result[item.name] = item.value ?? ""
         }
         return result
+    }
+
+    /// The invite in what another app shared: one link to a person, group or channel, and nothing else.
+    static func sharedInvite(_ texts: [String]) -> String? {
+        guard texts.count == 1, let text = texts.first?.trimmingCharacters(in: .whitespacesAndNewlines),
+            let url = URL(string: text), ["https", "openpgp4fpr"].contains(url.scheme?.lowercased()),
+            case .qr(let qr)? = DeepLink(url)
+        else { return nil }
+        return qr
+    }
+}
+
+/// What `check_qr` returns; only the fields the prompts show. Field names are snake_case on the wire.
+struct QRScan: Decodable, Sendable {
+    let kind: String
+    let contactId: Int?
+    let grpname: String?
+    let name: String?
+    let domain: String?
+    let address: String?
+    let url: String?
+    let text: String?
+    let draft: String?
+    let host: String?
+    let port: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, grpname, name, domain, address, url, text, draft, host, port
+        case contactId = "contact_id"
     }
 }
