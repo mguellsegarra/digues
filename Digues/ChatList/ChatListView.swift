@@ -24,6 +24,8 @@ struct ChatListView: View {
     @State private var openError: String?
     @State private var pendingDelete: [Int] = []
     @State private var openingArchive = false
+    /// The profile menu's pictures: a menu shows images, not views.
+    @State private var menuAvatars: [Int: UIImage] = [:]
     @Environment(\.diguesTheme) private var theme
 
     init(session: CoreSession, store: ChatListStore, contacts: ContactsStore) {
@@ -75,6 +77,7 @@ struct ChatListView: View {
                 open(.chat(chatId))
             }
         }
+        .task(id: model.profiles.profiles) { renderMenuAvatars() }
         .onChange(of: model.chatToOpen) { _, chat in
             guard chat != nil else { return }
             showsNewMessage = false
@@ -83,18 +86,7 @@ struct ChatListView: View {
     }
 
     private func titleLayer(visible: Bool, @ViewBuilder content: () -> some View) -> some View {
-        content()
-            // Beside the words, not the widest state's frame; an overlay, so the centred title doesn't move.
-            .overlay(alignment: .trailing) {
-                // Follows the visible layer instead of sitting on every hidden one.
-                if visible, model.profiles.unread(outside: store.accountId) > 0 {
-                    Circle().fill(theme.chatList.unreadBadgeActiveBackground)
-                        .frame(width: 8, height: 8)
-                        .offset(x: 14)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .opacity(visible ? 1 : 0).accessibilityHidden(!visible)
+        content().opacity(visible ? 1 : 0).accessibilityHidden(!visible)
     }
 
     private var title: some View {
@@ -124,17 +116,65 @@ struct ChatListView: View {
         ForEach(profiles) { profile in
             let isActive = profile.id == store.accountId
             Toggle(isOn: Binding(get: { isActive }, set: { if $0 { model.selectProfile(profile.id) } })) {
-                Text(profile.name)
+                Label {
+                    Text(profile.name)
+                } icon: {
+                    if let image = menuAvatars[profile.id] { Image(uiImage: image) }
+                }
                 // No address: menus ignore line limits, and a long one wraps.
                 if !isActive, profile.unread > 0 { Text("\(profile.unread) unread messages") }
             }
         }
         Divider()
+        Button("Select Chats", systemImage: "checkmark.circle") { setEditing(true) }
+            .disabled(store.rows.isEmpty)
         if SyncPause.shared.isOn {
-            Button("Go Online") { SyncPause.shared.isOn = false }
+            Button("Go Online", systemImage: "airplane") { SyncPause.shared.isOn = false }
         } else {
-            Button("Go Offline") { SyncPause.shared.isOn = true }
+            Button("Go Offline", systemImage: "airplane") { SyncPause.shared.isOn = true }
         }
+    }
+
+    private func renderMenuAvatars() {
+        var images: [Int: UIImage] = [:]
+        for profile in model.profiles.profiles {
+            let renderer = ImageRenderer(
+                content: AvatarView(
+                    id: profile.id, name: profile.name, coreColor: profile.color,
+                    image: profile.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120) }, size: 28
+                )
+                .environment(\.diguesTheme, theme))
+            renderer.scale = 3
+            images[profile.id] = renderer.uiImage?.withRenderingMode(.alwaysOriginal)
+        }
+        menuAvatars = images
+    }
+
+    /// The active profile's picture in the leading slot; it opens the profiles, Select Chats and the sync pause.
+    private func profileButton(_ profiles: [Profile]) -> some View {
+        let active = profiles.first { $0.id == store.accountId }
+        let otherUnread = model.profiles.unread(outside: store.accountId)
+        return Menu {
+            profileMenu(profiles)
+        } label: {
+            AvatarView(
+                id: store.accountId, name: active?.name ?? "", coreColor: active?.color,
+                image: active?.avatarPath.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 120) }, size: 36
+            )
+            .frame(width: 44, height: 44)
+            .diguesGlassCircle(.panel, interactive: true)
+            // On the rim, as an overlay, so the slot keeps its size.
+            .overlay(alignment: .topTrailing) {
+                if otherUnread > 0 {
+                    Circle().fill(theme.chatList.unreadBadgeActiveBackground)
+                        .frame(width: 10, height: 10)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .animation(.spring(duration: 0.3, bounce: 0), value: otherUnread > 0)
+        }
+        .accessibilityLabel(Text("Switch Profile"))
+        .accessibilityValue(otherUnread > 0 ? Text("\(otherUnread) unread messages") : Text(verbatim: ""))
     }
 
     /// Searching empties the bar (the field moves up into it) instead of hiding it: hiding the bar changes the list's
@@ -142,40 +182,22 @@ struct ChatListView: View {
     /// capsule fading behind.
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
-            let profiles = model.profiles.profiles
-            let otherUnread = model.profiles.unread(outside: store.accountId)
-            // The title opens the profiles and the sync pause; a dot beside it says another profile has unread messages.
-            Menu {
-                profileMenu(profiles)
-            } label: {
-                title
-                    .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    .animation(.spring(duration: 0.3, bounce: 0), value: otherUnread > 0)
-            }
-            .accessibilityLabel(profiles.count > 1 ? Text("Switch Profile") : Text("Chats"))
-            .accessibilityValue(otherUnread > 0 ? Text("\(otherUnread) unread messages") : Text(verbatim: ""))
-            .opacity(searchActive ? 0 : 1)
-            .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
-            .accessibilityHidden(searchActive)
+            title
+                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                .accessibilityAddTraits(.isHeader)
+                .opacity(searchActive ? 0 : 1)
+                .animation(.easeOut(duration: searchActive ? 0.14 : 0.3), value: searchActive)
+                .accessibilityHidden(searchActive)
         }
         if !searchActive {
             ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    setEditing(!isEditing)
-                } label: {
-                    StableTitle(
-                        isEditing ? String(localized: "Done") : String(localized: "Edit"),
-                        among: [String(localized: "Edit"), String(localized: "Done")]
-                    )
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    .fixedSize()
-                    .padding(.horizontal, 15)
-                    .frame(height: 44)
-                    .diguesGlassPill(.panel, interactive: true)
+                let profiles = model.profiles.profiles
+                // Profiles load before the first screen, so this never flips after it appears.
+                if profiles.count > 1, !isEditing {
+                    profileButton(profiles)
+                } else {
+                    editButton
                 }
-                .buttonStyle(.plain)
-                .disabled(store.rows.isEmpty && !isEditing)
             }
             .sharedBackgroundVisibility(.hidden)
         }
@@ -197,6 +219,25 @@ struct ChatListView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+    }
+
+    private var editButton: some View {
+        Button {
+            setEditing(!isEditing)
+        } label: {
+            StableTitle(
+                isEditing ? String(localized: "Done") : String(localized: "Edit"),
+                among: [String(localized: "Edit"), String(localized: "Done")]
+            )
+            .font(.system(size: 17, weight: .medium))
+            .foregroundStyle(theme.chrome.navBarPrimaryText)
+            .fixedSize()
+            .padding(.horizontal, 15)
+            .frame(height: 44)
+            .diguesGlassPill(.panel, interactive: true)
+        }
+        .buttonStyle(.plain)
+        .disabled(store.rows.isEmpty && !isEditing)
     }
 
     private func open(_ route: ChatListRoute) {
@@ -304,6 +345,7 @@ struct ChatListContent: View {
     /// The profile's own name for `/me` previews; core calls the self contact "Me".
     var selfName: String? = nil
     let open: (ChatListRoute) -> Void
+    @Environment(\.tabRouter) private var router
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -400,8 +442,9 @@ struct ChatListContent: View {
                 if store.archived {
                     ContentUnavailableView("No archived chats", systemImage: "archivebox")
                 } else {
-                    InviteEmptyState(
-                        title: "No chats yet", systemImage: "bubble.left.and.bubble.right", accountId: store.accountId)
+                    InviteEmptyState(title: "No chats yet", systemImage: "bubble.left.and.bubble.right") {
+                        router?.push(AddContactView(client: session.client, accountId: store.accountId))
+                    }
                 }
             }
         }
