@@ -311,9 +311,19 @@ final class QRCodeSheetController: NSViewController {
         defer { offeringBackup = false }
         // The provider blocks until the other device has received its backup.
         async let qr: Void = readBackupCode()
+        // provide_backup also returns normally when the transfer failed or was dropped; only a successful one
+        // stamps this key.
+        let before = try await client.request("get_config", [accountId, "backup_transfer_timestamp"], as: String?.self)
         _ = try await client.request("provide_backup", [accountId], as: String?.self)
+        let after = try await client.request("get_config", [accountId, "backup_transfer_timestamp"], as: String?.self)
         try Task.checkCancellation()
-        state = .finished
+        state =
+            after != nil && after != before
+            ? .finished
+            : .failed(
+                String(
+                    localized:
+                        "The transfer didn't finish. Try again and keep this screen open until you see the green checkmark."))
         applyState()
         await qr
     }
