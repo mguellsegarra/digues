@@ -20,7 +20,7 @@ extension MessageDeliveryStatus {
         case .sent: String(localized: "Sent")
         case .delivered: String(localized: "Delivered")
         case .read: String(localized: "delivery.read", defaultValue: "Read", comment: "Message status: it was read")
-        case .failed: String(localized: "Failed to send")
+        case .failed: String(localized: "Not sent")
         }
     }
 }

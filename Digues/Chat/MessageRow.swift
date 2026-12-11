@@ -23,7 +23,7 @@ struct MessageRow: View {
 
     private var direction: BubbleDirection { message.isOutgoing ? .outgoing : .incoming }
     private var kind: BubbleContentKind { BubbleContentKind(message) }
-    private var isFailed: Bool { message.isOutgoing && message.state == 24 }
+    private var isFailed: Bool { message.isFailed }
     /// An album shows every picture's reactions; each chip reacts to its own picture.
     private var reactions: [OwnedReaction] {
         (album.isEmpty ? [message] : album).flatMap { owner in
@@ -35,6 +35,17 @@ struct MessageRow: View {
     /// An album's reply sits on its first picture.
     private var quote: MessageQuote? { (album.first ?? message).quote }
     private var hasHeader: Bool { showsName || isForwarded || quote != nil }
+    /// The red mark opens Message Info, with the reason and Resend.
+    private var failedMarker: some View {
+        Button {
+            actions.info(message)
+        } label: {
+            // 44pt tap area around the 22pt mark, without changing the layout.
+            DeliveryFailedMarker().padding(11).contentShape(Rectangle()).padding(-11)
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityHint(Text("Shows message info."))
+    }
     /// A failed message drops the check from its date and shows the red marker instead.
     private var status: MessageDeliveryStatus? { isFailed ? nil : MessageDeliveryStatus(coreState: message.state) }
 
@@ -81,7 +92,7 @@ struct MessageRow: View {
         return HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if message.isOutgoing, isFailed {
-                DeliveryFailedMarker().padding(.trailing, 4).padding(.bottom, 20)
+                failedMarker.padding(.trailing, 4).padding(.bottom, 20)
             }
             if !message.isOutgoing {
                 actionAvatar.padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
@@ -185,7 +196,7 @@ struct MessageRow: View {
             .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
             if isFailed {
                 // 24pt column, the 22pt marker 2pt off the bubble edge.
-                DeliveryFailedMarker().padding(.leading, 2)
+                failedMarker.padding(.leading, 2)
             }
             if !message.isOutgoing { Spacer(minLength: 0) }
         }

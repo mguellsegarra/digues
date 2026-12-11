@@ -636,6 +636,11 @@ final class ChatStore {
         }
     }
 
+    /// Sends a failed message again.
+    func resend(_ message: ChatMessage) async {
+        _ = await perform { _ = try await client.request("resend_messages", [accountId, [message.id]], as: CoreNull.self) }
+    }
+
     func download(_ message: ChatMessage) async {
         _ = await perform { try await client.downloadFullMessage(accountId: accountId, messageId: message.id) }
     }
@@ -941,6 +946,9 @@ extension ChatMessage {
 }
 
 extension ChatMessage {
+    /// Core gave up sending it (state 24, OutFailed).
+    var isFailed: Bool { isOutgoing && state == 24 }
+
     /// The message with another text, for a text core shortened.
     func withText(_ text: String) -> ChatMessage {
         guard let data = try? JSONEncoder().encode(self),

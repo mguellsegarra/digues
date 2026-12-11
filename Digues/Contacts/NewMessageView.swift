@@ -102,7 +102,9 @@ struct NewGroupNameView: View {
     let accountId: Int
     let members: Set<PeerContact>?
     let open: (Int) -> Void
-    @State private var name = ""
+    @State private var name: String
+    /// The duplicated group's photo, kept unless removed.
+    @State private var photo: String?
     @State private var isCreating = false
     /// The group a failed attempt already created and who is in it, so Create retries only the missing members.
     @State private var createdChatId: Int?
@@ -110,9 +112,33 @@ struct NewGroupNameView: View {
     @State private var error: String?
     @FocusState private var focused: Bool
 
+    /// `name` and `photo` prefill the new group, for Duplicate Group.
+    init(
+        client: any CoreClient, accountId: Int, members: Set<PeerContact>?, name: String = "", photo: String? = nil,
+        open: @escaping (Int) -> Void
+    ) {
+        self.client = client
+        self.accountId = accountId
+        self.members = members
+        self.open = open
+        _name = State(initialValue: name)
+        _photo = State(initialValue: photo)
+    }
+
     var body: some View {
         Form {
             Section {
+                if let photo, let image = UIImage.downsampled(contentsOfFile: photo, maxPixelSize: 180) {
+                    HStack(spacing: 12) {
+                        Image(uiImage: image).resizable().scaledToFill().frame(width: 44, height: 44).clipShape(Circle())
+                            .accessibilityHidden(true)
+                        // Once the group exists its photo is set; a retry only adds the remaining members.
+                        if createdChatId == nil {
+                            Button("Remove Photo", role: .destructive) { self.photo = nil }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                }
                 TextField(members == nil ? "Channel Name" : "Group Name", text: $name).focused($focused)
             } footer: {
                 if members == nil { Text("People join your channel with its invite link. Only you can post.") }
@@ -154,6 +180,10 @@ struct NewGroupNameView: View {
                 } else {
                     chatId = try await client.request("create_group_chat", [accountId, trimmed, true], as: Int.self)
                     createdChatId = chatId
+                    if let photo {
+                        // Core copies the file; a failure leaves the new group without a photo.
+                        _ = try? await client.request("set_chat_profile_image", [accountId, chatId, photo], as: CoreNull.self)
+                    }
                 }
                 for member in members where !addedIds.contains(member.id) {
                     _ = try await client.request("add_contact_to_chat", [accountId, chatId, member.id], as: Int?.self)

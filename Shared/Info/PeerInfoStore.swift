@@ -4,7 +4,7 @@ import Foundation
 
 /// Shared-media panes, in display order. Empty panes are hidden.
 enum PeerInfoPane: String, CaseIterable, Identifiable {
-    case members, media, files, music, voice, links, apps
+    case members, media, files, music, voice, links, apps, groups
     var id: Self { self }
 
     var title: String {
@@ -16,13 +16,14 @@ enum PeerInfoPane: String, CaseIterable, Identifiable {
         case .voice: String(localized: "Voice")
         case .links: String(localized: "Links")
         case .apps: String(localized: "Apps")
+        case .groups: String(localized: "Groups", comment: "Profile tab: the groups you share with this contact")
         }
     }
 
     /// Core viewtypes for get_chat_media (up to three).
     var viewtypes: [String] {
         switch self {
-        case .members: []
+        case .members, .groups: []
         case .media: ["Image", "Gif", "Video"]
         case .files: ["File"]
         case .music: ["Audio"]
@@ -41,10 +42,18 @@ final class PeerInfoStore {
     private(set) var media: [PeerInfoPane: [ChatMessage]] = [:]
     /// `id` is the message and the link's place in it: stable when newer messages arrive on top.
     private(set) var links: [(id: String, url: URL)] = []
+    /// The groups shared with `peerId`, in chat list order.
+    private(set) var commonGroups: [ChatListItem] = []
+    /// Disappearing messages, in seconds; 0 is off, nil until read.
+    private(set) var ephemeralTimer: Int?
+    /// Whether core encrypts this chat end to end; nil until read.
+    private(set) var isEncrypted: Bool?
     private let client: any CoreClient
     private let reloader = Coalescer()
     /// Set by the screen; events reload with it so group member changes aren't skipped.
     private var isGroup = false
+    /// The contact of a one-to-one chat, set by the screens that show shared groups.
+    private var peerId: Int?
     /// Links scan only the newest text messages.
     private let linkScanLimit = 400
 
@@ -59,6 +68,7 @@ final class PeerInfoStore {
             switch $0 {
             case .members: !members.isEmpty
             case .links: !links.isEmpty
+            case .groups: !commonGroups.isEmpty
             default: !(media[$0] ?? []).isEmpty
             }
         }
@@ -70,20 +80,25 @@ final class PeerInfoStore {
         case .unknown("ContactsChanged"):
             // Account-wide (no chat id): a member's name or avatar may have changed.
             reload()
+        case .unknown("ChatEphemeralTimerModified"):
+            // The package doesn't decode this event's chat id, and timer changes are rare.
+            reload()
         case .chatModified, .msgsChanged, .incomingMsg:
             if event.chatId == chatId || event.chatId == 0 { reload() }
         default: break
         }
     }
 
-    func reload(isGroup: Bool? = nil) {
+    func reload(isGroup: Bool? = nil, peerId: Int? = nil) {
         if let isGroup { self.isGroup = isGroup }
+        if let peerId { self.peerId = peerId }
         reloader.run { await self.load() }
     }
 
     /// Loads now and returns when done: the chat awaits it before pushing the profile, so its panes are there from the first frame.
-    func loadNow(isGroup: Bool) async {
+    func loadNow(isGroup: Bool, peerId: Int? = nil) async {
         self.isGroup = isGroup
+        self.peerId = peerId
         await reloader.run { await self.load() }.value
     }
 
@@ -96,6 +111,25 @@ final class PeerInfoStore {
                 members = try await client.chatMembers(accountId: accountId, chatId: chatId)
             } catch {
                 // The member list keeps what it showed.
+            }
+        }
+        if let timer = try? await client.request("get_chat_ephemeral_timer", [accountId, chatId], as: Int.self) {
+            ephemeralTimer = timer
+        }
+        if let chat = try? await client.request("get_basic_chat_info", [accountId, chatId], as: EncryptionFlag.self) {
+            isEncrypted = chat.isEncrypted
+        }
+        if let peerId, !isGroup {
+            do {
+                let entries = try await client.getChatlistEntries(accountId: accountId, queryContactId: peerId)
+                let items =
+                    entries.isEmpty
+                    ? [:]
+                    : try await client.request(
+                        "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
+                commonGroups = entries.compactMap { items[$0]?.item }.filter { $0.chatType == "Group" }
+            } catch {
+                // The groups tab keeps what it showed.
             }
         }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
@@ -211,6 +245,23 @@ final class PeerInfoStore {
     func renameContact(_ contactId: Int, to name: String) async throws {
         _ = try await client.request("change_contact_name", [accountId, contactId, name], as: CoreNull.self)
         reload()
+    }
+
+    /// 0 turns disappearing messages off.
+    func setEphemeralTimer(_ seconds: Int) async throws {
+        _ = try await client.request("set_chat_ephemeral_timer", [accountId, chatId, seconds], as: CoreNull.self)
+        ephemeralTimer = seconds
+    }
+
+    private struct EncryptionFlag: Decodable { let isEncrypted: Bool }
+
+    /// Core's encryption report: a contact's fingerprints, or for a group every member's.
+    func encryptionInfo(contactId: Int?) async throws -> String {
+        if let contactId {
+            try await client.request("get_contact_encryption_info", [accountId, contactId], as: String.self)
+        } else {
+            try await client.request("get_chat_encryption_info", [accountId, chatId], as: String.self)
+        }
     }
 
     func clearHistory() async {
