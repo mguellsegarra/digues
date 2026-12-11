@@ -457,7 +457,7 @@ struct SettingsValueRow: View {
     }
 }
 
-/// Name, addresses and bio under the own avatar.
+/// Name and bio under the own avatar; the relay addresses live in Relays.
 private struct ProfileTitle: View {
     let profile: SettingsProfile
     @Environment(\.diguesTheme) private var theme
@@ -469,10 +469,6 @@ private struct ProfileTitle: View {
                 .foregroundStyle(theme.list.primaryText)
                 .lineLimit(1)
                 .padding(.top, 11)
-            Text(profile.address)
-                .font(DiguesTypography.settingsSubtitle)
-                .foregroundStyle(theme.list.secondaryText)
-                .padding(.top, 1)
             if let bio = profile.bio, !bio.isEmpty {
                 Text(MessageLinks.attributed(bio))
                     .font(DiguesTypography.settingsSubtitle)
