@@ -155,6 +155,15 @@ struct StorageItemsView: View {
 
     private var isEmpty: Bool { store.items?.isEmpty ?? true }
     private var selected: [StorageItem] { (store.items ?? []).filter { selection.contains($0.id) } }
+    private var allSelected: Bool {
+        guard let items = store.items, !items.isEmpty else { return false }
+        return items.allSatisfy { selection.contains($0.id) }
+    }
+    private var navigationTitle: LocalizedStringKey {
+        guard editMode.isEditing else { return store.kind.title }
+        let count = selected.count
+        return count == 0 ? "Select Items" : "\(count) Selected"
+    }
 
     var body: some View {
         List(selection: $selection) {
@@ -187,10 +196,19 @@ struct StorageItemsView: View {
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)
         .environment(\.editMode, $editMode)
-        .navigationTitle(store.kind.title)
+        .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(editMode.isEditing)
         .toolbar {
             if !isEmpty {
+                if editMode.isEditing {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button(allSelected ? "Deselect All" : "Select All") {
+                            selection = allSelected ? [] : Set((store.items ?? []).map(\.id))
+                        }
+                        .disabled(deleting)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(editMode.isEditing ? "Cancel" : "Select") {
                         withAnimation {
