@@ -378,6 +378,7 @@ private struct CopyButton: View {
     let isEnabled: Bool
     let copy: () -> Void
     @State private var copied = false
+    @State private var copies = 0
     @State private var copiedReset: Task<Void, Never>?
     @Environment(\.diguesTheme) private var theme
 
@@ -385,6 +386,7 @@ private struct CopyButton: View {
         Button {
             copy()
             DiguesHaptics.success()
+            copies += 1
             copied = true
             copiedReset?.cancel()
             copiedReset = Task {
@@ -401,7 +403,7 @@ private struct CopyButton: View {
                     in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
                 )
         }
-        .buttonStyle(.pressDim)
+        .buttonStyle(PressDimStyle(flash: copies))
         .disabled(!isEnabled)
         .opacity(isEnabled ? 1 : 0.5)
         .onDisappear { copiedReset?.cancel() }
