@@ -1,3 +1,4 @@
+import Chatmail
 import Foundation
 import Testing
 import UIKit
@@ -8,6 +9,33 @@ struct MessageLinksTests {
     @Test func cleansTrackingOnlyOnMatchingHostsAndPreservesEscaping() {
         let text = "👀 https://youtu.be/abc?si=x&t=90#video and https://example.org/a?si=x&utm_source=y&q=a%2Bb."
         #expect(PastedLinkCleaner.clean(text) == "👀 https://youtu.be/abc?t=90#video and https://example.org/a?si=x&q=a%2Bb.")
+    }
+
+    @MainActor
+    @Test(arguments: [
+        (12, false, true, "https://youtu.be/abc?t=90"), (1, false, true, nil), (12, true, true, nil), (12, false, false, nil),
+    ])
+    func cleansOnlyReceivedMessagesWhenOn(from: Int, info: Bool, enabled: Bool, shown: String?) throws {
+        let json = """
+            {"id":7,"chatId":10,"fromId":\(from),"text":"https://youtu.be/abc?si=x&t=90","state":10,"timestamp":0,
+             "sortTimestamp":0,"receivedTimestamp":0,
+             "sender":{"id":\(from),"displayName":"Laia","address":"laia@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":\(info),"systemMessageType":"Unknown"}
+            """
+        let message = try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+        #expect(PastedLinkCleaner.cleanedReceived(message, enabled: enabled) == shown)
+    }
+
+    @Test(arguments: [
+        ("Watch https://youtu.be/abc?si=x&t=90 now", ["?si=x"]),
+        ("https://example.org/a?utm_source=y&q=1&utm_medium=z#top", ["?utm_source=y", "&utm_medium=z"]),
+        ("https://www.google.com/url?q=https%3A%2F%2Fa.org%2F", ["https://www.google.com/url?q=https%3A%2F%2Fa.org%2F"]),
+        ("https://example.org/a?q=1", []),
+        ("`https://youtu.be/a?si=x` and https://youtu.be/b?si=y", ["?si=y"]),
+        ("```\nhttps://youtu.be/a?si=x\n```", []),
+    ])
+    func marksWhatCleaningRemoves(text: String, removed: [String]) {
+        #expect(PastedLinkCleaner.removedRanges(in: text).map { String(text[$0]) } == removed)
     }
 
     @Test func customListAddsToBuiltinsAndHonorsExceptions() throws {
