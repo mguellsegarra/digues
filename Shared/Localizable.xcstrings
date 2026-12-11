@@ -18257,7 +18257,7 @@
       }
     },
     "Default" : {
-      "comment" : "App icon name\nWhere a relay server is",
+      "comment" : "App icon name",
       "localizations" : {
         "ca" : {
           "stringUnit" : {
@@ -101084,100 +101084,6 @@
         }
       }
     },
-    "Keep this key somewhere other than this iPhone. Next, pick where to save the file, such as Save to Files." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda aquesta clau fora d’aquest iPhone. Després, tria on vols desar el fitxer, com ara Desa a l’app Arxius."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bewahre diesen Schlüssel außerhalb dieses iPhone auf. Wähle danach, wo die Datei gesichert wird, etwa „In Dateien sichern“."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarda esta clave fuera de este iPhone. Después, elige dónde guardar el archivo, por ejemplo Guardar en Archivos."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gorde gako hau iPhone honetatik kanpo. Gero, aukeratu non gorde fitxategia, adibidez Gorde Fitxategietan."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardez cette clé ailleurs que sur cet iPhone. Ensuite, choisissez où enregistrer le fichier, par exemple Enregistrer dans Fichiers."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garda esta chave fóra deste iPhone. Despois, escolle onde gardar o ficheiro, por exemplo Gardar en Ficheiros."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conserva questa chiave fuori da questo iPhone. Poi scegli dove salvare il file, ad esempio Salva su File."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このキーはこの iPhone 以外の場所にも保管してください。次に、「“ファイル”に保存」などファイルの保存先を選びます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "이 키는 이 iPhone이 아닌 다른 곳에 보관하세요. 다음으로 ‘파일에 저장’처럼 파일을 저장할 곳을 선택하세요."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garda aquesta clau en defòra d’aqueste iPhone. Puèi, causís ont salvar lo fichièr, coma Enregistrar dins Fichièrs."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Guarde esta chave fora deste iPhone. Depois, escolha onde guardar o ficheiro, por exemplo Guardar em Ficheiros."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Păstrează această cheie în altă parte decât pe acest iPhone. Apoi alege unde salvezi fișierul, de exemplu Salvați în Fișiere."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сохраните этот ключ в другом месте, не только на этом iPhone. Затем выберите, куда сохранить файл, например «Сохранить в Файлы»."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Збережіть цей ключ деінде, не лише на цьому iPhone. Далі виберіть, куди зберегти файл, наприклад «Зберегти до Файлів»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请把此密钥保存在这台 iPhone 以外的地方。接下来选择文件的保存位置，例如“存储到‘文件’”。"
-          }
-        }
-      }
-    },
     "Make sure you also keep this recovery key somewhere safe. You can view it again anytime in Settings > Backup." : {
       "localizations" : {
         "ca" : {
@@ -101650,106 +101556,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "你的聊天和联系人会用恢复密钥锁定，备份中的照片和文件不会。请选择“存储到‘文件’”、iCloud云盘或其他安全的位置。"
-          }
-        }
-      }
-    },
-    "Your profile stays only on this iPhone. You can back it up now, or anytime later in Settings > Backup." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "El teu perfil només és en aquest iPhone. En pots fer una còpia ara o més endavant a Ajustos > Còpia de seguretat."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dein Profil gibt es nur auf diesem iPhone. Du kannst es jetzt sichern oder jederzeit später unter Einstellungen > Backup."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your profile stays only on this iPhone. You can back it up now, or anytime later in Settings > Backup."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tu perfil solo está en este iPhone. Puedes hacer una copia ahora o más adelante en Ajustes > Copia de seguridad."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zure profila iPhone honetan bakarrik dago. Babeskopia orain egin dezakezu, edo geroago Ezarpenak > Babeskopia atalean."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Votre profil n’existe que sur cet iPhone. Vous pouvez le sauvegarder maintenant, ou plus tard dans Réglages > Sauvegarde."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu perfil só está neste iPhone. Podes facer unha copia agora ou máis adiante en Axustes > Copia de seguridade."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Il tuo profilo è solo su questo iPhone. Puoi farne il backup ora o più tardi in Impostazioni > Backup."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールはこの iPhone にしかありません。今すぐ、またはあとで「設定 > バックアップ」からいつでもバックアップできます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "프로필은 이 iPhone에만 있습니다. 지금 백업하거나 나중에 언제든 설정 > 백업에서 할 수 있습니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ton perfil es sonque sus aqueste iPhone. Ne pòdes far una còpia ara o mai tard dins Ajustaments > Còpia de seguretat."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O seu perfil só existe neste iPhone. Pode fazer uma cópia agora ou mais tarde em Definições > Cópia de segurança."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Profilul tău există doar pe acest iPhone. Poți face o copie acum sau oricând mai târziu în Configurări > Copie de rezervă."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профиль есть только на этом iPhone. Создайте копию сейчас или в любой момент позже в «Настройки > Резервная копия»."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профіль є лише на цьому iPhone. Створіть копію зараз або будь-коли пізніше в «Параметри > Резервна копія»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的资料只在这台 iPhone 上。你可以现在备份，也可以之后随时在“设置 > 备份”中备份。"
           }
         }
       }
@@ -103546,222 +103352,1510 @@
         }
       }
     },
-    "Activate" : {},
-    "Activate QR Code" : {},
-    "Anyone with this code gets your profile, chats and keys" : {},
-    "Ask your contact for their invite link (Settings › Invite QR) and paste it here. The chat is end-to-end encrypted once you are connected." : {},
-    "Check for Updates…" : {
+    "Anyone who can get into your Apple Account could also use your profile." : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cerca actualitzacions…"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nach Updates suchen …"
+            "value" : "Qualsevol persona que pugui entrar al teu compte d’Apple també podria fer servir el teu perfil."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar actualizaciones…"
+            "value" : "Cualquier persona que pueda entrar en tu cuenta de Apple también podría usar tu perfil."
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bilatu eguneratzeak…"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechercher les mises à jour…"
+            "value" : "Zure Apple kontuan sar daitekeen edonork zure profila ere erabil lezake."
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Buscar actualizacións…"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verifica aggiornamenti…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アップデートを確認…"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "업데이트 확인…"
+            "value" : "Calquera persoa que poida entrar na túa conta de Apple tamén podería usar o teu perfil."
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cercar actualizacions…"
+            "value" : "Quinsevolh persona que pòsque entrar en tòn compde d’Apple tanben poderie utilizar eth tòn perfil."
           }
         },
-        "pt" : {
+        "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Procurar atualizações…"
+            "value" : "Toute personne pouvant accéder à ton compte Apple pourrait aussi utiliser ton profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiunque riesca ad accedere al tuo Apple Account potrebbe usare anche il tuo profilo."
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Caută actualizări…"
+            "value" : "Oricine poate intra în contul tău Apple ar putea folosi și profilul tău."
           }
         },
-        "ru" : {
+        "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Проверить наличие обновлений…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перевірити наявність оновлень…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "检查更新…"
-          }
-        }
-      }
-    },
-    "Check for updates automatically" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cerca actualitzacions automàticament"
+            "value" : "Qualquer pessoa que consiga entrar na tua conta Apple também poderá usar o teu perfil."
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Automatisch nach Updates suchen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar actualizaciones automáticamente"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bilatu eguneratzeak automatikoki"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechercher automatiquement les mises à jour"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar actualizacións automaticamente"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verifica automaticamente la presenza di aggiornamenti"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アップデートを自動的に確認する"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "자동으로 업데이트 확인"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cercar actualizacions automaticament"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Procurar atualizações automaticamente"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Caută automat actualizări"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматически проверять наличие обновлений"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Автоматично перевіряти наявність оновлень"
+            "value" : "Alle, die auf deinen Apple Account zugreifen können, könnten auch dein Profil verwenden."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "自动检查更新"
+            "value" : "任何能进入你 Apple 账户的人，也都能使用你的个人资料。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのApple Accountにアクセスできる人は、あなたのプロフィールも使える可能性があります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Будь-хто, хто зможе увійти у твій обліковий запис Apple, також зможе скористатися твоїм профілем."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Любой, кто сможет войти в твой Аккаунт Apple, также сможет пользоваться твоим профилем."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 Apple 계정에 들어갈 수 있는 사람은 내 프로필도 사용할 수 있습니다."
           }
         }
       }
     },
-    "Contacts are still there when you start a new chat" : {},
-    "Deactivate" : {},
-    "Deactivate QR Code" : {},
-    "Digues can’t use this QR code." : {},
-    "Fingerprint Mismatch" : {},
-    "Invalid QR Code" : {},
-    "Invite link" : {},
-    "No Address" : {},
-    "On the new device, choose “I Already Have a Profile” and scan or paste this code. Keep this screen open until the transfer ends" : {},
-    "Paste Invite Link" : {},
-    "QR Code" : {},
-    "Scan this with Delta Chat or Digues to start an end-to-end encrypted chat with you" : {},
-    "Share Code" : {},
-    "Share your invite link or scan a friend's QR code." : {},
-    "Start a chat with %@?" : {},
-    "Start an end-to-end encrypted chat with %@?" : {},
-    "That device runs a newer Delta Chat core than Digues. Update Digues first." : {},
-    "The clipboard has no text." : {},
-    "This QR code has a fingerprint but no address. Scan the contact’s invite QR code instead." : {},
-    "This fingerprint doesn’t match the key Digues has for this contact." : {},
-    "This invite code of yours is deactivated. Activate it again?" : {},
-    "This is your own invite code. Deactivate it? Nobody can join with it afterwards." : {},
-    "Transfer finished. The new device is ready" : {},
-    "Unsupported QR Code" : {}
+    "Brings your profile back on a new iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera el teu perfil en un iPhone nou que faci servir el teu compte d’Apple. Els xats no s’hi inclouen. Qualsevol persona que pugui entrar al teu compte d’Apple també podria fer servir el teu perfil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera tu perfil en un iPhone nuevo que use tu cuenta de Apple. Los chats no se incluyen. Cualquier persona que pueda entrar en tu cuenta de Apple también podría usar tu perfil."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure Apple kontua erabiltzen duen iPhone berri batean zure profila berreskuratzen du. Txatak ez daude barne. Zure Apple kontuan sar daitekeen edonork zure profila ere erabil lezake."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera o teu perfil nun iPhone novo que use a túa conta de Apple. As conversas non se inclúen. Calquera persoa que poida entrar na túa conta de Apple tamén podería usar o teu perfil."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupère eth tòn perfil en un iPhone nau qu’utilize eth tòn compde d’Apple. Es convèrses non i son includides. Quinsevolh persona que pòsque entrar en tòn compde d’Apple tanben poderie utilizar eth tòn perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Récupère ton profil sur un nouvel iPhone utilisant ton compte Apple. Les discussions ne sont pas incluses. Toute personne pouvant accéder à ton compte Apple pourrait aussi utiliser ton profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ripristina il tuo profilo su un nuovo iPhone collegato al tuo Apple Account. Le chat non sono incluse. Chiunque riesca ad accedere al tuo Apple Account potrebbe usare anche il tuo profilo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Îți aduce profilul înapoi pe un iPhone nou care folosește contul tău Apple. Conversațiile nu sunt incluse. Oricine poate intra în contul tău Apple ar putea folosi și profilul tău."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recupera o teu perfil num novo iPhone que use a tua conta Apple. As conversas não estão incluídas. Qualquer pessoa que consiga entrar na tua conta Apple também poderá usar o teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Holt dein Profil auf einem neuen iPhone mit deinem Apple Account zurück. Chats sind nicht enthalten. Alle, die auf deinen Apple Account zugreifen können, könnten auch dein Profil verwenden."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在使用你 Apple 账户的新 iPhone 上找回你的个人资料。不包含聊天记录。任何能进入你 Apple 账户的人，也都能使用你的个人资料。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "あなたのApple Accountを使う新しいiPhoneで、プロフィールを戻せるようにします。チャットは含まれません。あなたのApple Accountにアクセスできる人は、あなたのプロフィールも使える可能性があります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повертає твій профіль на новому iPhone із твоїм обліковим записом Apple. Чати сюди не входять. Будь-хто, хто зможе увійти у твій обліковий запис Apple, також зможе скористатися твоїм профілем."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Возвращает твой профиль на новом iPhone с твоим Аккаунтом Apple. Чаты сюда не входят. Любой, кто сможет войти в твой Аккаунт Apple, также сможет пользоваться твоим профилем."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 Apple 계정을 사용하는 새 iPhone에서 프로필을 다시 불러옵니다. 채팅은 포함되지 않습니다. 내 Apple 계정에 들어갈 수 있는 사람은 내 프로필도 사용할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Create a New Profile" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea un perfil nou"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear un perfil nuevo"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sortu profil berri bat"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear un perfil novo"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crear un perfil nau"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer un nouveau profil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crea un nuovo profilo"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Creează un profil nou"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Criar um novo perfil"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neues Profil erstellen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建新个人资料"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "新しいプロフィールを作成"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Створити новий профіль"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Создать новый профиль"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "새 프로필 만들기"
+          }
+        }
+      }
+    },
+    "Digues couldn't save your profile to iCloud. Check that you're signed in to iCloud and that Passwords is turned on in Settings, then try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues no ha pogut desar el teu perfil a l’iCloud. Comprova que hagis iniciat sessió a l’iCloud i que Contrasenyes estigui activat a Configuració, i torna-ho a provar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues no ha podido guardar tu perfil en iCloud. Comprueba que hayas iniciado sesión en iCloud y que Contraseñas esté activado en Ajustes, y vuelve a intentarlo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek ezin izan du zure profila iCloud-en gorde. Egiaztatu iCloud-en saioa hasita duzula eta Ezarpenetan Pasahitzak aktibatuta dagoela, eta saiatu berriro."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non puido gardar o teu perfil en iCloud. Comproba que iniciaches sesión en iCloud e que Contrasinais está activado en Axustes, e téntao de novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non a pogut sauvar eth tòn perfil en iCloud. Verifica qu’ages iniciat session en iCloud e que Contrasenhes sigue activat en Ajustaments, e torna-ac a provar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues n’a pas pu enregistrer ton profil dans iCloud. Vérifie ta connexion à iCloud et que Mots de passe est activé dans Réglages, puis réessaie."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues non è riuscita a salvare il tuo profilo su iCloud. Controlla di aver effettuato l’accesso a iCloud e che Password sia attivo in Impostazioni, poi riprova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues nu a putut salva profilul tău pe iCloud. Verifică dacă te-ai conectat la iCloud și dacă Parole este activat în Configurări, apoi încearcă din nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues não conseguiu guardar o teu perfil em iCloud. Verifica se tens sessão iniciada em iCloud e se Palavras-passe está ativado nas Definições e tenta novamente."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues konnte dein Profil nicht in iCloud sichern. Prüfe, ob du bei iCloud angemeldet bist und Passwörter in den Einstellungen aktiviert ist, und versuche es erneut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 无法将你的个人资料保存到 iCloud。请检查你是否已登录 iCloud，以及“设置”中的“密码”是否已开启，然后再试一次。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DiguesはプロフィールをiCloudに保存できませんでした。iCloudにサインインしていることと、「設定」で「パスワード」がオンになっていることを確認して、もう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues не зміг зберегти твій профіль в iCloud. Перевір, чи виконано вхід в iCloud і чи ввімкнено «Паролі» у «Параметрах», а потім спробуй ще раз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues не удалось сохранить твой профиль в iCloud. Проверь, выполнен ли вход в iCloud и включён ли раздел «Пароли» в «Настройках», а затем попробуй ещё раз."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues가 내 프로필을 iCloud에 저장하지 못했습니다. iCloud에 로그인되어 있는지와 설정에서 암호가 켜져 있는지 확인한 다음 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Digues found your profile in iCloud." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues ha trobat el teu perfil a l’iCloud."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues ha encontrado tu perfil en iCloud."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diguesek zure profila aurkitu du iCloud-en."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues atopou o teu perfil en iCloud."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues a trobat eth tòn perfil en iCloud."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues a trouvé ton profil dans iCloud."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues ha trovato il tuo profilo su iCloud."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues ți-a găsit profilul pe iCloud."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues encontrou o teu perfil em iCloud."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues hat dein Profil in iCloud gefunden."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 在 iCloud 中找到了你的个人资料。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DiguesがiCloudであなたのプロフィールを見つけました。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues знайшов твій профіль в iCloud."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues нашёл твой профиль в iCloud."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues가 iCloud에서 내 프로필을 찾았습니다."
+          }
+        }
+      }
+    },
+    "If you lose or replace this iPhone, Digues can bring your profile back on the new one, so people can still reach you." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si perds o canvies aquest iPhone, Digues pot recuperar el teu perfil al nou perquè la gent pugui continuar contactant amb tu."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si pierdes o cambias este iPhone, Digues puede recuperar tu perfil en el nuevo para que la gente pueda seguir contactando contigo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPhone hau galtzen edo aldatzen baduzu, Diguesek zure profila berrian berreskura dezake, jendeak zurekin harremanetan jarraitzeko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdes ou cambias este iPhone, Digues pode recuperar o teu perfil no novo para que a xente poida seguir contactando contigo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se pèrdes o càmbies aguest iPhone, Digues pòt recuperar eth tòn perfil en nau entà qu’era gent te pòsque seguir contactant."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si tu perds ou remplaces cet iPhone, Digues peut récupérer ton profil sur le nouveau pour que les gens puissent continuer à te joindre."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perdi o sostituisci questo iPhone, Digues può ripristinare il tuo profilo su quello nuovo, così le persone potranno continuare a contattarti."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dacă pierzi sau schimbi acest iPhone, Digues îți poate aduce profilul înapoi pe cel nou, ca oamenii să te poată contacta în continuare."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se perderes ou trocares este iPhone, o Digues pode recuperar o teu perfil no novo, para que as pessoas possam continuar a contactar-te."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wenn du dieses iPhone verlierst oder ersetzt, kann Digues dein Profil auf dem neuen zurückholen, damit andere dich weiter erreichen können."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "如果你弄丢或更换了这台 iPhone，Digues 可以在新 iPhone 上帮你找回个人资料，大家依然能联系到你。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このiPhoneをなくしたり買い替えたりしても、新しいiPhoneでDiguesがあなたのプロフィールを戻せるため、これからもみんながあなたに連絡できます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Якщо загубиш або заміниш цей iPhone, Digues зможе повернути твій профіль на новому, щоб люди й надалі могли з тобою зв’язатися."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Если ты потеряешь или заменишь этот iPhone, Digues сможет вернуть твой профиль на новом, чтобы люди и дальше могли с тобой связаться."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone을 잃어버리거나 새것으로 바꿔도 Digues가 새 iPhone에서 프로필을 다시 불러올 수 있어 사람들이 계속 연락할 수 있습니다."
+          }
+        }
+      }
+    },
+    "Keep Profile in iCloud" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantén el perfil a l’iCloud"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantener el perfil en iCloud"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gorde profila iCloud-en"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manter o perfil en iCloud"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantier eth perfil en iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserver le profil dans iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mantieni il profilo su iCloud"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Păstrează profilul pe iCloud"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manter o perfil em iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil in iCloud behalten"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iCloud 中保留个人资料"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールをiCloudに保管"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберігати профіль в iCloud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранить профиль в iCloud"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 프로필 보관"
+          }
+        }
+      }
+    },
+    "Keep your profile in iCloud?" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols guardar el teu perfil a l’iCloud?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quieres guardar tu perfil en iCloud?"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila iCloud-en gorde nahi duzu?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queres gardar o teu perfil en iCloud?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòs guardar eth tòn perfil en iCloud?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserver ton profil dans iCloud ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuoi tenere il tuo profilo su iCloud?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vrei să-ți păstrezi profilul pe iCloud?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queres guardar o teu perfil em iCloud?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil in iCloud behalten?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要将你的个人资料保存在 iCloud 中吗？"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールをiCloudに保管しますか？"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберігати твій профіль в iCloud?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Хранить твой профиль в iCloud?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 프로필을 iCloud에 보관할까요?"
+          }
+        }
+      }
+    },
+    "People can still reach you at the same address. Your earlier chats aren't in iCloud, so they won't appear here." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La gent et podrà continuar contactant a la mateixa adreça. Els teus xats anteriors no són a l’iCloud, així que no apareixeran aquí."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La gente podrá seguir contactando contigo en la misma dirección. Tus chats anteriores no están en iCloud, así que no aparecerán aquí."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jendeak helbide berean jarrai dezake zurekin harremanetan. Zure aurreko txatak ez daude iCloud-en, beraz ez dira hemen agertuko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A xente poderá seguir contactando contigo no mesmo enderezo. As túas conversas anteriores non están en iCloud, polo que non aparecerán aquí."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Era gent te poderà seguir contactant ena madeisha adreça. Es tues convèrses anteriors non son en iCloud, per açò non apareisheràn ací."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les gens pourront toujours te joindre à la même adresse. Tes discussions précédentes ne sont pas dans iCloud, elles n’apparaîtront donc pas ici."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le persone potranno continuare a contattarti allo stesso indirizzo. Le tue chat precedenti non sono su iCloud, quindi non compariranno qui."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oamenii te pot contacta în continuare la aceeași adresă. Conversațiile tale anterioare nu sunt pe iCloud, așa că nu vor apărea aici."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As pessoas podem continuar a contactar-te no mesmo endereço. As tuas conversas anteriores não estão em iCloud, por isso não vão aparecer aqui."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere können dich weiter unter derselben Adresse erreichen. Deine früheren Chats sind nicht in iCloud und erscheinen hier daher nicht."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大家依然可以通过同一个地址联系到你。你之前的聊天记录不在 iCloud 中，因此不会出现在这里。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "みんなはこれまでと同じアドレスであなたに連絡できます。これまでのチャットはiCloudに入っていないため、ここには表示されません。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Люди й надалі зможуть зв’язатися з тобою за тією самою адресою. Твоїх попередніх чатів немає в iCloud, тому вони тут не з’являться."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Люди по-прежнему смогут связаться с тобой по тому же адресу. Твоих прежних чатов нет в iCloud, поэтому они здесь не появятся."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "사람들은 계속 같은 주소로 연락할 수 있습니다. 이전 채팅은 iCloud에 없으므로 여기에 표시되지 않습니다."
+          }
+        }
+      }
+    },
+    "Remove your profile from iCloud?" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols treure el teu perfil de l’iCloud?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Quitar tu perfil de iCloud?"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila iCloud-etik kendu?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirar o teu perfil de iCloud?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trèir eth tòn perfil d’iCloud?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer ton profil d’iCloud ?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovere il tuo profilo da iCloud?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimini profilul tău de pe iCloud?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover o teu perfil de iCloud?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil aus iCloud entfernen?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要从 iCloud 中移除你的个人资料吗？"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールをiCloudから削除しますか？"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Вилучити твій профіль з iCloud?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить твой профиль из iCloud?"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에서 내 프로필을 제거할까요?"
+          }
+        }
+      }
+    },
+    "Save to iCloud" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desa a l’iCloud"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar en iCloud"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gorde iCloud-en"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardar en iCloud"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sauvar en iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer dans iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva su iCloud"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salvează pe iCloud"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Guardar em iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud sichern"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存到 iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloudに保存"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зберегти в iCloud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сохранить в iCloud"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 저장"
+          }
+        }
+      }
+    },
+    "Use This Profile" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fes servir aquest perfil"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este perfil"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erabili profil hau"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este perfil"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilizar aguest perfil"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser ce profil"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa questo profilo"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folosește acest profil"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar este perfil"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Profil verwenden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用此个人资料"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロフィールを使う"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використати цей профіль"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать этот профиль"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로필 사용"
+          }
+        }
+      }
+    },
+    "Welcome back" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Et tornem a donar la benvinguda"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Te damos la bienvenida de nuevo"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ongi etorri berriro"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dámosche a benvida de novo"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benvingut de nau"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bon retour"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ti diamo di nuovo il benvenuto"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bine ai revenit"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Boas-vindas de volta"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Willkommen zurück"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欢迎回来"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "おかえりなさい"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "З поверненням"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "С возвращением"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "다시 오신 것을 환영합니다"
+          }
+        }
+      }
+    },
+    "Your chats are not saved, only your profile." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els teus xats no es desen, només el teu perfil."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus chats no se guardan, solo tu perfil."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure txatak ez dira gordetzen, zure profila bakarrik."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As túas conversas non se gardan, só o teu perfil."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es tues convèrses non se sauven, sonque eth tòn perfil."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes discussions ne sont pas enregistrées, seulement ton profil."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le tue chat non vengono salvate, solo il tuo profilo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversațiile tale nu sunt salvate, ci doar profilul tău."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As tuas conversas não são guardadas, apenas o teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Chats werden nicht gesichert, nur dein Profil."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "不会保存你的聊天记录，只会保存你的个人资料。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "チャットは保存されず、プロフィールだけが保存されます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твої чати не зберігаються — лише твій профіль."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твои чаты не сохраняются — только твой профиль."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "채팅은 저장되지 않고 내 프로필만 저장됩니다."
+          }
+        }
+      }
+    },
+    "Your profile stays on this iPhone, but Digues won't be able to bring it back on a new one." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El teu perfil continuarà en aquest iPhone, però Digues no el podrà recuperar en un de nou."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu perfil seguirá en este iPhone, pero Digues no podrá recuperarlo en uno nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure profila iPhone honetan geratuko da, baina Diguesek ezingo du berri batean berreskuratu."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil quedará neste iPhone, pero Digues non o poderá recuperar nun novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth tòn perfil demorarà en aguest iPhone, mès Digues non lo poderà recuperar en un de nau."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton profil reste sur cet iPhone, mais Digues ne pourra pas le récupérer sur un nouvel iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo profilo resta su questo iPhone, ma Digues non potrà ripristinarlo su uno nuovo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilul tău rămâne pe acest iPhone, dar Digues nu îl va putea aduce înapoi pe unul nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil fica neste iPhone, mas o Digues não o vai conseguir recuperar num novo."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil bleibt auf diesem iPhone, aber Digues kann es auf einem neuen nicht zurückholen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的个人资料仍会留在这台 iPhone 上，但 Digues 将无法在新 iPhone 上帮你找回。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プロフィールはこのiPhoneに残りますが、新しいiPhoneでDiguesが戻すことはできなくなります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твій профіль залишиться на цьому iPhone, але Digues не зможе повернути його на новому."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Твой профиль останется на этом iPhone, но Digues не сможет вернуть его на новом."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "내 프로필은 이 iPhone에 그대로 남지만, 새 iPhone에서는 Digues가 다시 불러올 수 없습니다."
+          }
+        }
+      }
+    },
+    "iCloud" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    }
   },
   "version" : "1.0"
 }

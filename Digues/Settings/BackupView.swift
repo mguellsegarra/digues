@@ -14,15 +14,31 @@ struct BackupView: View {
     @State private var saved = false
     @State private var working = false
     @State private var error: String?
+    @State private var inICloud: Bool
+    @State private var savingToICloud = false
+    @State private var confirmsICloudRemoval = false
 
     init(accountId: Int, address: String) {
         self.accountId = accountId
         self.address = address
         _lastBackup = State(initialValue: RecoveryKey.lastBackup(for: address))  // no footer line popping in
+        _inICloud = State(initialValue: ICloudProfile.isSaved(address))
     }
 
     var body: some View {
         Form {
+            Section {
+                Toggle("Keep Profile in iCloud", isOn: Binding(get: { inICloud }, set: setICloud))
+                    .tint(theme.accent)
+                    .disabled(savingToICloud)
+            } header: {
+                Text("iCloud")
+            } footer: {
+                Text(
+                    "Brings your profile back on a new iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile."
+                )
+            }
+
             Section {
                 if let key {
                     HStack(spacing: 12) {
@@ -80,6 +96,34 @@ struct BackupView: View {
         }
         .navigationTitle("Backup")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Remove your profile from iCloud?", isPresented: $confirmsICloudRemoval) {
+            Button("Remove", role: .destructive) {
+                ICloudProfile.remove(address)
+                inICloud = false
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Your profile stays on this iPhone, but Digues won't be able to bring it back on a new one.")
+        }
+    }
+
+    private func setICloud(_ on: Bool) {
+        guard on else {
+            confirmsICloudRemoval = true
+            return
+        }
+        guard let client = model.client else { return }
+        savingToICloud = true
+        error = nil
+        Task {
+            do {
+                inICloud = try await ICloudProfile.save(client, accountId: accountId)
+                if !inICloud { error = ICloudProfile.refusedMessage }
+            } catch {
+                self.error = error.localizedDescription
+            }
+            savingToICloud = false
+        }
     }
 
     private func reveal() {

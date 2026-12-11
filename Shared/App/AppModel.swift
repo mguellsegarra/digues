@@ -146,6 +146,7 @@ final class AppModel {
                     }
                 #endif
                 await writeDebugInvite(session.client, accountId: accountId)
+                await ICloudProfile.refresh(session.client)
             } else {
                 #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-DiguesDemoProfiles") {
@@ -204,6 +205,28 @@ final class AppModel {
         AccountsLocation.rememberConfiguredProfile()
         pendingAccountId = nil
         if showsWelcome { welcomeAccountId = accountId }
+        await show(accountId, client: client)
+    }
+
+    /// Brings back a profile kept in iCloud on first run: same address and keys, no chats.
+    func restoreFromICloud(_ saved: ICloudProfile.Saved) async throws {
+        guard let client, case .onboarding = phase, !isSettingUp else { return }
+        isSettingUp = true
+        defer { isSettingUp = false }
+        let accountId = try await accountForSetup(client)
+        if try await !client.isConfigured(accountId: accountId) {
+            do {
+                try await ICloudProfile.restore(saved, into: accountId, client: client)
+            } catch {
+                // The half-restored account holds the old keys; a new profile made next must not reuse them.
+                try? await client.removeAccount(accountId: accountId)
+                pendingAccountId = nil
+                throw error
+            }
+        }
+        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
+        AccountsLocation.rememberConfiguredProfile()
+        pendingAccountId = nil
         await show(accountId, client: client)
     }
 
@@ -512,6 +535,8 @@ final class AppModel {
         // A duplicate of another profile on this device, restored from a backup, takes no key with it.
         if let backupProfile, await !RecoveryKey.inUse(backupProfile, client: client) {
             RecoveryKey.forget(backupProfile, in: defaults)
+            // Deleted here means gone: a new device must not offer it back.
+            ICloudProfile.remove(backupProfile)
         }
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }

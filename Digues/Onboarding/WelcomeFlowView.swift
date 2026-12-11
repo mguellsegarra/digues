@@ -3,8 +3,11 @@ import PhotosUI
 import SwiftUI
 
 /// First run without a profile: welcome, name and photo, relay. `WelcomeFinishView` follows over the new profile's chats.
+/// A profile kept in iCloud is offered back first.
 struct WelcomeFlowView: View {
     @State private var path: [Step] = []
+    // Read before the first frame, so the welcome doesn't swap for the offer once it's on screen.
+    @State private var saved = ICloudProfile.all()
     @State private var name = ""
     @State private var photoPath: String?
     @State private var relay = ChatmailRelay.all[0]
@@ -13,14 +16,20 @@ struct WelcomeFlowView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeStartView { path.append(.name) }
-                .navigationDestination(for: Step.self) { step in
-                    switch step {
-                    case .name: WelcomeNameView(name: $name, photoPath: $photoPath) { path.append(.relay) }
-                    // Bindings: the destination keeps values from the first render, before the name was typed.
-                    case .relay: WelcomeRelayView(name: $name, photoPath: $photoPath, relay: $relay)
-                    }
+            Group {
+                if saved.isEmpty {
+                    WelcomeStartView { path.append(.name) }
+                } else {
+                    WelcomeRestoreView(saved: saved) { withAnimation(.smooth) { saved = [] } }
                 }
+            }
+            .navigationDestination(for: Step.self) { step in
+                switch step {
+                case .name: WelcomeNameView(name: $name, photoPath: $photoPath) { path.append(.relay) }
+                // Bindings: the destination keeps values from the first render, before the name was typed.
+                case .relay: WelcomeRelayView(name: $name, photoPath: $photoPath, relay: $relay)
+                }
+            }
         }
     }
 }
@@ -226,7 +235,7 @@ private struct WelcomeRelayView: View {
     }
 }
 
-/// The steps over the new profile's chats: its backup, then its invite.
+/// The steps over the new profile's chats: iCloud, then its invite.
 struct WelcomeFinishView: View {
     let client: any CoreClient
     let accountId: Int
@@ -236,27 +245,20 @@ struct WelcomeFinishView: View {
         if backupDone {
             WelcomeDoneView(client: client, accountId: accountId).transition(.move(edge: .trailing))
         } else {
-            WelcomeBackupView(client: client, accountId: accountId) { withAnimation(.smooth) { backupDone = true } }
+            WelcomeICloudView(client: client, accountId: accountId) { withAnimation(.smooth) { backupDone = true } }
                 .transition(.move(edge: .leading))
         }
     }
 }
 
-/// Third step: an offer to back up now, then the profile's recovery key and a first backup locked with it.
-private struct WelcomeBackupView: View {
+/// Third step: one choice, keep the profile in iCloud or not. The backup file stays in Settings > Backup.
+private struct WelcomeICloudView: View {
     let client: any CoreClient
     let accountId: Int
     let next: @MainActor @Sendable () -> Void
-    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
-    @State private var stage = Stage.offer
-    @State private var address: String?
-    @State private var key: String?
-    @State private var copied = false
     @State private var working = false
     @State private var error: String?
-
-    private enum Stage { case offer, key, saved }
 
     var body: some View {
         WelcomeStep {
@@ -267,129 +269,166 @@ private struct WelcomeBackupView: View {
                 .scaledToFit()
                 .frame(height: 132)
                 .accessibilityHidden(true)
-            Group {
-                switch stage {
-                case .offer: Text("Back up your profile")
-                case .key: Text("Save a backup")
-                case .saved: Text("Backup saved")
-                }
-            }
-            .font(DiguesTypography.onboardingTitle)
-            Group {
-                switch stage {
-                case .offer:
-                    Text("Your profile stays only on this iPhone. You can back it up now, or anytime later in Settings > Backup.")
-                case .key:
-                    Text("You need two things to restore your profile: the backup file and this recovery key.")
-                case .saved:
-                    Text(
-                        "Make sure you also keep this recovery key somewhere safe. You can view it again anytime in Settings > Backup."
-                    )
-                }
-            }
+            Text("Keep your profile in iCloud?")
+                .font(DiguesTypography.onboardingTitle)
+                .multilineTextAlignment(.center)
+            Text(
+                "If you lose or replace this iPhone, Digues can bring your profile back on the new one, so people can still reach you."
+            )
             .font(DiguesTypography.onboardingSubtitle)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
-            if stage != .offer {
-                keyCard.transition(.opacity)
+            HStack(spacing: 12) {
+                Image(systemName: "bubble.left.and.bubble.right")
+                    .font(DiguesTypography.listRowTitle)
+                    .foregroundStyle(theme.accent)
+                    .accessibilityHidden(true)
+                Text("Your chats are not saved, only your profile.")
+                    .font(DiguesTypography.listRowTitle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if stage == .key {
-                Text("Keep this key somewhere other than this iPhone. Next, pick where to save the file, such as Save to Files.")
-                    .font(DiguesTypography.listSectionFooter)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .transition(.opacity)
-            }
+            .padding(14)
+            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.top, 8)
+            Text("Anyone who can get into your Apple Account could also use your profile.")
+                .font(DiguesTypography.listSectionFooter)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
             if let error {
                 Text(error).font(DiguesTypography.listSectionFooter).foregroundStyle(.red).multilineTextAlignment(.center)
             }
         } buttons: {
-            primaryButton
-            switch stage {
-            case .offer: textButton("Back Up Now") { withAnimation(.smooth) { stage = .key } }
-            case .key: textButton("Do This Later", action: next).disabled(working)
-            // Same button area in every state, so the content stays centred on the same line.
-            case .saved: textButton("Do This Later") {}.hidden()
-            }
-        }
-        .background(Color(.systemBackground))
-        .task {
-            // No address or a refused Keychain write leaves Save off; Settings offers the backup again.
-            guard let found = await RecoveryKey.profile(client, accountId: accountId) else { return }
-            address = found
-            key = RecoveryKey.key(for: found)
-        }
-    }
-
-    private var keyCard: some View {
-        HStack(spacing: 12) {
-            // Two lines of three groups; the placeholder keeps the card's size until the key is read.
-            Text(verbatim: Self.twoLines(key ?? "XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"))
-                .font(DiguesTypography.recoveryKey)
-                .foregroundStyle(.primary)
-                .lineLimit(2, reservesSpace: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .redacted(reason: key == nil ? .placeholder : [])
-                .accessibilityLabel(Text("Recovery key"))
-                .accessibilityValue(Text(verbatim: key ?? ""))
-            Button(copied ? "Copied" : "Copy") {
-                guard let key else { return }
-                BackupView.copy(key)
-                copied = true
-            }
-            .font(DiguesTypography.listRowTitle)
-            .foregroundStyle(theme.accent)
-            .disabled(key == nil)
-        }
-        .padding(14)
-        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .padding(.top, 8)
-    }
-
-    @ViewBuilder private var primaryButton: some View {
-        switch stage {
-        case .offer:
-            Button("Do This Later", action: next).buttonStyle(.primary)
-        case .key:
             Button(action: save) {
-                if working {
-                    HStack(spacing: 8) {
-                        ProgressView().tint(.white)
-                        Text("Saving…")
-                    }
-                } else {
-                    Text("Save Backup File")
-                }
+                if working { ProgressView().tint(.white) } else { Text("Save to iCloud") }
             }
             .buttonStyle(.primary)
-            .disabled(key == nil || working || model.isSettingUp)
-        case .saved:
-            Button("Continue", action: next).buttonStyle(.primary)
+            .disabled(working)
+            Button(action: next) {
+                Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+            }
+            .disabled(working)
         }
-    }
-
-    private func textButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
-                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
-        }
-    }
-
-    private static func twoLines(_ key: String) -> String {
-        let groups = key.split(separator: "-")
-        return groups.prefix(3).joined(separator: "-") + "\n" + groups.dropFirst(3).joined(separator: "-")
+        .background(Color(.systemBackground))
     }
 
     private func save() {
-        guard let key, let address else { return }
         working = true
         error = nil
         Task {
             do {
-                // A cancelled share sheet leaves this stage as it is.
-                try await BackupView.exportAndShare(model: model, accountId: accountId, key: key, address: address) {
-                    withAnimation(.smooth) { stage = .saved }
+                if try await ICloudProfile.save(client, accountId: accountId) { return next() }
+                error = ICloudProfile.refusedMessage
+            } catch {
+                self.error = error.localizedDescription
+            }
+            working = false
+        }
+    }
+}
+
+/// First run with profiles kept in iCloud: bring one back, or start a new one.
+private struct WelcomeRestoreView: View {
+    let saved: [ICloudProfile.Saved]
+    let createNew: () -> Void
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @State private var selection: String?
+    @State private var working = false
+    @State private var error: String?
+
+    var body: some View {
+        WelcomeStep {
+            EmptyView()
+        } content: {
+            Image(decorative: "OnboardingMinaironWave")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 132)
+                .accessibilityHidden(true)
+            Text("Welcome back")
+                .font(DiguesTypography.onboardingTitle)
+            Text("Digues found your profile in iCloud.")
+                .font(DiguesTypography.onboardingSubtitle)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            VStack(spacing: 8) {
+                ForEach(saved) { profile in
+                    Button {
+                        selection = profile.id
+                    } label: {
+                        row(profile, selected: profile.id == chosen?.id)
+                    }
+                    .buttonStyle(.plain)
+                    .allowsHitTesting(!working && saved.count > 1)
                 }
+            }
+            .padding(.top, 8)
+            Text(
+                "People can still reach you at the same address. Your earlier chats aren't in iCloud, so they won't appear here."
+            )
+            .font(DiguesTypography.listSectionFooter)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            if let error {
+                Text(error).font(DiguesTypography.listSectionFooter).foregroundStyle(.red).multilineTextAlignment(.center)
+            }
+        } buttons: {
+            Button(action: restore) {
+                if working { ProgressView().tint(.white) } else { Text("Use This Profile") }
+            }
+            .buttonStyle(.primary)
+            .disabled(working || model.isSettingUp)
+            Button(action: createNew) {
+                Text("Create a New Profile").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+            }
+            .disabled(working)
+            // QR, pasted code or backup file, without passing through Create a New Profile.
+            WelcomeSecondaryLink("I Already Have a Profile") { SecondDeviceView() }
+                .disabled(working)
+        }
+        .toolbarVisibility(.hidden, for: .navigationBar)
+    }
+
+    private var chosen: ICloudProfile.Saved? { saved.first { $0.id == selection } ?? saved.first }
+
+    private func row(_ profile: ICloudProfile.Saved, selected: Bool) -> some View {
+        HStack(spacing: 12) {
+            Text(verbatim: profile.name.first.map { String($0).uppercased() } ?? "?")
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(.white)
+                .frame(width: 40, height: 40)
+                .background(theme.accent, in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: profile.name.isEmpty ? profile.address : profile.name)
+                    .font(DiguesTypography.listRowTitle)
+                    .foregroundStyle(.primary)
+                Text(verbatim: profile.address)
+                    .font(DiguesTypography.listSectionFooter)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if saved.count > 1 {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? theme.accent : Color.secondary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(14)
+        .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityAddTraits(selected && saved.count > 1 ? .isSelected : [])
+    }
+
+    private func restore() {
+        guard let chosen else { return }
+        working = true
+        error = nil
+        Task {
+            do {
+                try await model.restoreFromICloud(chosen)
             } catch {
                 self.error = error.localizedDescription
             }
