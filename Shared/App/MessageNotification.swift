@@ -238,6 +238,24 @@ extension MessageNotification {
         return banners
     }
 
+    /// The banners of chats with nothing unread left, read on another device after this one showed them.
+    static func readElsewhere(_ requests: [UNNotificationRequest], client: any CoreClient) async -> [String] {
+        var unread: [String: Bool] = [:]
+        var ids: [String] = []
+        for request in requests {
+            let info = request.content.userInfo
+            guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int else { continue }
+            let thread = thread(accountId: accountId, chatId: chatId)
+            if unread[thread] == nil {
+                // A failed read keeps the banner.
+                let fresh = try? await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
+                unread[thread] = fresh.map { $0 > 0 } ?? true
+            }
+            if unread[thread] == false { ids.append(request.identifier) }
+        }
+        return ids
+    }
+
     /// The name the app's profile switcher shows.
     private static func profileName(_ accountId: Int, client: any CoreClient) async -> String? {
         let info = try? await client.getAccountInfo(accountId: accountId)

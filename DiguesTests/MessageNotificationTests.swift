@@ -91,6 +91,19 @@ struct MessageNotificationTests {
         #expect(banners.last?.content.body == "Anna: m7")
     }
 
+    /// A chat read on another device after its banner showed loses its banners at the next push.
+    @Test func bannersOfChatsReadElsewhereGo() async {
+        let core = FakeChatCore()
+        core.setFresh(12, 0)
+        func request(_ id: String, chatId: Int?) -> UNNotificationRequest {
+            let content = UNMutableNotificationContent()
+            if let chatId { content.userInfo = ["accountId": 1, "chatId": chatId, "msgId": 1] }
+            return UNNotificationRequest(identifier: id, content: content, trigger: nil)
+        }
+        let requests = [request("a", chatId: 10), request("b", chatId: 12), request("c", chatId: 12), request("q", chatId: nil)]
+        #expect(await MessageNotification.readElsewhere(requests, client: core) == ["b", "c"])
+    }
+
     @Test(arguments: [true, false])
     func aRingingCallShowsAsACallOfItsChat(sound: Bool) async throws {
         let core = FakeChatCore()

@@ -67,6 +67,11 @@ enum PushFetch {
         }
         CoreIOLock.release(lock)
         guard let (session, messages) = fetched, !Task.isCancelled else { return push }
+        let center = UNUserNotificationCenter.current()
+        // The app is not running to hear that a chat was read on another device, so its banners go at the next push.
+        let read = await MessageNotification.readElsewhere(
+            center.deliveredNotifications().map(\.request), client: session.client)
+        if !read.isEmpty { center.removeDeliveredNotifications(withIdentifiers: read) }
         let preview = NotificationPreferences.showsPreview()
         let banners = await MessageNotification.banners(
             for: messages, client: session.client, preview: preview, sound: NotificationPreferences.playsSound())
@@ -86,7 +91,6 @@ enum PushFetch {
         }
         guard let newest = contents.last, !Task.isCancelled else { return contents.isEmpty ? nothing : push }
         // The push's banner shows the newest; the others become banners of their own in their chats' groups.
-        let center = UNUserNotificationCenter.current()
         for (id, content) in contents.dropLast() {
             try? await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
         }
