@@ -58,6 +58,15 @@ struct RecoveryKeyTests {
         #expect(RecoveryKey.adopt("K7QD-2M4X-ABCD-EFGH-IJKL-MNOP", for: "anna@example.org", service: service))
     }
 
+    @Test(arguments: [
+        ("cannot import unpacked database: failed to attach backup database: file is not a database: Error code 26", true),
+        ("backup passphrase is not correct", true),
+        ("Couldn't read the selected backup file.", false),
+    ])
+    func coresWrongKeyErrorsAskForTheKeyAgain(message: String, wrongKey: Bool) {
+        #expect(RecoveryKey.isWrongKey(CoreError.rpc(code: -1, message: message)) == wrongKey)
+    }
+
     @Test(arguments: [([1, 2], true), ([1], false)])
     func aKeyStaysWhileAnotherProfileHasTheAddress(accounts: [Int], inUse: Bool) async {
         #expect(await RecoveryKey.inUse("Anna@example.org", client: Accounts(ids: accounts)) == inUse)

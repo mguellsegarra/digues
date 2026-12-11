@@ -259,17 +259,12 @@ final class BackupSettingsViewController: NSViewController {
                     try await model.addBackupProfile(from: url.path, passphrase: passphrase)
                 }
                 return true
-            } catch let error where isWrongKey(error) {
+            } catch let error where RecoveryKey.isWrongKey(error) {
                 // The file stays for another try; a second wrong key says so instead of core's text.
                 guard let next = await askKey(in: window, wrong: passphrase != nil) else { return false }
                 typed = next.trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
-    }
-
-    nonisolated static func isWrongKey(_ error: any Error) -> Bool {
-        let message = error.localizedDescription
-        return message.localizedCaseInsensitiveContains("passphrase") || message.localizedCaseInsensitiveContains("decrypt")
     }
 
     private static func askKey(in window: NSWindow, wrong: Bool) async -> String? {

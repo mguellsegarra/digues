@@ -184,15 +184,12 @@ struct SecondDeviceView: View {
             wrongKey = false
             clearPendingBackup()
         } catch {
-            let message = error.localizedDescription
-            if message.localizedCaseInsensitiveContains("passphrase")
-                || message.localizedCaseInsensitiveContains("decrypt")
-            {
+            if RecoveryKey.isWrongKey(error) {
                 // The file stays for another try; a second wrong key says so instead of core's text.
                 wrongKey = passphrase != nil
                 askingPassphrase = true
             } else {
-                self.error = message
+                self.error = error.localizedDescription
                 clearPendingBackup()
             }
         }

@@ -73,6 +73,13 @@ nonisolated enum RecoveryKey {
         return save(passphrase, for: profile, service: service)
     }
 
+    /// Whether core refused a backup for its key: none given for an encrypted one, or the wrong one.
+    /// SQLCipher reports a wrong key as "file is not a database"; older core versions name the passphrase.
+    nonisolated static func isWrongKey(_ error: any Error) -> Bool {
+        let message = error.localizedDescription
+        return ["not a database", "passphrase", "decrypt"].contains { message.localizedCaseInsensitiveContains($0) }
+    }
+
     /// Whether a profile left on this device has this address. Unknown counts as yes: the key stays.
     static func inUse(_ profile: String, client: any CoreClient) async -> Bool {
         guard let ids = try? await client.getAllAccountIds() else { return true }
