@@ -50,34 +50,34 @@ const PAGE = `<!doctype html>
 [hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
-  min-height: 100svh; display: flex; flex-direction: column; align-items: center; padding: 12px 24px;
+  min-height: calc(100svh - 64px); display: flex; flex-direction: column; align-items: center; padding: 8px 24px 12px;
   background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 15px; line-height: 1.6;
   text-align: center; -webkit-font-smoothing: antialiased;
 }
 a:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .brand {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
+  position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 8px; min-height: 44px;
   color: var(--ink); font-size: 16px; font-weight: 700; letter-spacing: -0.015em; text-decoration: none;
 }
 .brand img { width: 28px; height: 28px; border-radius: 23.4%; box-shadow: var(--shadow-icon); display: block; }
 /* A real background under the Minai: blending against the page canvas is unreliable across browsers. */
 main {
-  width: 100%; max-width: 400px; margin: auto 0; padding: 12px 0 16px; background: var(--bg);
+  width: 100%; max-width: 400px; margin: auto 0; padding: 4px 0 6px; background: var(--bg);
   display: flex; flex-direction: column; align-items: center;
 }
 .minai {
-  width: 99px; height: 134px; background: url('/minai-light.png') no-repeat center / contain; mix-blend-mode: multiply;
+  width: 76px; height: 104px; background: url('/minai-light.png') no-repeat center / contain; mix-blend-mode: multiply;
 }
 @media (prefers-color-scheme: dark) {
   /* The dark image's ground (#0D1117) is bluer than --bg; the contrast pulls it under so lighten hides it. */
   .minai { background-image: url('/minai-dark.png'); mix-blend-mode: lighten; filter: contrast(1.08); }
 }
 h1 {
-  margin-top: 16px; font-size: 32px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1;
+  margin-top: 12px; font-size: 32px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.1;
   text-wrap: balance; overflow-wrap: anywhere;
 }
 #body { margin-top: 12px; max-width: 36ch; font-size: 16.5px; line-height: 1.5; color: var(--ink-soft); text-wrap: balance; }
-.actions { width: 100%; margin-top: 24px; display: flex; flex-direction: column; gap: 10px; }
+.actions { width: 100%; margin-top: 20px; display: flex; flex-direction: column; gap: 8px; }
 .primary, .secondary {
   display: flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 20px;
   border-radius: 10px; border: 1px solid var(--brand); background: var(--brand); color: #FFFFFF;
@@ -98,17 +98,19 @@ h1 {
 #other.secondary:hover { text-decoration-color: var(--brand-dark); }
 footer { display: flex; flex-direction: column; align-items: center; }
 footer > a {
-  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px;
+  display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px;
   color: var(--brand-dark); font-size: 13px; font-weight: 500;
   text-decoration-color: var(--link-line); text-underline-offset: 3px;
 }
-.credit { display: flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink-soft); font-size: 13px; }
+.credit { display: flex; align-items: center; gap: 8px; min-height: 38px; color: var(--ink-soft); font-size: 13px; }
 .credit img { width: 20px; height: 20px; display: block; }
 .credit a { color: inherit; text-underline-offset: 3px; }
 .credit a:hover { color: var(--ink); }
 footer > a:hover { text-decoration-color: var(--brand-dark); }
+/* shortcut: phones leave 64px for Safari's app banner (52px at the default text size); a page taller than Safari's
+   view tucks the banner away. Revisit if the banner grows. */
 @media (min-width: 780px) {
-  body { padding: 24px; }
+  body { min-height: 100svh; padding: 24px; }
   .minai { width: 109px; height: 149px; }
   h1 { font-size: 36px; }
 }
