@@ -4,41 +4,121 @@ import Chatmail
 import SwiftUI
 @preconcurrency import WebRTC
 
+/// Thin seam over CallKit so tests can simulate system rejections on the simulator.
+@MainActor
+protocol CallKitBackend: AnyObject {
+    func setDelegate(_ delegate: (any CXProviderDelegate)?)
+    func request(_ action: CXAction, completion: @escaping @Sendable ((any Error)?) -> Void)
+    func reportNewIncomingCall(with uuid: UUID, update: CXCallUpdate) async throws
+    func reportOutgoingCall(with uuid: UUID, connectedAt: Date?)
+    func reportCall(with uuid: UUID, endedAt: Date?, reason: CXCallEndedReason)
+    func invalidate()
+}
+
+@MainActor
+private final class LiveCallKitBackend: CallKitBackend {
+    private let provider: CXProvider
+    private let controller = CXCallController()
+
+    init() {
+        let configuration = CXProviderConfiguration()
+        configuration.supportsVideo = true
+        configuration.maximumCallsPerCallGroup = 1
+        configuration.maximumCallGroups = 1
+        configuration.supportedHandleTypes = [.generic]
+        configuration.includesCallsInRecents = false
+        provider = CXProvider(configuration: configuration)
+    }
+
+    func setDelegate(_ delegate: (any CXProviderDelegate)?) {
+        provider.setDelegate(delegate, queue: nil)
+    }
+
+    func request(_ action: CXAction, completion: @escaping @Sendable ((any Error)?) -> Void) {
+        controller.request(CXTransaction(action: action), completion: completion)
+    }
+
+    func reportNewIncomingCall(with uuid: UUID, update: CXCallUpdate) async throws {
+        try await provider.reportNewIncomingCall(with: uuid, update: update)
+    }
+
+    func reportOutgoingCall(with uuid: UUID, connectedAt: Date?) {
+        provider.reportOutgoingCall(with: uuid, connectedAt: connectedAt)
+    }
+
+    func reportCall(with uuid: UUID, endedAt: Date?, reason: CXCallEndedReason) {
+        provider.reportCall(with: uuid, endedAt: endedAt, reason: reason)
+    }
+
+    func invalidate() {
+        provider.invalidate()
+    }
+}
+
 /// CallKit owns the iPhone audio session and reports calls to the system.
 @MainActor @Observable
-final class CallManager: CallCoordinator {
+class CallManager: CallCoordinator {
     var failure: String?
+    @ObservationIgnored private(set) var manualAudioActive = false
     @ObservationIgnored private var window: UIWindow?
-    @ObservationIgnored private let provider: CXProvider?
-    @ObservationIgnored private let controller = CXCallController()
+    @ObservationIgnored private var callKit: (any CallKitBackend)?
     private let audio = RTCAudioSession.sharedInstance()
-    override init() {
-        #if targetEnvironment(simulator)
-            provider = nil
-        #else
-            let configuration = CXProviderConfiguration()
-            configuration.supportsVideo = true
-            configuration.maximumCallsPerCallGroup = 1
-            configuration.maximumCallGroups = 1
-            configuration.supportedHandleTypes = [.generic]
-            configuration.includesCallsInRecents = false
-            provider = CXProvider(configuration: configuration)
-        #endif
+
+    init(callKit: (any CallKitBackend)? = nil) {
+        if let callKit {
+            self.callKit = callKit
+        } else {
+            #if targetEnvironment(simulator)
+                self.callKit = nil
+            #else
+                self.callKit = LiveCallKitBackend()
+            #endif
+        }
         super.init()
-        provider?.setDelegate(self, queue: nil)
+        self.callKit?.setDelegate(self)
         // CallKit activates the audio session; WebRTC waits for it.
         audio.useManualAudio = true
         audio.isAudioEnabled = false
     }
 
+    nonisolated static func isCallKitUnentitled(_ error: any Error) -> Bool {
+        switch error {
+        case let error as CXErrorCodeRequestTransactionError:
+            error.code == .unentitled
+        case let error as CXErrorCodeIncomingCallError:
+            error.code == .unentitled
+        case let error as CXError:
+            error.code == .unentitled || error.code == .missingVoIPBackgroundMode
+        default:
+            false
+        }
+    }
+
+    /// The system refuses CallKit (missing entitlement or restricted region): continue in-app for this session.
+    private func disableCallKit() {
+        guard let backend = callKit else { return }
+        callKit = nil
+        backend.setDelegate(nil)
+        backend.invalidate()
+    }
+
     override func beginOutgoing(_ call: Call) {
         showWindow()
-        if provider != nil {
+        if let callKit {
             let start = CXStartCallAction(call: call.id, handle: CXHandle(type: .generic, value: call.name))
             start.isVideo = call.hasVideo
-            controller.request(CXTransaction(action: start)) { error in
+            callKit.request(start) { [weak self] error in
                 guard let error else { return }
-                Task { @MainActor in self.fail(call, error) }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if Self.isCallKitUnentitled(error) {
+                        self.disableCallKit()
+                        guard self.call === call else { return }
+                        self.activateAudioWithoutCallKit(video: call.hasVideo)
+                    } else {
+                        self.fail(call, error)
+                    }
+                }
             }
         } else {
             activateAudioWithoutCallKit(video: call.hasVideo)
@@ -46,24 +126,23 @@ final class CallManager: CallCoordinator {
     }
 
     override func didConnect(_ call: Call) {
-        if call.direction == .outgoing { provider?.reportOutgoingCall(with: call.id, connectedAt: nil) }
+        if call.direction == .outgoing { callKit?.reportOutgoingCall(with: call.id, connectedAt: nil) }
     }
 
     override func didFinish(_ call: Call) {
         hideWindow()
-        if provider == nil { deactivateAudioWithoutCallKit() }
+        if manualAudioActive { deactivateAudioWithoutCallKit() }
     }
 
     override func remoteEnded(_ call: Call, answeredElsewhere: Bool) {
-        provider?.reportCall(with: call.id, endedAt: nil, reason: answeredElsewhere ? .answeredElsewhere : .remoteEnded)
+        callKit?.reportCall(with: call.id, endedAt: nil, reason: answeredElsewhere ? .answeredElsewhere : .remoteEnded)
     }
 
     override func reportFailure(_ description: String) { failure = description }
 
     override func presentIncoming(_ call: Call) async -> Bool {
-        guard let provider else {
-            showWindow()
-            return true
+        guard let callKit else {
+            return showWindow()
         }
         let update = CXCallUpdate()
         // Without notification previews the lock screen names no one, like a message banner.
@@ -78,19 +157,38 @@ final class CallManager: CallCoordinator {
         update.supportsUngrouping = false
         update.supportsDTMF = false
         do {
-            try await provider.reportNewIncomingCall(with: call.id, update: update)
+            try await callKit.reportNewIncomingCall(with: call.id, update: update)
+            if self.call !== call {
+                callKit.reportCall(with: call.id, endedAt: nil, reason: .remoteEnded)
+                return false
+            }
             return true
         } catch {
-            // CallKit suppresses calls during Do Not Disturb.
-            return false
+            guard Self.isCallKitUnentitled(error) else {
+                // CallKit suppresses calls during Do Not Disturb, block lists, or restricted modes.
+                return false
+            }
+            disableCallKit()
+            guard self.call === call else { return false }
+            // shortcut: foreground CallScreen only, no ringing; add a local notification for background calls.
+            return showWindow()
         }
     }
 
     /// Answers the ringing call. With CallKit this goes through the system, which answers back in `CXAnswerCallAction`.
     func answer() {
         guard let call, call.direction == .incoming, call.phase == .ringing else { return }
-        if provider != nil {
-            controller.request(CXTransaction(action: CXAnswerCallAction(call: call.id))) { _ in }
+        if let callKit {
+            callKit.request(CXAnswerCallAction(call: call.id)) { [weak self] error in
+                guard let error else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, Self.isCallKitUnentitled(error) else { return }
+                    self.disableCallKit()
+                    guard self.call === call, call.phase == .ringing else { return }
+                    self.activateAudioWithoutCallKit(video: call.hasVideo)
+                    self.accept(call)
+                }
+            }
         } else {
             activateAudioWithoutCallKit(video: call.hasVideo)
             accept(call)
@@ -100,10 +198,14 @@ final class CallManager: CallCoordinator {
     /// Hangs up, declines or cancels.
     override func end() {
         guard let call else { return }
-        if provider != nil {
-            controller.request(CXTransaction(action: CXEndCallAction(call: call.id))) { error in
-                guard error != nil else { return }
-                Task { @MainActor in self.finish(call, tellCore: true) }
+        if let callKit {
+            callKit.request(CXEndCallAction(call: call.id)) { [weak self] error in
+                guard let error else { return }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if Self.isCallKitUnentitled(error) { self.disableCallKit() }
+                    self.finish(call, tellCore: true)
+                }
             }
         } else {
             finish(call, tellCore: true)
@@ -112,8 +214,16 @@ final class CallManager: CallCoordinator {
 
     func setMicrophone(_ on: Bool) {
         guard let call else { return }
-        if provider != nil {
-            controller.request(CXTransaction(action: CXSetMutedCallAction(call: call.id, muted: !on))) { _ in }
+        if let callKit {
+            callKit.request(CXSetMutedCallAction(call: call.id, muted: !on)) { [weak self] error in
+                guard let error else { return }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    if Self.isCallKitUnentitled(error) { self.disableCallKit() }
+                    guard self.call === call else { return }
+                    call.connection?.setMicrophone(on)
+                }
+            }
         } else {
             call.connection?.setMicrophone(on)
         }
@@ -130,8 +240,10 @@ final class CallManager: CallCoordinator {
     // MARK: - Window
 
     /// The call screen stays above every sheet and pushed screen, in a window of its own.
-    private func showWindow() {
-        guard window == nil, let call, let scene = UIApplication.shared.activeWindow?.windowScene else { return }
+    @discardableResult
+    func showWindow() -> Bool {
+        guard window == nil else { return true }
+        guard let call, let scene = UIApplication.shared.activeWindow?.windowScene else { return false }
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert - 1
         let host = UIHostingController(rootView: CallScreen(manager: self, call: call))
@@ -139,9 +251,10 @@ final class CallManager: CallCoordinator {
         window.rootViewController = host
         window.makeKeyAndVisible()
         self.window = window
+        return true
     }
 
-    private func hideWindow() {
+    func hideWindow() {
         window?.isHidden = true
         window = nil
         UIApplication.shared.connectedScenes.lazy.compactMap { $0 as? UIWindowScene }.first?.windows.first?.makeKey()
@@ -150,14 +263,17 @@ final class CallManager: CallCoordinator {
     // MARK: - Audio without CallKit
 
     private func activateAudioWithoutCallKit(video: Bool) {
+        manualAudioActive = true
         configureAudio(video: video)
         audio.lockForConfiguration()
-        defer { audio.unlockForConfiguration() }
         try? audio.setActive(true)
+        audio.unlockForConfiguration()
         audio.isAudioEnabled = true
+        if let call, call.isSpeakerOn { setSpeaker(true) }
     }
 
     private func deactivateAudioWithoutCallKit() {
+        manualAudioActive = false
         audio.isAudioEnabled = false
         audio.lockForConfiguration()
         defer { audio.unlockForConfiguration() }
