@@ -100,7 +100,7 @@ enum SettingsSearch {
             [
                 Option("Send read receipts"), Option("Send Link Previews"), Option("Load Missing Previews"),
                 Option("Remove tracking from pasted links"), Option("Custom filter list"), Option("Always Relay Calls"),
-                Option("Hide in App Switcher"), Option("In-App Browser"), Option("Open in Apps"),
+                Option("Hide in App Switcher"),
             ]
         case .notifications:
             [

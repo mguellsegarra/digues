@@ -31,6 +31,13 @@ import SwiftUI
     /// Pins (true) or unpins (false) a message.
     var pin: (ChatMessage, Bool) -> Void = { _, _ in }
     var isPinned: (ChatMessage) -> Bool = { _ in false }
+    /// Shows the message's delivery details.
+    var info: (ChatMessage) -> Void = { _ in }
+    /// Who read an outgoing message and when; empty when core can't tell.
+    var readReceipts: (ChatMessage) async -> [MessageReadReceipt] = { _ in [] }
+    var isGroup: () -> Bool = { false }
+    /// Sends a failed message again.
+    var resend: (ChatMessage) -> Void = { _ in }
     /// Keeps a received sticker in a local pack.
     var addSticker: (ChatMessage) -> Void = { _ in }
     /// The message was sent with its link preview removed.

@@ -226,7 +226,7 @@ struct ChatRowLayoutTests {
         #expect(failed.origin(in: 700).x == 700 - 13 - failed.size.width - 24)
         let view = ChatRowView(frame: CGRect(x: 0, y: 0, width: 700, height: failed.height))
         view.show(failed)
-        #expect(view.accessibilityLabel()?.hasSuffix(", " + String(localized: "Failed to send")) == true)
+        #expect(view.accessibilityLabel()?.hasSuffix(", " + MessageDeliveryStatus.failed.label) == true)
     }
 
     @Test func linkPreviewCardFillsTheBubbleAndReservesItsPicture() throws {

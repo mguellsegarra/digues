@@ -46,6 +46,8 @@ private struct ChatScreenContent: View {
     @State private var searchFocusReady = true
     @Environment(\.tabRouter) private var tabRouter
     @State private var loadingInfo = false
+    /// Message Info is loading; a second tap waits for it instead of pushing twice.
+    @State private var loadingMessageInfo = false
     /// The profile's store, loaded before its first push and kept for later ones.
     @State private var infoStore: PeerInfoStore?
     @State private var infoPhoto: PeerInfoPhoto?
@@ -445,6 +447,54 @@ private struct ChatScreenContent: View {
         }
         actions.jumpTo = { jump.wrappedValue = $0 }
         actions.download = { [weak store] message in Task { await store?.download(message) } }
+        actions.resend = { [weak store] message in Task { await store?.resend(message) } }
+        actions.readReceipts = { [weak store, session] message in
+            guard let store, message.isOutgoing, message.state == 28 else { return [] }
+            // No receipts leaves the plain "Read" status.
+            return
+                (try? await session.client.request(
+                    "get_message_read_receipts", [store.accountId, message.id], as: [MessageReadReceipt].self)) ?? []
+        }
+        actions.isGroup = { [weak store] in store?.chat?.chatType == "Group" }
+        let loadingMessageInfo = $loadingMessageInfo
+        actions.info = { [weak store, weak actions, session, tabRouter] message in
+            guard let store, let actions, !loadingMessageInfo.wrappedValue else { return }
+            loadingMessageInfo.wrappedValue = true
+            let accountId = store.accountId
+            let isGroup = actions.isGroup()
+            Task {
+                defer { loadingMessageInfo.wrappedValue = false }
+                // A report core can't read leaves the user in the chat.
+                guard
+                    let details = try? await session.client.request(
+                        "get_message_info", [accountId, message.id], as: String.self)
+                else { return }
+                let receipts = await actions.readReceipts(message)
+                let object = try? await session.client.request(
+                    "get_message_info_object", [accountId, message.id], as: MessageInfoObject.self)
+                var readers: [MessageInfoView.Reader] = []
+                if isGroup, !receipts.isEmpty {
+                    // Unknown contacts drop out of the list; the count in the menu still has them.
+                    let contacts =
+                        (try? await session.client.request(
+                            "get_contacts_by_ids", [accountId, receipts.map(\.contactId)], as: [String: PeerContact].self))
+                        ?? [:]
+                    readers = receipts.sorted { $0.timestamp < $1.timestamp }.compactMap { receipt in
+                        contacts[String(receipt.contactId)].map {
+                            MessageInfoView.Reader(contact: $0, timestamp: receipt.timestamp)
+                        }
+                    }
+                }
+                guard !Task.isCancelled else { return }
+                tabRouter?.push(
+                    MessageInfoView(
+                        message: message, details: details,
+                        readAt: isGroup ? nil : receipts.map(\.timestamp).max(), readers: readers,
+                        disappearsAt: object?.ephemeralTimestamp.flatMap { $0 > 0 ? $0 : nil }
+                    )
+                    .environment(\.chatActions, actions))
+            }
+        }
         actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
         actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
         actions.addSticker = { addingSticker.wrappedValue = $0 }
@@ -560,7 +610,10 @@ private struct ChatScreenContent: View {
         let needsInfo = infoStore == nil
         let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
         infoPreparation = Task {
-            if needsInfo { await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group") } }
+            if needsInfo {
+                let peerId = chat.chatType == "Single" && !chat.isSelfTalk ? store.peer?.id : nil
+                await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group", peerId: peerId) }
+            }
             await pendingPhoto?.value
             if request != photoRequest, !Task.isCancelled { await preparePhoto(photoRequest)?.value }
             guard !Task.isCancelled else { return }

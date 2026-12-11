@@ -171,6 +171,6 @@ struct DeliveryFailedMarker: View {
             .overlay {
                 Text("!").font(.system(size: 15, weight: .bold, design: .rounded)).foregroundStyle(.white)
             }
-            .accessibilityLabel("Failed to send")
+            .accessibilityLabel("Not sent")
     }
 }

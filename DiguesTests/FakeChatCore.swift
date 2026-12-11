@@ -180,6 +180,8 @@ final class FakeChatCore: CoreClient {
             json = Self.jsonString(summary)
         case "get_pinned_messages":
             json = "[]"
+        case "get_chat_ephemeral_timer":
+            json = "604800"
         case "get_all_account_ids":
             json = "[1]"
         case "get_basic_chat_info":
