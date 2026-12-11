@@ -107,7 +107,8 @@ final class HistoryMessageCell: UICollectionViewCell {
         highlight?.removeFromSuperview()
         setExtracted(nil)
         layer.mask = nil
-        for key in ["height.y", "insertion.x", "insertion.y"] { layer.removeAnimation(forKey: key) }
+        layer.removeAnimation(forKey: "height.y")
+        for key in layer.animationKeys() ?? [] where key.hasPrefix("insertion.") { layer.removeAnimation(forKey: key) }
         contentView.layer.removeAllAnimations()
         contentView.transform = CGAffineTransform(scaleX: 1, y: -1)
         contentView.layer.sublayerTransform = CATransform3DIdentity

@@ -130,6 +130,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var pressOrigin = CGPoint.zero
     private var scrubbing = false
     private var didInitialApply = false
+    /// Media time the last sent bubble lands; until then a composer resize moves the rows with the flight.
+    private var sendLandsAt: CFTimeInterval = 0
+    /// Each motion gets its own key, so a newer one adds to a running flight instead of cutting it short.
+    private var motionCount = 0
     /// The day pill pinned under the navigation bar while that day's in-list pill is scrolled above it.
     private var stickyDate: (UIView & UIContentView)?
     private var stickyDay: (id: String, theme: DiguesTheme)?
@@ -432,6 +436,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap, right: 0)
         guard collectionView.contentInset != insets else { return }
         let pinned = isAtNewest
+        let flying = CACurrentMediaTime() < sendLandsAt && view.window != nil && !collectionView.isTracking
+        let before = pinned && flying ? visibleBubbleBottoms() : [:]
         let currentOffset = collectionView.contentOffset.y
         let shift = insets.top - collectionView.contentInset.top
         newestBottom.constant = -bottom - 20
@@ -447,6 +453,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             collectionView.contentOffset.y = offset
         } else if pinned {
             scrollToNewest()
+            if !before.isEmpty { glideWithFlight(from: before) }
         } else if shift != 0, !collectionView.isTracking {
             collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
         }
@@ -605,11 +612,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let insets = DiguesMetrics.Composer.insets(keyboardPresented: keyboard > safeBottom + 1, safeBottom: safeBottom)
         let fieldBottom = view.bounds.height - max(keyboard, safeBottom) - insets.bottom
         let fieldLeading = insets.horizontal + DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
+        if sent { sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration }
+        motionCount += 1
+        let key = "insertion.\(motionCount)"
         for case let cell as HistoryMessageCell in collectionView.visibleCells {
             guard let id = cell.item?.id else { continue }
             let layer = cell.layer
-            layer.removeAnimation(forKey: "insertion.y")
-            layer.removeAnimation(forKey: "insertion.x")
             if inserted.contains(id), sentSticker, let frame = cell.bubbleFrame,
                 StickerFlight.fly(
                     to: cell.contentView.convert(frame, to: nil), over: view, arrived: { [weak cell] in cell?.alpha = 1 })
@@ -622,25 +630,48 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     DiguesHistoryMotion.curve(
                         keyPath: "position.y", from: -(fieldBottom - bubble.maxY),
                         duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendVertical),
-                    forKey: "insertion.y")
+                    forKey: key + ".y")
                 layer.add(
                     DiguesHistoryMotion.curve(
                         keyPath: "position.x", from: fieldLeading - bubble.minX,
                         duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendHorizontal),
-                    forKey: "insertion.x")
+                    forKey: key + ".x")
             } else if sent {
                 layer.add(
                     DiguesHistoryMotion.curve(
                         keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
-                        timing: DiguesHistoryMotion.sendVertical), forKey: "insertion.y")
+                        timing: DiguesHistoryMotion.sendVertical), forKey: key + ".y")
             } else {
                 let offset =
                     inserted.contains(id) ? max(shift, cell.bounds.height * DiguesHistoryMotion.insertionOffsetFactor) : shift
                 layer.add(
                     DiguesHistoryMotion.listSpring(
                         keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
-                    forKey: "insertion.y")
+                    forKey: key + ".y")
             }
+        }
+    }
+
+    /// The composer resized while a sent bubble flies (the field emptied, the reply bar closed): the rows follow
+    /// for the rest of the flight instead of jumping, so the bubble keeps its path and lands in its moved slot.
+    private func glideWithFlight(from bottoms: [String: CGFloat]) {
+        guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
+        let remaining = sendLandsAt - CACurrentMediaTime()
+        collectionView.layoutIfNeeded()
+        let cells = collectionView.visibleCells.compactMap { $0 as? HistoryMessageCell }
+        // An inset change moves every row by the same distance.
+        guard remaining > 0,
+            let shift = cells.lazy.compactMap({ cell in
+                cell.item.flatMap { bottoms[$0.id] }.map { $0 - cell.convert(cell.bounds, to: self.view).maxY }
+            }).first,
+            abs(shift) > 0.5
+        else { return }
+        motionCount += 1
+        for cell in cells {
+            cell.layer.add(
+                DiguesHistoryMotion.curve(
+                    keyPath: "position.y", from: -shift, duration: remaining, timing: DiguesHistoryMotion.sendVertical),
+                forKey: "insertion.\(motionCount).y")
         }
     }
 
