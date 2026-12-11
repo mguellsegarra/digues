@@ -10,6 +10,7 @@ export const STRINGS = {
         other: "Open in another app",
         android_open: "Open invite",
         incomplete: "This invite link is incomplete. Ask for a new one.",
+        open_app: "Open in Digues",
     },
     ca: {
         page_title: "Invitació a Digues",
@@ -21,6 +22,7 @@ export const STRINGS = {
         other: "Obre la invitació amb una altra aplicació",
         android_open: "Obre la invitació",
         incomplete: "Aquest enllaç d'invitació és incomplet. Demana'n un de nou.",
+        open_app: "Obre la invitació amb Digues",
     },
     es: {
         page_title: "Invitación a Digues",
@@ -32,6 +34,7 @@ export const STRINGS = {
         other: "Abrir en otra aplicación",
         android_open: "Abrir invitación",
         incomplete: "Este enlace de invitación está incompleto. Pide uno nuevo.",
+        open_app: "Abrir en Digues",
     },
     eu: {
         page_title: "Digueserako gonbidapena",
@@ -43,6 +46,7 @@ export const STRINGS = {
         other: "Ireki beste aplikazio batean",
         android_open: "Ireki gonbidapena",
         incomplete: "Gonbidapenaren esteka osatu gabe dago. Eskatu beste bat.",
+        open_app: "Ireki Digues aplikazioan",
     },
     gl: {
         page_title: "Convite a Digues",
@@ -54,6 +58,7 @@ export const STRINGS = {
         other: "Abrir noutra aplicación",
         android_open: "Abrir o convite",
         incomplete: "Esta ligazón de convite está incompleta. Pide unha nova.",
+        open_app: "Abrir en Digues",
     },
     oc: {
         page_title: "Invitacion a Digues",
@@ -65,6 +70,7 @@ export const STRINGS = {
         other: "Daurir damb ua auta aplicacion",
         android_open: "Daurir era invitacion",
         incomplete: "Aguest ligam d’invitacion ei incomplèt. Demana-ne un de nau.",
+        open_app: "Daurir damb Digues",
     },
     fr: {
         page_title: "Invitation sur Digues",
@@ -76,6 +82,7 @@ export const STRINGS = {
         other: "Ouvrir dans une autre application",
         android_open: "Ouvrir l’invitation",
         incomplete: "Ce lien d’invitation est incomplet. Demande à la personne qui t’invite de t’en envoyer un nouveau.",
+        open_app: "Ouvrir dans Digues",
     },
     it: {
         page_title: "Invito a Digues",
@@ -87,6 +94,7 @@ export const STRINGS = {
         other: "Apri in un’altra app",
         android_open: "Apri l’invito",
         incomplete: "Questo link di invito è incompleto. Chiedine uno nuovo.",
+        open_app: "Apri in Digues",
     },
     ro: {
         page_title: "Invitație pe Digues",
@@ -98,6 +106,7 @@ export const STRINGS = {
         other: "Deschide în altă aplicație",
         android_open: "Deschide invitația",
         incomplete: "Acest link de invitație este incomplet. Cere unul nou.",
+        open_app: "Deschide în Digues",
     },
     pt: {
         page_title: "Convite para o Digues",
@@ -109,6 +118,7 @@ export const STRINGS = {
         other: "Abrir noutra aplicação",
         android_open: "Abrir o convite",
         incomplete: "Esta ligação de convite está incompleta. Pede uma nova.",
+        open_app: "Abrir no Digues",
     },
     de: {
         page_title: "Einladung zu Digues",
@@ -120,6 +130,7 @@ export const STRINGS = {
         other: "In einer anderen App öffnen",
         android_open: "Einladung öffnen",
         incomplete: "Dieser Einladungslink ist unvollständig. Bitte um einen neuen Link.",
+        open_app: "In Digues öffnen",
     },
     "zh-Hans": {
         page_title: "Digues 聊天邀请",
@@ -131,6 +142,7 @@ export const STRINGS = {
         other: "用其他应用打开",
         android_open: "打开邀请",
         incomplete: "这个邀请链接不完整。请让对方发一个新链接。",
+        open_app: "用 Digues 打开",
     },
     ja: {
         page_title: "Diguesへの招待",
@@ -142,6 +154,7 @@ export const STRINGS = {
         other: "他のアプリで開く",
         android_open: "招待を開く",
         incomplete: "この招待リンクは一部が欠けています。新しいリンクを送ってもらってください。",
+        open_app: "Diguesで開く",
     },
     uk: {
         page_title: "Запрошення до Digues",
@@ -153,6 +166,7 @@ export const STRINGS = {
         other: "Відкрити в іншому застосунку",
         android_open: "Відкрити запрошення",
         incomplete: "Це посилання на запрошення неповне. Попроси надіслати нове.",
+        open_app: "Відкрити в Digues",
     },
     ru: {
         page_title: "Приглашение в Digues",
@@ -164,6 +178,7 @@ export const STRINGS = {
         other: "Открыть в другом приложении",
         android_open: "Открыть приглашение",
         incomplete: "Эта ссылка на приглашение неполная. Попроси прислать новую.",
+        open_app: "Открыть в Digues",
     },
     ko: {
         page_title: "Digues 채팅 초대",
@@ -175,5 +190,6 @@ export const STRINGS = {
         other: "다른 앱에서 열기",
         android_open: "초대 열기",
         incomplete: "초대 링크의 일부가 빠져 있어요. 새 링크를 보내 달라고 해 주세요.",
+        open_app: "Digues에서 열기",
     },
 };

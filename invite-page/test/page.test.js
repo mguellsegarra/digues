@@ -33,3 +33,8 @@ test("every language has every string, and keeps the name placeholder", async ()
         assert.doesNotMatch(Object.values(t).join(" "), /<\//, lang);
     }
 });
+
+test("iPhone gets a button that opens the invite through the app's own scheme", async () => {
+    const html = await (await get("/")).text();
+    assert.match(html, /"digues:\/\/invite" \+ hash/);
+});

@@ -35,6 +35,7 @@ a { display: block; padding: 14px; border-radius: 14px; text-decoration: none; f
 <main>
 <h1 id="title"></h1>
 <p id="body"></p>
+<a id="app" class="primary" hidden></a>
 <a id="get" class="primary" href="${TESTFLIGHT}"></a>
 <p id="note"></p>
 <a id="other" class="secondary" href="https://i.delta.chat/"></a>
@@ -57,6 +58,13 @@ const other = el("other", t.other);
 if (hash.length > 1) {
   el("body", t.body);
   other.href = "https://i.delta.chat/" + hash;
+  // Built-in browsers of other apps never hand i.digues.me links to Digues; its own scheme still opens it.
+  if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) {
+    const app = el("app", t.open_app);
+    app.href = "digues://invite" + hash;
+    app.hidden = false;
+    document.getElementById("get").className = "secondary";
+  }
   if (/Android/i.test(navigator.userAgent)) {
     document.getElementById("get").hidden = document.getElementById("note").hidden = true;
     other.className = "primary";

@@ -33,6 +33,10 @@ enum DeepLink: Equatable {
                 let fragment = url.fragment(percentEncoded: true), !fragment.isEmpty
             else { return nil }
             self.init(qrText: host == Self.inviteHost ? "https://\(Self.coreInviteHost)/#\(fragment)" : url.absoluteString)
+        case "digues" where url.host() == "invite":
+            // The invite page's button, for in-app browsers that never hand `inviteHost` links to Digues.
+            guard let fragment = url.fragment(percentEncoded: true), !fragment.isEmpty else { return nil }
+            self.init(qrText: "https://\(Self.coreInviteHost)/#\(fragment)")
         case "digues":
             guard url.host() == "chat",
                 let query = Self.query(url),

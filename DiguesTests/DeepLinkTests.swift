@@ -33,6 +33,7 @@ struct DeepLinkTests {
         #expect(link("HTTPS://I.DIGUES.ME#\(fragment)") == .qr(core))
         #expect(DeepLink.sharedInvite([DeepLink.shareable(core)]) == core)
         #expect(DeepLink.shareable("openpgp4fpr:ABCDEF#a=b") == "openpgp4fpr:ABCDEF#a=b")
+        #expect(link("digues://invite#\(fragment)") == .qr(core))
     }
 
     @Test(arguments: [
@@ -46,6 +47,8 @@ struct DeepLinkTests {
         "http://i.delta.chat/#ABC",  // invites are https only
         "tel:+447700900123",
         "digues://settings",
+        "digues://invite",  // no invite in the fragment
+        "digues://invite#",
     ])
     func leavesOtherLinksToTheSystem(string: String) {
         #expect(link(string) == nil)
