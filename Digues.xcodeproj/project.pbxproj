@@ -991,7 +991,7 @@
 			repositoryURL = "https://github.com/mguellsegarra/chatmail-swift";
 			requirement = {
 				kind = revision;
-				revision = cd02824c58fb5999fa9e0910c9886f33ac7842f1;
+				revision = 57f488b7068c9c3a8442199c0aad94250e87138d;
 			};
 		};
 		A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */ = {

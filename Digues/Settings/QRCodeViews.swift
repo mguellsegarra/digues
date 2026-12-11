@@ -203,8 +203,8 @@ struct AddSecondDeviceView: View {
     let events: EventDispatcher
     @State private var state = QRCodeState.loading
     @State private var transferTask: Task<Void, Never>?
-    // The new device reached this one: the code has done its job and leaving now breaks the transfer.
-    @State private var connected = false
+    // Transfer progress in thousandths, set once the new device reached this one: leaving now breaks the transfer.
+    @State private var progress: Int?
     @State private var confirmingStop = false
     // Set once the owner check passed, so leaving never stops a process this screen didn't start.
     @State private var started = false
@@ -254,7 +254,10 @@ struct AddSecondDeviceView: View {
         }
         // Core reports progress only once the new device has connected and proved it has the code.
         .coreEvents(events) { event in
-            if event.contextId == accountId, event.kind == .unknown("ImexProgress"), state.code != nil { connected = true }
+            if event.contextId == accountId, event.kind == .imexProgress, let value = event.progress, value > 0, state.code != nil
+            {
+                progress = value
+            }
         }
         .onChange(of: isTransferring) { _, transferring in
             if transferring { AccessibilityNotification.Announcement(String(localized: "Transferring profile\u{2026}")).post() }
@@ -279,7 +282,7 @@ struct AddSecondDeviceView: View {
     }
 
     private var isFailed: Bool { if case .failed = state { true } else { false } }
-    private var isTransferring: Bool { connected && state.code != nil }
+    private var isTransferring: Bool { progress != nil && state.code != nil }
     private var showsCode: Bool { state == .loading || (state.code != nil && !isTransferring) }
 
     /// One card for every state; the code layout is the tallest, so it sets the card's size.
@@ -324,10 +327,21 @@ struct AddSecondDeviceView: View {
         }
     }
 
+    private var fraction: Double { Double(progress ?? 0) / 1000 }
+
     private var progressRing: some View {
         ZStack {
             Circle().stroke(theme.list.separator.opacity(0.5), lineWidth: 10)
-            ProgressView().controlSize(.large)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(theme.accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.easeOut(duration: 0.3), value: fraction)
+            Text(fraction, format: .percent.precision(.fractionLength(0)))
+                .font(DiguesTypography.peerInfoName)
+                .monospacedDigit()
+                .foregroundStyle(theme.list.primaryText)
+                .contentTransition(.numericText())
         }
         .frame(width: 144, height: 144)
     }
@@ -406,7 +420,7 @@ struct AddSecondDeviceView: View {
 
     private func transfer() async {
         state = .loading
-        connected = false
+        progress = nil
         started = false
         do {
             try await DeviceOwner.confirm(String(localized: "Link a new device to this profile"))
