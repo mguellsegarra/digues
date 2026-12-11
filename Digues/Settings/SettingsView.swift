@@ -238,12 +238,26 @@ struct SettingsView: View {
             }
             // The choice is stored outside the app's observed state; read it again when the screen comes back.
             .onAppear { language = AppLanguage.selected() }
+            TabNavigationLink {
+                AppCatalogSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(
+                    title: "App Catalog", icon: "square.grid.2x2.fill", color: .teal, detail: appCatalogValue)
+            }
         } header: {
             Text("General")
         } footer: {
             Text(verbatim: SettingsProfile.versionLine)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
+        }
+    }
+
+    private var appCatalogValue: String {
+        switch AppCatalogue.shared.source {
+        case .digues: "Digues"
+        case .official: String(localized: "Official")
+        case .custom: String(localized: "Custom")
         }
     }
 
