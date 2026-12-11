@@ -1,5 +1,6 @@
 @preconcurrency import AVFoundation
 import AppKit
+import Vision
 
 /// Camera sheet that reads one QR code and hands its text back.
 @MainActor
@@ -9,6 +10,7 @@ final class QRScannerViewController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "")
     private var permissionTask: Task<Void, Never>?
     private var delivered = false
+    private let preview = AVCaptureVideoPreviewLayer()
 
     init(onCode: @escaping @MainActor (String) -> Void) {
         self.onCode = onCode
@@ -21,7 +23,7 @@ final class QRScannerViewController: NSViewController {
         let view = NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 400))
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor.black.cgColor
-        let preview = AVCaptureVideoPreviewLayer(session: camera.session)
+        preview.session = camera.session
         preview.videoGravity = .resizeAspectFill
         preview.frame = view.bounds
         preview.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
@@ -53,7 +55,7 @@ final class QRScannerViewController: NSViewController {
         permissionTask = Task { [weak self] in
             let allowed = await AVCaptureDevice.requestAccess(for: .video)
             guard let self, !Task.isCancelled else { return }
-            if allowed && camera.start() { return }
+            if allowed && camera.start(preview: preview) { return }
             status.stringValue =
                 allowed
                 ? String(localized: "No camera available.")
@@ -79,26 +81,34 @@ final class QRScannerViewController: NSViewController {
 }
 
 /// The capture session, configured, started and stopped on its own serial queue.
-private final class CameraSession: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
+/// Vision reads the frames because Mac cameras may not offer QR metadata output.
+private final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "dev.ondori.Digues.camera")
+    private let frames = DispatchQueue(label: "dev.ondori.Digues.camera.frames")
     @MainActor var onCode: ((String) -> Void)?
 
     /// False when there is no camera to read from.
-    @MainActor func start() -> Bool {
+    @MainActor func start(preview: AVCaptureVideoPreviewLayer) -> Bool {
         guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device)
         else { return false }
         queue.async { [self] in
             session.beginConfiguration()
-            let output = AVCaptureMetadataOutput()
+            let output = AVCaptureVideoDataOutput()
+            output.alwaysDiscardsLateVideoFrames = true
             if session.canAddInput(input), session.canAddOutput(output) {
                 session.addInput(input)
                 session.addOutput(output)
-                output.setMetadataObjectsDelegate(self, queue: .main)
-                if output.availableMetadataObjectTypes.contains(.qr) { output.metadataObjectTypes = [.qr] }
+                output.setSampleBufferDelegate(self, queue: frames)
             }
             session.commitConfiguration()
             session.startRunning()
+            DispatchQueue.main.async {
+                // A mirrored preview shows the code reversed and makes people move the phone the wrong way.
+                guard let connection = preview.connection, connection.isVideoMirroringSupported else { return }
+                connection.automaticallyAdjustsVideoMirroring = false
+                connection.isVideoMirrored = false
+            }
         }
         return true
     }
@@ -107,11 +117,14 @@ private final class CameraSession: NSObject, AVCaptureMetadataOutputObjectsDeleg
         queue.async { [self] in session.stopRunning() }
     }
 
-    nonisolated func metadataOutput(
-        _ output: AVCaptureMetadataOutput, didOutput metadataObjects: [AVMetadataObject], from connection: AVCaptureConnection
+    nonisolated func captureOutput(
+        _ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection
     ) {
-        let code = metadataObjects.lazy.compactMap { ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue }.first
-        guard let code else { return }
-        MainActor.assumeIsolated { onCode?(code) }
+        let request = VNDetectBarcodesRequest()
+        request.symbologies = [.qr]
+        // A frame Vision can't read is skipped; the next one is tried.
+        try? VNImageRequestHandler(cmSampleBuffer: sampleBuffer, orientation: .up).perform([request])
+        guard let code = request.results?.lazy.compactMap(\.payloadStringValue).first else { return }
+        DispatchQueue.main.async { [self] in MainActor.assumeIsolated { onCode?(code) } }
     }
 }
