@@ -11,7 +11,6 @@ struct SettingsView: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Binding var profile: SettingsProfile
-    @Environment(\.tabRouter) private var router
     @State private var editing = false
     @State private var draftName = ""
     @State private var draftBio = ""
@@ -133,36 +132,8 @@ struct SettingsView: View {
                         .frame(width: DiguesMetrics.List.settingsIconSize)
                 }
             }
-            InviteLink(accountId: accountId) {
-                Label {
-                    Text("Invite Someone").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
-                } icon: {
-                    Image(systemName: "square.and.arrow.up").font(.system(size: 20)).foregroundStyle(theme.accent)
-                        .frame(width: DiguesMetrics.List.settingsIconSize)
-                }
-            }
-            Button {
-                router?.push(InviteQRView(client: client, accountId: accountId))
-            } label: {
-                Label {
-                    Text("My Invite").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
-                } icon: {
-                    Image(systemName: "qrcode").font(.system(size: 20)).foregroundStyle(theme.accent)
-                        .frame(width: DiguesMetrics.List.settingsIconSize)
-                }
-            }
         }
         ProfilesSection(accountId: accountId) { removal = $0 }
-        Section {
-            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
-                Label {
-                    SettingsRowText("Go Offline", detail: "Messages wait until you're back online")
-                } icon: {
-                    SettingsIconBadge(systemName: "airplane", color: .orange)
-                }
-            }
-            .tint(theme.list.switchOn)
-        }
         Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
             if model.profiles.profiles.count < 2 {
@@ -221,6 +192,14 @@ struct SettingsView: View {
             } label: {
                 SettingsRow(title: "Power Saving", icon: "bolt.fill", color: .red, detail: powerSavingValue)
             }
+            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
+                Label {
+                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
             TabNavigationLink {
                 LanguageSettingsView()
             } label: {
@@ -299,9 +278,6 @@ struct SettingsView: View {
                     .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("My Invite", systemImage: "qrcode") { router?.push(InviteQRView(client: client, accountId: accountId)) }
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
                     original = (profile.name, profile.bio ?? "")

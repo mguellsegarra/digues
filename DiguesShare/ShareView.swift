@@ -60,10 +60,12 @@ struct ShareView: View {
     }
 
     private func inviteView(_ invite: ShareModel.Invite) -> some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 0) {
+            Spacer(minLength: 16)
             Text(invite.title)
                 .font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
+            Spacer(minLength: 24)
             Button(action: model.join) {
                 Text(invite.action).font(.headline).frame(maxWidth: .infinity, minHeight: 50)
             }
@@ -72,6 +74,7 @@ struct ShareView: View {
             .disabled(model.phase != .ready)
         }
         .padding(.horizontal, 24)
+        .padding(.bottom, 16)
         .frame(maxWidth: 500, maxHeight: .infinity)
     }
 

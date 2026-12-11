@@ -40,7 +40,7 @@ struct ChatRequestBar: View {
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 4)
-            HStack(spacing: 10) {
+            HStack(spacing: Self.padding) {
                 Button(action: block) {
                     Text("Block")
                         .font(DiguesTypography.compactButton)

@@ -17,6 +17,14 @@ struct ContactsView: View {
                     await router?.openChat(id, session: session, accountId: store.accountId)
                 }
             }
+        } header: {
+            if store.query.isEmpty, !store.contacts.isEmpty {
+                ContactActionRow(
+                    title: "Share My Link", systemImage: "square.and.arrow.up", isFirst: true, inviteAccountId: store.accountId)
+                ContactActionRow(
+                    title: "Add Contact", subtitle: "With a QR code or link", systemImage: "person.badge.plus"
+                ) { showsNewContact = true }
+            }
         }
         .searchable(
             text: $store.query, isPresented: $searching,
@@ -26,28 +34,38 @@ struct ContactsView: View {
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("My QR Code", systemImage: "qrcode") {
+                    router?.push(InviteQRView(client: session.client, accountId: store.accountId))
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Add Someone", systemImage: "plus") { showsNewContact = true }
+                Button("Add Contact", systemImage: "plus") { showsNewContact = true }
             }
         }
         .rootTabBarHidden(searching)
         .sheet(isPresented: $showsNewContact) {
-            NavigationStack { NewContactView() }
+            NavigationStack { NewContactView(showsClose: true) }
         }
         // The chat a confirmed invite opens shows in Chats; the sheet closes for it.
         .onChange(of: model.openChatSequence) { showsNewContact = false }
     }
 }
 
-/// Plain list of contact rows; `header` holds quick-action rows (New Message's Invite Someone, New Group…).
+/// Plain list of contact rows; `header` holds quick-action rows (Share My Link, New Group…).
 struct ContactList<Header: View>: View {
     let store: ContactsStore
+    var showsEmptyInvite = true
     let select: (PeerContact) -> Void
     @ViewBuilder var header: Header
     @Environment(\.diguesTheme) private var theme
 
-    init(store: ContactsStore, select: @escaping (PeerContact) -> Void, @ViewBuilder header: () -> Header = { EmptyView() }) {
+    init(
+        store: ContactsStore, showsEmptyInvite: Bool = true, select: @escaping (PeerContact) -> Void,
+        @ViewBuilder header: () -> Header = { EmptyView() }
+    ) {
         self.store = store
+        self.showsEmptyInvite = showsEmptyInvite
         self.select = select
         self.header = header()
     }
@@ -73,7 +91,9 @@ struct ContactList<Header: View>: View {
         .overlay {
             if store.isLoaded, store.contacts.isEmpty {
                 if store.query.isEmpty {
-                    InviteEmptyState(title: "No contacts yet", systemImage: "person.2", accountId: store.accountId)
+                    if showsEmptyInvite {
+                        InviteEmptyState(title: "No contacts yet", systemImage: "person.2", accountId: store.accountId)
+                    }
                 } else {
                     ContentUnavailableView.search(text: store.query)
                 }
@@ -112,9 +132,10 @@ struct ContactRow: View {
     }
 }
 
-/// Accent quick-action row (Invite Someone, New Group, Add Someone): plain accent icon and 17pt accent label.
+/// Accent quick-action row (Share My Link, New Group, Add Contact): plain accent icon and 17pt accent label.
 struct ContactActionRow: View {
     let title: LocalizedStringKey
+    var subtitle: LocalizedStringKey? = nil
     let systemImage: String
     var isFirst = false
     /// Set: the row shares this profile's invite instead of running `action`.
@@ -143,11 +164,17 @@ struct ContactActionRow: View {
                 .font(.system(size: 21))
                 .frame(width: 30)
                 .padding(.leading, 20)
-            Text(title).font(DiguesTypography.listRowTitle).padding(.leading, 15)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(DiguesTypography.listRowTitle)
+                if let subtitle {
+                    Text(subtitle).font(DiguesTypography.contactSubtitle).foregroundStyle(theme.chatList.previewText)
+                }
+            }
+            .padding(.leading, 15)
             Spacer()
         }
         .foregroundStyle(theme.accent)
-        .frame(height: 55)
+        .frame(minHeight: 55)
         .contentShape(Rectangle())
     }
 }

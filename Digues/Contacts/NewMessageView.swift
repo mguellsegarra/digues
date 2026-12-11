@@ -22,15 +22,15 @@ struct NewMessageView: View {
     var body: some View {
         @Bindable var store = store
         NavigationStack(path: $path) {
-            ContactList(store: store) { contact in
+            ContactList(store: store, showsEmptyInvite: false) { contact in
                 Task { if let id = try? await store.chatId(for: contact) { open(id) } }
             } header: {
                 if store.query.isEmpty {
                     ContactActionRow(
-                        title: "Invite Someone", systemImage: "square.and.arrow.up", isFirst: true,
+                        title: "Share My Link", systemImage: "square.and.arrow.up", isFirst: true,
                         inviteAccountId: store.accountId)
                     ContactActionRow(title: "New Group", systemImage: "person.2") { path.append(.newGroup) }
-                    ContactActionRow(title: "Add Someone", systemImage: "person.badge.plus") { path.append(.newContact) }
+                    ContactActionRow(title: "Add Contact", systemImage: "person.badge.plus") { path.append(.newContact) }
                     ContactActionRow(title: "New Channel", systemImage: "megaphone") { path.append(.newChannel) }
                 }
             }
@@ -169,36 +169,87 @@ struct NewGroupNameView: View {
 
 /// Adds someone by their invite link: pasted, typed or scanned, checked and confirmed like any opened link.
 struct NewContactView: View {
+    var showsClose = false
     @State private var link = ""
     @State private var scanning = false
     @State private var error: String?
+    @FocusState private var focused: Bool
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    private var trimmedLink: String { link.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Form {
+        List {
             Section {
-                TextField("Paste an invite link", text: $link, axis: .vertical)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.URL)
-                    .lineLimit(1...4)
-                // The system paste control reads the clipboard without asking for permission.
-                PasteButton(payloadType: String.self) { strings in
-                    let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    if text.isEmpty {
-                        error = String(localized: "No link copied.")
+                HStack(spacing: 12) {
+                    TextField("Invite link", text: $link, axis: .vertical)
+                        .font(DiguesTypography.listRowTitle)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .keyboardType(.URL)
+                        .submitLabel(.go)
+                        .lineLimit(1...4)
+                        .focused($focused)
+                        .onSubmit {
+                            if !trimmedLink.isEmpty { add() }
+                        }
+                    if link.isEmpty {
+                        // The system paste control reads the clipboard without asking for permission.
+                        PasteButton(payloadType: String.self) { strings in
+                            let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            if text.isEmpty {
+                                error = String(localized: "No link copied.")
+                            } else {
+                                link = text
+                                add()
+                            }
+                        }
+                        .labelStyle(.titleOnly)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .tint(theme.accent)
                     } else {
-                        link = text
-                        add()
+                        Button {
+                            link = ""
+                            error = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundStyle(.tertiary)
+                                .frame(minWidth: 32, minHeight: 32)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear")
                     }
                 }
-                Button("Scan an Invite", systemImage: "qrcode.viewfinder") { scanning = true }
             } footer: {
-                Text("Ask them to send you an invite link and paste it here.")
+                if let error {
+                    Text(error).foregroundStyle(theme.list.destructive)
+                }
             }
-            if let error { Section { Text(error).foregroundStyle(theme.list.destructive) } }
+            Section {
+                Button {
+                    focused = false
+                    scanning = true
+                } label: {
+                    Label {
+                        Text("Scan QR Code").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                    } icon: {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 20))
+                            .foregroundStyle(theme.accent)
+                            .frame(width: DiguesMetrics.List.settingsIconSize)
+                    }
+                }
+            }
         }
+        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(theme.list.blocksBackground)
+        .scrollDismissesKeyboard(.interactively)
         .fullScreenCover(isPresented: $scanning) {
             QRScannerView {
                 link = $0
@@ -207,19 +258,22 @@ struct NewContactView: View {
         }
         // Over this sheet: the app's own alert can't show while a sheet is up.
         .linkPromptAlert(model)
-        .navigationTitle("Add Someone")
+        .navigationTitle("Add Contact")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            if showsClose {
+                ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Add", action: add)
                     .fontWeight(.semibold)
-                    .disabled(link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(trimmedLink.isEmpty)
             }
         }
     }
 
     private func add() {
         error = nil
-        model.handleScanned(link.trimmingCharacters(in: .whitespacesAndNewlines))
+        model.handleScanned(trimmedLink)
     }
 }

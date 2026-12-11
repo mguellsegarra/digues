@@ -254,17 +254,18 @@ struct WelcomeDoneView: View {
                 .multilineTextAlignment(.center)
             Group {
                 if let invite {
-                    QRCodeImage(text: DeepLink.shareable(invite))
+                    QRCodeImage(text: DeepLink.shareable(invite), cornerRadius: 20, quietZone: 16)
                 } else {
                     // Same size and card while loading, so nothing moves when the code arrives.
-                    RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white)
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(.white)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(Color(.separator).opacity(0.4), lineWidth: 0.5)
+                        }
                 }
             }
             .frame(width: 180, height: 180)
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .strokeBorder(Color(.separator), lineWidth: 0.5)
-            }
             .padding(.top, 4)
             Text("Your profile lives only on this device. Link another device or export a backup in Settings to keep it safe.")
                 .font(DiguesTypography.listSectionFooter)
@@ -272,14 +273,16 @@ struct WelcomeDoneView: View {
                 .multilineTextAlignment(.center)
                 .padding(.top, 8)
             Spacer()
-            ShareLink(item: InviteLink<EmptyView>.message(invite ?? "")) { Text("Invite Someone") }
-                .buttonStyle(.primary)
-                .disabled(invite == nil)
-            Button {
-                withAnimation(.smooth) { model.finishWelcome() }
-            } label: {
-                Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
-                    .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+            VStack(spacing: 8) {
+                ShareLink(item: InviteLink<EmptyView>.message(invite ?? "")) { Text("Share My Link") }
+                    .buttonStyle(.primary)
+                    .disabled(invite == nil)
+                Button {
+                    withAnimation(.smooth) { model.finishWelcome() }
+                } label: {
+                    Text("Not Now").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                }
             }
         }
         .welcomeStep()

@@ -44,20 +44,20 @@ struct QRScannerView: View {
                         switch (cameraDenied, scansInvites) {
                         case (true, true): "Allow camera access in Settings, or choose a picture with an invite."
                         case (true, false): "Allow camera access in Settings, or choose a picture of the QR code."
-                        case (false, true): "Point the camera at someone\u{2019}s Digues invite."
+                        case (false, true): "Point your camera at someone\u{2019}s Digues QR code."
                         case (false, false): "Point the camera at a Delta Chat or Digues QR code."
                         }
-                    let instructions = Text(text).font(.system(size: 17))
+                    let instructions = Text(text).font(DiguesTypography.onboardingSubtitle)
                     ViewThatFits(in: .vertical) {
-                        VStack(spacing: 18) {
-                            Text(scansInvites ? "Scan Invite" : "Scan QR Code").font(.system(size: 32, weight: .bold))
+                        VStack(spacing: 12) {
+                            Text("Scan QR Code").font(DiguesTypography.onboardingTitle)
                             instructions
                         }
                         instructions
                     }
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 24)
                     .frame(width: size.width, height: max(0, frame.minY - 48 - topBarBottom(insetTop)), alignment: .bottom)
                     .offset(y: topBarBottom(insetTop))
 
@@ -70,7 +70,7 @@ struct QRScannerView: View {
                             .offset(y: frame.maxY + 48)
                     }
 
-                    HStack(spacing: 0) {
+                    HStack(spacing: 24) {
                         PhotosPicker(selection: $photo, matching: .images) {
                             ScannerGlassIcon(systemName: "photo.on.rectangle")
                         }
@@ -96,11 +96,6 @@ struct QRScannerView: View {
                         .diguesGlassCircle(.clear, interactive: true)
                         .accessibilityLabel("Close")
                         Spacer()
-                        // The system paste control reads the clipboard without asking for permission.
-                        PasteButton(payloadType: String.self, onPaste: paste)
-                            .labelStyle(.titleOnly)
-                            .buttonBorderShape(.capsule)
-                            .tint(.white.opacity(0.2))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 16)
@@ -130,18 +125,13 @@ struct QRScannerView: View {
 
     @concurrent static func decode(_ data: Data) async -> String? { QRImage.decode(data) }
 
-    /// Bottom of the close / Paste row plus a gap.
+    /// Bottom of the close button row plus a gap.
     private func topBarBottom(_ insetTop: CGFloat) -> CGFloat { insetTop + 10 + 44 + 12 }
 
     static func viewfinderSide(_ size: CGSize) -> CGFloat {
         let side = max(240, size.width - 132)
         // Landscape: leave room for the texts above and the buttons below.
         return size.width > size.height ? max(240, min(side, size.height - 240)) : side
-    }
-
-    private func paste(_ strings: [String]) {
-        let text = strings.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if text.isEmpty { showError(String(localized: "No link copied.")) } else { finish(text) }
     }
 
     private func showError(_ message: String) {

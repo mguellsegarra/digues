@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// Appearance's Media Viewer, Tab Bar and App Icon sections; place inside a `List`.
+/// Appearance's Media Viewer and App Icon sections; place inside a `List`.
 struct AppearanceExtrasSections: View {
     @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
-    @AppStorage(TabNavigationController.showsContactsKey) private var showsContactsTab = true
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -14,14 +13,6 @@ struct AppearanceExtrasSections: View {
             .tint(theme.list.switchOn)
         } header: {
             Text("Media Viewer")
-        }
-        Section {
-            Toggle(isOn: $showsContactsTab) {
-                SettingsRowText("Contacts Tab", detail: "Contacts are still there when you start a new chat")
-            }
-            .tint(theme.list.switchOn)
-        } header: {
-            Text("Tab Bar")
         }
         if UIApplication.shared.supportsAlternateIcons { AppIconSection() }
     }

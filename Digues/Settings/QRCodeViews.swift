@@ -5,6 +5,8 @@ import UniformTypeIdentifiers
 /// Black-on-white QR for a Delta Chat code (invite or second-device backup).
 struct QRCodeImage: View {
     let text: String
+    var cornerRadius: CGFloat = 24
+    var quietZone: CGFloat = 20
 
     var body: some View {
         if let image = Self.render(text) {
@@ -12,8 +14,12 @@ struct QRCodeImage: View {
                 .interpolation(.none)
                 .resizable()
                 .scaledToFit()
-                .padding(16)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .padding(quietZone)
+                .background(.white, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(Color(.separator).opacity(0.4), lineWidth: 0.5)
+                }
                 .accessibilityLabel("QR code")
         }
     }
@@ -90,62 +96,78 @@ private struct QRCodeScreen: View {
     private var actionColor: Color { state.code == nil ? theme.list.secondaryText : theme.accent }
 }
 
-/// This profile's invite: a big QR to scan in person, Invite Someone to send the link, and Scan an Invite.
+/// This profile's QR code to scan in person, with Share Link and Copy Link for someone who isn't there.
 struct InviteQRView: View {
     let client: RPCClient
     let accountId: Int
     @State private var state = QRCodeState.loading
-    @State private var scanning = false
-    @Environment(AppModel.self) private var model
+    @State private var copied = false
+    @State private var copiedReset: Task<Void, Never>?
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        VStack(spacing: 16) {
-            // Same size while loading, so nothing moves when the code arrives.
-            Group {
-                switch state {
-                case .code(let code): QRCodeImage(text: DeepLink.shareable(code))
-                case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
-                case .loading, .finished: ProgressView()
-                }
-            }
-            .frame(maxWidth: 320, maxHeight: 320)
-            .aspectRatio(1, contentMode: .fit)
-            .padding(.top, 24)
-            Text("Have someone scan this with Digues to start chatting with you.")
-                .font(DiguesTypography.listSectionFooter)
-                .foregroundStyle(theme.list.secondaryText)
-                .multilineTextAlignment(.center)
+        VStack(spacing: 0) {
             Spacer(minLength: 16)
-            ShareLink(item: InviteLink<EmptyView>.message(state.code ?? "")) { Text("Invite Someone") }
-                .buttonStyle(.primary)
+            VStack(spacing: 16) {
+                // Same size while loading, so nothing moves when the code arrives.
+                Group {
+                    switch state {
+                    case .code(let code): QRCodeImage(text: DeepLink.shareable(code))
+                    case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
+                    case .loading, .finished: ProgressView()
+                    }
+                }
+                .frame(maxWidth: 280, maxHeight: 280)
+                .aspectRatio(1, contentMode: .fit)
+                Text("Scan to chat with me.")
+                    .font(DiguesTypography.listSectionFooter)
+                    .foregroundStyle(theme.list.secondaryText)
+                    .multilineTextAlignment(.center)
+            }
+            Spacer(minLength: 24)
+            VStack(spacing: 12) {
+                ShareLink(item: InviteLink<EmptyView>.message(state.code ?? "")) { Text("Share Link") }
+                    .buttonStyle(.primary)
+                    .disabled(state.code == nil)
+                Button(action: copyLink) {
+                    Label(copied ? "Copied" : "Copy Link", systemImage: copied ? "checkmark" : "doc.on.doc")
+                        .font(DiguesTypography.primaryButton)
+                        .foregroundStyle(theme.accent)
+                        .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                        .background(
+                            theme.accent.opacity(0.12),
+                            in: RoundedRectangle(cornerRadius: DiguesMetrics.Onboarding.primaryButtonRadius, style: .continuous)
+                        )
+                }
+                .buttonStyle(.pressDim)
                 .disabled(state.code == nil)
-            Button("Scan an Invite") { scanning = true }
-                .font(DiguesTypography.primaryButton)
-                .foregroundStyle(theme.accent)
-                .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)
+                .opacity(state.code == nil ? 0.5 : 1)
+            }
         }
         .padding(.horizontal, 24)
-        .padding(.bottom, 8)
+        .padding(.bottom, 16)
         .frame(maxWidth: 500)
         .frame(maxWidth: .infinity)
         .background(theme.list.blocksBackground)
-        .navigationTitle("My Invite")
+        .navigationTitle("My QR Code")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Copy Link", systemImage: "doc.on.doc") {
-                    guard let code = state.code else { return }
-                    SystemActions.copy(DeepLink.shareable(code))
-                }
-                .disabled(state.code == nil)
-            }
-        }
-        .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
+        .onDisappear { copiedReset?.cancel() }
         .task {
             do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
                 state = .failed(error.localizedDescription)
             }
+        }
+    }
+
+    private func copyLink() {
+        guard let code = state.code else { return }
+        SystemActions.copy(DeepLink.shareable(code))
+        DiguesHaptics.success()
+        copied = true
+        copiedReset?.cancel()
+        copiedReset = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copied = false
         }
     }
 }

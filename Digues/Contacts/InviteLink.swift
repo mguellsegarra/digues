@@ -12,7 +12,7 @@ struct InviteLink<Label: View>: View {
         ShareLink(item: Self.message(invite ?? "")) { label }
             .disabled(invite == nil)
             .task(id: accountId) {
-                // A failed read leaves the button disabled; My Invite in Settings shows the error.
+                // A failed read leaves the button disabled; My QR Code in Contacts shows the error.
                 invite = try? await model.client?.getChatSecurejoinQRCode(accountId: accountId)
             }
     }
@@ -30,9 +30,9 @@ struct InviteEmptyState: View {
         ContentUnavailableView {
             Label(title, systemImage: systemImage)
         } description: {
-            Text("Send an invite to anyone you want to chat with.")
+            Text("Share your link or show your QR code to start chatting.")
         } actions: {
-            InviteLink(accountId: accountId) { Text("Invite Someone") }
+            InviteLink(accountId: accountId) { Text("Share My Link") }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
         }

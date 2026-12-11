@@ -24,7 +24,13 @@ nonisolated enum StockStrings {
 
     /// What differs from core's English; missing texts stay as core has them.
     static func translations(_ texts: [Int: String], english: [Int: String]) -> [Int: String] {
-        texts.filter { id, text in !text.isEmpty && (text != english[id] || rewritten.contains(id)) }
+        texts.filter { id, text in
+            #if os(macOS)
+                // shortcut: iPhone-only welcome; the Mac keeps core's English one until it has its own.
+                if rewritten.contains(id) { return false }
+            #endif
+            return !text.isEmpty && (text != english[id] || rewritten.contains(id))
+        }
     }
 
     static func apply(to client: any CoreClient) async {
