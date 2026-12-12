@@ -235,4 +235,44 @@ extension WebxdcTests {
         #expect(dock.minimized.isEmpty)
         #expect(!dock.showsCards)
     }
+
+    @Test(arguments: [
+        (nil as String?, "webxdc://acc1-msg2.localhost/index.html"),
+        ("", "webxdc://acc1-msg2.localhost/index.html"),
+        ("   ", "webxdc://acc1-msg2.localhost/index.html"),
+        ("/", "webxdc://acc1-msg2.localhost/index.html"),
+        ("#item-42", "webxdc://acc1-msg2.localhost/index.html#item-42"),
+        ("#item 42", "webxdc://acc1-msg2.localhost/index.html#item%2042"),
+        ("#tasca café", "webxdc://acc1-msg2.localhost/index.html#tasca%20caf%C3%A9"),
+        ("?tab=open#item-42", "webxdc://acc1-msg2.localhost/index.html?tab=open#item-42"),
+        ("sub/page.html#x", "webxdc://acc1-msg2.localhost/sub/page.html#x"),
+        ("/sub/page.html?a=1", "webxdc://acc1-msg2.localhost/sub/page.html?a=1"),
+        ("https://evil.example/x", "webxdc://acc1-msg2.localhost/index.html"),
+        ("javascript:alert(1)", "webxdc://acc1-msg2.localhost/index.html"),
+        ("data:text/html,hi", "webxdc://acc1-msg2.localhost/index.html"),
+        ("//evil.example/x", "webxdc://acc1-msg2.localhost/index.html"),
+        ("../secret.html", "webxdc://acc1-msg2.localhost/index.html"),
+        ("sub/%2e%2e/secret.html", "webxdc://acc1-msg2.localhost/index.html"),
+        ("index.html\n#bad", "webxdc://acc1-msg2.localhost/index.html"),
+        ("sub\\page.html", "webxdc://acc1-msg2.localhost/index.html"),
+    ])
+    func resolveURLKeepsSafeRelativeHrefsAndRejectsUnsafeOnes(href: String?, expected: String) {
+        let url = WebxdcPage.resolveURL(href: href, host: "acc1-msg2.localhost")
+        #expect(url.absoluteString == expected)
+    }
+
+    @Test func notificationTapExtractsPendingWebxdcOnlyFromWebxdcBanners() {
+        let plain: [AnyHashable: Any] = ["accountId": 1, "chatId": 10, "msgId": 5]
+        #expect(NotificationTaps.pendingWebxdc(from: plain) == nil)
+
+        let withHref: [AnyHashable: Any] = [
+            "accountId": 1, "chatId": 10, "msgId": 99, "webxdcMsgId": 42, "href": "#task-7", "isWebxdcNotify": true,
+        ]
+        #expect(NotificationTaps.pendingWebxdc(from: withHref) == PendingWebxdc(messageId: 42, href: "#task-7"))
+
+        let blankHref: [AnyHashable: Any] = [
+            "accountId": 1, "chatId": 10, "msgId": 99, "webxdcMsgId": 42, "href": "  ", "isWebxdcNotify": true,
+        ]
+        #expect(NotificationTaps.pendingWebxdc(from: blankHref) == PendingWebxdc(messageId: 42, href: nil))
+    }
 }

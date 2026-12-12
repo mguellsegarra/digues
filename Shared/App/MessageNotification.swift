@@ -12,10 +12,17 @@ struct MessageNotificationInfo: Decodable, Sendable {
     let summaryText: String
 }
 
+/// Minimal slice of `get_webxdc_info` so the notification service extension doesn't need `WebxdcInfo.swift`.
+private struct WebxdcAppName: Decodable, Sendable {
+    let name: String
+}
+
 /// A message banner, built the same way by the app and by the notification service extension, so taps, clearing a
 /// chat and withdrawing a deleted message treat both alike.
 enum MessageNotification {
     static func identifier(accountId: Int, msgId: Int) -> String { "\(accountId)-\(msgId)" }
+
+    static func webxdcIdentifier(accountId: Int, msgId: Int) -> String { "\(accountId)-\(msgId)-webxdc" }
 
     static func thread(accountId: Int, chatId: Int) -> String { "\(accountId)-\(chatId)" }
 
@@ -35,6 +42,30 @@ enum MessageNotification {
         }
         content.threadIdentifier = thread(accountId: accountId, chatId: chatId)
         content.userInfo = ["accountId": accountId, "chatId": chatId, "msgId": msgId]
+        return content
+    }
+
+    /// A notification from a webxdc app update; carries the parent app id and optional `href` for tapping straight into it.
+    static func webxdcNotify(
+        appName: String?, chatName: String, text: String, accountId: Int, chatId: Int, msgId: Int, webxdcMsgId: Int,
+        href: String?, profile: String?, preview: Bool
+    ) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        if preview {
+            content.title = chatName
+            if let profile { content.subtitle = profile }
+            content.body = appName.flatMap { $0.isEmpty ? nil : "\($0): \(text)" } ?? text
+        } else {
+            content.body = String(localized: "New message", bundle: bundle)
+        }
+        content.threadIdentifier = thread(accountId: accountId, chatId: chatId)
+        var userInfo: [AnyHashable: Any] = [
+            "accountId": accountId, "chatId": chatId, "msgId": msgId, "webxdcMsgId": webxdcMsgId, "isWebxdcNotify": true,
+        ]
+        if let trimmed = href?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty {
+            userInfo["href"] = trimmed
+        }
+        content.userInfo = userInfo
         return content
     }
 
@@ -171,12 +202,14 @@ enum MessageNotification {
     }
 }
 
-/// A message or ringing call that arrived during a notification fetch.
+/// A message, ringing call or webxdc notification that arrived during a notification fetch.
 struct IncomingMessage: Equatable, Sendable {
     let accountId: Int
     let chatId: Int
     let msgId: Int
     var isCall = false
+    var webxdcText: String? = nil
+    var webxdcHref: String? = nil
 }
 
 /// A banner the notification service extension posts, with what its avatar needs.
@@ -217,28 +250,47 @@ extension MessageNotification {
             guard banners.count < limit, !Task.isCancelled else { break }
             do {
                 let chat = try await client.getBasicChatInfo(accountId: message.accountId, chatId: message.chatId)
-                guard
-                    try await notifies(chat, accountId: message.accountId, msgId: message.msgId, client: client)
-                else { continue }
                 let profile = profiles.count > 1 ? await profileName(message.accountId, client: client) : nil
                 let content: UNMutableNotificationContent
                 let sender: String?
-                if message.isCall {
-                    content = call(
-                        chatName: chat.name, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId,
+                let bannerId: String
+                if let webxdcText = message.webxdcText {
+                    // Core already applies mute and self-mention filtering to IncomingWebxdcNotify, and updates don't bump fresh count.
+                    let source = try? await client.getMessage(accountId: message.accountId, messageId: message.msgId)
+                    let webxdcMsgId =
+                        source?.systemMessageType == "WebxdcInfoMessage" ? (source?.parentId ?? message.msgId) : message.msgId
+                    let appName =
+                        (try? await client.request(
+                            "get_webxdc_info", [message.accountId, webxdcMsgId], as: WebxdcAppName.self))?.name
+                    content = webxdcNotify(
+                        appName: appName, chatName: chat.name, text: webxdcText, accountId: message.accountId,
+                        chatId: message.chatId, msgId: message.msgId, webxdcMsgId: webxdcMsgId, href: message.webxdcHref,
                         profile: profile, preview: preview)
                     sender = nil
+                    bannerId = webxdcIdentifier(accountId: message.accountId, msgId: message.msgId)
                 } else {
-                    // Read on another device while this one fetched.
-                    let fresh = try await client.request(
-                        "get_fresh_msg_cnt", [message.accountId, message.chatId], as: Int.self)
-                    guard fresh > 0 else { continue }
-                    let info = try await client.request(
-                        "get_message_notification_info", [message.accountId, message.msgId], as: MessageNotificationInfo.self)
-                    content = self.content(
-                        info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
-                        preview: preview)
-                    sender = info.summaryPrefix
+                    guard
+                        try await notifies(chat, accountId: message.accountId, msgId: message.msgId, client: client)
+                    else { continue }
+                    if message.isCall {
+                        content = call(
+                            chatName: chat.name, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId,
+                            profile: profile, preview: preview)
+                        sender = nil
+                    } else {
+                        // Read on another device while this one fetched.
+                        let fresh = try await client.request(
+                            "get_fresh_msg_cnt", [message.accountId, message.chatId], as: Int.self)
+                        guard fresh > 0 else { continue }
+                        let info = try await client.request(
+                            "get_message_notification_info", [message.accountId, message.msgId],
+                            as: MessageNotificationInfo.self)
+                        content = self.content(
+                            info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
+                            preview: preview)
+                        sender = info.summaryPrefix
+                    }
+                    bannerId = identifier(accountId: message.accountId, msgId: message.msgId)
                 }
                 // A call rings; of the messages only the newest non-silent one, which comes first here.
                 let silent =
@@ -250,8 +302,7 @@ extension MessageNotification {
                 }
                 banners.insert(
                     PushBanner(
-                        id: identifier(accountId: message.accountId, msgId: message.msgId), content: content,
-                        accountId: message.accountId, chat: chat, sender: sender), at: 0)
+                        id: bannerId, content: content, accountId: message.accountId, chat: chat, sender: sender), at: 0)
             } catch {
                 // Skip this one; the others still show.
             }
@@ -276,8 +327,9 @@ extension MessageNotification {
         var ids: [String] = []
         for request in requests {
             let info = request.content.userInfo
-            // Only message and call banners carry `msgId`; a "Reply not sent" banner holds the typed text.
-            guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int, info["msgId"] != nil
+            // Only message and call banners carry `msgId`; webxdc notifications don't increment fresh count so they clear on open.
+            guard let accountId = info["accountId"] as? Int, let chatId = info["chatId"] as? Int, info["msgId"] != nil,
+                info["isWebxdcNotify"] as? Bool != true
             else { continue }
             let thread = thread(accountId: accountId, chatId: chatId)
             if unread[thread] == nil {

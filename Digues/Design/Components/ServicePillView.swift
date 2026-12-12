@@ -8,21 +8,41 @@ public struct ServicePillView: View {
 
     private let text: String
     private let systemImage: String?
+    private let leadingIcon: UIImage?
+    private let reservesLeadingIcon: Bool
     private let useBlur: Bool
 
     public init(
         _ text: String,
         systemImage: String? = nil,
+        leadingIcon: UIImage? = nil,
+        reservesLeadingIcon: Bool = false,
         useBlur: Bool = false
     ) {
         self.text = text
         self.systemImage = systemImage
+        self.leadingIcon = leadingIcon
+        self.reservesLeadingIcon = reservesLeadingIcon
         self.useBlur = useBlur
     }
 
     public var body: some View {
         HStack(spacing: 5) {
-            if let systemImage {
+            if reservesLeadingIcon || leadingIcon != nil {
+                Group {
+                    if let leadingIcon {
+                        Image(uiImage: leadingIcon)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Image(systemName: "app.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(theme.bubbles.pillText.opacity(0.85))
+                    }
+                }
+                .frame(width: 16, height: 16)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+            } else if let systemImage {
                 Image(systemName: systemImage)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(theme.bubbles.pillText)

@@ -28,6 +28,10 @@ import SwiftUI
     var selfName: () -> String? = { nil }
     /// Opens a webxdc app message in its runner.
     var openWebxdc: (ChatMessage) -> Void = { _ in }
+    /// Parent webxdc app message id when `id` is a `WebxdcInfoMessage` row.
+    var webxdcInfoParent: (Int) -> Int? = { _ in nil }
+    /// Opens the parent webxdc app of a `WebxdcInfoMessage` row, at its `href` if set.
+    var openWebxdcInfo: (Int) -> Void = { _ in }
     /// Scrolls the history to a message (tap on a reply quote).
     var jumpTo: (Int) -> Void = { _ in }
     /// Jumps to a reply quote, switching chats when the quote came from another conversation.

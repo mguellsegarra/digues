@@ -1,3 +1,4 @@
+import Chatmail
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -178,5 +179,93 @@ struct MessageNotificationTests {
             CGImageSourceCreateWithData(data as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
         #expect(max(small.width, small.height) == 240)
         #expect(await MessageNotification.imageData(atPath: file.path + "-missing") == nil)
+    }
+
+    @Test func webxdcNotifyRespectsPreviewAndCarriesTargetInfo() {
+        let shown = MessageNotification.webxdcNotify(
+            appName: "Checklist", chatName: "Team", text: "Added bread", accountId: 2, chatId: 10, msgId: 99,
+            webxdcMsgId: 42, href: "#item-42", profile: "Work", preview: true)
+        #expect(shown.title == "Team")
+        #expect(shown.subtitle == "Work")
+        #expect(shown.body == "Checklist: Added bread")
+        #expect(shown.threadIdentifier == "2-10")
+        #expect(shown.userInfo["webxdcMsgId"] as? Int == 42)
+        #expect(shown.userInfo["href"] as? String == "#item-42")
+        #expect(shown.userInfo["isWebxdcNotify"] as? Bool == true)
+
+        let hidden = MessageNotification.webxdcNotify(
+            appName: "Checklist", chatName: "Team", text: "Added bread", accountId: 2, chatId: 10, msgId: 99,
+            webxdcMsgId: 42, href: "#item-42", profile: "Work", preview: false)
+        #expect(hidden.title.isEmpty)
+        #expect(hidden.subtitle.isEmpty)
+        #expect(hidden.body == String(localized: "New message"))
+        #expect(hidden.userInfo["webxdcMsgId"] as? Int == 42)
+        #expect(hidden.userInfo["href"] as? String == "#item-42")
+    }
+
+    @Test func webxdcNotifyBannerShowsEvenWhenChatHasNoFreshMessagesAndSurvivesReadElsewhere() async throws {
+        let core = FakeChatCore()
+        core.setMuted(11)
+        core.setFresh(11, 0)
+        let messages = [
+            IncomingMessage(accountId: 1, chatId: 11, msgId: 42, webxdcText: "Updated item", webxdcHref: "#item-1")
+        ]
+        let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: true)
+        let banner = try #require(banners.first)
+        #expect(banner.id == "1-42-webxdc")
+        #expect(banner.content.userInfo["href"] as? String == "#item-1")
+        #expect(banner.content.userInfo["webxdcMsgId"] as? Int == 42)
+
+        let request = UNNotificationRequest(identifier: banner.id, content: banner.content, trigger: nil)
+        #expect(await MessageNotification.readElsewhere([request], client: core).isEmpty)
+        #expect(MessageNotification.clearable([request], accountId: 1, chatId: 11) == ["1-42-webxdc"])
+    }
+
+    /// `parentId` is only followed for `WebxdcInfoMessage`, never for a regular `Webxdc` message whose `parentId` points to an earlier chat message.
+    @Test func webxdcNotifyFollowsParentIdOnlyForWebxdcInfoMessages() async throws {
+        let core = WebxdcNotifyStubCore()
+        let messages = [
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 42, webxdcText: "Summary update", webxdcHref: "#summary"),
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 50, webxdcText: "Added item", webxdcHref: "#item-1"),
+        ]
+        let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: false)
+        #expect(banners.count == 2)
+        #expect(banners[0].content.userInfo["webxdcMsgId"] as? Int == 42)
+        #expect(banners[0].content.body == "Checklist: Summary update")
+        #expect(banners[1].content.userInfo["webxdcMsgId"] as? Int == 42)
+        #expect(banners[1].content.body == "Checklist: Added item")
+    }
+}
+
+private struct WebxdcNotifyStubCore: CoreClient {
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        let json: String
+        switch method {
+        case "get_all_account_ids":
+            json = "[1]"
+        case "get_basic_chat_info":
+            json =
+                ##"{"id":10,"name":"Team","color":"#876492","chatType":"Group","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
+        case "get_message":
+            let id = params[1] as? Int ?? 0
+            if id == 42 {
+                // Regular Webxdc message whose `parentId` points to an earlier message (10), NOT an info message.
+                json =
+                    ##"{"id":42,"chatId":10,"fromId":2,"text":"","state":20,"timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"sender":{"id":2,"displayName":"Anna","address":"a@example.org","color":"#112233"},"viewType":"Webxdc","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown","parentId":10}"##
+            } else {
+                // WebxdcInfoMessage whose `parentId` points to the Webxdc app (42).
+                json =
+                    ##"{"id":50,"chatId":10,"fromId":2,"text":"Added item","state":20,"timestamp":2,"sortTimestamp":2,"receivedTimestamp":2,"sender":{"id":2,"displayName":"Anna","address":"a@example.org","color":"#112233"},"viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":true,"systemMessageType":"WebxdcInfoMessage","parentId":42}"##
+            }
+        case "get_webxdc_info":
+            let id = params[1] as? Int ?? 0
+            guard id == 42 else { throw CoreError.rpc(code: -1, message: "not webxdc") }
+            json = #"{"name":"Checklist","icon":"icon.png","document":"","summary":"","internetAccess":false}"#
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
     }
 }

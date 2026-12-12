@@ -21,6 +21,7 @@ struct PendingChat: Equatable {
     let accountId: Int
     let chatId: Int
     var messageId: Int? = nil
+    var webxdc: PendingWebxdc? = nil
 }
 
 extension AppModel {
@@ -58,7 +59,8 @@ extension AppModel {
             linkTask = Task {
                 switch link {
                 case .qr(let text): await handleQR(text, accountId: accountId)
-                case .chat(let account, let chat): _ = await openChat(accountId: account, chatId: chat)
+                case .chat(let account, let chat, let webxdc):
+                    _ = await openChat(accountId: account, chatId: chat, webxdc: webxdc)
                 }
             }
         }
@@ -72,12 +74,12 @@ extension AppModel {
 
     /// Opens a chat only in the profile it names, and only when that profile and chat exist.
     @discardableResult
-    func openChat(accountId: Int, chatId: Int, messageId: Int? = nil) async -> Bool {
+    func openChat(accountId: Int, chatId: Int, messageId: Int? = nil, webxdc: PendingWebxdc? = nil) async -> Bool {
         // The profile can change while core answers, so it is read after the await.
         guard let client, let info = await Self.existingChat(client, accountId: accountId, chatId: chatId),
             case .ready(let current) = phase
         else { return false }
-        let chat = PendingChat(accountId: accountId, chatId: chatId, messageId: messageId)
+        let chat = PendingChat(accountId: accountId, chatId: chatId, messageId: messageId, webxdc: webxdc)
         guard accountId != current else {
             requestOpenChat(chat)
             return true

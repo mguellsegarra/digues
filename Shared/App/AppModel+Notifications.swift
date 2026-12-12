@@ -54,6 +54,11 @@ extension AppModel {
                 let chatId = event.chatId, let msgId = event.msgId
             else { return }
             enqueue(.post(accountId: event.contextId, chatId: chatId, msgId: msgId))
+        case .incomingWebxdcNotify:
+            guard Self.supportsUserNotifications, NotificationPreferences.isEnabled(), scenePhase != .active,
+                let chatId = event.chatId, let msgId = event.msgId, let text = event.text, !text.isEmpty
+            else { return }
+            enqueue(.postWebxdc(accountId: event.contextId, chatId: chatId, msgId: msgId, text: text, href: event.href))
         default:
             break
         }
@@ -69,6 +74,8 @@ extension AppModel {
             while !pendingNotifications.isEmpty {
                 switch pendingNotifications.removeFirst() {
                 case .post(let accountId, let chatId, let msgId): await post(accountId: accountId, chatId: chatId, msgId: msgId)
+                case .postWebxdc(let accountId, let chatId, let msgId, let text, let href):
+                    await postWebxdc(accountId: accountId, chatId: chatId, msgId: msgId, text: text, href: href)
                 case .withdrawDeleted(let accountId): await withdrawDeletedNotifications(accountId: accountId)
                 }
             }
@@ -115,6 +122,41 @@ extension AppModel {
             let center = UNUserNotificationCenter.current()
             try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: nil))
             // The profile was removed while this posted.
+            if !profiles.profiles.contains(where: { $0.id == accountId }) {
+                center.removeDeliveredNotifications(withIdentifiers: [id])
+            }
+        } catch {
+            // Skip this one; the others still post.
+        }
+    }
+
+    private func postWebxdc(accountId: Int, chatId: Int, msgId: Int, text: String, href: String?) async {
+        guard let client else { return }
+        do {
+            let chat = try await client.getBasicChatInfo(accountId: accountId, chatId: chatId)
+            guard profiles.profiles.contains(where: { $0.id == accountId }) else { return }
+            let source = try? await client.getMessage(accountId: accountId, messageId: msgId)
+            let webxdcMsgId = source?.systemMessageType == "WebxdcInfoMessage" ? (source?.parentId ?? msgId) : msgId
+            let appName = (try? await client.request("get_webxdc_info", [accountId, webxdcMsgId], as: WebxdcInfo.self))?.name
+            let preview = NotificationPreferences.showsPreview()
+            let content = MessageNotification.webxdcNotify(
+                appName: appName, chatName: chat.name, text: text, accountId: accountId, chatId: chatId, msgId: msgId,
+                webxdcMsgId: webxdcMsgId, href: href,
+                profile: profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil, preview: preview)
+            let now = ContinuousClock.now
+            if NotificationPreferences.playsSound(),
+                !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
+                Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true
+            {
+                content.sound = .default
+                Self.lastSoundAt = now
+            }
+            let id = MessageNotification.webxdcIdentifier(accountId: accountId, msgId: msgId)
+            let shown =
+                preview ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: nil) : content
+            guard NotificationPreferences.showsPreview() == preview else { return }
+            let center = UNUserNotificationCenter.current()
+            try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: nil))
             if !profiles.profiles.contains(where: { $0.id == accountId }) {
                 center.removeDeliveredNotifications(withIdentifiers: [id])
             }
@@ -177,7 +219,8 @@ extension AppModel {
         NotificationPreferences.forgetSilentChats(accountId: accountId)
         pendingNotifications.removeAll {
             switch $0 {
-            case .post(let account, _, _), .withdrawDeleted(let account): account == accountId
+            case .post(let account, _, _), .postWebxdc(let account, _, _, _, _), .withdrawDeleted(let account):
+                account == accountId
             }
         }
         // shortcut: the removed profile's chats are gone, so every profile's conversations go; they come back with new messages.
@@ -215,9 +258,9 @@ extension AppModel {
         }
     }
 
-    func handleNotificationTap(accountId: Int, chatId: Int) {
+    func handleNotificationTap(accountId: Int, chatId: Int, webxdc: PendingWebxdc? = nil) {
         onActivateForNotification?()
-        handle(.chat(accountId: accountId, chatId: chatId))
+        handle(.chat(accountId: accountId, chatId: chatId, webxdc: webxdc))
     }
 }
 
@@ -256,6 +299,7 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         let accountId = info["accountId"] as? Int
         let chatId = info["chatId"] as? Int
+        let webxdc = Self.pendingWebxdc(from: info)
         let reply = (response as? UNTextInputNotificationResponse).flatMap {
             $0.actionIdentifier == AppModel.replyActionId ? $0.userText.trimmingCharacters(in: .whitespacesAndNewlines) : nil
         }
@@ -265,14 +309,25 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
                     await model?.sendNotificationReply(accountId: accountId, chatId: chatId, text: reply)
                 }
             } else if let accountId, let chatId {
-                model?.handleNotificationTap(accountId: accountId, chatId: chatId)
+                model?.handleNotificationTap(accountId: accountId, chatId: chatId, webxdc: webxdc)
             }
             completionHandler()
         }
+    }
+
+    nonisolated static func pendingWebxdc(from info: [AnyHashable: Any]) -> PendingWebxdc? {
+        let isWebxdc = info["isWebxdcNotify"] as? Bool == true
+        let webxdcMsgId = info["webxdcMsgId"] as? Int
+        let rawHref = (info["href"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let href = rawHref.flatMap { $0.isEmpty ? nil : $0 }
+        guard isWebxdc || webxdcMsgId != nil || href != nil else { return nil }
+        guard let messageId = webxdcMsgId ?? (info["msgId"] as? Int) else { return nil }
+        return PendingWebxdc(messageId: messageId, href: href)
     }
 }
 
 enum NotificationJob: Equatable, Sendable {
     case post(accountId: Int, chatId: Int, msgId: Int)
+    case postWebxdc(accountId: Int, chatId: Int, msgId: Int, text: String, href: String?)
     case withdrawDeleted(accountId: Int)
 }

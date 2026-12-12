@@ -53,6 +53,7 @@ private struct ChatScreenContent: View {
     @State private var infoPhoto: PeerInfoPhoto?
     @State private var photoPreparation: (request: PhotoRequest, task: Task<Void, Never>)?
     @State private var infoPreparation: Task<Void, Never>?
+    @State private var webxdcInfoTask: Task<Void, Never>?
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
@@ -88,9 +89,19 @@ private struct ChatScreenContent: View {
         _locations = State(initialValue: ChatLocations(client: session.client, accountId: store.accountId, chatId: store.chatId))
         _jumpTarget = State(initialValue: initialMessageId)
         _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
+        // Needed on frame 0 so `sizeForItemAt` reserves the webxdc icon slot before `bindActions()` runs.
+        let initialActions = ChatActions()
+        initialActions.accountId = store.accountId
+        initialActions.webxdcInfoParent = { [weak store] messageId in
+            guard let message = store?.messages.first(where: { $0.id == messageId }),
+                message.systemMessageType == "WebxdcInfoMessage"
+            else { return nil }
+            return message.parentId
+        }
+        _actions = State(initialValue: initialActions)
     }
 
-    var body: some View {
+    private var chatContent: some View {
         GeometryReader { geometry in
             ChatHistoryView(
                 items: store.historyItems,
@@ -175,125 +186,135 @@ private struct ChatScreenContent: View {
             }
         }
         .environment(\.chatActions, actions)
-        .addingSticker($addingSticker)
-        .sheet(isPresented: $showsAttachments) {
-            AttachmentSheet(
-                library: attachmentLibrary, caption: attachmentCaption,
-                locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
-                onSendLocation: { coordinate in
-                    let sent = await store.sendLocation(
-                        latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
-                    if sent { composerMode = nil }
-                    return sent
-                },
-                appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
-                contactsClient: session.client,
-                ownProfile: model.profiles.profiles.first { $0.id == store.accountId },
-                makeVCard: { [store] contactId in try await store.makeVCard(contactIds: [contactId]) },
-                loadRecentApps: { await store.appsInChats() },
-                fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
-                onSendPoll: { attachment, draft in
-                    let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
-                    if sent { composerMode = nil }
-                    return sent
+    }
+
+    var body: some View {
+        chatContent
+            .addingSticker($addingSticker)
+            .sheet(isPresented: $showsAttachments) {
+                AttachmentSheet(
+                    library: attachmentLibrary, caption: attachmentCaption,
+                    locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
+                    onSendLocation: { coordinate in
+                        let sent = await store.sendLocation(
+                            latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
+                        if sent { composerMode = nil }
+                        return sent
+                    },
+                    appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
+                    contactsClient: session.client,
+                    ownProfile: model.profiles.profiles.first { $0.id == store.accountId },
+                    makeVCard: { [store] contactId in try await store.makeVCard(contactIds: [contactId]) },
+                    loadRecentApps: { await store.appsInChats() },
+                    fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
+                    onSendPoll: { attachment, draft in
+                        let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
+                        if sent { composerMode = nil }
+                        return sent
+                    }
+                ) { items, caption in
+                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                    // The reply went with the first attachment; keep it while nothing was sent.
+                    if unsent.count < items.count {
+                        composerMode = nil
+                        // Without a caption (an app, or one the user erased) the composer keeps its draft.
+                        if caption != nil { captionSent = attachmentCaption }
+                    }
+                    return unsent
                 }
-            ) { items, caption in
-                let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                // The reply went with the first attachment; keep it while nothing was sent.
-                if unsent.count < items.count {
-                    composerMode = nil
-                    // Without a caption (an app, or one the user erased) the composer keeps its draft.
-                    if caption != nil { captionSent = attachmentCaption }
+            }
+            .fullScreenCover(item: $pasted) { media in
+                PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
+                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                    if unsent.count < items.count {
+                        composerMode = nil
+                        captionSent = media.caption
+                    }
+                    return unsent
                 }
-                return unsent
             }
-        }
-        .fullScreenCover(item: $pasted) { media in
-            PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
-                let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                if unsent.count < items.count {
-                    composerMode = nil
-                    captionSent = media.caption
+            .modifier(
+                VCardPresentationModifier(
+                    client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
+                    onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
+                    onOpenContact: { contactId in actions.openContact(contactId) })
+            )
+            .onDrop(of: [.image], isTargeted: nil) { providers in
+                guard store.chat?.canSend == true, !showsAttachments else { return false }
+                pasted = PastedMedia(providers: providers)
+                return true
+            }
+            .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
+                Button("Block & Delete", role: .destructive) {
+                    Task { if await store.block() { tabRouter?.pop() } }
                 }
-                return unsent
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("You will no longer receive messages from this contact, and the chat will be deleted.")
             }
-        }
-        .modifier(
-            VCardPresentationModifier(
-                client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
-                onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
-                onOpenContact: { contactId in actions.openContact(contactId) })
-        )
-        .onDrop(of: [.image], isTargeted: nil) { providers in
-            guard store.chat?.canSend == true, !showsAttachments else { return false }
-            pasted = PastedMedia(providers: providers)
-            return true
-        }
-        .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
-            Button("Block & Delete", role: .destructive) {
-                Task { if await store.block() { tabRouter?.pop() } }
+            .sheet(item: $forwarding) { message in
+                ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
+                    accountId, chatId in
+                    Task { await store.forward([message.id], to: chatId, in: accountId) }
+                }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("You will no longer receive messages from this contact, and the chat will be deleted.")
-        }
-        .sheet(item: $forwarding) { message in
-            ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
-                accountId, chatId in
-                Task { await store.forward([message.id], to: chatId, in: accountId) }
+            .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
+            .quickLookPreview($quickLookURL)
+            .onChange(of: theme, initial: true) { bindActions() }
+            .onChange(of: presentsList) { _, visible in animateResultList(visible) }
+            .onChange(of: search?.filter) { dateTarget = nil }
+            .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
+            // A new newest pin shows first, wherever the bar was.
+            .onChange(of: store.pinned.last?.id) { pinnedShown = nil }
+            .task(id: SearchRequest(filter: search?.filter, revision: search?.revision, retry: searchRetry)) {
+                guard let search else { return }
+                let previous = search.selected
+                if let id = await search.resolve(
+                    session.client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages),
+                    !Task.isCancelled, self.search === search, !search.showsList, id != previous
+                {
+                    searchJump = .init(id: id, towardOlder: previous.map { id < $0 } ?? true)
+                    jumpTarget = id
+                }
             }
-        }
-        .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
-        .quickLookPreview($quickLookURL)
-        .onChange(of: theme, initial: true) { bindActions() }
-        .onChange(of: presentsList) { _, visible in animateResultList(visible) }
-        .onChange(of: search?.filter) { dateTarget = nil }
-        .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
-        // A new newest pin shows first, wherever the bar was.
-        .onChange(of: store.pinned.last?.id) { pinnedShown = nil }
-        .task(id: SearchRequest(filter: search?.filter, revision: search?.revision, retry: searchRetry)) {
-            guard let search else { return }
-            let previous = search.selected
-            if let id = await search.resolve(
-                session.client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages),
-                !Task.isCancelled, self.search === search, !search.showsList, id != previous
-            {
-                searchJump = .init(id: id, towardOlder: previous.map { id < $0 } ?? true)
-                jumpTarget = id
+            // A draft read after the push (slow preload) still restores its reply.
+            .onChange(of: store.draftReply?.id) {
+                if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
             }
-        }
-        // A draft read after the push (slow preload) still restores its reply.
-        .onChange(of: store.draftReply?.id) {
-            if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
-        }
-        .coreEvents(session.events) { event in
-            store.handle(event)
-            locations.handle(event)
-            search?.handle(event, accountId: store.accountId, chatId: store.chatId)
-        }
-        .onAppear { store.isVisible = true }
-        .task { locations.reload() }
-        .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
-        .sheet(item: $mapFocus) { focus in
-            LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
-        }
-        .task(id: photoRequest) { await preparePhoto(photoRequest)?.value }
-        .task {
-            // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
-            // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
-            if store.chat != nil {
-                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            .coreEvents(session.events) { event in
+                store.handle(event)
+                locations.handle(event)
+                search?.handle(event, accountId: store.accountId, chatId: store.chatId)
             }
-            store.reload()
-        }
-        .onDisappear {
-            navigationTask.cancel()
-            store.isVisible = false
-            infoPreparation?.cancel()
-            photoPreparation?.task.cancel()
-            photoPreparation = nil
-            loadingInfo = false
-        }
+            .onAppear {
+                store.isVisible = true
+                // Webxdc notifications don't increment fresh count, so core may not emit `MsgsNoticed` on open.
+                model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
+            }
+            .task { locations.reload() }
+            .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
+            .sheet(item: $mapFocus) { focus in
+                LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
+            }
+            .task(id: photoRequest) { await preparePhoto(photoRequest)?.value }
+            .task {
+                // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
+                // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
+                if store.chat != nil {
+                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                }
+                store.reload()
+            }
+            .onDisappear {
+                navigationTask.cancel()
+                store.isVisible = false
+                infoPreparation?.cancel()
+                webxdcInfoTask?.cancel()
+                webxdcInfoTask = nil
+                photoPreparation?.task.cancel()
+                photoPreparation = nil
+                loadingInfo = false
+            }
     }
 
     private enum ResultListPhase {
@@ -470,19 +491,50 @@ private struct ChatScreenContent: View {
         }
         let webxdcDock = model.screens.webxdcDock
         actions.openWebxdc = { [weak store, weak webxdcDock, model, theme] message in
-            guard let store, let session = model.session, let client = model.client else { return }
+            guard let store, let session = model.session, let client = model.client, let webxdcDock else { return }
             UIApplication.shared.dismissKeyboard()
-            guard let webxdcDock else { return }
-            if let existing = webxdcDock.minimized.first(where: { $0.accountId == store.accountId && $0.messageId == message.id })
-            {
-                webxdcDock.present(existing)
-                return
-            }
-            let runner = WebxdcViewController(
+            webxdcDock.open(
                 client: client, events: session.events, accountId: store.accountId, messageId: message.id, href: nil,
                 chatName: store.chat?.name ?? "", fallbackTitle: (message.fileName as NSString?)?.deletingPathExtension ?? "",
                 theme: theme)
-            webxdcDock.present(runner)
+        }
+        actions.webxdcInfoParent = { [weak store] messageId in
+            guard let message = store?.messages.first(where: { $0.id == messageId }),
+                message.systemMessageType == "WebxdcInfoMessage"
+            else { return nil }
+            return message.parentId
+        }
+        let webxdcInfoTask = $webxdcInfoTask
+        actions.openWebxdcInfo = { [weak store, weak webxdcDock, model, theme] infoMsgId in
+            guard let store, let session = model.session, let client = model.client, let webxdcDock,
+                let info = store.messages.first(where: { $0.id == infoMsgId }),
+                info.systemMessageType == "WebxdcInfoMessage", let parentId = info.parentId
+            else { return }
+            let accountId = store.accountId
+            let chatId = store.chatId
+            let chatName = store.chat?.name ?? ""
+            webxdcInfoTask.wrappedValue?.cancel()
+            webxdcInfoTask.wrappedValue = Task {
+                let href = try? await client.request("get_webxdc_href", [accountId, infoMsgId], as: String?.self)
+                let parent: ChatMessage?
+                if let cached = store.messages.first(where: { $0.id == parentId }) {
+                    parent = cached
+                } else {
+                    parent = try? await client.getMessage(accountId: accountId, messageId: parentId)
+                }
+                guard !Task.isCancelled, store.isVisible, model.phase == .ready(accountId: accountId),
+                    let parent, parent.chatId == chatId, parent.viewType == "Webxdc"
+                else { return }
+                if parent.downloadState == "Available" || parent.downloadState == "Failure" {
+                    await store.download(parent)
+                    return
+                }
+                UIApplication.shared.dismissKeyboard()
+                webxdcDock.open(
+                    client: client, events: session.events, accountId: accountId, messageId: parent.id, href: href,
+                    chatName: chatName, fallbackTitle: (parent.fileName as NSString?)?.deletingPathExtension ?? "",
+                    theme: theme)
+            }
         }
         actions.locations = locations
         let map = $mapFocus

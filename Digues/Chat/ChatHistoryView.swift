@@ -1185,6 +1185,7 @@ private struct HistoryRowMeasurement: Layout {
 
 struct HistoryRow: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.chatActions) private var actions
     let item: HistoryItem
     let width: CGFloat
     var regularWidth = false
@@ -1195,11 +1196,18 @@ struct HistoryRow: View {
             DatePillView(date: date)
                 .frame(maxWidth: .infinity)
                 .frame(height: DiguesMetrics.Pills.dateRowHeight)
-        case .service(_, let text):
-            ServicePillView(text)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .padding(.horizontal, 16)
+        case .service(let id, let text):
+            if let parentId = actions.webxdcInfoParent(id) {
+                WebxdcServicePillRow(id: id, parentId: parentId, text: text)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 16)
+            } else {
+                ServicePillView(text)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 16)
+            }
         case .recovered(let message):
             VStack(alignment: .leading, spacing: 2) {
                 if let author = message.author, !message.outgoing {
@@ -1222,6 +1230,30 @@ struct HistoryRow: View {
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
                 reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album)
+        }
+    }
+}
+
+/// Tappable service pill for `WebxdcInfoMessage`: reserves its parent app's icon slot from frame one.
+private struct WebxdcServicePillRow: View {
+    @Environment(\.chatActions) private var actions
+    let id: Int
+    let parentId: Int
+    let text: String
+
+    var body: some View {
+        Button {
+            actions.openWebxdcInfo(id)
+        } label: {
+            ServicePillView(
+                text,
+                leadingIcon: WebxdcStore.shared.icon(accountId: actions.accountId, messageId: parentId),
+                reservesLeadingIcon: true)
+        }
+        .buttonStyle(.pressDim)
+        .task(id: parentId) {
+            guard WebxdcStore.shared.icon(accountId: actions.accountId, messageId: parentId) == nil else { return }
+            await WebxdcStore.shared.load(accountId: actions.accountId, messageId: parentId)
         }
     }
 }
