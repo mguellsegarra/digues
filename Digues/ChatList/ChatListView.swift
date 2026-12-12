@@ -99,7 +99,8 @@ struct ChatListView: View {
     }
 
     private var title: some View {
-        // Every state stays laid out and only crossfades, so the title keeps one width and the bar never re-centres it.
+        // Every state stays laid out and swaps in place, so the title keeps one width and the bar never re-centres it;
+        // no crossfade, which would overlap "Chats" and the status mid-way.
         let paused = SyncPause.shared.isOn
         return ZStack {
             titleLayer(visible: !paused && store.connection == nil) { Text("Chats") }
@@ -115,8 +116,6 @@ struct ChatListView: View {
         }
         .font(DiguesTypography.navTitle)
         .lineLimit(1)
-        .animation(.easeInOut(duration: 0.25), value: store.connection)
-        .animation(.easeInOut(duration: 0.25), value: paused)
     }
 
     /// The profiles in core's order: a checkmark on the one shown, and the unread count of another.

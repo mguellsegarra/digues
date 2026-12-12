@@ -34,6 +34,18 @@ struct ChatListTests {
         #expect(ChatListStore.Connection(connectivity: value) == expected)
     }
 
+    @Test(
+        arguments: [
+            (nil, .updating, nil, .seconds(1)), (.connecting, .updating, .milliseconds(100), .zero),
+            (.connecting, nil, .milliseconds(300), .milliseconds(700)), (.updating, nil, .seconds(3), .zero),
+            (nil, nil, nil, .zero),
+        ] as [(ChatListStore.Connection?, ChatListStore.Connection?, Duration?, Duration)])
+    func headerSettlesBeforeShowingAndKeepsAStatusReadable(
+        current: ChatListStore.Connection?, next: ChatListStore.Connection?, shownFor: Duration?, expected: Duration
+    ) {
+        #expect(ChatListStore.headerDelay(from: current, to: next, shownFor: shownFor) == expected)
+    }
+
     @Test func hiddenArchiveIsRememberedPerProfile() {
         let key = ChatListStore.archiveHiddenKey(-7)
         defer { UserDefaults.standard.removeObject(forKey: key) }

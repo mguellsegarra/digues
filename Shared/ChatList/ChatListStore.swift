@@ -52,6 +52,7 @@ final class ChatListStore {
     /// Shown in the header instead of "Chats" while core isn't connected; nil when online.
     private(set) var connection: Connection?
     private var connectivityTask: Task<Void, Never>?
+    private var connectionShownAt: ContinuousClock.Instant?
     let client: any CoreClient
     private let reloader = Coalescer()
     /// Newest archived chats, for the Archived Chats row and its long-press preview.
@@ -138,12 +139,24 @@ final class ChatListStore {
             let value: Int
             do { value = try await client.getConnectivity(accountId: accountId) } catch { return }
             let next = Connection(connectivity: value)
-            // Short drops while online don't flash the header.
-            if connection == nil, next != nil {
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            let wait = Self.headerDelay(from: connection, to: next, shownFor: connectionShownAt.map { .now - $0 })
+            if wait > .zero {
+                do { try await Task.sleep(for: wait) } catch { return }
             }
             guard !Task.isCancelled else { return }
+            if connection == nil, next != nil { connectionShownAt = .now }
             connection = next
+        }
+    }
+
+    /// How long the header waits before showing `next`: core's routine fetches while online (a second or less of
+    /// "working") never reach it, and a status it shows stays long enough to read. Moves between statuses are immediate.
+    nonisolated static func headerDelay(from current: Connection?, to next: Connection?, shownFor: Duration?) -> Duration {
+        let settle = Duration.seconds(1)
+        switch (current, next) {
+        case (nil, .some): return settle
+        case (.some, nil): return max(.zero, settle - (shownFor ?? settle))
+        default: return .zero
         }
     }
 
