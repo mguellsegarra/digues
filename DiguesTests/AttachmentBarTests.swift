@@ -75,6 +75,36 @@ struct AttachmentBarTests {
         #expect(bar.entries == [.poll])
     }
 
+    @Test func changingTheAppOfAnEntryKeepsItsPlaceEvenWithAFullBar() async throws {
+        let (bar, directory, defaults, clean) = try makeBar()
+        defer { clean() }
+        try await add(bar, "a")
+        try await add(bar, "b")
+        // The poll's place takes another app, and the poll can come back in the place of "b".
+        let chess = try await bar.add(
+            appId: "chess", name: "Chess", summary: "", fileName: "chess.xdc", file: Data("zip".utf8), icon: nil,
+            replacing: AttachmentBar.Entry.poll.id)
+        #expect(bar.entries.map(\.appId) == ["chess", "a", "b"])
+        #expect(chess != AttachmentBar.Entry.poll.id)
+        let b = try #require(bar.entries.last)
+        try await bar.add(
+            appId: PollSchema.appId, name: "", summary: "", fileName: "", file: Data(), icon: nil, replacing: b.id)
+        #expect(bar.entries.map(\.appId) == ["chess", "a", PollSchema.appId])
+        await #expect(throws: AttachmentBar.AddError.self) {
+            try await bar.add(
+                appId: "a", name: "", summary: "", fileName: "a.xdc", file: Data(), icon: nil, replacing: chess)
+        }
+        // Replacing an app gives the new one its own id and folder, in the same place.
+        let a = try #require(bar.entries.first { $0.appId == "a" })
+        try await bar.add(
+            appId: "a2", name: "A2", summary: "", fileName: "a2.xdc", file: Data("v2".utf8), icon: nil, replacing: a.id)
+        let a2 = try #require(bar.entries.first { $0.appId == "a2" })
+        #expect(a2.id != a.id)
+        #expect(try Data(contentsOf: #require(bar.fileURL(a2))) == Data("v2".utf8))
+        #expect(
+            AttachmentBar(directory: directory, defaults: defaults).entries.map(\.appId) == ["chess", "a2", PollSchema.appId])
+    }
+
     @Test func skipsAnEntryItCantReadAndKeepsTheRest() throws {
         let (_, directory, defaults, clean) = try makeBar()
         defer { clean() }
@@ -142,6 +172,15 @@ struct AttachmentBarTests {
 
     private static func storedZip(_ files: [(String, Data)]) -> Data {
         zip(files.map { ($0.0, 0, $0.1, $0.1.count) })
+    }
+
+    @Test func barOrderPutsTheFirstAppBeforeLocationAndTheOthersAfterApp() {
+        let (a, b) = (UUID(), UUID())
+        #expect(
+            AttachmentSheet.Tab.order(entries: [a, b], contact: true, location: true, app: true)
+                == [.gallery, .file, .contact, .entry(a), .location, .app, .entry(b)])
+        #expect(
+            AttachmentSheet.Tab.order(entries: [a], contact: false, location: false, app: false) == [.gallery, .file, .entry(a)])
     }
 
     private static func deflate(_ data: Data) -> Data? {

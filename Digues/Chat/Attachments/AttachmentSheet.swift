@@ -567,16 +567,10 @@ struct AttachmentSheet: View {
 
     // MARK: - Bottom panel
 
-    /// Gallery, File, Contact, the first bar app (the poll by default), Location, App, then the other bar apps.
     private var tabs: [Tab] {
-        var tabs: [Tab] = [.gallery, .file]
-        if appsAccountId != nil, contactsClient != nil { tabs.append(.contact) }
-        let entries = barEntries.map { Tab.entry($0.id) }
-        tabs += entries.prefix(1)
-        if locationChat != nil { tabs.append(.location) }
-        if appsAccountId != nil { tabs.append(.app) }
-        tabs += entries.dropFirst()
-        return tabs
+        Tab.order(
+            entries: barEntries.map(\.id), contact: appsAccountId != nil && contactsClient != nil,
+            location: locationChat != nil, app: appsAccountId != nil)
     }
 
     /// Floating glass tab capsule: 62pt tall, 80pt per tab, Liquid Lens behind the selection.
@@ -628,66 +622,18 @@ struct AttachmentSheet: View {
         return Button {
             tab = value
         } label: {
-            VStack(spacing: 2) {
-                tabIcon(value, isOn: isOn)
-                    .frame(width: 30, height: 30)
-                Text(tabTitle(value))
-                    .font(DiguesTypography.tabLabel)
-                    .lineLimit(1)
-                    .minimumScaleFactor(scrolls ? 1 : 0.8)
-                    .frame(maxWidth: scrolls ? 64 : nil)
-            }
-            .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if isOn {
-                    Capsule().fill(theme.list.primaryText.opacity(0.08)).matchedGeometryEffect(id: "lens", in: tabLens)
+            AttachmentTabLabel(tab: value, entries: barEntries, isOn: isOn, scrolls: scrolls)
+                .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if isOn {
+                        Capsule().fill(theme.list.primaryText.opacity(0.08)).matchedGeometryEffect(id: "lens", in: tabLens)
+                    }
                 }
-            }
-            .contentShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-
-    private func tabTitle(_ value: Tab) -> String {
-        switch value {
-        case .gallery: String(localized: "Gallery")
-        case .file: String(localized: "File")
-        case .contact: String(localized: "Contact")
-        case .location: String(localized: "Location")
-        case .app: String(localized: "App")
-        case .entry(let id):
-            barEntries.first { $0.id == id }.map { $0.isPoll ? String(localized: "Poll") : $0.name } ?? ""
-        }
-    }
-
-    @ViewBuilder private func tabIcon(_ value: Tab, isOn: Bool) -> some View {
-        let symbol: String? =
-            switch value {
-            case .gallery: "photo.fill"
-            case .file: "doc.fill"
-            case .contact: "person.crop.circle.fill"
-            case .location: "location.fill"
-            case .app: "square.grid.2x2.fill"
-            case .entry: nil
-            }
-        if let symbol {
-            Image(systemName: symbol).font(.system(size: 22))
-        } else if case .entry(let id) = value, let entry = barEntries.first(where: { $0.id == id }) {
-            switch entry.icon {
-            case .symbol(let name): Image(systemName: name).font(.system(size: 22))
-            case .emoji(let emoji): Text(verbatim: emoji).font(.system(size: 22))
-            case .app:
-                if entry.isPoll {
-                    Image(systemName: "chart.bar.fill").font(.system(size: 22))
-                } else {
-                    // The app's own colours, quieter while another tab is selected.
-                    WebxdcIcon(image: AttachmentBar.shared.iconImage(entry), name: entry.name, size: 24)
-                        .opacity(isOn ? 1 : 0.6)
-                }
-            }
-        }
     }
 
     /// Glass caption field: one 40pt capsule (radius 20) with the 40x34 send capsule 3pt inside its
@@ -849,6 +795,66 @@ struct AttachmentSheet: View {
             }
             isSending = false
             showsError = true
+        }
+    }
+}
+
+extension AttachmentSheet.Tab {
+    /// Gallery, File, Contact, the first bar app (the poll by default), Location, App, then the other bar apps.
+    static func order(entries: [UUID], contact: Bool, location: Bool, app: Bool) -> [Self] {
+        var tabs: [Self] = [.gallery, .file]
+        if contact { tabs.append(.contact) }
+        tabs += entries.prefix(1).map(Self.entry)
+        if location { tabs.append(.location) }
+        if app { tabs.append(.app) }
+        tabs += entries.dropFirst().map(Self.entry)
+        return tabs
+    }
+}
+
+/// A tab of the attachment bar, icon over name: the bar draws it, and so does the preview in Attachment Bar settings.
+struct AttachmentTabLabel: View {
+    let tab: AttachmentSheet.Tab
+    let entries: [AttachmentBar.Entry]
+    let isOn: Bool
+    var scrolls = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            icon.frame(width: 30, height: 30)
+            Text(title)
+                .font(DiguesTypography.tabLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(scrolls ? 1 : 0.8)
+                .frame(maxWidth: scrolls ? 64 : nil)
+        }
+    }
+
+    private var title: String {
+        switch tab {
+        case .gallery: String(localized: "Gallery")
+        case .file: String(localized: "File")
+        case .contact: String(localized: "Contact")
+        case .location: String(localized: "Location")
+        case .app: String(localized: "App")
+        case .entry(let id): entries.first { $0.id == id }.map(\.displayName) ?? ""
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        let symbol: String? =
+            switch tab {
+            case .gallery: "photo.fill"
+            case .file: "doc.fill"
+            case .contact: "person.crop.circle.fill"
+            case .location: "location.fill"
+            case .app: "square.grid.2x2.fill"
+            case .entry: nil
+            }
+        if let symbol {
+            Image(systemName: symbol).font(.system(size: 22))
+        } else if case .entry(let id) = tab, let entry = entries.first(where: { $0.id == id }) {
+            AttachmentBarEntryIcon(entry: entry, isOn: isOn)
         }
     }
 }

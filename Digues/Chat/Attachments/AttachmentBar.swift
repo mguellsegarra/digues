@@ -24,6 +24,8 @@ import UIKit
         var icon: Icon
 
         var isPoll: Bool { appId == PollSchema.appId }
+        /// "Poll" in the app's language for the built-in poll, the app's own name otherwise.
+        var displayName: String { isPoll ? String(localized: "Poll") : name }
 
         // The poll keeps one id, so its tab stays the same entry across launches.
         static let poll = Entry(
@@ -72,27 +74,48 @@ import UIKit
 
     enum AddError: Error { case full, duplicate }
 
-    /// Stores the app's file and icon, then lists it; nothing is listed if a write fails.
-    func add(appId: String, name: String, summary: String, fileName: String, file: Data, icon: Data?) async throws {
-        guard entries.count < Self.maxEntries else { throw AddError.full }
-        guard !contains(appId: appId) else { throw AddError.duplicate }
-        if appId == PollSchema.appId {
+    /// Stores the app's file and icon, then lists it, at the end or in the place of `replacing`; nothing changes if a
+    /// write fails. Returns the new entry's id.
+    @discardableResult func add(
+        appId: String, name: String, summary: String, fileName: String, file: Data, icon: Data?, replacing: UUID? = nil
+    ) async throws -> UUID {
+        try check(appId: appId, replacing: replacing)
+        guard appId != PollSchema.appId else {
             // The poll sends through its native form, which finds its own file.
-            entries.append(.poll)
-            save()
-            return
+            place(.poll, replacing: replacing)
+            return Entry.poll.id
         }
         let stored = Self.safeName(fileName)
+        // A new id and folder each time, so the app it replaces stays whole until the new one is listed.
         let entry = Entry(id: UUID(), appId: appId, name: name, summary: summary, fileName: stored, icon: .app)
         let folder = directory.appending(path: entry.id.uuidString)
         try await Self.write(file, named: stored, icon: icon, to: folder)
-        // The list may have changed during the write.
-        let failure: AddError? = entries.count >= Self.maxEntries ? .full : (contains(appId: appId) ? .duplicate : nil)
-        if let failure {
+        do {
+            // Backing out, or another change to the list during the write, leaves the bar as it was.
+            try Task.checkCancellation()
+            try check(appId: appId, replacing: replacing)
+        } catch {
             await Self.delete(folder)
-            throw failure
+            throw error
         }
-        entries.append(entry)
+        place(entry, replacing: replacing)
+        return entry.id
+    }
+
+    private func check(appId: String, replacing: UUID?) throws {
+        let isReplacing = replacing.map { id in entries.contains { $0.id == id } } ?? false
+        guard isReplacing || entries.count < Self.maxEntries else { throw AddError.full }
+        guard !entries.contains(where: { $0.appId == appId && $0.id != replacing }) else { throw AddError.duplicate }
+    }
+
+    private func place(_ entry: Entry, replacing: UUID?) {
+        if let index = replacing.flatMap({ id in entries.firstIndex { $0.id == id } }) {
+            let old = entries[index]
+            entries[index] = entry
+            deleteFolders(of: [old])
+        } else {
+            entries.append(entry)
+        }
         save()
     }
 

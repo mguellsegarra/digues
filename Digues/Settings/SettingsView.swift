@@ -305,7 +305,7 @@ struct SettingsView: View {
     }
 
     private var attachmentBarValue: String {
-        AttachmentBar.shared.entries.map { $0.isPoll ? String(localized: "Poll") : $0.name }
+        AttachmentBar.shared.entries.map(\.displayName)
             .formatted(.list(type: .and, width: .narrow))
     }
 
