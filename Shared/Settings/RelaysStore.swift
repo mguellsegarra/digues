@@ -11,6 +11,16 @@ final class RelaysStore {
         var id: String { domain }
     }
 
+    struct RelayQR: Equatable, Sendable {
+        let qr: String
+        let label: String
+    }
+
+    enum RelayQRCheck: Equatable, Sendable {
+        case valid(RelayQR)
+        case invalid(String)
+    }
+
     enum Discovery: Equatable {
         case idle, scanning
         case done(Int)
@@ -70,6 +80,73 @@ final class RelaysStore {
         } catch {
             // The list keeps what it showed.
         }
+    }
+
+    /// Whether a pasted string already carries a relay QR scheme (`dcaccount:` or `dclogin:`).
+    static func isRelayQRScheme(_ text: String) -> Bool {
+        let lower = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return lower.hasPrefix("dcaccount:") || lower.hasPrefix("dclogin:")
+    }
+
+    /// Validates a scanned or pasted QR code via core's `check_qr`, accepting only `account` and `login` payloads.
+    /// Filters the scheme first so `check_qr` never creates contacts from `mailto:` or invite codes.
+    func inspectQR(_ raw: String) async -> RelayQRCheck {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, Self.isRelayQRScheme(trimmed) else {
+            return .invalid(String(localized: "Scan a chatmail relay or email login QR code."))
+        }
+        do {
+            let scan = try await client.checkQR(accountId: accountId, qr: trimmed)
+            switch scan.kind {
+            case "account":
+                let label = scan.domain.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Relay")
+                return .valid(RelayQR(qr: trimmed, label: label))
+            case "login":
+                let label =
+                    scan.address.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? scan.domain.flatMap { $0.isEmpty ? nil : $0 }
+                    ?? String(localized: "Relay")
+                return .valid(RelayQR(qr: trimmed, label: label))
+            case "error":
+                let detail = scan.text.flatMap { Self.sanitizedError($0, redacting: trimmed) }
+                return .invalid(detail ?? String(localized: "Scan a chatmail relay or email login QR code."))
+            default:
+                return .invalid(String(localized: "Scan a chatmail relay or email login QR code."))
+            }
+        } catch {
+            let detail = Self.sanitizedError(error.localizedDescription, redacting: trimmed)
+            return .invalid(detail ?? String(localized: "Scan a chatmail relay or email login QR code."))
+        }
+    }
+
+    @discardableResult
+    func addQR(_ qr: String, label: String) async -> Bool {
+        guard busyDomain == nil else { return false }
+        busyDomain = label
+        defer { busyDomain = nil }
+        var succeeded = false
+        do {
+            try await client.addTransportFromQR(accountId: accountId, qr: qr)
+            DiguesHaptics.success()
+            succeeded = true
+        } catch {
+            let detail = Self.sanitizedError(error.localizedDescription, redacting: qr) ?? String(localized: "Try again.")
+            self.error = String(localized: "Couldn't add \(label): \(detail)")
+        }
+        await reload()
+        return succeeded
+    }
+
+    /// Removes raw QR payloads or credential-bearing schemes from core errors before showing them in alerts.
+    private static func sanitizedError(_ message: String, redacting qr: String) -> String? {
+        var cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !qr.isEmpty { cleaned = cleaned.replacingOccurrences(of: qr, with: "") }
+        if cleaned.range(of: #"(?i)\b(?:dclogin|dcaccount):[^\s]+"#, options: .regularExpression) != nil {
+            cleaned = cleaned.replacingOccurrences(
+                of: #"(?i)\b(?:dclogin|dcaccount):[^\s]+"#, with: "", options: .regularExpression)
+        }
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty ? nil : cleaned
     }
 
     @discardableResult

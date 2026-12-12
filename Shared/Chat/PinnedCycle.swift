@@ -26,6 +26,7 @@ extension ChatMessage {
         case "Voice": String(localized: "Voice message")
         case "Gif": String(localized: "GIF")
         case "Sticker": String(localized: "Sticker")
+        case "Vcard": String(localized: "Contact")
         default: nil
         }
     }

@@ -17,7 +17,7 @@ enum BubbleContentKind: Equatable {
         case "Sticker": self = message.file == nil ? .text : .sticker
         case "Voice": self = .voice
         case "Call": self = .call
-        case "File", "Audio", "Webxdc": self = .file
+        case "File", "Audio", "Webxdc", "Vcard": self = .file
         default:
             // A reply, forward or reactions keep the bubble, which draws them.
             let plain = message.quote == nil && !(message.isForwarded ?? false) && (message.reactions?.reactions ?? []).isEmpty

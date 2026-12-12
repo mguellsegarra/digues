@@ -9,9 +9,12 @@ struct BlockedContactsView: View {
     @Environment(\.diguesTheme) private var theme
     /// nil until the first read, so the empty text never flashes before the list.
     @State private var contacts: [PeerContact]?
-    @State private var unblocking: PeerContact?
+    @State private var selected: PeerContact?
     /// Kept after the dialog closes, so its title doesn't lose the name while it animates away.
-    @State private var unblockingName = ""
+    @State private var selectedName = ""
+    @State private var confirmingDelete: PeerContact?
+    @State private var deletingName = ""
+    @State private var deleteError: String?
 
     var body: some View {
         List {
@@ -25,12 +28,15 @@ struct BlockedContactsView: View {
                 Section {
                     ForEach(contacts) { contact in
                         Button {
-                            unblocking = contact
+                            selected = contact
                         } label: {
                             row(contact)
                         }
                         .buttonStyle(.plain)
-                        .swipeActions {
+                        .swipeActions(allowsFullSwipe: false) {
+                            if contact.id > 9 {
+                                Button("Delete", systemImage: "trash", role: .destructive) { confirmingDelete = contact }
+                            }
                             Button("Unblock") { unblock(contact) }.tint(theme.accent)
                         }
                     }
@@ -45,17 +51,38 @@ struct BlockedContactsView: View {
         .navigationTitle("Blocked Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            Text("Unblock \(unblockingName)?"),
+            Text(selectedName),
             isPresented: Binding {
-                unblocking != nil
+                selected != nil
             } set: {
-                if !$0 { unblocking = nil }
+                if !$0 { selected = nil }
             },
-            titleVisibility: .visible, presenting: unblocking
+            titleVisibility: .visible, presenting: selected
         ) { contact in
             Button("Unblock") { unblock(contact) }
+            if contact.id > 9 {
+                Button("Delete Contact", role: .destructive) { confirmingDelete = contact }
+            }
         }
-        .onChange(of: unblocking) { _, contact in if let contact { unblockingName = contact.displayName } }
+        .onChange(of: selected) { _, contact in if let contact { selectedName = contact.displayName } }
+        .confirmationDialog(
+            Text("Delete \(deletingName)?"),
+            isPresented: Binding(get: { confirmingDelete != nil }, set: { if !$0 { confirmingDelete = nil } }),
+            titleVisibility: .visible, presenting: confirmingDelete
+        ) { contact in
+            Button("Delete Contact", role: .destructive) { delete(contact) }
+        } message: { _ in
+            Text("This removes the contact from your list. Existing chats and messages are kept.")
+        }
+        .onChange(of: confirmingDelete) { _, contact in if let contact { deletingName = contact.displayName } }
+        .alert(
+            "Couldn't Delete Contact",
+            isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
         .task(id: accountId) { await load() }
     }
 
@@ -94,5 +121,22 @@ struct BlockedContactsView: View {
                 _ = try await client.request("unblock_contact", [accountId, contact.id], as: CoreNull.self)
                 withAnimation { contacts?.removeAll { $0.id == contact.id } }
             })
+    }
+
+    private func delete(_ contact: PeerContact) {
+        Task {
+            do {
+                try await client.deleteContact(accountId: accountId, contactId: contact.id)
+                // Reload from core: contacts with existing chats stay blocked (Origin::Hidden) rather than vanishing.
+                await load()
+                if contacts?.contains(where: { $0.id == contact.id }) == true {
+                    deleteError = String(localized: "This contact still has chats and stays blocked.")
+                } else {
+                    DiguesHaptics.success()
+                }
+            } catch {
+                deleteError = error.localizedDescription
+            }
+        }
     }
 }
