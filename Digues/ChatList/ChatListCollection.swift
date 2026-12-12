@@ -12,6 +12,7 @@ struct RowSwipeAction {
 
 /// What the chat list rows do, supplied by `ChatListContent` on every update.
 struct ChatListRowActions {
+    var accountId: Int?
     var selfName: String?
     var open: (ChatListStore.Row) -> Void = { _ in }
     var leading: (ChatListStore.Row) -> [RowSwipeAction] = { _ in [] }
@@ -60,6 +61,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     var actions = ChatListRowActions()
     var environment = EnvironmentValues()
     var onSelectionChange: (Set<String>) -> Void = { _ in }
+    /// Standalone lists fill the header above pinned rows; paged lists leave that to `ChatFolderPagerController`.
+    var fillsHeaderAbovePinned = true
+    var onLayout: (() -> Void)?
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<Int, Item>!
     private var rows: [ChatListStore.Row] = []
@@ -71,10 +75,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     private var tagsByRowId: [String: [ChatFolder]] = [:]
     private var hasApplied = false
+    private var swipedRowIds: Set<String> = []
     /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
     private let pinnedBand = UIView()
     private var emptyFolderHost: UIHostingController<AnyView>?
     private var showsEmptyFolderState = false
+
+    var hasSwipedRow: Bool { !swipedRowIds.isEmpty }
 
     override func loadView() {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -130,12 +137,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
-        let theme = theme, archiveHidden = archiveHidden, selfName = actions.selfName
+        let theme = theme, archiveHidden = archiveHidden, accountId = actions.accountId, selfName = actions.selfName
         let folderTags = row.chat.map { tagsProvider($0) } ?? []
         cell.contentConfiguration = UIHostingConfiguration {
             Group {
                 switch row {
-                case .chat(let item): ChatListRow(item: item, selfName: selfName, folderTags: folderTags)
+                case .chat(let item):
+                    ChatListRow(item: item, accountId: accountId, selfName: selfName, folderTags: folderTags)
                 case .archive(let unread, let names): ArchivedChatsRow(unread: unread, names: names, isHidden: archiveHidden)
                 }
             }
@@ -149,6 +157,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         let swiped = UIColor(pinned ? theme.chatList.pinnedHighlightedBackground : theme.chatList.highlightedBackground)
         let separatorColor = UIColor(theme.list.separator)
         cell.configurationUpdateHandler = { [weak self] cell, state in
+            if let self {
+                if state.isSwiped {
+                    self.swipedRowIds.insert(row.id)
+                } else {
+                    self.swipedRowIds.remove(row.id)
+                }
+            }
             let line = Hairline.installed(in: cell)
             let fullWidth =
                 self.flatMap { list in
@@ -214,6 +229,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         updateEmptyFolderView(visible: showsEmptyFolderState && newRows.isEmpty)
         rows = newRows
         rowsById = Dictionary(newRows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        swipedRowIds.formIntersection(rowsById.keys)
 
         var snapshot = NSDiffableDataSourceSnapshot<Int, Item>()
         snapshot.appendSections([0])
@@ -285,16 +301,41 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         }
         guard let top = frames.map(\.minY).min(), let bottom = frames.map(\.maxY).max() else {
             pinnedBand.frame.size.height = 0
+            onLayout?()
             return
         }
         pinnedBand.backgroundColor = UIColor(theme.chatList.pinnedBackground)
-        // Pinned chats at the top also fill everything above them: the search band, the bars and a pull-down.
+        // Standalone lists fill the header and pull-down above top pinned chats; paged lists blend the header centrally.
         let minY =
-            rows.first.map(looksPinned) == true
+            fillsHeaderAbovePinned && rows.first.map(looksPinned) == true
             ? min(-collectionView.bounds.height, top - collectionView.contentOffset.y)
             : top - collectionView.contentOffset.y
         pinnedBand.frame = CGRect(
             x: 0, y: minY, width: collectionView.bounds.width, height: bottom - collectionView.contentOffset.y - minY)
+        onLayout?()
+    }
+
+    /// Share of the header area covered by top pinned rows (0 without top pins or once scrolled past, 1 at rest).
+    var pinnedHeaderFraction: CGFloat {
+        guard isViewLoaded, rows.first.map(looksPinned) == true else { return 0 }
+        let bottom = rows.lazy.filter(looksPinned).compactMap { [self] row in
+            dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame.maxY }
+        }.max()
+        guard let bottom, collectionView.bounds.height > 0 else { return 1 }
+        let headerHeight = collectionView.adjustedContentInset.top + extraTopBandHeight
+        return Self.pinnedFraction(pinnedBottomInView: bottom - collectionView.contentOffset.y, headerHeight: headerHeight)
+    }
+
+    /// Bottom edge in viewport coordinates of the empty header band above the first row.
+    var topBandBottom: CGFloat {
+        guard isViewLoaded else { return 0 }
+        let bandHeight = showsSearchBand ? SearchPill.bandHeight + extraTopBandHeight : 0
+        return max(0, bandHeight - collectionView.contentOffset.y)
+    }
+
+    static func pinnedFraction(pinnedBottomInView: CGFloat, headerHeight: CGFloat) -> CGFloat {
+        guard headerHeight > 0 else { return pinnedBottomInView > 0 ? 1 : 0 }
+        return min(max(pinnedBottomInView / headerHeight, 0), 1)
     }
 
     /// Current vertical scroll offset from the top of content (0 at rest, negative while pulled down).

@@ -80,6 +80,27 @@ struct SettingsAndSidebarTests {
         #expect(!NotificationPreferences.showsBadge(in: defaults))
     }
 
+    @Test func silentChatsAreScopedPerProfileAndCleanedUp() throws {
+        let suite = "SilentChatsTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        #expect(!NotificationPreferences.isSilent(accountId: 1, chatId: 10, in: defaults))
+        NotificationPreferences.setSilent(true, accountId: 1, chatId: 10, in: defaults)
+        NotificationPreferences.setSilent(true, accountId: 2, chatId: 10, in: defaults)
+        #expect(NotificationPreferences.isSilent(accountId: 1, chatId: 10, in: defaults))
+        #expect(NotificationPreferences.isSilent(accountId: 2, chatId: 10, in: defaults))
+        #expect(!NotificationPreferences.isSilent(accountId: 1, chatId: 11, in: defaults))
+
+        NotificationPreferences.forgetSilentChats(accountId: 1, in: defaults)
+        #expect(!NotificationPreferences.isSilent(accountId: 1, chatId: 10, in: defaults))
+        #expect(NotificationPreferences.isSilent(accountId: 2, chatId: 10, in: defaults))
+
+        NotificationPreferences.setSilent(false, accountId: 2, chatId: 10, in: defaults)
+        #expect(!NotificationPreferences.isSilent(accountId: 2, chatId: 10, in: defaults))
+        #expect(defaults.string(forKey: NotificationPreferences.silentChatsKey) == nil)
+    }
+
     @Test func readReceiptsGuardFailedReadAndSaveFlag() async throws {
         let failingCore = SettingsSpyCore(failingConfigKeys: ["mdns_enabled"])
         #expect(await PrivacyPreferences.loadReadReceipts(failingCore, accountId: 1) == nil)

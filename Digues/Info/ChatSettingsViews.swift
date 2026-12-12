@@ -20,6 +20,111 @@ enum DisappearingTimer {
     }
 }
 
+/// Chat Info → Notifications: Default (sound + Lock Screen), Silent (Lock Screen without sound), or Muted.
+struct ChatNotificationsView: View {
+    let store: PeerInfoStore
+    let chatStore: ChatStore
+    @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
+    @AppStorage(NotificationPreferences.playSoundKey, store: NotificationPreferences.store) private var playsSound = true
+    @State private var saving = false
+    @Environment(\.diguesTheme) private var theme
+
+    private enum Mode: CaseIterable {
+        case `default`, silent, muted
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .default: "Default"
+            case .silent: "Silent"
+            case .muted: "Muted"
+            }
+        }
+
+        var detail: LocalizedStringKey {
+            switch self {
+            case .default: "Lock Screen with sound"
+            case .silent: "Lock Screen without sound"
+            case .muted: "No notifications"
+            }
+        }
+    }
+
+    private var isSilent: Bool {
+        NotificationPreferences.silentChatKeys(from: silentChats)
+            .contains(NotificationPreferences.silentChatKey(accountId: store.accountId, chatId: store.chatId))
+    }
+
+    private var current: Mode {
+        if chatStore.chat?.isMuted == true { return .muted }
+        return isSilent ? .silent : .default
+    }
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(Mode.allCases, id: \.self) { mode in
+                    row(mode, selected: mode == current)
+                }
+            } footer: {
+                if !playsSound {
+                    Text("Notification sound is off in Settings. Incoming calls still ring.")
+                } else {
+                    Text("Silent notifications apply on this device only. Incoming calls still ring.")
+                }
+            }
+        }
+        .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .scrollContentBackground(.hidden)
+        .background(theme.list.blocksBackground)
+        .navigationTitle("Notifications")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func row(_ mode: Mode, selected: Bool) -> some View {
+        Button {
+            select(mode)
+        } label: {
+            HStack {
+                SettingsRowText(mode.title, detail: mode.detail)
+                Spacer(minLength: 8)
+                // Always laid out, so choosing another row moves nothing.
+                Image(systemName: "checkmark")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.accent)
+                    .opacity(selected ? 1 : 0)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func select(_ mode: Mode) {
+        guard mode != current, !saving else { return }
+        switch mode {
+        case .default:
+            NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: store.chatId)
+            if chatStore.chat?.isMuted == true { setMuted(seconds: 0) }
+        case .silent:
+            NotificationPreferences.setSilent(true, accountId: store.accountId, chatId: store.chatId)
+            if chatStore.chat?.isMuted == true { setMuted(seconds: 0) }
+        case .muted:
+            NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: store.chatId)
+            setMuted(seconds: nil)
+        }
+    }
+
+    private func setMuted(seconds: Int64?) {
+        saving = true
+        Task {
+            defer { saving = false }
+            await store.setMuted(seconds: seconds)
+            chatStore.reload()
+        }
+    }
+}
+
 /// Chat Info → Disappearing Messages.
 struct DisappearingMessagesView: View {
     let store: PeerInfoStore

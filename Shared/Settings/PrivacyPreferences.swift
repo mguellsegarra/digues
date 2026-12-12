@@ -115,6 +115,8 @@ nonisolated enum NotificationPreferences {
     static let showPreviewKey = "notificationsShowPreview"
     static let playSoundKey = "notificationsPlaySound"
     static let showBadgeKey = "notificationsShowBadge"
+    /// Comma-separated `"accountId:chatId"` keys for chats whose banners show on the Lock Screen without sound.
+    static let silentChatsKey = "notificationsSilentChats"
 
     /// On iOS the app group's defaults, which the notification service extension reads too.
     /// One instance, so every `@AppStorage` reading it hears a change made through another. UserDefaults is thread-safe.
@@ -156,5 +158,38 @@ nonisolated enum NotificationPreferences {
 
     static func setShowsBadge(_ show: Bool, in defaults: UserDefaults = store) {
         defaults.set(show, forKey: showBadgeKey)
+    }
+
+    static func silentChatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
+
+    static func silentChatKeys(from raw: String) -> Set<String> {
+        guard !raw.isEmpty else { return [] }
+        return Set(raw.split(separator: ",").map(String.init))
+    }
+
+    static func isSilent(accountId: Int, chatId: Int, in defaults: UserDefaults = store) -> Bool {
+        silentChatKeys(from: defaults.string(forKey: silentChatsKey) ?? "")
+            .contains(silentChatKey(accountId: accountId, chatId: chatId))
+    }
+
+    static func setSilent(_ silent: Bool, accountId: Int, chatId: Int, in defaults: UserDefaults = store) {
+        var keys = silentChatKeys(from: defaults.string(forKey: silentChatsKey) ?? "")
+        let key = silentChatKey(accountId: accountId, chatId: chatId)
+        if silent { keys.insert(key) } else { keys.remove(key) }
+        saveSilentChatKeys(keys, in: defaults)
+    }
+
+    static func forgetSilentChats(accountId: Int, in defaults: UserDefaults = store) {
+        let prefix = "\(accountId):"
+        let keys = silentChatKeys(from: defaults.string(forKey: silentChatsKey) ?? "").filter { !$0.hasPrefix(prefix) }
+        saveSilentChatKeys(keys, in: defaults)
+    }
+
+    private static func saveSilentChatKeys(_ keys: Set<String>, in defaults: UserDefaults) {
+        if keys.isEmpty {
+            defaults.removeObject(forKey: silentChatsKey)
+        } else {
+            defaults.set(keys.sorted().joined(separator: ","), forKey: silentChatsKey)
+        }
     }
 }

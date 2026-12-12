@@ -45,6 +45,7 @@ extension AppModel {
             if event.kind == .unknown("ChatDeleted"), let chatId = event.chatId {
                 let group = Self.interactionGroup(accountId: event.contextId, chatId: chatId)
                 Task { try? await INInteraction.delete(with: group) }
+                NotificationPreferences.setSilent(false, accountId: event.contextId, chatId: chatId)
             }
             // After the posts before it, so a banner still being built when its message went is withdrawn too.
             enqueue(.withdrawDeleted(accountId: event.contextId))
@@ -94,7 +95,10 @@ extension AppModel {
                 info, accountId: accountId, chatId: chatId, msgId: msgId,
                 profile: profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil, preview: preview)
             let now = ContinuousClock.now
-            if NotificationPreferences.playsSound(), Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true {
+            if NotificationPreferences.playsSound(),
+                !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
+                Self.lastSoundAt.map({ now - $0 > .seconds(10) }) ?? true
+            {
                 content.sound = .default
                 Self.lastSoundAt = now
             }
@@ -170,6 +174,7 @@ extension AppModel {
     /// What the system keeps about a removed profile's messages: banners, queued posts and donated conversations.
     func forgetNotifications(accountId: Int) async {
         clearDeliveredNotifications(accountId: accountId)
+        NotificationPreferences.forgetSilentChats(accountId: accountId)
         pendingNotifications.removeAll {
             switch $0 {
             case .post(let account, _, _), .withdrawDeleted(let account): account == accountId

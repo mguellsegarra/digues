@@ -36,6 +36,7 @@ struct PeerInfoScreen: View {
     @State private var loadingEncryption = false
     @State private var bioExpanded = false
     @State private var bioHeights = (shown: CGFloat(0), full: CGFloat(0))
+    @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -72,6 +73,10 @@ struct PeerInfoScreen: View {
     private var chat: ChatInfo? { chatStore.chat }
     private var peer: PeerContact? { chatStore.peer }
     private var isGroup: Bool { chat?.chatType == "Group" }
+    private var isSilent: Bool {
+        NotificationPreferences.silentChatKeys(from: silentChats)
+            .contains(NotificationPreferences.silentChatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
+    }
     /// The contact whose shared groups the Groups tab lists.
     private var sharedGroupsPeer: Int? {
         guard let chat, chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat else { return nil }
@@ -434,12 +439,30 @@ struct PeerInfoScreen: View {
                     }
                 } else {
                     Menu {
-                        Button("Mute for 1 Hour", systemImage: "bell.badge") { mute(3600) }
-                        Button("Mute for 8 Hours", systemImage: "moon") { mute(8 * 3600) }
-                        Button("Mute for 2 Days", systemImage: "calendar") { mute(2 * 86400) }
-                        Button("Mute Forever", systemImage: "bell.slash", role: .destructive) { mute(nil) }
+                        Section {
+                            if isSilent {
+                                Button("Turn Sound On", systemImage: "speaker.wave.2") {
+                                    NotificationPreferences.setSilent(
+                                        false, accountId: chatStore.accountId, chatId: chatStore.chatId)
+                                }
+                            } else {
+                                Button("Mute Sound", systemImage: "speaker.slash") {
+                                    NotificationPreferences.setSilent(
+                                        true, accountId: chatStore.accountId, chatId: chatStore.chatId)
+                                }
+                            }
+                        }
+                        Section {
+                            Button("Mute for 1 Hour", systemImage: "bell.badge") { mute(3600) }
+                            Button("Mute for 8 Hours", systemImage: "moon") { mute(8 * 3600) }
+                            Button("Mute for 2 Days", systemImage: "calendar") { mute(2 * 86400) }
+                            Button("Mute Forever", systemImage: "bell.slash", role: .destructive) { mute(nil) }
+                        }
                     } label: {
-                        actionLabel(String(localized: "mute"), icon: "bell.fill", expansion: expansion, height: height)
+                        actionLabel(
+                            isSilent ? String(localized: "silent") : String(localized: "mute"),
+                            icon: isSilent ? "speaker.slash.fill" : "bell.fill",
+                            expansion: expansion, height: height)
                     }
                     .buttonStyle(.pressDim)
                 }
@@ -699,41 +722,45 @@ struct PeerInfoScreen: View {
 
     // MARK: - Chat settings
 
-    /// Disappearing messages in chats that can send, encryption for contacts and groups; each opens its own screen.
+    /// Notifications, disappearing messages in chats that can send, and encryption for contacts and groups.
     @ViewBuilder private var settingsCard: some View {
         if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
             let timer = chat.canSend != false ? store.ephemeralTimer : nil
             let encrypted = isGroup || sharedGroupsPeer != nil ? store.isEncrypted : nil
-            if timer != nil || encrypted != nil {
-                VStack(spacing: 0) {
-                    if let timer {
-                        settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
-                            router?.push(DisappearingMessagesView(store: store, events: session.events))
-                        }
-                    }
-                    if let encrypted {
-                        if timer != nil {
-                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                        }
-                        settingsRow(
-                            "Encryption",
-                            value: encrypted
-                                ? String(
-                                    localized: "End-to-End",
-                                    comment: "Encryption: messages with this contact are end-to-end encrypted")
-                                : String(localized: "Not Encrypted")
-                        ) {
-                            showEncryption()
-                        }
+            let notificationValue =
+                chat.isMuted
+                ? String(localized: "Muted")
+                : (isSilent ? String(localized: "Silent") : String(localized: "Default"))
+            VStack(spacing: 0) {
+                settingsRow("Notifications", value: notificationValue) {
+                    router?.push(ChatNotificationsView(store: store, chatStore: chatStore))
+                }
+                if let timer {
+                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                    settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
+                        router?.push(DisappearingMessagesView(store: store, events: session.events))
                     }
                 }
-                .background(
-                    theme.list.blockCardBackground,
-                    in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, infoRows.isEmpty ? 32 : 16)
+                if let encrypted {
+                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                    settingsRow(
+                        "Encryption",
+                        value: encrypted
+                            ? String(
+                                localized: "End-to-End",
+                                comment: "Encryption: messages with this contact are end-to-end encrypted")
+                            : String(localized: "Not Encrypted")
+                    ) {
+                        showEncryption()
+                    }
+                }
             }
+            .background(
+                theme.list.blockCardBackground,
+                in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, infoRows.isEmpty ? 32 : 16)
         }
     }
 

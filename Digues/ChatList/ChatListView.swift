@@ -584,6 +584,7 @@ struct ChatListContent: View {
 
     private func rowActions(for tab: ChatFolderTabId) -> ChatListRowActions {
         ChatListRowActions(
+            accountId: store.accountId,
             selfName: selfName,
             open: { row in
                 switch row {
@@ -645,7 +646,7 @@ struct ChatListContent: View {
             },
             RowSwipeAction(
                 title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                systemImage: item.isMuted ? "speaker.wave.2.fill" : "speaker.slash.fill", tint: theme.chatList.swipeMute
+                systemImage: item.isMuted ? "bell.fill" : "bell.slash.fill", tint: theme.chatList.swipeMute
             ) { store.setMuted(item, !item.isMuted) },
         ]
     }
@@ -705,7 +706,20 @@ struct ChatListContent: View {
             ] : []
         return RowContextMenu(
             menu: {
-                UIMenu(
+                let silentAction: [UIMenuElement] =
+                    !item.isMuted && !item.isSelfTalk && !item.isDeviceTalk
+                    ? [
+                        {
+                            let silent = NotificationPreferences.isSilent(accountId: store.accountId, chatId: item.id)
+                            return UIAction(
+                                title: silent ? String(localized: "Turn Sound On") : String(localized: "Mute Sound"),
+                                image: UIImage(systemName: silent ? "speaker.wave.2" : "speaker.slash")
+                            ) { _ in
+                                NotificationPreferences.setSilent(!silent, accountId: store.accountId, chatId: item.id)
+                            }
+                        }()
+                    ] : []
+                return UIMenu(
                     children: folderElements + request + [
                         UIAction(
                             title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
@@ -717,8 +731,9 @@ struct ChatListContent: View {
                         ) { _ in store.setPinned(item, !item.isPinned) },
                         UIAction(
                             title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                            image: UIImage(systemName: item.isMuted ? "speaker.wave.2" : "speaker.slash")
+                            image: UIImage(systemName: item.isMuted ? "bell" : "bell.slash")
                         ) { _ in store.setMuted(item, !item.isMuted) },
+                    ] + silentAction + [
                         UIAction(
                             title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                             image: UIImage(systemName: "archivebox")
@@ -913,10 +928,18 @@ extension ChatListItem {
 
 struct ChatListRow: View {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
+    @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     let item: ChatListItem
+    var accountId: Int? = nil
     var selfName: String? = nil
     var folderTags: [ChatFolder] = []
     @Environment(\.diguesTheme) private var theme
+
+    private var isSilent: Bool {
+        guard let accountId, !item.isMuted, !item.isSelfTalk, !item.isDeviceTalk else { return false }
+        return NotificationPreferences.silentChatKeys(from: silentChats)
+            .contains(NotificationPreferences.silentChatKey(accountId: accountId, chatId: item.id))
+    }
 
     var body: some View {
         ChatListRowLayout(
@@ -936,14 +959,17 @@ struct ChatListRow: View {
                             .background(theme.accent.opacity(0.12), in: .capsule)
                     }
                     if item.isMuted {
-                        // A 24pt canvas centred on the title line; the zero-height frame keeps it from moving the date.
-                        Image(decorative: "ChatListMuted")
-                            .resizable()
-                            .frame(width: 24, height: 24)
-                            .frame(width: 24, height: 0)
-                            .offset(y: 1)
-                            .padding(.leading, -5)
+                        Image(systemName: "bell.slash.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(height: 0)
                             .foregroundStyle(theme.chatList.mutedIcon)
+                            .accessibilityHidden(true)
+                    } else if isSilent {
+                        Image(systemName: "speaker.slash.fill")
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(height: 0)
+                            .foregroundStyle(theme.chatList.mutedIcon)
+                            .accessibilityHidden(true)
                     }
                 }
             },

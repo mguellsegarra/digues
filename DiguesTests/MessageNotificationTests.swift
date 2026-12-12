@@ -142,6 +142,25 @@ struct MessageNotificationTests {
         #expect((call.content.sound != nil) == sound)
     }
 
+    /// A silent chat still shows its banner without sound; an older normal chat and calls in the same fetch still ring.
+    @Test func silentChatsShowBannersWithoutSoundWhileNormalChatsAndCallsStillRing() async throws {
+        let suite = "SilentBannerTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        NotificationPreferences.setSilent(true, accountId: 1, chatId: 20, in: defaults)
+
+        let core = FakeChatCore()
+        let messages = [
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 1),
+            IncomingMessage(accountId: 1, chatId: 20, msgId: 2),
+            IncomingMessage(accountId: 1, chatId: 20, msgId: 3, isCall: true),
+        ]
+        let banners = await MessageNotification.banners(
+            for: messages, client: core, preview: true, sound: true, defaults: defaults)
+        #expect(banners.map(\.id) == ["1-1", "1-2", "1-3"])
+        #expect(banners.map { $0.content.sound != nil } == [true, false, true])
+    }
+
     @Test func anAvatarIsDownsampledForTheBanner() async throws {
         let file = FileManager.default.temporaryDirectory.appending(path: "avatar-\(UUID()).png")
         defer { try? FileManager.default.removeItem(at: file) }

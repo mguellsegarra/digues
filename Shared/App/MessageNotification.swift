@@ -204,12 +204,14 @@ extension MessageNotification {
     static let pushLimit = 5
 
     /// The same checks as the app's banners: not muted, still unread, at most the last few of a big fetch, and only the
-    /// newest rings. Oldest first.
+    /// newest non-silent message rings. Oldest first.
     static func banners(
-        for messages: [IncomingMessage], client: any CoreClient, preview: Bool, sound: Bool, limit: Int = pushLimit
+        for messages: [IncomingMessage], client: any CoreClient, preview: Bool, sound: Bool,
+        defaults: UserDefaults = NotificationPreferences.store, limit: Int = pushLimit
     ) async -> [PushBanner] {
         let profiles = (try? await client.getAllAccountIds()) ?? []
         var banners: [PushBanner] = []
+        var hasRung = false
         // Newest first, so muted chats don't crowd out the ones that notify.
         for message in messages.reversed() {
             guard banners.count < limit, !Task.isCancelled else { break }
@@ -238,8 +240,14 @@ extension MessageNotification {
                         preview: preview)
                     sender = info.summaryPrefix
                 }
-                // A call rings; of the messages only the newest, which comes first here.
-                if sound, message.isCall || banners.isEmpty { content.sound = .default }
+                // A call rings; of the messages only the newest non-silent one, which comes first here.
+                let silent =
+                    !message.isCall
+                    && NotificationPreferences.isSilent(accountId: message.accountId, chatId: message.chatId, in: defaults)
+                if sound, message.isCall || (!silent && !hasRung) {
+                    content.sound = .default
+                    if !message.isCall { hasRung = true }
+                }
                 banners.insert(
                     PushBanner(
                         id: identifier(accountId: message.accountId, msgId: message.msgId), content: content,
