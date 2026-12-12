@@ -148,6 +148,11 @@ final class ChatStore {
     private let prepare: @MainActor (ArraySlice<ChatMessage>) async -> Void
     /// Only a visible chat may mark its messages noticed; late reloads after navigation must not.
     var isVisible = false
+    /// The first load finds the first unread message, so the history opens there under "Unread Messages".
+    var opensAtFirstUnread = false
+    /// The first message the reader hadn't seen when the chat opened; it stays while the chat is on screen.
+    private(set) var unreadBoundaryId: Int?
+    private var readUnreadBoundary = false
 
     private let pageSize = 100
     private(set) var hasOlder = false
@@ -159,13 +164,17 @@ final class ChatStore {
     private var fallbackRows: [Int: RecoveredMessage] = [:]
     var historyItems: [HistoryItem] {
         let group = chat?.chatType == "Group"
-        guard !fallbackRows.isEmpty else { return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys) }
+        guard !fallbackRows.isEmpty else {
+            return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys, unreadBoundary: unreadBoundaryId)
+        }
         let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var items: [HistoryItem] = []
         var run: [ChatMessage] = []
         var lastDay: Date?
         func appendRun() {
-            for item in HistoryItem.build(run, isGroup: group, rowKeys: rowKeys) {
+            // build never opens a run with the separator; here a recovered row is already above it.
+            if !items.isEmpty, let boundary = unreadBoundaryId, run.first?.id == boundary { items.append(.unread) }
+            for item in HistoryItem.build(run, isGroup: group, rowKeys: rowKeys, unreadBoundary: unreadBoundaryId) {
                 if case .day(let day, _) = item {
                     if day == lastDay { continue }
                     lastDay = day
@@ -180,6 +189,7 @@ final class ChatStore {
                 run.append(message)
             } else if let recovered = fallbackRows[id] {
                 appendRun()
+                if !items.isEmpty, id == unreadBoundaryId { items.append(.unread) }
                 items.append(.recovered(recovered))
             }
         }
@@ -873,6 +883,8 @@ final class ChatStore {
 
     private func load() async {
         let requestVersion = pageRevision
+        // Read before any await: the screen may appear while this load waits, after its chat counted nothing fresh.
+        let wasVisible = isVisible
         do {
             let chat = try await client.getFullChatById(accountId: accountId, chatId: chatId)
             // The header needs the peer before the history: load it first so the title pill settles once.
@@ -891,9 +903,35 @@ final class ChatStore {
             if !hasReadDraft || recoveredDraft != nil { await readDraft() }
             self.chat = chat
             let generation = localGeneration, version = pageRevision, revision = refreshRevision
+            // Before this load can mark anything seen; it is read once, so the separator stays where it opened.
+            // Published with the rows: a load that fails or goes stale asks again.
+            var found: Int??
+            if opensAtFirstUnread, !readUnreadBoundary {
+                if (chat.freshMessageCounter ?? 0) > 0 {
+                    // shortcut: core walks back one message at a time, slow on thousands never seen; fine for real chats.
+                    do {
+                        found = .some(
+                            try await client.request("get_first_unread_message_of_chat", [accountId, chatId], as: Int?.self))
+                    } catch {
+                        // The chat opens at the newest message; the next load asks again.
+                    }
+                } else if wasVisible {
+                    // On screen with nothing fresh: what arrives now is read as it lands. Before that, a message
+                    // still being fetched for the tapped notification may yet arrive.
+                    readUnreadBoundary = true
+                }
+            }
             let orderedIds = try await client.getMessageIds(accountId: accountId, chatId: chatId)
             var seen: Set<Int> = []
             let ids = orderedIds.filter { seen.insert($0).inserted }
+            // A backlog longer than the newest page opens on the page around it, unless a send already asked
+            // for the newest end.
+            if case .some(.some(let boundary)) = found, includedId == nil, !retainsPages, generation == localGeneration,
+                version == pageRevision,
+                Self.pageStart(ids, pageSize: pageSize, including: boundary) < max(0, ids.count - pageSize)
+            {
+                includedId = boundary
+            }
             let destination = includedId
             let range = pageRange(in: ids, including: destination)
             let page = Array(ids[range])
@@ -984,6 +1022,10 @@ final class ChatStore {
                 : inFlight.values.sorted { $0.id > $1.id }
                     .filter { sentIds[$0.id].map { !loadedIds.contains($0) } ?? true }
             loadedAnchor = destination
+            if let found {
+                unreadBoundaryId = found
+                readUnreadBoundary = true
+            }
             messages = loaded + sending
             let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
             let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })

@@ -101,6 +101,77 @@ struct HistoryScrollTests {
         #expect(abs(list.contentOffset.y - (drag ? 320 : -list.contentInset.top)) <= 2)
     }
 
+    // One window for every unread opening case: more hosted tests in parallel push the animated ones past their deadline.
+    @Test func openingWithUnreadPutsTheSeparatorUnderTheBarAndKeepsItThere() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 600)
+        defer { window.isHidden = true }
+        func makeList() throws -> (ChatHistoryViewController, UICollectionView) {
+            let controller = ChatHistoryViewController()
+            controller.loadViewIfNeeded()
+            controller.view.frame = .zero
+            controller.view.layoutIfNeeded()
+            return (controller, try #require(controller.view.subviews.compactMap { $0 as? UICollectionView }.first))
+        }
+        func show(_ controller: ChatHistoryViewController, _ list: UICollectionView) {
+            window.rootViewController = controller
+            window.isHidden = false
+            controller.view.frame = window.bounds
+            controller.view.layoutIfNeeded()
+            list.layoutIfNeeded()
+        }
+        let messages = try (1...31).map { try makeMessage(id: $0, outgoing: false) }
+        let (controller, list) = try makeList()
+        func separatorTop() throws -> CGFloat {
+            list.layoutIfNeeded()
+            let cell = try #require(
+                list.visibleCells.compactMap { $0 as? HistoryMessageCell }.first { $0.item == .unread })
+            return cell.convert(cell.bounds, to: window).minY
+        }
+        // Applied before the list has a height, as SwiftUI may do on the first update.
+        controller.apply(
+            HistoryItem.build(Array(messages.prefix(30)), isGroup: false, unreadBoundary: 11), unreadBoundary: 11,
+            jumpTarget: .constant(nil))
+        controller.setInsets(top: 80, bottom: 60)
+        #expect(list.bounds.height == 0)
+        show(controller, list)
+        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)  // the bar inset: 80 + gap
+        #expect(list.contentOffset.y > -list.contentInset.top + 100)
+
+        controller.apply(
+            HistoryItem.build(messages, isGroup: false, unreadBoundary: 11), unreadBoundary: 11,
+            jumpTarget: .constant(nil))
+        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)
+
+        // The bar settles taller after the opening.
+        controller.setInsets(top: 120, bottom: 60)
+        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)
+
+        // Nothing read yet: no separator, the chat opens at its first message.
+        let (fresh, freshList) = try makeList()
+        let items = HistoryItem.build(Array(messages.prefix(30)), isGroup: false, unreadBoundary: 1)
+        #expect(!items.contains(.unread))
+        fresh.setInsets(top: 80, bottom: 60)
+        fresh.apply(items, unreadBoundary: 1, jumpTarget: .constant(nil))
+        show(fresh, freshList)
+        let top = freshList.contentSize.height - freshList.bounds.height + freshList.contentInset.bottom
+        #expect(abs(freshList.contentOffset.y - top) <= 1)
+
+        // Everything from the separator down fits: the newest end, pinned as usual for what arrives next.
+        let (short, shortList) = try makeList()
+        short.setInsets(top: 80, bottom: 60)
+        short.apply(
+            HistoryItem.build(Array(messages.prefix(4)), isGroup: false, unreadBoundary: 3), unreadBoundary: 3,
+            jumpTarget: .constant(nil))
+        show(short, shortList)
+        short.apply(
+            HistoryItem.build(Array(messages.prefix(30)), isGroup: false, unreadBoundary: 3), unreadBoundary: 3,
+            jumpTarget: .constant(nil))
+        shortList.layoutIfNeeded()
+        #expect(abs(shortList.contentOffset.y + shortList.contentInset.top) <= 1)
+    }
+
     @Test func incomingMessageWhileScrolledUpKeepsPosition() async throws {
         let (window, controller, collectionView) = try makeHostedController()
         defer { window.isHidden = true }

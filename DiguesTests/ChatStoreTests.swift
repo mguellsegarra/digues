@@ -50,6 +50,103 @@ struct ChatStoreTests {
         #expect(core.seen == [1, 2])
     }
 
+    @Test func theUnreadSeparatorStaysWhereTheChatOpened() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setIncoming(Set(6...10))
+        core.setFresh(10, 5)
+        core.setFirstUnread(6)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+        let ids = store.historyItems.map(\.id)
+        let separator = try #require(ids.firstIndex(of: HistoryItem.unread.id))
+        let before = try #require(ids.firstIndex(of: "msg-5")), after = try #require(ids.firstIndex(of: "msg-6"))
+        #expect(before < separator && separator < after)
+
+        // Seen on screen now: core has nothing unread left, the separator keeps its place.
+        store.isVisible = true
+        core.setFirstUnread(nil)
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+        #expect(store.historyItems.contains(.unread))
+        #expect(core.calls("get_first_unread_message_of_chat") == 1)
+    }
+
+    @Test func aLongBacklogOpensOnThePageAroundTheFirstUnread() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...300))
+        core.setFresh(10, 251)
+        core.setFirstUnread(50)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.messages.first?.id == 30)  // 20 rows of context above it
+        #expect(store.hasNewer)
+    }
+
+    @Test func theNotifiedMessageArrivingAfterTheFirstLoadStillGetsTheSeparator() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, 0)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()  // the preload, before the screen shows
+        core.setIds(Array(1...11))
+        core.setIncoming([11])
+        core.setFresh(10, 1)
+        core.setFirstUnread(11)
+        store.isVisible = true
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 11)
+        #expect(store.historyItems.contains(.unread))
+    }
+
+    @Test func aFailedUnreadLookupIsAskedAgain() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, 5)
+        core.setFirstUnread(6)
+        core.failFirstUnread(true)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == nil)
+        core.failFirstUnread(false)
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+    }
+
+    @Test func aBacklogThatFitsTheNewestPageStaysOnIt() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...95))
+        core.setFresh(10, 85)
+        core.setFirstUnread(11)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.messages.first?.id == 1)
+        #expect(!store.hasNewer)
+    }
+
+    @Test(arguments: [(true, 0), (false, 5)])
+    func noUnreadLookupWithoutFreshMessagesOrWhenNotAsked(opens: Bool, fresh: Int) async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, fresh)
+        core.setFirstUnread(6)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = opens
+        await store.loadNow()
+        #expect(core.calls("get_first_unread_message_of_chat") == 0)
+        #expect(store.unreadBoundaryId == nil)
+        #expect(!store.historyItems.contains(.unread))
+    }
+
     @Test func shortenedTextsShowTheWholeTextCoreKept() async {
         let core = FakeChatCore()
         core.setIds([1, 2, 3])
@@ -423,6 +520,7 @@ struct ChatStoreTests {
                 guard case .recovered(let message) = item else { return false }
                 return message.id == id && message.text == "Previous message" && message.outgoing
             })
+        #expect(!store.historyItems.contains(.unread))  // nothing unread, not even after a recovered row
         let edited = draft + "!"
         #expect(await store.saveDraft(edited, replyingTo: nil))
         // The edit waiting for core stays out of backups.

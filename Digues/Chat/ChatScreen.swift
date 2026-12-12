@@ -10,15 +10,10 @@ struct ChatScreen: View {
     /// The list's row for this chat: the header shows it if the push came before the chat loaded.
     var seed: ChatListItem? = nil
     var initialMessageId: Int? = nil
-    @Environment(AppModel.self) private var model
 
     var body: some View {
         ChatScreenContent(session: session, store: store, seed: seed, initialMessageId: initialMessageId)
             .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId))
-            // The notification extension may have fetched into this chat from its own process, without events here.
-            .onChange(of: model.scenePhase) { _, phase in
-                if phase == .active { store.reload() }
-            }
     }
 }
 
@@ -28,6 +23,8 @@ private struct ChatScreenContent: View {
     let seed: ChatListItem?
     private let store: ChatStore
     @State private var composerMode: ComposerMode?
+    /// On screen in the navigation stack; it marks messages seen only while the app is also active.
+    @State private var appeared = false
     /// The composer's text when attachments opened; it is their caption and leaves the composer once sent.
     @State private var attachmentCaption = ""
     @State private var captionSent: String?
@@ -106,7 +103,7 @@ private struct ChatScreenContent: View {
             ChatHistoryView(
                 items: store.historyItems,
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
-                actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer,
+                actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, unreadBoundary: store.unreadBoundaryId,
                 scrollToNewestRevision: store.scrollToNewestRevision,
                 searchQuery: search.map { $0.filter.isEmpty ? "" : $0.resolved?.query ?? "" },
                 matchedIds: search?.matchedIds ?? [], searchJump: searchJump,
@@ -286,8 +283,14 @@ private struct ChatScreenContent: View {
                 locations.handle(event)
                 search?.handle(event, accountId: store.accountId, chatId: store.chatId)
             }
+            // The notification extension may have fetched into this chat from its own process, without events here.
+            .onChange(of: model.scenePhase) { _, phase in
+                store.isVisible = appeared && phase == .active
+                if phase == .active { store.reload() }
+            }
             .onAppear {
-                store.isVisible = true
+                appeared = true
+                store.isVisible = model.scenePhase == .active
                 // Webxdc notifications don't increment fresh count, so core may not emit `MsgsNoticed` on open.
                 model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
             }
@@ -307,6 +310,7 @@ private struct ChatScreenContent: View {
             }
             .onDisappear {
                 navigationTask.cancel()
+                appeared = false
                 store.isVisible = false
                 infoPreparation?.cancel()
                 webxdcInfoTask?.cancel()

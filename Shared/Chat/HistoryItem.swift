@@ -14,6 +14,8 @@ enum HistoryItem: Identifiable, Equatable {
     case day(Date, firstMessageId: Int)
     case service(id: Int, text: String)
     case recovered(RecoveredMessage)
+    /// "Unread Messages", above the first message the reader hadn't seen when the chat opened.
+    case unread
     /// `key` is the id the row was first shown with: a sent message keeps its pending row's id, so its cell stays.
     /// `album`: photos and videos sent together, drawn as one mosaic; the row's message is the last one (caption, date).
     case message(
@@ -27,12 +29,13 @@ enum HistoryItem: Identifiable, Equatable {
         case .service(let id, _): "msg-\(id)"
         case .recovered(let message): "msg-\(message.id)"
         case .message(_, _, _, _, _, let key, _): "msg-\(key)"
+        case .unread: "unread"
         }
     }
 
     var messageId: Int? {
         switch self {
-        case .day: nil
+        case .day, .unread: nil
         case .service(let id, _): id
         case .recovered(let message): message.id
         case .message(let message, _, _, _, _, _, _): message.id
@@ -61,13 +64,15 @@ enum HistoryItem: Identifiable, Equatable {
     }
 
     static func build(
-        _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:],
+        _ messages: [ChatMessage], isGroup: Bool, rowKeys: [Int: Int] = [:], unreadBoundary: Int? = nil,
         calendar: Calendar = .current
     ) -> [HistoryItem] {
         // Runs of photos and videos sent together become one album row.
         var groups: [[ChatMessage]] = []
         for message in messages {
-            if let last = groups.last?.last, groups[groups.count - 1].count < maxAlbumCount, joinsAlbum(last, message) {
+            if let last = groups.last?.last, groups[groups.count - 1].count < maxAlbumCount, message.id != unreadBoundary,
+                joinsAlbum(last, message)
+            {
                 groups[groups.count - 1].append(message)
             } else {
                 groups.append([message])
@@ -77,6 +82,9 @@ enum HistoryItem: Identifiable, Equatable {
         for (index, group) in groups.enumerated() {
             guard let first = group.first, let message = group.last else { continue }
             let day = first.sortDate
+            // Not above the first row: nothing read would show above it.
+            let opensUnread = index > 0 && first.id == unreadBoundary
+            if opensUnread { items.append(.unread) }
             if index == 0 || groups[index - 1].last.map({ !calendar.isDate($0.sortDate, inSameDayAs: day) }) == true {
                 items.append(.day(calendar.startOfDay(for: day), firstMessageId: rowKeys[first.id] ?? first.id))
             }
@@ -84,8 +92,10 @@ enum HistoryItem: Identifiable, Equatable {
                 items.append(.service(id: message.id, text: message.text))
                 continue
             }
-            let above = index > 0 && groups[index - 1].last.map { merges($0, first, calendar) } == true
-            let below = index + 1 < groups.count && groups[index + 1].first.map { merges(message, $0, calendar) } == true
+            let above = index > 0 && !opensUnread && groups[index - 1].last.map { merges($0, first, calendar) } == true
+            let below =
+                index + 1 < groups.count
+                && groups[index + 1].first.map { $0.id != unreadBoundary && merges(message, $0, calendar) } == true
             let incomingGroup = isGroup && !message.isOutgoing
             items.append(
                 .message(

@@ -17,6 +17,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @Binding var jumpTarget: Int?
     /// The items stop short of the newest message (a jump into older history).
     var hasNewer = false
+    var unreadBoundary: Int?
     /// Incremented when the user sends a new message so the list scrolls back to the newest end.
     var scrollToNewestRevision = 0
     var searchQuery: String?
@@ -59,7 +60,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.onShowNewest = onShowNewest
         controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
         controller.apply(
-            items, saveLinks: saveLinks, hasNewer: hasNewer, scrollToNewestRevision: scrollToNewestRevision,
+            items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
+            scrollToNewestRevision: scrollToNewestRevision,
             searchQuery: searchQuery, matchedIds: matchedIds,
             searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump,
             jumpTarget: $jumpTarget)
@@ -89,6 +91,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var measuredGeometry: RowGeometry?
     private var sizingView: (UIView & UIContentView)?
     private var readingAnchor: (id: String, displacement: CGFloat)?
+    /// The row kept under the bar from opening until the reader scrolls: the separator, or the first row when all is unread.
+    private var unreadOpening: String?
+    /// The boundary can arrive a load after the first frame (cold launch from a notification); it opens once.
+    private var openedAtUnread = false
+    private var readerScrolled = false
     private var newestScroll: (link: CADisplayLink, start: CFTimeInterval, distance: CGFloat)?
     private var scrollingToNewest: Bool { newestScroll != nil }
     private var hasNewer = false
@@ -186,6 +193,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.bottomEdgeEffect.isHidden = true
         view.addSubview(collectionView)
 
+        collectionView.willScrollForAccessibility = { [weak self] in self?.releaseUnreadOpening() }
         collectionView.didLayout = { [weak self] in
             self?.restoreAnchor()
             self?.updateStickyDate()
@@ -285,6 +293,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if let height = rowHeights[item.id] { return CGSize(width: width, height: height) }
         // Date rows have a fixed outer frame, regardless of the label or content size category.
         if case .day = item { return CGSize(width: width, height: DiguesMetrics.Pills.dateRowHeight) }
+        if case .unread = item { return CGSize(width: width, height: UnreadSeparator.rowHeight) }
         let measurement = HistoryRowMeasurement(width: width)
         let config = UIHostingConfiguration {
             measurement {
@@ -454,7 +463,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         navigationInset = top
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap, right: 0)
         guard collectionView.contentInset != insets else { return }
-        let pinned = isAtNewest
+        let pinned = unreadOpening == nil && isAtNewest
         let flying = CACurrentMediaTime() < sendLandsAt && view.window != nil && !collectionView.isTracking
         let before = pinned && flying ? visibleBubbleBottoms() : [:]
         let currentOffset = collectionView.contentOffset.y
@@ -465,11 +474,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Keep what the reader sees glued to the composer as the keyboard or composer height changes.
         // A drag (interactive keyboard dismissal) already moves the content.
         if keepPosition, !collectionView.isTracking {
+            releaseUnreadOpening()
             collectionView.contentOffset.y = clampedOffset(currentOffset)
         } else if let key = centeredSearchRow, !collectionView.isTracking, let index = dataSource.indexPath(for: key),
             let offset = centeredOffset(at: index)
         {
             collectionView.contentOffset.y = offset
+        } else if unreadOpening != nil {
+            restoreAnchor()
         } else if pinned {
             scrollToNewest()
             if !before.isEmpty { glideWithFlight(from: before) }
@@ -482,13 +494,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func apply(
         _ items: [HistoryItem], saveLinks: [Int: MessageSaveLink] = [:], hasNewer: Bool = false,
-        scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
+        unreadBoundary: Int? = nil, scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
         matchedIds: Set<Int> = [], searchJump: ChatHistoryView.SearchJump? = nil,
         jumpTarget: Binding<Int?>
     ) {
         let requestedNewest = didInitialApply && scrollToNewestRevision != lastScrollToNewestRevision
         lastScrollToNewestRevision = scrollToNewestRevision
         if requestedNewest {
+            releaseUnreadOpening()
             flashAfterScroll = nil
             centeredSearchRow = nil
             if hasNewer { returningToNewest = true }
@@ -527,8 +540,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if existing != ids || !changed.isEmpty {
             let returned = returningToNewest && !hasNewer
             if returned { returningToNewest = false }
+            if !openedAtUnread, !readerScrolled, let unreadBoundary {
+                // No separator above the first loaded message: open at the top of the page instead.
+                let loaded = items.contains { $0.messageIds.contains(unreadBoundary) }
+                unreadOpening = items.contains(.unread) ? HistoryItem.unread.id : loaded ? items.first?.id : nil
+                openedAtUnread = unreadOpening != nil
+            }
+            if let key = unreadOpening, !items.contains(where: { $0.id == key }) { unreadOpening = nil }
             // At the end of a page that stops short, newer rows go below what the reader sees.
-            let pinned = returned || (isAtNewest && !self.hasNewer)
+            let pinned = unreadOpening == nil && (returned || (isAtNewest && !self.hasNewer))
             itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             if !pinned && !scrollingToNewest {
                 if readingAnchor.flatMap({ itemsById[$0.id] }) == nil {
@@ -565,7 +585,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             // cells with the rest of the destination before it presents the first frame.
             if !existing.isEmpty || !pinned { collectionView.layoutIfNeeded() }
             // A jump's page replaced every row on screen: start from its newest end.
-            if pinned || (leftPage && !existing.isEmpty && !scrollingToNewest && readingAnchor == nil) {
+            if pinned || (leftPage && !existing.isEmpty && !scrollingToNewest && readingAnchor == nil && unreadOpening == nil) {
                 scrollToNewest()
             } else {
                 restoreAnchor()
@@ -721,6 +741,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     /// Self-sizing attributes can settle on a later layout pass after a new row arrives.
     private func restoreAnchor() {
+        if let key = unreadOpening, collectionView.bounds.height > 0, let index = dataSource.indexPath(for: key),
+            let frame = collectionView.layoutAttributesForItem(at: index)?.frame
+        {
+            // Flipped: the row's visual top is its maxY, and the visual top of the viewport sits under the bar inset.
+            let offset = clampedOffset(frame.maxY - collectionView.bounds.height + collectionView.contentInset.bottom)
+            if abs(offset - collectionView.contentOffset.y) > 0.25 { collectionView.contentOffset.y = offset }
+            // Everything from the separator down fits: plain pinning (and its send and arrival motion) takes over.
+            if offset <= -collectionView.contentInset.top + 0.5 { unreadOpening = nil }
+            return
+        }
         guard let anchor = readingAnchor, let index = dataSource.indexPath(for: anchor.id),
             let frame = collectionView.layoutAttributesForItem(at: index)?.frame
         else { return }
@@ -729,6 +759,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        releaseUnreadOpening()
         flashAfterScroll = nil
         centeredSearchRow = nil
         readingAnchor = nil
@@ -838,6 +869,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func scrollToNewest(animated: Bool = false) {
         readingAnchor = nil
+        unreadOpening = nil
         cancelNewestScroll()
         if animated { collectionView.stopScrollingAndZooming() }
         let distance = collectionView.contentOffset.y + collectionView.contentInset.top
@@ -900,7 +932,19 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         newestHost.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
     }
 
+    /// The reader moved on: the opening stops holding the list and a late boundary no longer moves it.
+    private func releaseUnreadOpening() {
+        unreadOpening = nil
+        readerScrolled = true
+    }
+
+    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
+        releaseUnreadOpening()
+        return true
+    }
+
     private func showNewestRows() {
+        releaseUnreadOpening()
         if hasNewer { returningToNewest = true } else { scrollToNewest(animated: true) }
         onShowNewest()
     }
@@ -969,6 +1013,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let index = dataSource.indexPath(for: key)
         else { return false }
         readingAnchor = nil
+        releaseUnreadOpening()
         cancelNewestScroll()
         flashAfterScroll = nil
         centeredSearchRow = searchQuery == nil ? nil : key
@@ -1262,7 +1307,63 @@ struct HistoryRow: View {
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
                 reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album)
+        case .unread:
+            UnreadSeparator()
         }
+    }
+}
+
+/// Full-width strip with hairlines over the wallpaper at both edges; fixed size like the date rows.
+private struct UnreadSeparator: View {
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.displayScale) private var displayScale
+
+    static let rowHeight =
+        DiguesMetrics.Pills.unreadBannerTopMargin + DiguesMetrics.Pills.unreadBannerHeight
+        + DiguesMetrics.Pills.unreadBannerBottomMargin
+
+    var body: some View {
+        let pixel = 1 / displayScale
+        PixelCentered(scale: displayScale) {
+            Text("Unread Messages")
+                .font(DiguesTypography.unreadBanner)
+                .foregroundStyle(theme.bubbles.unreadBannerText)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: DiguesMetrics.Pills.unreadBannerHeight)
+        .background {
+            VStack(spacing: 0) {
+                (theme.bubbles.unreadBannerStroke ?? theme.bubbles.unreadBannerBackground).frame(height: pixel)
+                theme.bubbles.unreadBannerBackground
+                (theme.bubbles.unreadBannerStroke ?? theme.bubbles.unreadBannerBackground).frame(height: pixel)
+            }
+        }
+        .padding(.top, DiguesMetrics.Pills.unreadBannerTopMargin)
+        .padding(.bottom, DiguesMetrics.Pills.unreadBannerBottomMargin)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// Places its one subview at floor((size - ceil(text size)) / 2) in pixels, as a text node is laid out.
+private struct PixelCentered: Layout {
+    let scale: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let text = subviews.first else { return }
+        let fitted = text.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+        let width = min(bounds.width, fitted.width.rounded(.up))
+        let height = fitted.height.rounded(.up)
+        func floored(_ value: CGFloat) -> CGFloat { (value * scale).rounded(.down) / scale }
+        text.place(
+            at: CGPoint(
+                x: bounds.minX + floored((bounds.width - width) / 2), y: bounds.minY + floored((bounds.height - height) / 2)),
+            anchor: .topLeading, proposal: ProposedViewSize(width: width, height: fitted.height))
     }
 }
 
@@ -1292,6 +1393,12 @@ private struct WebxdcServicePillRow: View {
 
 private final class HistoryCollectionView: UICollectionView {
     var didLayout: (() -> Void)?
+    var willScrollForAccessibility: (() -> Void)?
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        willScrollForAccessibility?()
+        return super.accessibilityScroll(direction)
+    }
 
     /// Rows would otherwise take the status bar's safe area as they cross it and shift their content.
     override var safeAreaInsets: UIEdgeInsets { .zero }
@@ -1309,6 +1416,7 @@ private extension HistoryItem {
             l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm
         case let (.day(lhs, _), .day(rhs, _)): lhs == rhs
         case let (.service(_, lhs), .service(_, rhs)): lhs == rhs
+        case (.unread, .unread): true
         default: false
         }
     }
