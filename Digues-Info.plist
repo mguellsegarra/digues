@@ -58,6 +58,25 @@
 				<string>application/webxdc+zip</string>
 			</dict>
 		</dict>
+		<dict>
+			<key>UTTypeDescription</key>
+			<string>Lottie</string>
+			<key>UTTypeIdentifier</key>
+			<string>dev.ondori.digues.lottie-sticker</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tgs</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/x-tgsticker</string>
+			</dict>
+		</dict>
 	</array>
 	<key>CFBundleURLTypes</key>
 	<array>

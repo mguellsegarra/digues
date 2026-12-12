@@ -1069,9 +1069,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Keep the visible silhouette, including its tail. Bound the snapshot by the viewport for long messages.
         rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
         guard rect.width > 0, rect.height > 0 else { return }
-        let snapshot = UIGraphicsImageRenderer(size: rect.size).image { context in
-            context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
-            cell.contentView.layer.render(in: context.cgContext)
+        // What is on screen, so a sticker animated by Core Animation keeps its current frame.
+        let snapshot = UIGraphicsImageRenderer(bounds: rect).image { _ in
+            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
         }
         let source = cell.contentView.convert(rect, to: window)
         let origin = press.location(in: window)

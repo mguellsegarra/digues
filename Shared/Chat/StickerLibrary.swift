@@ -215,7 +215,12 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return added
     }
 
-    nonisolated static let imageExtensions: Set<String> = ["gif", "webp", "png", "jpg", "jpeg", "heic"]
+    nonisolated static let lottieExtension = "tgs"
+    #if os(iOS)
+        nonisolated static let imageExtensions: Set<String> = ["gif", "webp", "png", "jpg", "jpeg", "heic", lottieExtension]
+    #else
+        nonisolated static let imageExtensions: Set<String> = ["gif", "webp", "png", "jpg", "jpeg", "heic"]
+    #endif
 
     @concurrent private static func importFiles(_ urls: [URL], into pack: String, directory: URL) async -> Int {
         let files = FileManager.default

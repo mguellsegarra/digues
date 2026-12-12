@@ -15,7 +15,9 @@ struct ReplyQuoteView: View {
                 accent.opacity(0.12)
                     .frame(width: 32, height: 32)
                     .overlay {
-                        if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
+                        if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
+                            LottieStickerView(path: path, motion: .still)
+                        } else if let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 120) {
                             Image(uiImage: image).resizable().scaledToFill()
                         }
                     }

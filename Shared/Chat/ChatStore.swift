@@ -473,7 +473,16 @@ final class ChatStore {
     /// Makes the next loads show `messageId`'s page (with some rows above it) so the history can jump to it.
     /// Stickers received or sent in any chat of this profile, newest first, one per file; empty when core can't say.
     func stickersInChats(chatId: Int? = nil, limit: Int = 60) async -> [String] {
-        await newestPerFile(viewtype: "Sticker", chatId: chatId, limit: limit).compactMap(\.file)
+        var stickers = await newestPerFile(viewtype: "Sticker", chatId: chatId, limit: limit)
+        #if os(iOS)
+            // Core files a received Lottie sticker as a plain file.
+            // shortcut: only the newest files are searched, so an older one is missed; list them by name if that shows.
+            let files = await newestPerFile(viewtype: "File", chatId: chatId, limit: limit)
+            stickers += files.filter { BubbleContentKind($0) == .sticker }
+            stickers.sort { $0.timestamp > $1.timestamp }
+        #endif
+        var seen = Set<String>()
+        return Array(stickers.compactMap(\.file).filter { seen.insert($0).inserted }.prefix(limit))
     }
 
     /// Webxdc apps this profile sent in any chat, newest first, one per file; empty when core can't say.

@@ -27,6 +27,9 @@ extension ChatMessage {
         case "Gif": String(localized: "GIF")
         case "Sticker": String(localized: "Sticker")
         case "Vcard": String(localized: "Contact")
+        #if os(iOS)
+            case "File" where BubbleContentKind(self) == .sticker: String(localized: "Sticker")
+        #endif
         default: nil
         }
     }

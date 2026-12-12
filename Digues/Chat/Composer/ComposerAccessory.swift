@@ -23,7 +23,8 @@ struct ComposerAccessory: View {
                     .padding(.bottom, 1)
                 Text(
                     message.text.isEmpty
-                        ? (message.fileName ?? message.kindName ?? String(localized: "Message"))
+                        ? ((BubbleContentKind(message) == .sticker ? message.kindName : nil) ?? message.fileName
+                            ?? message.kindName ?? String(localized: "Message"))
                         : MessageMarkup.preview(message.text)
                 )
                 .font(.system(size: 14))

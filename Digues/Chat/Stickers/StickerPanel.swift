@@ -644,14 +644,18 @@ struct StickerThumbnail: View {
 
     var body: some View {
         Group {
-            if let image = BubbleImageCache.entry(entry, for: path)?.image {
+            if let path, path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
+                LottieStickerView(path: path, motion: .grid)
+            } else if let image = BubbleImageCache.entry(entry, for: path)?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
                 Color.clear
             }
         }
         .task(id: path) {
-            guard let path, entry?.file != path else { return }
+            guard let path, entry?.file != path, !path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") else {
+                return
+            }
             let loaded = await BubbleImageCache.load(path, isVideo: false)
             if !Task.isCancelled { entry = loaded }
         }

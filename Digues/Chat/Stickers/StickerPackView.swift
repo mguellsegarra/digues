@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One pack in Settings: rename it, set the emoji each sticker stands for, delete stickers.
 struct StickerPackView: View {
@@ -79,9 +80,12 @@ struct StickerPackView: View {
 }
 
 extension View {
-    /// Picks sticker images or a folder of them (such as Parla's sticker download, unzipped in Files) to import.
+    /// Picks sticker images, Lottie stickers or a folder of them (such as Parla's unzipped sticker download) to import.
     func importingStickers(isPresented: Binding<Bool>, onImported: @escaping (Int) -> Void = { _ in }) -> some View {
-        fileImporter(isPresented: isPresented, allowedContentTypes: [.image, .folder], allowsMultipleSelection: true) {
+        let lottie = UTType(importedAs: "dev.ondori.digues.lottie-sticker")
+        return fileImporter(
+            isPresented: isPresented, allowedContentTypes: [.image, lottie, .folder], allowsMultipleSelection: true
+        ) {
             result in
             switch result {
             case .success(let urls):

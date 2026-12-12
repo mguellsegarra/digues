@@ -193,7 +193,7 @@ struct AnimatedImageView: UIViewRepresentable {
     }
 }
 
-/// Bubbleless sticker with a floating timestamp pill; animated GIF and WebP stickers play.
+/// Bubbleless sticker with a floating timestamp pill; animated GIF, WebP and Lottie stickers play.
 struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
@@ -213,7 +213,9 @@ struct StickerContent: View {
         let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
         let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : picture?.image.size ?? .zero)
         Group {
-            if animates, let animated, animated.file == message.file {
+            if message.isLottieSticker, let file = message.file {
+                LottieStickerView(path: file)
+            } else if animates, let animated, animated.file == message.file {
                 AnimatedImageView(image: animated.image)
             } else if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()
@@ -227,8 +229,10 @@ struct StickerContent: View {
                 date: message.date, isEdited: message.isEdited ?? false, status: status,
                 isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true)
         }
+        .contentShape(Rectangle())
+        .onTapGesture { actions.addSticker(message) }
         .task(id: [message.file, String(animates)]) {
-            guard let file = message.file else { return }
+            guard let file = message.file, !message.isLottieSticker else { return }
             if entry?.file != file {
                 let loaded = await BubbleImageCache.load(file, isVideo: false)
                 guard !Task.isCancelled else { return }
@@ -245,6 +249,7 @@ struct StickerContent: View {
             if !Task.isCancelled, let frames, frames.images != nil { animated = (file, frames) }
         }
         .accessibilityLabel("Sticker")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

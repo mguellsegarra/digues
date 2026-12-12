@@ -15,6 +15,15 @@ enum BubbleContentKind: Equatable {
         switch message.viewType {
         case "Image", "Gif", "Video": self = .media
         case "Sticker": self = message.file == nil ? .text : .sticker
+        #if os(iOS)
+            // Core files a received Lottie sticker as a plain file. One with a caption stays a file so the text shows, and
+            // so does one too large to open or that failed to open.
+            case "File"
+            where message.isLottieSticker && message.text.isEmpty
+                && (1...LottieSticker.maxFileBytes).contains(Int(message.fileBytes ?? 0))
+                && !LottieSticker.isRefused(message.file ?? ""):
+                self = .sticker
+        #endif
         case "Voice": self = .voice
         case "Call": self = .call
         case "File", "Audio", "Webxdc", "Vcard": self = .file
@@ -37,6 +46,13 @@ enum BubbleContentKind: Equatable {
 }
 
 extension ChatMessage {
+    /// A gzipped Lottie animation (`.tgs`), recognised by its type or name.
+    var isLottieSticker: Bool {
+        guard let file else { return false }
+        return fileMime == "application/x-tgsticker"
+            || [fileName ?? "", file].contains { $0.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") }
+    }
+
     /// A captionless photo, GIF, video or album draws its reactions under the bubble instead of inside it.
     func reactionsOutsideBubble(album: [ChatMessage] = []) -> Bool {
         BubbleContentKind(self) == .media && text.isEmpty

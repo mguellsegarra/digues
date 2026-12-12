@@ -203,7 +203,7 @@ final class HistoryMessageMenu: UIViewController {
             addRow(String(localized: "Open as App"), icon: "app") { [actions, message] in actions.openWebxdc(message) }
         }
         addRow(String(localized: "Forward"), icon: "arrowshape.turn.up.right") { [actions, message] in actions.forward(message) }
-        if message.viewType == "Sticker", message.file != nil {
+        if BubbleContentKind(message) == .sticker {
             addRow(String(localized: "Add to Stickers"), icon: "face.smiling") { [actions, message] in actions.addSticker(message)
             }
         }

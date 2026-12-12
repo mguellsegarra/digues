@@ -317,7 +317,10 @@ struct PhotoMarkup: View {
     }
 
     @concurrent private static func sticker(_ url: URL) async -> UIImage? {
-        UIImage.downsampled(contentsOfFile: url.path, maxPixelSize: 1024)
+        if url.pathExtension.lowercased() == StickerLibrary.lottieExtension {
+            return await LottieSticker.firstFrame(url.path, side: 1024)
+        }
+        return UIImage.downsampled(contentsOfFile: url.path, maxPixelSize: 1024)
     }
 
     private func normalized(_ point: CGPoint, _ size: CGSize) -> CGPoint {
