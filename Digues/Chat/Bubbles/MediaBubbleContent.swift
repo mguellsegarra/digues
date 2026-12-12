@@ -130,8 +130,11 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if !showsFooter && showsTimestamp {
-                MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status)
-                    .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+                MediaTimestampPill(
+                    date: message.date, isEdited: message.isEdited ?? false, status: status,
+                    isSaved: actions.saveLink(message)?.savedMessageId != nil
+                )
+                .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
             }
         }
         .contentShape(clip)
@@ -194,6 +197,7 @@ struct AnimatedImageView: UIViewRepresentable {
 struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
+    @Environment(\.chatActions) private var actions
     @State private var entry: BubbleImageCache.Entry?
     @State private var animated: (file: String, image: UIImage)?
     private var animates: Bool { PowerSaving.shared.allows(.stickerAnimations) }
@@ -219,7 +223,9 @@ struct StickerContent: View {
         }
         .frame(width: size.width, height: size.height)
         .overlay(alignment: .bottomTrailing) {
-            MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
+            MediaTimestampPill(
+                date: message.date, isEdited: message.isEdited ?? false, status: status,
+                isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true)
         }
         .task(id: [message.file, String(animates)]) {
             guard let file = message.file else { return }

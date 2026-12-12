@@ -62,8 +62,11 @@ struct LocationBubbleContent<Header: View, Footer: View>: View {
             .clipShape(clip)
             .overlay(alignment: .bottomTrailing) {
                 if !showsFooter {
-                    MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status)
-                        .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
+                    MediaTimestampPill(
+                        date: message.date, isEdited: message.isEdited ?? false, status: status,
+                        isSaved: actions.saveLink(message)?.savedMessageId != nil
+                    )
+                    .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
                 }
             }
             .contentShape(clip)

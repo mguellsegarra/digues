@@ -36,6 +36,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
+    var saveLinks: [Int: MessageSaveLink] = [:]
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
@@ -57,8 +58,9 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.onShowNewest = onShowNewest
         controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
         controller.apply(
-            items, hasNewer: hasNewer, scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery,
-            matchedIds: matchedIds, searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump,
+            items, saveLinks: saveLinks, hasNewer: hasNewer, scrollToNewestRevision: scrollToNewestRevision,
+            searchQuery: searchQuery, matchedIds: matchedIds,
+            searchJump: context.environment.accessibilityReduceMotion ? nil : searchJump,
             jumpTarget: $jumpTarget)
     }
 }
@@ -475,8 +477,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
+    private var saveLinks: [Int: MessageSaveLink] = [:]
+
     func apply(
-        _ items: [HistoryItem], hasNewer: Bool = false, scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
+        _ items: [HistoryItem], saveLinks: [Int: MessageSaveLink] = [:], hasNewer: Bool = false,
+        scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
         matchedIds: Set<Int> = [], searchJump: ChatHistoryView.SearchJump? = nil,
         jumpTarget: Binding<Int?>
     ) {
@@ -501,9 +506,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let ids = items.reversed().map(\.id)
         let existing = dataSource.snapshot().itemIdentifiers
         let changed = items.compactMap { item -> String? in
-            guard let previous = itemsById[item.id], refreshPresentation || !item.matches(previous) else { return nil }
+            guard let previous = itemsById[item.id] else { return nil }
+            let saveChanged = item.messageIds.contains { saveLinks[$0] != self.saveLinks[$0] }
+            guard refreshPresentation || saveChanged || !item.matches(previous) else { return nil }
             return item.id
         }
+        self.saveLinks = saveLinks
         let restyled = refreshPresentation
         refreshPresentation = false
         let target = jumpTarget.wrappedValue
@@ -1036,10 +1044,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         let source = cell.contentView.convert(rect, to: window)
         let origin = press.location(in: window)
-        let present = { [weak self, weak cell] (receipts: [MessageReadReceipt]) in
+        let present = { [weak self, weak cell] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
             let menu = HistoryMessageMenu(
-                message: message, actions: actions, receipts: receipts, snapshot: snapshot,
+                message: message, actions: actions, receipts: receipts, readCount: readCount, snapshot: snapshot,
                 originalFrame: { [weak cell] in
                     guard let cell, cell.message?.id == rowMessage.id else { return source }
                     return cell.contentView.convert(rect, to: window)
@@ -1055,15 +1063,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         DiguesHaptics.impact(.light)
         menuRequest += 1
-        guard message.isOutgoing, message.state == 28 else { return present([]) }
-        // The menu waits for the read time so its status row never changes while it is open.
+        let isMultiUser = actions.isMultiUser()
+        let needsReceipts = message.isOutgoing && (isMultiUser ? message.state >= 26 : message.state == 28)
+        guard needsReceipts else { return present([], nil) }
+        // The menu waits for the read status so its status row never changes while it is open.
         let request = menuRequest
         Task { [weak self, actions] in
-            let receipts = await actions.readReceipts(message)
+            let receipts: [MessageReadReceipt]
+            let readCount: Int?
+            if isMultiUser {
+                receipts = []
+                readCount = await actions.readReceiptCount(message)
+            } else {
+                receipts = await actions.readReceipts(message)
+                readCount = nil
+            }
             guard let self, request == menuRequest, menu == nil, view.window != nil, presentedViewController == nil else {
                 return
             }
-            present(receipts)
+            present(receipts, readCount)
         }
     }
 

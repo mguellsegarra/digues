@@ -267,6 +267,7 @@ public struct BubbleTimestampView: View {
     private let status: MessageDeliveryStatus?
     private let isUnencrypted: Bool
     private let isCleaned: Bool
+    private let isSaved: Bool
     private let baseFontSize: CGFloat
 
     public init(
@@ -276,6 +277,7 @@ public struct BubbleTimestampView: View {
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
         isCleaned: Bool = false,
+        isSaved: Bool = false,
         baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
     ) {
         self.timeText = timeText
@@ -284,6 +286,7 @@ public struct BubbleTimestampView: View {
         self.status = status
         self.isUnencrypted = isUnencrypted
         self.isCleaned = isCleaned
+        self.isSaved = isSaved
         self.baseFontSize = baseFontSize
     }
 
@@ -294,6 +297,7 @@ public struct BubbleTimestampView: View {
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
         isCleaned: Bool = false,
+        isSaved: Bool = false,
         baseFontSize: CGFloat = DiguesTypography.defaultBaseSize
     ) {
         self.init(
@@ -303,6 +307,7 @@ public struct BubbleTimestampView: View {
             status: status,
             isUnencrypted: isUnencrypted,
             isCleaned: isCleaned,
+            isSaved: isSaved,
             baseFontSize: baseFontSize
         )
     }
@@ -327,6 +332,13 @@ public struct BubbleTimestampView: View {
                     .font(.system(size: 9.5, weight: .semibold))
                     .foregroundStyle(secondaryColor)
                     .accessibilityLabel("Tracking removed")
+            }
+
+            if isSaved {
+                Image(systemName: "bookmark.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(secondaryColor)
+                    .accessibilityLabel("Saved message")
             }
 
             Text(timeText)
@@ -360,6 +372,7 @@ public struct MediaTimestampPill: View {
     private let isEdited: Bool
     private let status: MessageDeliveryStatus?
     private let isUnencrypted: Bool
+    private let isSaved: Bool
     private let isBlurred: Bool
 
     public init(
@@ -367,12 +380,14 @@ public struct MediaTimestampPill: View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isSaved: Bool = false,
         isBlurred: Bool = false
     ) {
         self.timeText = timeText
         self.isEdited = isEdited
         self.status = status
         self.isUnencrypted = isUnencrypted
+        self.isSaved = isSaved
         self.isBlurred = isBlurred
     }
 
@@ -381,6 +396,7 @@ public struct MediaTimestampPill: View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isSaved: Bool = false,
         isBlurred: Bool = false
     ) {
         self.init(
@@ -388,6 +404,7 @@ public struct MediaTimestampPill: View {
             isEdited: isEdited,
             status: status,
             isUnencrypted: isUnencrypted,
+            isSaved: isSaved,
             isBlurred: isBlurred
         )
     }
@@ -404,6 +421,13 @@ public struct MediaTimestampPill: View {
                 Text("edited")
                     .font(DiguesTypography.bubbleTimestamp())
                     .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+            }
+
+            if isSaved {
+                Image(systemName: "bookmark.fill")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+                    .accessibilityLabel("Saved message")
             }
 
             Text(timeText)
@@ -441,6 +465,7 @@ public extension View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isSaved: Bool = false,
         isBlurred: Bool = false
     ) -> some View {
         overlay(alignment: .bottomTrailing) {
@@ -449,6 +474,7 @@ public extension View {
                 isEdited: isEdited,
                 status: status,
                 isUnencrypted: isUnencrypted,
+                isSaved: isSaved,
                 isBlurred: isBlurred
             )
             .padding(DiguesMetrics.Bubble.mediaOverlayPillInset)
@@ -461,6 +487,7 @@ public extension View {
         isEdited: Bool = false,
         status: MessageDeliveryStatus? = nil,
         isUnencrypted: Bool = false,
+        isSaved: Bool = false,
         isBlurred: Bool = false
     ) -> some View {
         mediaTimestampOverlay(
@@ -468,6 +495,7 @@ public extension View {
             isEdited: isEdited,
             status: status,
             isUnencrypted: isUnencrypted,
+            isSaved: isSaved,
             isBlurred: isBlurred
         )
     }

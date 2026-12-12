@@ -38,7 +38,7 @@ struct ReplyQuoteView: View {
         .padding(.vertical, 3)
         .background(InlineBlockBackground(color: accent))
         .contentShape(Rectangle())
-        .onTapGesture { if let id = quote.messageId { actions.jumpTo(id) } }
+        .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(quote.messageId == nil ? [] : .isButton)
     }

@@ -72,12 +72,12 @@ extension AppModel {
 
     /// Opens a chat only in the profile it names, and only when that profile and chat exist.
     @discardableResult
-    func openChat(accountId: Int, chatId: Int) async -> Bool {
+    func openChat(accountId: Int, chatId: Int, messageId: Int? = nil) async -> Bool {
         // The profile can change while core answers, so it is read after the await.
         guard let client, let info = await Self.existingChat(client, accountId: accountId, chatId: chatId),
             case .ready(let current) = phase
         else { return false }
-        let chat = PendingChat(accountId: accountId, chatId: chatId)
+        let chat = PendingChat(accountId: accountId, chatId: chatId, messageId: messageId)
         guard accountId != current else {
             requestOpenChat(chat)
             return true

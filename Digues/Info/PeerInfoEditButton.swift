@@ -79,3 +79,108 @@ private struct ContactNameEditor: View {
         }
     }
 }
+
+struct GroupEditSheet: View {
+    let store: PeerInfoStore
+    let chat: ChatInfo
+    let onSave: () -> Void
+    @State private var name: String
+    @State private var description: String
+    @State private var savedName: String
+    @State private var savedDescription: String?
+    @State private var saving = false
+    @State private var error: String?
+    @FocusState private var focusedField: Field?
+    @Environment(\.dismiss) private var dismiss
+
+    private enum Field { case name, description }
+
+    init(store: PeerInfoStore, chat: ChatInfo, onSave: @escaping () -> Void) {
+        self.store = store
+        self.chat = chat
+        self.onSave = onSave
+        _name = State(initialValue: chat.name)
+        _description = State(initialValue: store.description ?? "")
+        _savedName = State(initialValue: chat.name)
+        _savedDescription = State(initialValue: store.description)
+    }
+
+    private var title: String {
+        chat.chatType == "OutBroadcast" ? String(localized: "Edit Channel") : String(localized: "Edit Group")
+    }
+
+    private var canEditDescription: Bool {
+        savedDescription != nil && (chat.chatType == "OutBroadcast" || store.isEncrypted != false)
+    }
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedDescription: String { description.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var nameChanged: Bool { !trimmedName.isEmpty && trimmedName != savedName }
+    private var descriptionChanged: Bool {
+        guard canEditDescription, let savedDescription else { return false }
+        return trimmedDescription != savedDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    private var canSave: Bool { !saving && !trimmedName.isEmpty && (nameChanged || descriptionChanged) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") {
+                    TextField("Name", text: $name)
+                        .focused($focusedField, equals: .name)
+                        .disabled(saving)
+                }
+                if canEditDescription {
+                    Section("Description") {
+                        TextField("Add a description", text: $description, axis: .vertical)
+                            .lineLimit(3...8)
+                            .focused($focusedField, equals: .description)
+                            .disabled(saving)
+                    }
+                }
+            }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { saving = true }.disabled(!canSave) }
+            }
+            .onAppear { focusedField = canEditDescription ? .description : .name }
+            .onChange(of: store.description) { _, loaded in
+                // If the sheet opened before the first read finished, seed once without clobbering edits.
+                if savedDescription == nil, let loaded {
+                    savedDescription = loaded
+                    if description.isEmpty { description = loaded }
+                }
+            }
+            .alert(title, isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK") { error = nil }
+            } message: {
+                Text(verbatim: error ?? "")
+            }
+        }
+        .interactiveDismissDisabled(saving)
+        .task(id: saving) {
+            guard saving else { return }
+            do {
+                if nameChanged {
+                    try await store.renameChat(trimmedName)
+                    guard !Task.isCancelled else { return }
+                    savedName = trimmedName
+                    onSave()
+                }
+                if descriptionChanged {
+                    try await store.setDescription(trimmedDescription)
+                    guard !Task.isCancelled else { return }
+                    savedDescription = trimmedDescription
+                    onSave()
+                }
+                guard !Task.isCancelled else { return }
+                dismiss()
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+                saving = false
+            }
+        }
+    }
+}

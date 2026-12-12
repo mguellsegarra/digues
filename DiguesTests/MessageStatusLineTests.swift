@@ -22,11 +22,11 @@ struct MessageStatusLineTests {
         return try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
     }
 
-    private func line(_ message: ChatMessage, group: Bool = false, receipts: [MessageReadReceipt] = []) -> (
-        kind: MessageStatusLine.Kind, text: String
-    )? {
+    private func line(
+        _ message: ChatMessage, group: Bool = false, receipts: [MessageReadReceipt] = [], readCount: Int? = nil
+    ) -> (kind: MessageStatusLine.Kind, text: String)? {
         MessageStatusLine.make(
-            message, isGroup: group, receipts: receipts, now: Self.now, calendar: Self.calendar,
+            message, isGroup: group, receipts: receipts, readCount: readCount, now: Self.now, calendar: Self.calendar,
             locale: Locale(identifier: "en_GB"))
     }
 
@@ -50,6 +50,13 @@ struct MessageStatusLineTests {
     @Test func groupReadCountsReaders() throws {
         let receipts: [MessageReadReceipt] = [.init(contactId: 5, timestamp: 1), .init(contactId: 6, timestamp: 2)]
         #expect(line(try message(state: 28), group: true, receipts: receipts)?.text == "Read by 2 people")
+    }
+
+    @Test func groupAndChannelUseExplicitReadCount() throws {
+        #expect(line(try message(state: 28), group: true, readCount: 5)?.text == "Read by 5 people")
+        let channelDelivered = line(try message(state: 26), group: true, readCount: 3)
+        #expect(channelDelivered?.kind == .read && channelDelivered?.text == "Read by 3 people")
+        #expect(line(try message(state: 26), group: true, readCount: 0)?.kind == .sent)
     }
 
     @Test func incomingUsesTheReceivedTimeOrFallsBackToTheSentTime() throws {

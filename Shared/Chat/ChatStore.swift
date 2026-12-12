@@ -16,6 +16,8 @@ final class ChatStore {
     private(set) var peer: PeerContact?
     /// Pinned messages, oldest first (core order).
     private(set) var pinned: [ChatMessage] = []
+    /// Save links (`savedMessageId` on originals, `originalMsgId` on copies in Saved Messages) by message id.
+    private(set) var saveLinks: [Int: MessageSaveLink] = [:]
     /// The draft core holds for this chat (typed earlier, or written by a link), until a send uses it.
     private(set) var hasReadDraft = false
     private(set) var draftReadError: String?
@@ -651,6 +653,45 @@ final class ChatStore {
         }
     }
 
+    func save(_ message: ChatMessage) async {
+        _ = await perform {
+            _ = try await client.request("save_msgs", [accountId, [message.id]], as: CoreNull.self)
+        }
+    }
+
+    func unsave(_ message: ChatMessage) async {
+        guard let savedId = saveLinks[message.id]?.savedMessageId else { return }
+        _ = await perform {
+            try await client.deleteMessages(accountId: accountId, messageIds: [savedId])
+        }
+    }
+
+    /// Quotes `quotedMessageId` in `privateChatId` while preserving existing draft text and never overwriting on a failed read
+    /// or when the destination draft carries an attachment.
+    static func preparePrivateReplyDraft(
+        client: any CoreClient, accountId: Int, privateChatId: Int, quotedMessageId: Int
+    ) async -> Bool {
+        let existing: ChatMessage?
+        do {
+            existing = try await client.getDraft(accountId: accountId, chatId: privateChatId)
+        } catch {
+            // A failed draft read is not an empty draft: never wipe what core holds.
+            return false
+        }
+        if let file = existing?.file, !file.isEmpty {
+            // Preserve an unsent attachment draft; still open the chat so the user can see it.
+            return true
+        }
+        do {
+            try await client.setDraft(
+                accountId: accountId, chatId: privateChatId, text: existing?.text ?? "",
+                quotedMessageId: quotedMessageId)
+            return true
+        } catch {
+            return false
+        }
+    }
+
     /// Forwards to `chatId` in `targetAccountId`, this profile unless given; core copies messages across profiles.
     @discardableResult func forward(_ messageIds: [Int], to chatId: Int, in targetAccountId: Int? = nil) async -> Bool {
         await perform {
@@ -850,17 +891,25 @@ final class ChatStore {
             let reuse = requestedEdge != nil && loadedRevision == revision
             let previous = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
             var fetched: [Int: ChatMessage] = reuse ? previous : [:]
+            var fetchedSaveLinks: [Int: MessageSaveLink] = reuse ? saveLinks : [:]
             var fallbacks: [Int: RecoveredMessage] = reuse ? fallbackRows.filter { page.contains($0.key) } : [:]
             let missing = page.filter { fetched[$0] == nil && fallbacks[$0] == nil }
             for start in stride(from: 0, to: missing.count, by: pageSize) {
                 let batch = Array(missing[start..<min(start + pageSize, missing.count)])
-                let result = try await client.getMessages(accountId: accountId, messageIds: batch)
+                let result = try await client.request("get_messages", [accountId, batch], as: [Int: LoadedMessage].self)
                 for (id, value) in result {
                     switch value {
-                    case .message(let message): fetched[id] = message.showingPendingAttachment()
+                    case .message(let message, let saveLink):
+                        fetched[id] = message.showingPendingAttachment()
+                        if saveLink.savedMessageId != nil || saveLink.originalMsgId != nil {
+                            fetchedSaveLinks[id] = saveLink
+                        } else {
+                            fetchedSaveLinks.removeValue(forKey: id)
+                        }
                     case .error:
                         if let cached = previous[id] {
                             fetched[id] = cached
+                            if let link = saveLinks[id] { fetchedSaveLinks[id] = link }
                         } else {
                             fallbacks[id] = await fallbackMessage(id, chat: chat) ?? fallbackRows[id]
                         }
@@ -911,6 +960,7 @@ final class ChatStore {
             self.calls = calls
             self.reactors = reactors
             self.vcards = vcards
+            self.saveLinks = fetchedSaveLinks.filter { loadedIds.contains($0.key) }
             hasNewer = range.upperBound < ids.count
             hasOlder = range.lowerBound > 0
             pageIds = page
@@ -1094,7 +1144,7 @@ extension ChatMessage {
             json["quote"] = ["kind": "JustText", "text": fragment]
         } else if let quoted {
             json["quote"] = [
-                "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": chatId,
+                "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": quoted.chatId,
                 "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,
                 "overrideSenderName": quoted.overrideSenderName as Any? ?? NSNull(),
             ]
@@ -1102,5 +1152,35 @@ extension ChatMessage {
         // The core model has no public memberwise init; decoding keeps the row in its exact shape.
         // If the model changes and this stops decoding, the message is still sent, just without the pending row.
         return try? JSONDecoder().decode(ChatMessage.self, from: JSONSerialization.data(withJSONObject: json))
+    }
+}
+
+/// Core's link between a saved message copy and its original (`savedMessageId` on originals, `originalMsgId` on copies).
+struct MessageSaveLink: Equatable, Sendable {
+    let savedMessageId: Int?
+    let originalMsgId: Int?
+}
+
+private enum LoadedMessage: Decodable, Sendable {
+    case message(ChatMessage, MessageSaveLink)
+    case error(String)
+
+    private enum Keys: String, CodingKey {
+        case kind, error, savedMessageId, originalMsgId
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: Keys.self)
+        switch try fields.decode(String.self, forKey: .kind) {
+        case "message":
+            let message = try ChatMessage(from: decoder)
+            let saved = try fields.decodeIfPresent(Int.self, forKey: .savedMessageId).flatMap { $0 > 0 ? $0 : nil }
+            let original = try fields.decodeIfPresent(Int.self, forKey: .originalMsgId).flatMap { $0 > 0 ? $0 : nil }
+            self = .message(message, MessageSaveLink(savedMessageId: saved, originalMsgId: original))
+        case "loadingError":
+            self = .error(try fields.decode(String.self, forKey: .error))
+        default:
+            throw CoreError.invalidResponse
+        }
     }
 }

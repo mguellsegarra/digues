@@ -39,6 +39,9 @@ final class PeerInfoStore {
     let accountId: Int
     let chatId: Int
     private(set) var members: [PeerContact] = []
+    private(set) var pastMembers: [PeerContact] = []
+    /// Group or channel description; nil until read, empty string when unset.
+    private(set) var description: String?
     private(set) var media: [PeerInfoPane: [ChatMessage]] = [:]
     /// `id` is the message and the link's place in it: stable when newer messages arrive on top.
     private(set) var links: [(id: String, url: URL)] = []
@@ -52,6 +55,8 @@ final class PeerInfoStore {
     private let reloader = Coalescer()
     /// Set by the screen; events reload with it so group member changes aren't skipped.
     private var isGroup = false
+    /// Groups and channels can carry a description.
+    private var hasDescription = false
     /// The contact of a one-to-one chat, set by the screens that show shared groups.
     private var peerId: Int?
     /// Links scan only the newest text messages.
@@ -89,15 +94,17 @@ final class PeerInfoStore {
         }
     }
 
-    func reload(isGroup: Bool? = nil, peerId: Int? = nil) {
+    func reload(isGroup: Bool? = nil, hasDescription: Bool? = nil, peerId: Int? = nil) {
         if let isGroup { self.isGroup = isGroup }
+        if let hasDescription { self.hasDescription = hasDescription }
         if let peerId { self.peerId = peerId }
         reloader.run { await self.load() }
     }
 
     /// Loads now and returns when done: the chat awaits it before pushing the profile, so its panes are there from the first frame.
-    func loadNow(isGroup: Bool, peerId: Int? = nil) async {
+    func loadNow(isGroup: Bool, hasDescription: Bool = false, peerId: Int? = nil) async {
         self.isGroup = isGroup
+        self.hasDescription = hasDescription
         self.peerId = peerId
         await reloader.run { await self.load() }.value
     }
@@ -106,9 +113,14 @@ final class PeerInfoStore {
     private static let preparedThumbnails = 15
 
     private func load() async {
-        let (client, accountId, chatId, isGroup, peerId) = (client, accountId, chatId, isGroup, peerId)
+        let (client, accountId, chatId, isGroup, hasDescription, peerId) = (
+            client, accountId, chatId, isGroup, hasDescription, peerId
+        )
         // Independent reads run together; each keeps what it showed when it fails (nil).
         async let loadedMembers = isGroup ? try? client.chatMembers(accountId: accountId, chatId: chatId) : nil
+        async let loadedPastMembers = isGroup ? try? client.pastChatMembers(accountId: accountId, chatId: chatId) : nil
+        async let loadedDescription =
+            hasDescription ? try? client.request("get_chat_description", [accountId, chatId], as: String.self) : nil
         async let timer = try? client.request("get_chat_ephemeral_timer", [accountId, chatId], as: Int.self)
         async let chat = try? client.request("get_basic_chat_info", [accountId, chatId], as: EncryptionFlag.self)
         async let groups: [ChatListItem]? = {
@@ -116,6 +128,12 @@ final class PeerInfoStore {
             return try? await Self.sharedGroups(client: client, accountId: accountId, peerId: peerId)
         }()
         if let loadedMembers = await loadedMembers { members = loadedMembers }
+        if let loadedPastMembers = await loadedPastMembers { pastMembers = loadedPastMembers }
+        if !pastMembers.isEmpty, !members.isEmpty {
+            let activeIds = Set(members.map(\.id))
+            pastMembers = pastMembers.filter { !activeIds.contains($0.id) }
+        }
+        if let loadedDescription = await loadedDescription { description = loadedDescription }
         if let timer = await timer { ephemeralTimer = timer }
         if let chat = await chat { isEncrypted = chat.isEncrypted }
         if let groups = await groups { commonGroups = groups }
@@ -191,6 +209,12 @@ final class PeerInfoStore {
 
     func renameChat(_ name: String) async throws {
         _ = try await client.request("set_chat_name", [accountId, chatId, name], as: CoreNull.self)
+        reload()
+    }
+
+    func setDescription(_ text: String) async throws {
+        _ = try await client.request("set_chat_description", [accountId, chatId, text], as: CoreNull.self)
+        description = text
         reload()
     }
 

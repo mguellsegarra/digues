@@ -28,6 +28,7 @@ final class HistoryMessageMenu: UIViewController {
     private var buttons: [UIButton] = []
     private var actionRows: [UIButton] = []
     private let receipts: [MessageReadReceipt]
+    private let readCount: Int?
     private var hovered: UIButton?
     private var closing = false
     /// The bar opened in place into the full reaction panel; the actions step aside.
@@ -36,12 +37,13 @@ final class HistoryMessageMenu: UIViewController {
     private static let expandedHeight: CGFloat = 360
 
     init(
-        message: ChatMessage, actions: ChatActions, receipts: [MessageReadReceipt] = [], snapshot: UIImage,
-        originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
+        message: ChatMessage, actions: ChatActions, receipts: [MessageReadReceipt] = [], readCount: Int? = nil,
+        snapshot: UIImage, originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
     ) {
         self.message = message
         self.actions = actions
         self.receipts = receipts
+        self.readCount = readCount
         self.originalFrame = originalFrame
         self.setExtracted = setExtracted
         imageView = UIImageView(image: snapshot)
@@ -115,13 +117,30 @@ final class HistoryMessageMenu: UIViewController {
         let cardScrub = UIPanGestureRecognizer(target: self, action: #selector(scrub(_:)))
         cardScrub.require(toFail: actionScroll.panGestureRecognizer)
         card.addGestureRecognizer(cardScrub)
-        if let status = MessageStatusLine.make(message, isGroup: actions.isGroup(), receipts: receipts) {
+        if let status = MessageStatusLine.make(
+            message, isGroup: actions.isMultiUser(), receipts: receipts, readCount: readCount)
+        {
             addStatusRow(status)
         }
         if message.isFailed {
             addRow(String(localized: "Resend"), icon: "arrow.clockwise") { [actions, message] in actions.resend(message) }
         }
         addRow(String(localized: "Reply"), icon: "arrowshape.turn.up.left") { [actions, message] in actions.reply(message) }
+        if actions.canReplyPrivately(message) {
+            addRow(
+                String(
+                    localized: "Reply Privately",
+                    comment: "Message menu action in a group or channel: reply to the sender in a one-to-one chat"),
+                icon: "person"
+            ) { [actions, message] in
+                actions.replyPrivately(message)
+            }
+        }
+        if actions.isSelfTalk(), actions.saveLink(message)?.originalMsgId != nil {
+            addRow(String(localized: "Show in Chat"), icon: "arrow.uturn.left") { [actions, message] in
+                actions.openOriginal(message)
+            }
+        }
         if !message.text.isEmpty {
             addRow(String(localized: "Copy"), icon: "doc.on.doc") { [actions, message] in actions.copy(message) }
         }
@@ -145,6 +164,17 @@ final class HistoryMessageMenu: UIViewController {
         let pinned = actions.isPinned(message)
         addRow(pinned ? String(localized: "Unpin") : String(localized: "Pin"), icon: pinned ? "pin.slash" : "pin") {
             [actions, message] in actions.pin(message, !pinned)
+        }
+        if !actions.isSelfTalk(), !message.isInfo, message.id > 0 {
+            let saved = actions.saveLink(message)?.savedMessageId != nil
+            addRow(
+                saved
+                    ? String(localized: "Unsave", comment: "Message context menu: remove a message from Saved Messages")
+                    : String(
+                        localized: "message.save", defaultValue: "Save",
+                        comment: "Message context menu: save a message to Saved Messages"),
+                icon: saved ? "bookmark.slash" : "bookmark"
+            ) { [actions, message] in actions.toggleSave(message) }
         }
         if message.viewType == "Webxdc",
             let info = WebxdcStore.shared.info(accountId: actions.accountId, messageId: message.id),

@@ -19,7 +19,7 @@ enum MessageStatusLine {
 
     /// nil for info messages, which have no row.
     static func make(
-        _ message: ChatMessage, isGroup: Bool, receipts: [MessageReadReceipt], now: Date = .now,
+        _ message: ChatMessage, isGroup: Bool, receipts: [MessageReadReceipt], readCount: Int? = nil, now: Date = .now,
         calendar: Calendar = .current, locale: Locale = .current
     ) -> (kind: Kind, text: String)? {
         guard !message.isInfo else { return nil }
@@ -34,9 +34,10 @@ enum MessageStatusLine {
             }
         }
         if message.state <= 20 { return (.sending, MessageDeliveryStatus.sending.label) }
+        let totalReads = readCount ?? receipts.count
+        if isGroup, totalReads > 0 { return (.read, String(localized: "Read by \(totalReads)")) }
         switch MessageDeliveryStatus(coreState: message.state) {
         case .read?:
-            if isGroup, !receipts.isEmpty { return (.read, String(localized: "Read by \(receipts.count)")) }
             guard !isGroup, let read = receipts.map(\.timestamp).max() else { return (.read, MessageDeliveryStatus.read.label) }
             let (day, time) = moment(read, now: now, calendar: calendar, locale: locale)
             return switch day {
@@ -74,6 +75,8 @@ struct MessageInfoView: View {
     let details: String
     /// One-to-one: when the other person read it.
     var readAt: Int64?
+    /// Groups and outgoing channels: total read receipts from core.
+    var readCount: Int?
     /// Groups: who read it and when, first reader first.
     var readers: [Reader] = []
     var disappearsAt: Int64?
@@ -95,6 +98,11 @@ struct MessageInfoView: View {
                 }
                 if let readAt {
                     SettingsValueRow(title: "delivery.read", value: Self.date(readAt))
+                }
+                if readers.isEmpty, let readCount, readCount > 0 {
+                    SettingsValueRow(
+                        title: LocalizedStringKey("Reads"),
+                        value: readCount.formatted())
                 }
                 if !message.isOutgoing, message.receivedTimestamp > 0 {
                     SettingsValueRow(title: "Received", value: Self.date(message.receivedTimestamp))
@@ -122,7 +130,11 @@ struct MessageInfoView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    Text("Read By")
+                    if let readCount, readCount > 0 {
+                        Text("Read by \(readCount)")
+                    } else {
+                        Text("Read By")
+                    }
                 }
             }
             if message.isFailed {

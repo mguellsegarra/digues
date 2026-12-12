@@ -36,6 +36,11 @@ struct PeerInfoScreen: View {
     @State private var loadingEncryption = false
     @State private var bioExpanded = false
     @State private var bioHeights = (shown: CGFloat(0), full: CGFloat(0))
+    @State private var editingGroup = false
+    @State private var descriptionExpanded = false
+    @State private var descriptionHeights = (shown: CGFloat(0), full: CGFloat(0))
+    @State private var showsPastMembers = false
+    @State private var openChatTask: Task<Void, Never>?
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
@@ -73,6 +78,16 @@ struct PeerInfoScreen: View {
     private var chat: ChatInfo? { chatStore.chat }
     private var peer: PeerContact? { chatStore.peer }
     private var isGroup: Bool { chat?.chatType == "Group" }
+    private var hasDescription: Bool {
+        let type = chat?.chatType
+        return type == "Group" || type == "OutBroadcast" || type == "InBroadcast"
+    }
+    private var shownDescription: String? {
+        guard hasDescription, let text = store.description?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
+        return text
+    }
     private var isSilent: Bool {
         NotificationPreferences.silentChatKeys(from: silentChats)
             .contains(NotificationPreferences.silentChatKey(accountId: chatStore.accountId, chatId: chatStore.chatId))
@@ -145,6 +160,15 @@ struct PeerInfoScreen: View {
                     PeerInfoEditButton(
                         client: session.client, accountId: chatStore.accountId, peer: peer, onSave: chatStore.reload)
                 }
+            } else if canEditGroup, chat != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { editingGroup = true }
+                }
+            }
+        }
+        .sheet(isPresented: $editingGroup) {
+            if let chat {
+                GroupEditSheet(store: store, chat: chat, onSave: chatStore.reload)
             }
         }
         .confirmationDialog(photoButtonTitle, isPresented: $choosingPhoto) {
@@ -217,9 +241,13 @@ struct PeerInfoScreen: View {
             Text(encryptionError ?? "")
         }
         .coreEvents(session.events) { [store] in store.handle($0) }
-        .onAppear { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
-        .onChange(of: isGroup) { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
-        .onChange(of: sharedGroupsPeer) { store.reload(isGroup: isGroup, peerId: sharedGroupsPeer) }
+        .onAppear { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
+        .onChange(of: isGroup) { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
+        .onChange(of: hasDescription) { store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer) }
+        .onChange(of: sharedGroupsPeer) {
+            store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer)
+        }
+        .onDisappear { openChatTask?.cancel() }
     }
 
     private var subtitle: String? { chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } }
@@ -675,7 +703,8 @@ struct PeerInfoScreen: View {
 
     @ViewBuilder private var infoCard: some View {
         let rows = infoRows
-        if !rows.isEmpty {
+        let description = shownDescription
+        if !rows.isEmpty || description != nil {
             VStack(spacing: 0) {
                 ForEach(Array(rows.enumerated()), id: \.element.label) { index, row in
                     if index > 0 { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
@@ -702,6 +731,10 @@ struct PeerInfoScreen: View {
                     .accessibilityAction(.default, copy)
                     .accessibilityHint(Text("Copies the \(row.label)", comment: "The value is a profile field: address or bio"))
                 }
+                if let description {
+                    if !rows.isEmpty { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
+                    descriptionRow(description)
+                }
             }
             .background(
                 theme.list.blockCardBackground,
@@ -710,6 +743,63 @@ struct PeerInfoScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 32)
         }
+    }
+
+    private func descriptionRow(_ description: String) -> some View {
+        let text = Text(MessageLinks.attributed(description))
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("description", comment: "Lowercase field label in group/channel profile info card (matches 'address')")
+                .font(DiguesTypography.chatListPreview).foregroundStyle(theme.list.primaryText)
+            text
+                .lineLimit(descriptionExpanded ? nil : 6)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    descriptionHeights.shown = $0
+                }
+                .background(alignment: .top) {
+                    text.fixedSize(horizontal: false, vertical: true).hidden()
+                        .onGeometryChange(for: CGFloat.self) {
+                            $0.size.height
+                        } action: {
+                            descriptionHeights.full = $0
+                        }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if !descriptionExpanded, descriptionHeights.full > descriptionHeights.shown + 1 {
+                        Button("more") { descriptionExpanded = true }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(theme.accent)
+                            .padding(.leading, 40)
+                            .background {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0),
+                                        .init(color: theme.list.blockCardBackground, location: 0.6),
+                                    ],
+                                    startPoint: .leading, endPoint: .trailing)
+                            }
+                    }
+                }
+                .font(DiguesTypography.peerInfoSubtitle)
+                .foregroundStyle(theme.list.primaryText)
+                .tint(theme.accent)
+                .multilineTextAlignment(.leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button("Copy", systemImage: "doc.on.doc") {
+                UIPasteboard.general.string = description
+                DiguesHaptics.tap()
+            }
+            if canEditGroup, chat?.chatType == "OutBroadcast" || store.isEncrypted != false {
+                Button("Edit Description", systemImage: "pencil") { editingGroup = true }
+            }
+        }
+        .onChange(of: description) { descriptionExpanded = false }
     }
 
     private var infoRows: [(label: String, value: String, accent: Bool)] {
@@ -760,7 +850,7 @@ struct PeerInfoScreen: View {
                 in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
             )
             .padding(.horizontal, 16)
-            .padding(.top, infoRows.isEmpty ? 32 : 16)
+            .padding(.top, infoRows.isEmpty && shownDescription == nil ? 32 : 16)
         }
     }
 
@@ -877,7 +967,7 @@ struct PeerInfoScreen: View {
     }
 
     @ViewBuilder private var membersCard: some View {
-        if isGroup, !store.members.isEmpty {
+        if isGroup, !store.members.isEmpty || !store.pastMembers.isEmpty {
             VStack(spacing: 0) {
                 if canEditGroup {
                     Button {
@@ -905,6 +995,57 @@ struct PeerInfoScreen: View {
                                 }
                             }
                         }
+                }
+                if !store.pastMembers.isEmpty {
+                    if canEditGroup || !store.members.isEmpty { memberSeparator }
+                    Button {
+                        withAnimation(reduceMotion ? nil : .smooth(duration: 0.25)) { showsPastMembers.toggle() }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "clock.arrow.circlepath")
+                                .font(DiguesFont(size: 20))
+                                .foregroundStyle(theme.list.secondaryText)
+                                .frame(width: 40)
+                            Text("Past Members")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                            Spacer(minLength: 8)
+                            Text(store.pastMembers.count.formatted())
+                                .font(DiguesTypography.listRowDetail)
+                                .foregroundStyle(theme.list.secondaryText)
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(theme.list.secondaryText.opacity(0.6))
+                                .rotationEffect(.degrees(showsPastMembers ? 180 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressDim)
+                    .accessibilityAddTraits(showsPastMembers ? .isSelected : [])
+                    if showsPastMembers {
+                        ForEach(store.pastMembers, id: \.id) { member in
+                            memberSeparator
+                            Button {
+                                openPrivateChat(contactId: member.id)
+                            } label: {
+                                memberRow(member, isPast: true)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Send Message", systemImage: "bubble.left") {
+                                    openPrivateChat(contactId: member.id)
+                                }
+                                if canEditGroup {
+                                    Button("Add Back to Group", systemImage: "person.badge.plus") {
+                                        addMembers([member])
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
             .background(
@@ -946,25 +1087,43 @@ struct PeerInfoScreen: View {
         Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 68)
     }
 
-    private func memberRow(_ member: PeerContact) -> some View {
+    private func memberRow(_ member: PeerContact, isPast: Bool = false) -> some View {
         HStack(spacing: 12) {
             AvatarView(
                 id: member.id, name: member.displayName, coreColor: member.color,
                 image: member.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-                size: 40)
+                size: 40
+            )
+            .opacity(isPast ? 0.7 : 1)
             VStack(alignment: .leading, spacing: 1) {
                 Text(member.id == 1 ? String(localized: "You") : member.displayName)
-                    .font(.system(size: 17, weight: .medium)).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                    .font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText).lineLimit(1)
                 Text(member.id == 1 ? String(localized: "online") : PeerStatus.lastSeen(member.lastSeen))
-                    .font(.system(size: 15))
+                    .font(DiguesTypography.listRowDetail)
                     .foregroundStyle(member.id == 1 ? theme.accent : theme.list.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 16)
-        .frame(height: 56)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
         .background(theme.list.blockCardBackground)
         .accessibilityElement(children: .combine)
+    }
+
+    private func openPrivateChat(contactId: Int) {
+        guard contactId != 1 else { return }
+        let accountId = chatStore.accountId
+        openChatTask?.cancel()
+        openChatTask = Task {
+            // Errors leave the user on the group profile.
+            guard
+                let chatId = try? await session.client.request(
+                    "create_chat_by_contact_id", [accountId, contactId], as: Int.self),
+                !Task.isCancelled
+            else { return }
+            await model.openChat(accountId: accountId, chatId: chatId)
+        }
     }
 
     /// One task adds them in turn; a failure stops there and says why, the ones already added stay.
