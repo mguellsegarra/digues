@@ -318,7 +318,10 @@ final class AppModel {
         defer { isSettingUp = false }
         // Loaded while the current screens stay up, so the new ones arrive complete.
         await screens.prepare(accountId, client: client)
-        try await CoreIOLock.holding { try await client.selectAccount(accountId: accountId) }
+        try await CoreIOLock.holding {
+            try Task.checkCancellation()
+            try await client.selectAccount(accountId: accountId)
+        }
         publish(accountId)
         await writeDebugInvite(client, accountId: accountId)
     }

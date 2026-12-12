@@ -260,7 +260,7 @@ extension AppModel {
 
     func handleNotificationTap(accountId: Int, chatId: Int, webxdc: PendingWebxdc? = nil) {
         onActivateForNotification?()
-        handle(.chat(accountId: accountId, chatId: chatId, webxdc: webxdc))
+        handle(.notification(PendingChat(accountId: accountId, chatId: chatId, webxdc: webxdc)))
     }
 }
 

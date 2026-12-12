@@ -180,11 +180,11 @@ struct DeepLinkTests {
     }
 
     @MainActor @Test func notificationTapQueuesPendingWebxdcWhileExternalChatLinkDoesNot() throws {
-        #expect(link("digues://chat?accountId=1&chatId=10&href=%23item") == .chat(accountId: 1, chatId: 10, webxdc: nil))
+        #expect(link("digues://chat?accountId=1&chatId=10&href=%23item") == .chat(accountId: 1, chatId: 10))
         let model = AppModel()
         let pending = PendingWebxdc(messageId: 42, href: "#item-1")
         model.handleNotificationTap(accountId: 1, chatId: 10, webxdc: pending)
-        #expect(model.queuedLink == .chat(accountId: 1, chatId: 10, webxdc: pending))
+        #expect(model.queuedLink == .notification(PendingChat(accountId: 1, chatId: 10, webxdc: pending)))
     }
 }
 

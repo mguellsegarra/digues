@@ -56,6 +56,60 @@ import UIKit
         #expect(model.chatToOpen == nil)  // a route into the profile that left
     }
 
+    @Test(arguments: [false, true])
+    func tappingANotificationOpensTheOtherProfileWithoutAsking(queued: Bool) async throws {
+        let (model, ids, _) = try await makeModel(["anna", "work"])
+        let client = try #require(model.client)
+        let chat = try await client.request("create_chat_by_contact_id", [ids[1], 1], as: Int.self)
+        let webxdc = queued ? PendingWebxdc(messageId: 42, href: "#item") : nil
+        if queued {
+            let starting = AppModel()
+            starting.handleNotificationTap(accountId: ids[1], chatId: chat, webxdc: webxdc)
+            model.queuedLink = starting.queuedLink
+            model.handleQueuedLink()
+        } else {
+            model.handleNotificationTap(accountId: ids[1], chatId: chat)
+        }
+        await model.linkTask?.value
+
+        #expect(shown(model) == ids[1])
+        #expect(model.linkPrompt == nil)
+        #expect(model.chatToOpen == PendingChat(accountId: ids[1], chatId: chat, webxdc: webxdc))
+    }
+
+    @Test func aCancelledSwitchKeepsTheSelectedProfile() async throws {
+        let (model, ids, _) = try await makeModel(["anna", "work"])
+        let task = Task { try await model.switchAccount(to: ids[1]) }
+        task.cancel()
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(shown(model) == ids[0])
+        #expect(try await model.client?.getSelectedAccountId() == ids[0])
+        #expect(!model.isSettingUp)
+    }
+
+    @Test func anExternalChatLinkStillAsksBeforeSwitchingProfiles() async throws {
+        let (model, ids, _) = try await makeModel(["anna", "work"])
+        let client = try #require(model.client)
+        let chat = try await client.request("create_chat_by_contact_id", [ids[1], 1], as: Int.self)
+        let url = try #require(URL(string: "digues://chat?accountId=\(ids[1])&chatId=\(chat)"))
+        #expect(model.open(url))
+        await model.linkTask?.value
+
+        #expect(shown(model) == ids[0])
+        #expect(model.linkPrompt != nil)
+        #expect(model.chatToOpen == nil)
+    }
+
+    @Test func aNotificationForAMissingChatKeepsTheCurrentProfile() async throws {
+        let (model, ids, _) = try await makeModel(["anna", "work"])
+        model.handleNotificationTap(accountId: ids[1], chatId: 99999)
+        await model.linkTask?.value
+
+        #expect(shown(model) == ids[0])
+        #expect(model.linkPrompt == nil)
+        #expect(model.chatToOpen == nil)
+    }
+
     @Test func deviceLinkingDeclaresLocalNetworkAccess() throws {
         let purpose = try #require(Bundle.main.infoDictionary?["NSLocalNetworkUsageDescription"] as? String)
         #expect(!purpose.isEmpty)

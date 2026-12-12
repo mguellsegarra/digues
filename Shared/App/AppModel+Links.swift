@@ -16,14 +16,6 @@ struct LinkPrompt: Identifiable {
     var actions: [Action] = []
 }
 
-/// A chat waiting to be shown, with the profile it belongs to and an optional target message.
-struct PendingChat: Equatable {
-    let accountId: Int
-    let chatId: Int
-    var messageId: Int? = nil
-    var webxdc: PendingWebxdc? = nil
-}
-
 extension AppModel {
     /// Handles links Digues owns (invites, relay codes, fingerprints, mailto, `digues://chat`).
     /// Returns false for any other URL, and for malformed ones, so the caller can hand it to the system.
@@ -54,13 +46,19 @@ extension AppModel {
             linkPrompt = LinkPrompt(
                 title: String(localized: "Set Up Digues First"),
                 message: String(localized: "Create or add a profile, then open the link again."))
-        case .ready(let accountId):
-            linkTask?.cancel()
+        case .ready:
+            let previous = linkTask
+            previous?.cancel()
             linkTask = Task {
+                // A superseded notification may still be finishing a profile switch.
+                await previous?.value
+                guard !Task.isCancelled, case .ready(let accountId) = phase else { return }
                 switch link {
                 case .qr(let text): await handleQR(text, accountId: accountId)
-                case .chat(let account, let chat, let webxdc):
-                    _ = await openChat(accountId: account, chatId: chat, webxdc: webxdc)
+                case .chat(let account, let chat):
+                    await openChat(accountId: account, chatId: chat)
+                case .notification(let chat):
+                    await openChat(chat, fromNotification: true)
                 }
             }
         }
@@ -74,17 +72,36 @@ extension AppModel {
 
     /// Opens a chat only in the profile it names, and only when that profile and chat exist.
     @discardableResult
-    func openChat(accountId: Int, chatId: Int, messageId: Int? = nil, webxdc: PendingWebxdc? = nil) async -> Bool {
+    func openChat(accountId: Int, chatId: Int, messageId: Int? = nil) async -> Bool {
+        await openChat(PendingChat(accountId: accountId, chatId: chatId, messageId: messageId), fromNotification: false)
+    }
+
+    @discardableResult
+    private func openChat(_ chat: PendingChat, fromNotification: Bool) async -> Bool {
+        let accountId = chat.accountId
         // The profile can change while core answers, so it is read after the await.
-        guard let client, let info = await Self.existingChat(client, accountId: accountId, chatId: chatId),
-            case .ready(let current) = phase
+        guard let client, let info = await Self.existingChat(client, accountId: accountId, chatId: chat.chatId),
+            !Task.isCancelled, case .ready(let current) = phase
         else { return false }
-        let chat = PendingChat(accountId: accountId, chatId: chatId, messageId: messageId, webxdc: webxdc)
         guard accountId != current else {
             requestOpenChat(chat)
             return true
         }
-        // Never switch profiles because a link said so: ask first, naming the chat and its profile.
+        #if os(iOS)
+            if fromNotification {
+                do {
+                    try await switchAccount(to: accountId)
+                    guard !Task.isCancelled, phase == .ready(accountId: accountId) else { return false }
+                    requestOpenChat(chat)
+                    return true
+                } catch {
+                    guard !Task.isCancelled, phase == .ready(accountId: current) else { return false }
+                    DiguesHaptics.error()
+                    linkPrompt = LinkPrompt(title: String(localized: "Something Went Wrong"), message: error.localizedDescription)
+                    return false
+                }
+            }
+        #endif
         linkPrompt = LinkPrompt(
             title: String(localized: "Open Chat in Another Profile?"),
             message: profiles.name(of: accountId).map { String(localized: "\u{201C}\(info.name)\u{201D} is in \($0).") }

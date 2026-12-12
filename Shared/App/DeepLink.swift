@@ -1,5 +1,13 @@
 import Foundation
 
+/// A chat waiting to be shown, with the profile it belongs to and an optional target message.
+struct PendingChat: Equatable {
+    let accountId: Int
+    let chatId: Int
+    var messageId: Int? = nil
+    var webxdc: PendingWebxdc? = nil
+}
+
 /// A webxdc app to open after its chat is shown, optionally at a relative `href`.
 struct PendingWebxdc: Equatable, Sendable {
     let messageId: Int
@@ -12,8 +20,9 @@ enum DeepLink: Equatable {
     /// Text for core's `check_qr`: invites, relay/login codes, fingerprints and addresses.
     case qr(String)
     /// `digues://chat?accountId=…&chatId=…`: opens a chat in a named profile.
-    /// `webxdc` is only attached by local notification taps, never parsed from external URLs.
-    case chat(accountId: Int, chatId: Int, webxdc: PendingWebxdc? = nil)
+    case chat(accountId: Int, chatId: Int)
+    /// Keep the tap distinct from external URLs even when queued during startup.
+    case notification(PendingChat)
 
     /// Chat ids up to this are core's special ids (trash, archive link…), never a real chat.
     static let lastSpecialChatId = 9

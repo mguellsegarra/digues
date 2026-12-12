@@ -117,7 +117,7 @@ python3 scripts/check-strings.py
 - Message and chat ids are only unique inside one profile. Any cache, singleton or pending route keyed by an id must
   also carry the profile (`accountId`, or a per-profile file path).
 - A link or notification that opens a chat carries `accountId` with the chat id; read the active profile **after**
-  awaiting validation, and never switch profiles without asking.
+  awaiting validation. Ask before switching profiles except when the user taps an iPhone notification.
 - Hosted tests run inside the real app: anything that touches disk (wallpapers, logs, accounts) takes an injected
   directory, and tests pass a fresh temporary one and delete it.
 
