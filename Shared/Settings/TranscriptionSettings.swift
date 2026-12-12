@@ -216,9 +216,8 @@ final class TranscriptionSettings {
 
     var summaryDetail: String {
         switch engine {
-        case .onDevice: String(localized: "This Device")
-        case .customServer:
-            if let host = snapshot().endpointURL()?.host { host } else { String(localized: "Custom Server") }
+        case .onDevice: String(localized: "On-Device")
+        case .customServer: String(localized: "Custom")
         }
     }
 

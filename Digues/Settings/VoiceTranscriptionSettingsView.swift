@@ -10,6 +10,11 @@ struct VoiceTranscriptionSettingsView: View {
     @State private var scanningQR = false
     @State private var sharingQR = false
     @State private var invalidQR = false
+    @FocusState private var focusedField: Field?
+
+    private enum Field {
+        case url, model, apiKey
+    }
 
     private enum TestState: Equatable {
         case idle
@@ -18,15 +23,21 @@ struct VoiceTranscriptionSettingsView: View {
         case failed(String)
     }
 
+    private var hasValidServerURL: Bool {
+        settings.snapshot().endpointURL() != nil
+    }
+
     var body: some View {
         List {
             Section {
                 Toggle(isOn: $settings.dictationEnabled) {
-                    SettingsRowText("Voice Dictation", detail: "Show a dictation button in the message bar")
+                    Text("Voice Dictation")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
                 }
                 .tint(theme.list.switchOn)
-            } header: {
-                Text("Composer")
+            } footer: {
+                Text("Adds a dictation button to the message bar.")
             }
 
             Section {
@@ -40,20 +51,13 @@ struct VoiceTranscriptionSettingsView: View {
                     title: "Custom Server",
                     detail: "OpenAI-compatible /v1/audio/transcriptions"
                 )
-                Button {
-                    scanningQR = true
-                } label: {
-                    Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.accent)
-                }
             } header: {
                 Text("Transcribe On")
             }
 
             if settings.engine == .customServer {
                 Section {
-                    HStack {
+                    HStack(spacing: 12) {
                         Text("URL")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
@@ -64,9 +68,12 @@ struct VoiceTranscriptionSettingsView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
+                        .submitLabel(.done)
+                        .focused($focusedField, equals: .url)
+                        .onSubmit { focusedField = nil }
                         .font(DiguesTypography.listRowDetail)
                     }
-                    HStack {
+                    HStack(spacing: 12) {
                         Text("Model")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
@@ -76,24 +83,31 @@ struct VoiceTranscriptionSettingsView: View {
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .focused($focusedField, equals: .model)
+                        .onSubmit { focusedField = nil }
                         .font(DiguesTypography.listRowDetail)
                     }
-                    HStack {
+                    HStack(spacing: 12) {
                         Text("API Key")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
-                        SecureField(text: $apiKey, prompt: Text("Optional")) {
+                        SecureField(text: $apiKey, prompt: Text("Token")) {
                             Text("API Key")
                         }
                         .multilineTextAlignment(.trailing)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .submitLabel(.done)
+                        .focused($focusedField, equals: .apiKey)
+                        .onSubmit { focusedField = nil }
                         .font(DiguesTypography.listRowDetail)
                         .onChange(of: apiKey) { _, newValue in
                             settings.setAPIKey(newValue)
                         }
                     }
                     Button {
+                        focusedField = nil
                         runConnectionTest()
                     } label: {
                         HStack {
@@ -116,22 +130,14 @@ struct VoiceTranscriptionSettingsView: View {
                             }
                         }
                     }
-                    .disabled(testState == .running || settings.snapshot().endpointURL() == nil)
-                    Button {
-                        sharingQR = true
-                    } label: {
-                        Label("Share Server QR Code", systemImage: "qrcode")
-                            .font(DiguesTypography.listRowTitle)
-                            .foregroundStyle(theme.accent)
-                    }
-                    .disabled(settings.snapshot().endpointURL() == nil)
+                    .disabled(testState == .running || !hasValidServerURL)
                 } header: {
                     Text("Server")
                 } footer: {
                     if case .failed(let message) = testState {
                         Text(message).foregroundStyle(.red)
                     } else {
-                        Text("API keys are stored in the Keychain on this device only.")
+                        Text("API keys stay in the Keychain on this device.")
                     }
                 }
             }
@@ -147,15 +153,45 @@ struct VoiceTranscriptionSettingsView: View {
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.list.primaryText)
                 }
-            } header: {
-                Text("Language")
             } footer: {
-                Text("Used for voice dictation and transcribing received voice messages.")
+                Text("Used for dictation and received voice messages.")
+            }
+
+            Section {
+                Button {
+                    focusedField = nil
+                    scanningQR = true
+                } label: {
+                    Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.accent)
+                }
+                if settings.engine == .customServer && hasValidServerURL {
+                    Button {
+                        focusedField = nil
+                        sharingQR = true
+                    } label: {
+                        Label("Share Server QR Code", systemImage: "qrcode")
+                            .font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.accent)
+                    }
+                }
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
+        .scrollDismissesKeyboard(.interactively)
         .scrollContentBackground(.hidden)
-        .background(theme.list.blocksBackground)
+        .background {
+            theme.list.blocksBackground
+                .ignoresSafeArea()
+                .onTapGesture { focusedField = nil }
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focusedField = nil }
+            }
+        }
         .navigationTitle("Voice & Transcription")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -192,6 +228,7 @@ struct VoiceTranscriptionSettingsView: View {
         -> some View
     {
         Button {
+            focusedField = nil
             settings.engine = engine
             testState = .idle
         } label: {
@@ -237,13 +274,17 @@ private struct ShareTranscriptionQRSheet: View {
         settings.qrConfig()?.encodeURI(includeAPIKey: includeAPIKey) ?? ""
     }
 
+    private var hostTitle: String {
+        settings.snapshot().endpointURL()?.host ?? String(localized: "Server")
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
                 if !uri.isEmpty {
                     QRCodeImage(text: uri).frame(maxWidth: 260)
                 }
-                Text("Scan this code on another device to use the same transcription server.")
+                Text("Scan on another device to use this transcription server.")
                     .font(DiguesTypography.listSectionFooter)
                     .foregroundStyle(theme.list.secondaryText)
                     .multilineTextAlignment(.center)
@@ -262,7 +303,7 @@ private struct ShareTranscriptionQRSheet: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.list.blocksBackground)
-            .navigationTitle(settings.summaryDetail)
+            .navigationTitle(hostTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }

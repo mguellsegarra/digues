@@ -23,7 +23,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
             settings.dictationEnabled = on
         }
         form.addArrangedSubview(dictationToggle)
-        form.note(String(localized: "Show a dictation button in the message bar"))
+        form.note(String(localized: "Adds a dictation button to the message bar."))
 
         form.heading(String(localized: "Transcribe On"))
         enginePopup.addItems(withTitles: [
@@ -43,7 +43,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         modelField.stringValue = settings.model
         modelField.delegate = self
 
-        apiKeyField.placeholderString = String(localized: "Optional")
+        apiKeyField.placeholderString = String(localized: "Token")
         apiKeyField.stringValue = settings.apiKey()
         apiKeyField.delegate = self
 
@@ -65,7 +65,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         let testRow = NSStackView(views: [testButton, shareQRButton, testStatus])
         testRow.spacing = 10
         let keyNote = NSTextField(
-            wrappingLabelWithString: String(localized: "API keys are stored in the Keychain on this device only."))
+            wrappingLabelWithString: String(localized: "API keys stay in the Keychain on this device."))
         keyNote.font = .preferredFont(forTextStyle: .subheadline)
         keyNote.textColor = .secondaryLabelColor
         keyNote.preferredMaxLayoutWidth = 540
@@ -74,7 +74,6 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         for row in serverViews { form.addArrangedSubview(row) }
         form.addArrangedSubview(scanQRButton)
 
-        form.heading(String(localized: "Language"))
         languagePopup.addItem(withTitle: String(localized: "Automatic"))
         languagePopup.addItems(withTitles: TranscriptionSettings.languages.map(\.name))
         if let index = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
@@ -84,8 +83,10 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         }
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged)
-        form.addRow(String(localized: "Language"), languagePopup)
-        form.note(String(localized: "Used for voice dictation and transcribing received voice messages."))
+        let langRow = labeledRow(String(localized: "Language"), languagePopup, width: nil)
+        form.setCustomSpacing(24, after: scanQRButton)
+        form.addArrangedSubview(langRow)
+        form.note(String(localized: "Used for dictation and received voice messages."))
 
         updateServerVisibility()
         view = form.page()
@@ -218,7 +219,7 @@ private final class ShareTranscriptionQRWindowController: NSViewController {
         qrImageView.layer?.cornerRadius = 12
 
         let note = NSTextField(
-            wrappingLabelWithString: String(localized: "Scan this code on another device to use the same transcription server."))
+            wrappingLabelWithString: String(localized: "Scan on another device to use this transcription server."))
         note.alignment = .center
         note.font = .preferredFont(forTextStyle: .subheadline)
         note.textColor = .secondaryLabelColor
