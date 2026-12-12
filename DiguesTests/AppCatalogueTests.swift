@@ -15,13 +15,20 @@ struct AppCatalogueTests {
                "cache_relname": "new-2.0.xdc", "unknown_field": 1}
             ]
             """
-        let apps = try #require(AppCatalogue.decode(Data(json.utf8)))
+        let apps = try #require(AppCatalogue.decode(Data(json.utf8), base: AppCatalogue.diguesBase))
         #expect(apps.map(\.id) == ["new", "old"])
         #expect(apps[0].isGame)
         #expect(apps[1].summary == "Simple Calculator")
         #expect(apps[1].details == "Use it without extra apps.")
         #expect(apps[1].fileURL?.absoluteString == "https://apps.digues.me/old-1.0.xdc")
         #expect(apps[0].iconURL == nil)
+    }
+
+    @Test func resolvesFilesAgainstTheCatalogueTheyCameFrom() throws {
+        let json = #"[{"app_id": "a", "name": "A", "icon_relname": "a.png", "cache_relname": "a.xdc"}]"#
+        let app = try #require(AppCatalogue.decode(Data(json.utf8), base: AppCatalogue.officialBase)?.first)
+        #expect(app.fileURL?.absoluteString == "https://apps.testrun.org/a.xdc")
+        #expect(app.iconURL?.absoluteString == "https://apps.testrun.org/a.png")
     }
 
     @Test(arguments: ["", "../secret.xdc", "dir/app.xdc"])

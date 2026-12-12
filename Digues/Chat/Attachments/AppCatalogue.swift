@@ -18,12 +18,15 @@ import UIKit
 
     /// The chosen catalogue; a custom one without a saved address falls back to Digues's.
     nonisolated static var base: URL? {
-        let defaults = UserDefaults.standard
-        switch Source(rawValue: defaults.string(forKey: sourceKey) ?? "") {
-        case .official: return officialBase
-        case .store: return storeBase
-        case .custom: return defaults.url(forKey: addressKey) ?? diguesBase
-        case .digues, nil: return diguesBase
+        base(for: Source(rawValue: UserDefaults.standard.string(forKey: sourceKey) ?? "") ?? .digues)
+    }
+
+    nonisolated static func base(for source: Source) -> URL? {
+        switch source {
+        case .official: officialBase
+        case .store: storeBase
+        case .custom: UserDefaults.standard.url(forKey: addressKey) ?? diguesBase
+        case .digues: diguesBase
         }
     }
 
@@ -42,6 +45,12 @@ import UIKit
         let size: Int64?
         let iconRelname: String?
         let cacheRelname: String
+        /// The catalogue the entry came from; its icon and file are resolved against it.
+        var base: URL?
+
+        private enum CodingKeys: String, CodingKey {
+            case appId, name, description, category, date, size, iconRelname, cacheRelname
+        }
 
         var id: String { appId }
         var isGame: Bool { category == "game" }
@@ -51,8 +60,8 @@ import UIKit
             (description?.split(separator: "\n").dropFirst().joined(separator: " ") ?? "")
                 .trimmingCharacters(in: .whitespaces)
         }
-        var iconURL: URL? { iconRelname.flatMap { AppCatalogue.url(for: $0) } }
-        var fileURL: URL? { AppCatalogue.url(for: cacheRelname) }
+        var iconURL: URL? { iconRelname.flatMap { AppCatalogue.url(for: $0, in: base) } }
+        var fileURL: URL? { AppCatalogue.url(for: cacheRelname, in: base) }
     }
 
     /// Nil until the cache or the network answers.
@@ -70,9 +79,12 @@ import UIKit
     @ObservationIgnored private var fetched = false
     @ObservationIgnored private let reload = Coalescer()
     @ObservationIgnored private let cacheDirectory: URL
+    /// A catalogue browsed without changing the chosen one; nil follows the chosen one.
+    @ObservationIgnored private let fixedBase: URL?
 
-    init(cacheDirectory: URL) {
+    init(cacheDirectory: URL, base: URL? = nil) {
         self.cacheDirectory = cacheDirectory
+        fixedBase = base
     }
 
     /// One cached copy per catalogue address, so switching never shows another catalogue's list.
@@ -100,11 +112,11 @@ import UIKit
     /// Shows the last good copy at once, then refreshes it once per launch (or after a failure).
     func load(using fetch: @escaping Fetch) async {
         await reload.run { [self] in
-            guard let base = Self.base else { return }
+            guard let base = fixedBase ?? Self.base else { return }
             let current = generation
             let cacheFile = cacheFile(for: base)
             if apps == nil {
-                let cached = await Self.read(cacheFile)
+                let cached = await Self.read(cacheFile, base: base)
                 guard current == generation else { return }
                 apps = cached
             }
@@ -180,13 +192,13 @@ import UIKit
     /// Fetches the list at `base` to make sure it is a catalogue before it is saved; nil when it is one.
     @concurrent static func check(_ base: URL, using fetch: Fetch) async -> CheckError? {
         guard let url = url(for: listName, in: base), let data = try? await fetch(url, maxListBytes) else { return .unreachable }
-        return decode(data)?.isEmpty == false ? nil : .notACatalogue
+        return decode(data, base: base)?.isEmpty == false ? nil : .notACatalogue
     }
 
     private nonisolated static let listName = "xdcget-lock.json"
 
     /// Newest first; entries this version can't read are skipped, not fatal.
-    nonisolated static func decode(_ data: Data) -> [App]? {
+    nonisolated static func decode(_ data: Data, base: URL?) -> [App]? {
         struct Entry: Decodable {
             let app: App?
             init(from decoder: any Decoder) throws { app = try? App(from: decoder) }
@@ -194,17 +206,24 @@ import UIKit
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard let entries = try? decoder.decode([Entry].self, from: data) else { return nil }
-        return entries.compactMap(\.app).sorted { ($0.date ?? "") > ($1.date ?? "") }
+        return entries.compactMap { entry in
+            entry.app.map {
+                var app = $0
+                app.base = base
+                return app
+            }
+        }
+        .sorted { ($0.date ?? "") > ($1.date ?? "") }
     }
 
-    @concurrent private static func read(_ file: URL) async -> [App]? {
+    @concurrent private static func read(_ file: URL, base: URL) async -> [App]? {
         guard let data = try? Data(contentsOf: file) else { return nil }
-        return decode(data)
+        return decode(data, base: base)
     }
 
     @concurrent private static func fetch(from base: URL, to file: URL, using fetch: Fetch) async -> [App]? {
         guard let url = url(for: listName, in: base), let data = try? await fetch(url, maxListBytes),
-            let apps = decode(data), !apps.isEmpty
+            let apps = decode(data, base: base), !apps.isEmpty
         else { return nil }
         // shortcut: a failed cache write only costs the offline copy, until the next launch writes it.
         try? data.write(to: file, options: .atomic)
