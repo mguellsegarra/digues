@@ -42,10 +42,12 @@ struct ChatFolderPager: UIViewControllerRepresentable {
 }
 
 final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
-    private let scrollView = UIScrollView()
+    private let headerBackgroundView = UIView()
+    private let scrollView = FolderPagingScrollView()
     private var tabs: [ChatFolderTabId] = []
     private var pages: [ChatFolderTabId: ChatListCollectionController] = [:]
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
+    private var theme = DiguesTheme.classic
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
@@ -54,6 +56,12 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
     private var isAdjustingLayout = false
 
     override func loadView() {
+        let container = UIView()
+        container.backgroundColor = .clear
+
+        headerBackgroundView.isUserInteractionEnabled = false
+        container.addSubview(headerBackgroundView)
+
         scrollView.isPagingEnabled = true
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
@@ -62,7 +70,27 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         scrollView.contentInsetAdjustmentBehavior = .never
         scrollView.backgroundColor = .clear
         scrollView.delegate = self
-        view = scrollView
+        scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scrollView.shouldBeginHorizontalPaging = { [weak self] startX, translation, velocity, width in
+            guard let self, let currentIndex = self.tabs.firstIndex(of: self.currentTab) else { return false }
+            let activePage = self.pages[self.currentTab]
+            return Self.shouldBeginPaging(
+                startX: startX,
+                translation: translation,
+                velocity: velocity,
+                containerWidth: width,
+                currentPage: currentIndex,
+                pageCount: self.tabs.count,
+                hasSwipedRow: activePage?.hasSwipedRow ?? false,
+                isPulledDown: (activePage?.currentScrollOffset ?? 0) < -1
+            )
+        }
+        container.addSubview(scrollView)
+
+        view = container
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.updateHeaderBackground()
+        }
     }
 
     func update(
@@ -81,6 +109,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         onActiveScrollOffset: @escaping (CGFloat, Bool) -> Void
     ) {
         self.pager = pager
+        self.theme = environment.diguesTheme
         self.onActiveScrollOffset = onActiveScrollOffset
         scrollView.isScrollEnabled = !isEditing && newTabs.count > 1
 
@@ -102,6 +131,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
                 child = existing
             } else {
                 child = ChatListCollectionController()
+                child.fillsHeaderAbovePinned = false
+                child.onLayout = { [weak self] in self?.updateHeaderBackground() }
                 addChild(child)
                 scrollView.addSubview(child.view)
                 child.didMove(toParent: self)
@@ -116,6 +147,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
                     originalScrolled(offset, dragging)
                     self.onActiveScrollOffset(offset, dragging)
                 }
+                self.updateHeaderBackground()
             }
             child.actions = tabActions
             child.environment = environment
@@ -139,6 +171,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
             lastProgrammaticSelection = pager.programmaticSelection
             scrollToSelected(animated: !UIAccessibility.isReduceMotionEnabled)
         }
+        updateHeaderBackground()
     }
 
     override func viewDidLayoutSubviews() {
@@ -147,11 +180,14 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
     }
 
     private func layoutPages() {
-        let size = scrollView.bounds.size
+        let size = view.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         isAdjustingLayout = true
         defer { isAdjustingLayout = false }
 
+        if scrollView.frame != view.bounds {
+            scrollView.frame = view.bounds
+        }
         scrollView.contentSize = CGSize(width: size.width * CGFloat(max(1, tabs.count)), height: size.height)
         for (index, tab) in tabs.enumerated() {
             guard let child = pages[tab] else { continue }
@@ -163,6 +199,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         if !scrollView.isTracking, !scrollView.isDecelerating, !isProgrammaticScroll {
             scrollToSelected(animated: false)
         }
+        updateHeaderBackground()
     }
 
     private func syncSiblingHeaders() {
@@ -192,6 +229,90 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
             pager.publishProgress(CGFloat(index), isInteractive: false)
             onActiveScrollOffset(pages[pager.selectedTab]?.currentScrollOffset ?? 0, false)
         }
+        updateHeaderBackground()
+    }
+
+    private func updateHeaderBackground() {
+        guard isViewLoaded, !tabs.isEmpty else {
+            headerBackgroundView.frame = .zero
+            return
+        }
+        let progress: CGFloat =
+            if scrollView.bounds.width > 0 {
+                min(max(scrollView.contentOffset.x / scrollView.bounds.width, 0), CGFloat(tabs.count - 1))
+            } else {
+                CGFloat(tabs.firstIndex(of: pager?.selectedTab ?? currentTab) ?? 0)
+            }
+        let fractions = tabs.map { pages[$0]?.pinnedHeaderFraction ?? 0 }
+        let bottoms = tabs.map { pages[$0]?.topBandBottom ?? 0 }
+        let header = Self.interpolatedHeader(progress: progress, fractions: fractions, bottoms: bottoms)
+        headerBackgroundView.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: header.height)
+        headerBackgroundView.backgroundColor = Self.blendColor(
+            UIColor(theme.chatList.background),
+            with: UIColor(theme.chatList.pinnedBackground),
+            fraction: header.pinnedFraction,
+            traitCollection: traitCollection
+        )
+    }
+
+    static func interpolatedHeader(
+        progress: CGFloat, fractions: [CGFloat], bottoms: [CGFloat]
+    ) -> (pinnedFraction: CGFloat, height: CGFloat) {
+        guard !fractions.isEmpty, fractions.count == bottoms.count else { return (0, 0) }
+        let clamped = min(max(progress, 0), CGFloat(fractions.count - 1))
+        let lowerIndex = Int(floor(clamped))
+        let upperIndex = min(fractions.count - 1, lowerIndex + 1)
+        let fraction = clamped - CGFloat(lowerIndex)
+        let pinned = fractions[lowerIndex] + (fractions[upperIndex] - fractions[lowerIndex]) * fraction
+        let height = fraction == 0 ? bottoms[lowerIndex] : max(bottoms[lowerIndex], bottoms[upperIndex])
+        return (pinned, max(0, height))
+    }
+
+    static func blendColor(
+        _ base: UIColor, with overlay: UIColor, fraction: CGFloat, traitCollection: UITraitCollection
+    ) -> UIColor {
+        let t = min(max(fraction, 0), 1)
+        let from = base.resolvedColor(with: traitCollection)
+        let to = overlay.resolvedColor(with: traitCollection)
+        if t <= 0 { return from }
+        if t >= 1 { return to }
+        var r1: CGFloat = 0, g1: CGFloat = 0, b1: CGFloat = 0, a1: CGFloat = 0
+        var r2: CGFloat = 0, g2: CGFloat = 0, b2: CGFloat = 0, a2: CGFloat = 0
+        guard from.getRed(&r1, green: &g1, blue: &b1, alpha: &a1),
+            to.getRed(&r2, green: &g2, blue: &b2, alpha: &a2)
+        else { return to }
+        return UIColor(
+            red: r1 + (r2 - r1) * t,
+            green: g1 + (g2 - g1) * t,
+            blue: b1 + (b2 - b1) * t,
+            alpha: a1 + (a2 - a1) * t
+        )
+    }
+
+    static func edgeWidth(for containerWidth: CGFloat) -> CGFloat {
+        min(max(containerWidth / 6, 22), 80)
+    }
+
+    /// Center horizontal drags switch folders; edge drags and swipes over an open row belong to row actions.
+    static func shouldBeginPaging(
+        startX: CGFloat,
+        translation: CGPoint,
+        velocity: CGPoint,
+        containerWidth: CGFloat,
+        currentPage: Int,
+        pageCount: Int,
+        hasSwipedRow: Bool,
+        isPulledDown: Bool
+    ) -> Bool {
+        guard pageCount > 1, containerWidth > 0, !hasSwipedRow, !isPulledDown else { return false }
+        let edge = edgeWidth(for: containerWidth)
+        guard startX >= edge, startX <= containerWidth - edge else { return false }
+        let dx = abs(translation.x) > 0.5 ? translation.x : velocity.x
+        let dy = abs(translation.y) > 0.5 ? translation.y : velocity.y
+        guard abs(dx) > abs(dy), abs(dx) > 0 else { return false }
+        if dx > 0, currentPage <= 0 { return false }
+        if dx < 0, currentPage >= pageCount - 1 { return false }
+        return true
     }
 
     // MARK: UIScrollViewDelegate
@@ -207,6 +328,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         let clamped = min(max(raw, 0), CGFloat(tabs.count - 1))
         let interactive = scrollView.isTracking || scrollView.isDecelerating || isProgrammaticScroll
         pager.publishProgress(clamped, isInteractive: interactive)
+        updateHeaderBackground()
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
@@ -237,5 +359,32 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         let settledOffset = pages[tab]?.currentScrollOffset ?? scrollOffsets[tab] ?? 0
         scrollOffsets[tab] = settledOffset
         onActiveScrollOffset(settledOffset, false)
+        updateHeaderBackground()
+    }
+}
+
+/// Paging scroll view that claims center horizontal swipes ahead of descendant row swipe actions and vertical
+/// scrolls, while immediately failing on edge swipes so row actions open cleanly.
+private final class FolderPagingScrollView: UIScrollView {
+    var shouldBeginHorizontalPaging: ((_ startX: CGFloat, _ translation: CGPoint, _ velocity: CGPoint, _ width: CGFloat) -> Bool)?
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer, let check = shouldBeginHorizontalPaging {
+            let reference = superview ?? self
+            let translation = panGestureRecognizer.translation(in: reference)
+            let velocity = panGestureRecognizer.velocity(in: reference)
+            let startX = panGestureRecognizer.location(in: reference).x - translation.x
+            return check(startX, translation, velocity, reference.bounds.width)
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === panGestureRecognizer
+            && otherGestureRecognizer is UIPanGestureRecognizer
+            && otherGestureRecognizer.view?.isDescendant(of: self) == true
     }
 }

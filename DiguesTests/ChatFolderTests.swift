@@ -1,6 +1,8 @@
 import Chatmail
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Digues
 
@@ -214,5 +216,167 @@ struct ChatFolderTests {
             in: [.chat(activeOther)], archivedChats: [archivedFamily], for: .folder(familia.id))
         #expect(badge.count == 1)
         #expect(badge.hasUnmuted)
+    }
+
+    @Test func pagerHeaderInterpolatesPinnedFractionAndCoversBothBands() {
+        let fractions: [CGFloat] = [1, 0, 0.5]
+        let bottoms: [CGFloat] = [105, 160, 200]
+
+        let atFirst = ChatFolderPagerController.interpolatedHeader(progress: 0, fractions: fractions, bottoms: bottoms)
+        #expect(atFirst.pinnedFraction == 1)
+        #expect(atFirst.height == 105)
+
+        let mid = ChatFolderPagerController.interpolatedHeader(progress: 0.25, fractions: fractions, bottoms: bottoms)
+        #expect(abs(mid.pinnedFraction - 0.75) < 0.001)
+        #expect(mid.height == 160)
+
+        let atSecond = ChatFolderPagerController.interpolatedHeader(progress: 1, fractions: fractions, bottoms: bottoms)
+        #expect(atSecond.pinnedFraction == 0)
+        #expect(atSecond.height == 160)
+
+        let secondToThird = ChatFolderPagerController.interpolatedHeader(progress: 1.5, fractions: fractions, bottoms: bottoms)
+        #expect(abs(secondToThird.pinnedFraction - 0.25) < 0.001)
+        #expect(secondToThird.height == 200)
+    }
+
+    @Test func pinnedFractionTracksVerticalScrollUnderHeader() {
+        #expect(ChatListCollectionController.pinnedFraction(pinnedBottomInView: 280, headerHeight: 160) == 1)
+        #expect(ChatListCollectionController.pinnedFraction(pinnedBottomInView: 80, headerHeight: 160) == 0.5)
+        #expect(ChatListCollectionController.pinnedFraction(pinnedBottomInView: -10, headerHeight: 160) == 0)
+    }
+
+    @Test func headerColorBlendingInterpolatesEndpointsAndMidpoint() throws {
+        let traits = UITraitCollection(userInterfaceStyle: .dark)
+        let base = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
+        let pinned = UIColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1)
+
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        let mid = ChatFolderPagerController.blendColor(base, with: pinned, fraction: 0.5, traitCollection: traits)
+        #expect(mid.getRed(&r, green: &g, blue: &b, alpha: &a))
+        #expect(abs(r - 0.1) < 0.001)
+        #expect(abs(g - 0.2) < 0.001)
+        #expect(abs(b - 0.3) < 0.001)
+        #expect(abs(a - 1) < 0.001)
+    }
+
+    @Test func pagerControllerBlendsHeaderColorAcrossHorizontalSwipe() throws {
+        let pinnedChat = try JSONDecoder().decode(
+            ChatListItem.self,
+            from: Data(
+                """
+                {"id":1,"name":"Saved Messages","color":"#5A8DEE","chatType":"Single","summaryText1":"",\
+                "summaryText2":"Poll","summaryStatus":13,"freshMessageCounter":0,"isGroup":false,\
+                "isDeviceTalk":false,"isSelfTalk":true,"isArchived":false,"isPinned":true,\
+                "isMuted":false,"isContactRequest":false}
+                """.utf8))
+        let plainChat = try makeChat(id: 2, name: "Marta", chatType: "Single")
+        let folderId = UUID()
+        let tabs: [ChatFolderTabId] = [.allChats, .folder(folderId)]
+        let pager = ChatFolderPagerState()
+
+        var environment = EnvironmentValues()
+        environment.diguesTheme = .night
+
+        let controller = ChatFolderPagerController()
+        controller.loadViewIfNeeded()
+        controller.view.frame = CGRect(x: 0, y: 0, width: 390, height: 420)
+        controller.view.overrideUserInterfaceStyle = .dark
+
+        controller.update(
+            tabs: tabs,
+            rowsForTab: { tab in
+                tab == .allChats ? [.chat(pinnedChat)] : [.chat(plainChat)]
+            },
+            showsSearchBand: true,
+            extraTopBandHeight: ChatFolderTabBar.bandHeight,
+            archiveHidden: true,
+            isEditing: false,
+            tagsProvider: { _ in [] },
+            selection: [],
+            onSelectionChange: { _ in },
+            pager: pager,
+            environment: environment,
+            actionsForTab: { _ in ChatListRowActions() },
+            onActiveScrollOffset: { _, _ in }
+        )
+        controller.view.layoutIfNeeded()
+
+        let headerView = try #require(controller.view.subviews.first)
+        let scrollView = try #require(controller.view.subviews.compactMap { $0 as? UIScrollView }.first)
+
+        func redComponent(of color: UIColor?) throws -> CGFloat {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            #expect(try #require(color).getRed(&r, green: &g, blue: &b, alpha: &a))
+            return r
+        }
+
+        let pinnedRed = try redComponent(of: UIColor(DiguesTheme.night.chatList.pinnedBackground))
+        let plainRed = try redComponent(of: UIColor(DiguesTheme.night.chatList.background))
+
+        // At All (progress 0): header matches pinned background.
+        #expect(headerView.frame.height > 0)
+        #expect(abs(try redComponent(of: headerView.backgroundColor) - pinnedRed) < 0.01)
+
+        // Halfway to folder (progress 0.5): header blends halfway between pinned and plain.
+        scrollView.contentOffset.x = scrollView.bounds.width * 0.5
+        controller.scrollViewDidScroll(scrollView)
+        let expectedMid = (pinnedRed + plainRed) * 0.5
+        #expect(abs(try redComponent(of: headerView.backgroundColor) - expectedMid) < 0.01)
+
+        // At folder (progress 1): header matches plain background.
+        scrollView.contentOffset.x = scrollView.bounds.width
+        controller.scrollViewDidScroll(scrollView)
+        #expect(abs(try redComponent(of: headerView.backgroundColor) - plainRed) < 0.01)
+    }
+
+    @Test func pagerClaimsCenterHorizontalSwipesAndYieldsEdgesAndBoundariesToRowActions() {
+        let width: CGFloat = 390
+        let leftDrag = CGPoint(x: -20, y: 2)
+        let rightDrag = CGPoint(x: 20, y: 2)
+        let verticalDrag = CGPoint(x: 4, y: -20)
+
+        // Center swipe toward a neighbor folder pages.
+        #expect(
+            ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
+                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+        #expect(
+            ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: rightDrag, velocity: .zero, containerWidth: width,
+                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+
+        // Edge swipes (65pt on a 390pt screen) yield to row actions.
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 30, translation: rightDrag, velocity: .zero, containerWidth: width,
+                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 360, translation: leftDrag, velocity: .zero, containerWidth: width,
+                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+
+        // First/last page boundaries yield swipes past the end to row actions.
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: rightDrag, velocity: .zero, containerWidth: width,
+                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
+                currentPage: 2, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+
+        // Vertical scroll, open row swipe, and pull-down all yield.
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: verticalDrag, velocity: .zero, containerWidth: width,
+                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
+                currentPage: 1, pageCount: 3, hasSwipedRow: true, isPulledDown: false))
+        #expect(
+            !ChatFolderPagerController.shouldBeginPaging(
+                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
+                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: true))
     }
 }
