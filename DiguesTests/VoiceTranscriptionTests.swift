@@ -157,20 +157,17 @@ struct VoiceTranscriptionTests {
         #expect(snapshot.speechEndpointURL()?.absoluteString == expected)
     }
 
-    @Test func openAISpeechClientSynthesizesAndFetchesVoices() async throws {
+    @Test func openAISpeechClientSynthesizesWithAutoVoice() async throws {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [MockTranscriptionURLProtocol.self]
         let session = URLSession(configuration: config)
         let snapshot = TranscriptionSettings.Snapshot(
             engine: .customServer, serverURL: "https://mock-stt.local/v1",
             model: "whisper-large-v3-turbo", language: "ca", apiKey: "secret-key",
-            ttsOnServer: true, ttsVoice: "elia")
+            ttsOnServer: true)
 
         let audio = try await OpenAISpeechClient.synthesize(text: "Bon dia", using: snapshot, speed: 1.0, session: session)
         #expect(audio == Data([0x49, 0x44, 0x33, 0x04]))
-
-        let voices = try await OpenAISpeechClient.fetchVoices(using: snapshot, session: session)
-        #expect(voices.map(\.id) == ["elia", "grau"])
     }
 }
 
@@ -192,11 +189,6 @@ private final class MockTranscriptionURLProtocol: URLProtocol, @unchecked Sendab
         } else if url.path.hasSuffix("/audio/speech") {
             status = 200
             payload = Data([0x49, 0x44, 0x33, 0x04])
-        } else if url.path.hasSuffix("/audio/voices") {
-            status = 200
-            payload = Data(
-                "{\"default\":\"auto\",\"voices\":[{\"id\":\"auto\",\"label\":\"Auto\"},{\"id\":\"elia\",\"language\":\"ca\",\"label\":\"Elia\"},{\"id\":\"grau\",\"language\":\"ca\",\"label\":\"Grau\"}]}"
-                    .utf8)
         } else {
             status = 200
             payload = Data("{\"text\":\" Bon dia \\n\"}".utf8)

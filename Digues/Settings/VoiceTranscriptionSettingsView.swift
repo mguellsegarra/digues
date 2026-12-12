@@ -10,7 +10,6 @@ struct VoiceTranscriptionSettingsView: View {
     @State private var scanningQR = false
     @State private var sharingQR = false
     @State private var invalidQR = false
-    @State private var voices = TranscriptionSettings.defaultVoices
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -149,18 +148,6 @@ struct VoiceTranscriptionSettingsView: View {
                             .foregroundStyle(theme.list.primaryText)
                     }
                     .tint(theme.list.switchOn)
-                    if settings.ttsOnServer {
-                        Picker(selection: $settings.ttsVoice) {
-                            Text("Automatic").tag(TranscriptionSettings.defaultTTSVoice)
-                            ForEach(voices) { voice in
-                                Text(verbatim: voice.label).tag(voice.id)
-                            }
-                        } label: {
-                            Text("Voice")
-                                .font(DiguesTypography.listRowTitle)
-                                .foregroundStyle(theme.list.primaryText)
-                        }
-                    }
                 } header: {
                     Text("Read Aloud")
                 } footer: {
@@ -222,13 +209,6 @@ struct VoiceTranscriptionSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             apiKey = settings.apiKey()
-        }
-        .task(id: "\(settings.engine.rawValue)|\(settings.serverURL)|\(settings.hasAPIKey)|\(settings.ttsOnServer)") {
-            guard settings.engine == .customServer, settings.ttsOnServer, hasValidServerURL else { return }
-            let snapshot = settings.snapshot()
-            if let remote = try? await OpenAISpeechClient.fetchVoices(using: snapshot), !Task.isCancelled, !remote.isEmpty {
-                voices = remote
-            }
         }
         .onChange(of: settings.serverURL) { _, _ in testState = .idle }
         .onChange(of: settings.model) { _, _ in testState = .idle }
