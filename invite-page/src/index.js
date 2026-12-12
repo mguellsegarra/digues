@@ -3,19 +3,35 @@
 // The icon, the Minai and the fonts are static assets in public/, served before this worker runs.
 
 import { STRINGS } from "./strings.js";
-import { APP_ID, DOWNLOADS, GET, capName, device } from "./invite.js";
+import { APP_ID, DOWNLOADS, GET, capName, device, escapeAttr, pickLang } from "./invite.js";
 
 const AASA = JSON.stringify({ applinks: { details: [{ appIDs: [APP_ID], components: [{ "/": "/*" }] }] } });
 
-const PAGE = `<!doctype html>
-<html lang="en">
+// The invite sits in the fragment, so link previews can only show the generic invite, in the fetcher's language.
+const page = (lang) => {
+    const t = STRINGS[lang];
+    const title = escapeAttr(t.title_no_name);
+    const description = escapeAttr(t.body);
+    return `<!doctype html>
+<html lang="${lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#FAFAFB" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111113" media="(prefers-color-scheme: dark)">
-<title>Digues invite</title>
+<title>${escapeAttr(t.page_title)}</title>
+<meta name="description" content="${description}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Digues">
+<meta property="og:title" content="${title}">
+<meta property="og:description" content="${description}">
+<meta property="og:url" content="https://i.digues.me/">
+<meta property="og:image" content="https://i.digues.me/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Digues">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/png" href="/icon.png">
 <link rel="preload" href="/dm-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -186,6 +202,7 @@ if (hash.length > 1) {
 </body>
 </html>
 `;
+};
 
 // Device detection needs the browser (an iPad asks for the desktop site), so get.digues.me redirects from a script.
 const GET_PAGE = `<!doctype html>
@@ -227,8 +244,13 @@ export default {
         if (pathname === "/.well-known/apple-app-site-association") {
             return new Response(AASA, { headers: { "content-type": "application/json", ...SECURITY } });
         }
-        return new Response(PAGE, {
-            headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY },
+        return new Response(page(pickLang(request.headers.get("accept-language"), STRINGS)), {
+            headers: {
+                "content-type": "text/html; charset=utf-8",
+                "cache-control": "public, max-age=300",
+                vary: "accept-language",
+                ...SECURITY,
+            },
         });
     },
 };

@@ -97,3 +97,15 @@ test("Get Digues goes through get.digues.me, which sends each device to its down
     for (const url of Object.values(DOWNLOADS)) assert.ok(html.includes(JSON.stringify(url)), url);
     assert.match(html, /location\.replace\(DOWNLOADS\[device\(/);
 });
+
+test("link previews get the generic invite in the fetcher's language", async () => {
+    const res = await worker.fetch(new Request("https://i.digues.me/", { headers: { "accept-language": "ca-ES,ca;q=0.9,en;q=0.8" } }));
+    assert.equal(res.headers.get("vary"), "accept-language");
+    const html = await res.text();
+    assert.match(html, /<html lang="ca">/);
+    assert.match(html, /<meta property="og:title" content="T&#39;han convidat a xerrar">/);
+    assert.match(html, /<meta property="og:image" content="https:\/\/i\.digues\.me\/og\.png">/);
+    const zh = await (await worker.fetch(new Request("https://i.digues.me/", { headers: { "accept-language": "zh-TW" } }))).text();
+    assert.match(zh, /<html lang="zh-Hans">/);
+    assert.match(await (await get("/")).text(), /<html lang="en">/);
+});

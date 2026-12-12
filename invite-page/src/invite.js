@@ -23,3 +23,12 @@ export function capName(name, max = 64) {
     const chars = [...name.trim()];
     return chars.length > max ? chars.slice(0, max - 1).join("").trimEnd() + "…" : chars.join("");
 }
+
+// Same choice as the page's script, from the header the preview fetcher sends (usually the sender's language).
+export function pickLang(acceptLanguage, known) {
+    const tags = (acceptLanguage || "").split(",").map((part) => part.split(";")[0].trim()).filter(Boolean);
+    return [...tags, "en"].map((l) => (/^zh/i.test(l) ? "zh-Hans" : l.split("-")[0].toLowerCase())).find((l) => known[l]);
+}
+
+export const escapeAttr = (text) =>
+    text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
