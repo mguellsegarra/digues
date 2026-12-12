@@ -64,6 +64,15 @@ enum AttachmentExport {
         return OutgoingAttachment(url: target, viewtype: "File", filename: url.lastPathComponent)
     }
 
+    /// A generated vCard payload written to a private `.vcf` copy for core to send.
+    /// Always uses a neutral filename so local contact nicknames are never leaked.
+    @concurrent static func writeVCard(_ text: String) async throws -> OutgoingAttachment {
+        let filename = "contact.vcf"
+        let target = try privateURL(filename: filename)
+        try Data(text.utf8).write(to: target)
+        return OutgoingAttachment(url: target, viewtype: "Vcard", filename: filename)
+    }
+
     /// Raw bytes picked through PhotosUI (the fallback picker and "Select from Gallery").
     @concurrent static func write(_ data: Data, type: UTType?, asFile: Bool) async throws -> OutgoingAttachment {
         let viewtype = viewtype(for: type, asFile: asFile)

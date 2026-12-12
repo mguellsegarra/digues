@@ -7,6 +7,7 @@ struct ProfilesSection: View {
     let remove: (Profile) -> Void
     @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
+    @State private var showingReorder = false
 
     var body: some View {
         let profiles = model.profiles.profiles
@@ -22,6 +23,9 @@ struct ProfilesSection: View {
                     .swipeActions {
                         Button("Remove", systemImage: "trash", role: .destructive) { remove(profile) }
                     }
+                }
+                .onMove { source, destination in
+                    model.profiles.reorder(fromOffsets: source, toOffset: destination)
                 }
                 Button {
                     model.addProfile = AddProfileRequest()
@@ -43,9 +47,75 @@ struct ProfilesSection: View {
                 }
                 .buttonStyle(.plain)
             } header: {
-                Text("Profiles")
+                HStack {
+                    Text("Profiles")
+                    Spacer()
+                    Button("Reorder") { showingReorder = true }
+                        .font(DiguesTypography.listSectionFooter)
+                        .foregroundStyle(theme.accent)
+                        .textCase(nil)
+                }
+            }
+            .sheet(isPresented: $showingReorder) {
+                ReorderProfilesSheet(accountId: accountId)
+            }
+            .alert(
+                "Couldn't Reorder Profiles",
+                isPresented: Binding(
+                    get: { !showingReorder && model.profiles.reorderError != nil },
+                    set: { if !$0 { model.profiles.reorderError = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.profiles.reorderError ?? "")
             }
         }
+    }
+}
+
+/// Dedicated sheet with permanent reorder handles so Settings' own edit mode isn't disturbed.
+private struct ReorderProfilesSheet: View {
+    let accountId: Int
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(model.profiles.profiles) { profile in
+                        ProfileRow(profile: profile, isActive: profile.id == accountId)
+                            .deleteDisabled(true)
+                    }
+                    .onMove { source, destination in
+                        model.profiles.reorder(fromOffsets: source, toOffset: destination)
+                    }
+                }
+            }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(theme.list.blocksBackground)
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Reorder Profiles")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+            .alert(
+                "Couldn't Reorder Profiles",
+                isPresented: Binding(
+                    get: { model.profiles.reorderError != nil },
+                    set: { if !$0 { model.profiles.reorderError = nil } })
+            ) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.profiles.reorderError ?? "")
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 

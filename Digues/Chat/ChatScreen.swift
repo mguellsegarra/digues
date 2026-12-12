@@ -67,6 +67,14 @@ private struct ChatScreenContent: View {
     @State private var mapFocus: LocationMapFocus?
     @State private var keyboardHold = KeyboardHold()
     @State private var confirmsBlock = false
+    private struct VCardSheetTarget: Identifiable {
+        let messageId: Int
+        let vcard: VCardMessageData
+        var id: Int { messageId }
+    }
+    @State private var vcardSheet: VCardSheetTarget?
+    @State private var vcardError: String?
+    @State private var busyVCardIds: Set<Int> = []
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -178,6 +186,9 @@ private struct ChatScreenContent: View {
                     return sent
                 },
                 appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
+                contactsClient: session.client,
+                ownProfile: model.profiles.profiles.first { $0.id == store.accountId },
+                makeVCard: { [store] contactId in try await store.makeVCard(contactIds: [contactId]) },
                 loadRecentApps: { await store.appsInChats() },
                 fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
                 onSendPoll: { attachment, draft in
@@ -206,6 +217,12 @@ private struct ChatScreenContent: View {
                 return unsent
             }
         }
+        .modifier(
+            VCardPresentationModifier(
+                client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
+                onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
+                onOpenContact: { contactId in actions.openContact(contactId) })
+        )
         .onDrop(of: [.image], isTargeted: nil) { providers in
             guard store.chat?.canSend == true, !showsAttachments else { return false }
             pasted = PastedMedia(providers: providers)
@@ -519,10 +536,114 @@ private struct ChatScreenContent: View {
             return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)
         }
         actions.callInfo = { [weak store] message in store?.calls[message.id] }
+        actions.vcard = { [weak store] message in store?.vcards[message.id] }
+        let vcardSheetBinding = $vcardSheet
+        let vcardErrorBinding = $vcardError
+        let busyVCardsBinding = $busyVCardIds
+        actions.addVCard = { [weak store] message, vcard in
+            guard let store, !busyVCardsBinding.wrappedValue.contains(message.id) else { return }
+            busyVCardsBinding.wrappedValue.insert(message.id)
+            Task {
+                defer { busyVCardsBinding.wrappedValue.remove(message.id) }
+                do {
+                    let ids = try await store.importVCard(file: vcard.file)
+                    guard !ids.isEmpty else {
+                        vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
+                        return
+                    }
+                    DiguesHaptics.success()
+                    await store.refreshVCardStatus(for: message.id)
+                } catch {
+                    vcardErrorBinding.wrappedValue = error.localizedDescription
+                }
+            }
+        }
+        actions.messageVCard = { [weak store, session, model] message, vcard in
+            guard let store, !busyVCardsBinding.wrappedValue.contains(message.id) else { return }
+            busyVCardsBinding.wrappedValue.insert(message.id)
+            let accountId = store.accountId
+            Task {
+                defer { busyVCardsBinding.wrappedValue.remove(message.id) }
+                do {
+                    let contactId: Int
+                    switch vcard.firstStatus {
+                    case .blocked, .own:
+                        return
+                    case .known(let id) where vcard.contacts.first?.key == nil:
+                        contactId = id
+                    case .known, .unknown:
+                        // Keyed vCards always import first so the exact key identity is opened.
+                        let ids = try await store.importVCard(file: vcard.file)
+                        await store.refreshVCardStatus(for: message.id)
+                        guard
+                            let imported = await Self.matchingImportedContactId(
+                                ids: ids, address: vcard.contacts.first?.addr, client: session.client, accountId: accountId)
+                        else {
+                            vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
+                            return
+                        }
+                        contactId = imported
+                    }
+                    guard contactId > 9 else { return }
+                    let chatId = try await session.client.request(
+                        "create_chat_by_contact_id", [accountId, contactId], as: Int.self)
+                    await model.openChat(accountId: accountId, chatId: chatId)
+                } catch {
+                    vcardErrorBinding.wrappedValue = error.localizedDescription
+                }
+            }
+        }
+        actions.viewVCardContacts = { message, vcard in
+            UIApplication.shared.dismissKeyboard()
+            vcardSheetBinding.wrappedValue = VCardSheetTarget(messageId: message.id, vcard: vcard)
+        }
         actions.reactors = { [weak store] message in store?.reactors[message.id] }
         actions.call = { [weak store, model] message in
             guard let store, let chat = store.chat else { return }
             model.calls.start(accountId: store.accountId, chat: chat, video: store.calls[message.id]?.hasVideo ?? false)
+        }
+    }
+
+    private static func matchingImportedContactId(
+        ids: [Int], address: String?, client: any CoreClient, accountId: Int
+    ) async -> Int? {
+        if let address {
+            for id in ids where id != 1 {
+                if let contact = try? await client.getContact(accountId: accountId, contactId: id),
+                    contact.address.caseInsensitiveCompare(address) == .orderedSame
+                {
+                    return id
+                }
+            }
+        }
+        return ids.first { $0 != 1 }
+    }
+
+    private struct VCardPresentationModifier: ViewModifier {
+        let client: any CoreClient
+        let accountId: Int
+        @Binding var sheet: VCardSheetTarget?
+        @Binding var error: String?
+        let onImported: (Int) async -> Void
+        let onOpenContact: (Int) -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .sheet(item: $sheet) { target in
+                    VCardContactsSheet(
+                        client: client, accountId: accountId, messageId: target.messageId, vcard: target.vcard,
+                        onImported: { await onImported(target.messageId) },
+                        onOpenContact: onOpenContact
+                    )
+                }
+                .alert(
+                    "Couldn't Import Contact",
+                    isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(error ?? "")
+                }
         }
     }
 

@@ -303,6 +303,9 @@ struct MessageRow: View {
                 if message.viewType == "Webxdc" {
                     WebxdcBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
                         .fillsBubbleColumn()
+                } else if message.viewType == "Vcard" || actions.vcard(message) != nil {
+                    VCardBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
+                        .fillsBubbleColumn()
                 } else {
                     FileBubbleRow(message: message) {
                         if shownText.isEmpty && reactions.isEmpty { meta }

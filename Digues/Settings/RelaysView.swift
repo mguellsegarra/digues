@@ -6,8 +6,16 @@ import SwiftUI
 struct RelaysView: View {
     @State private var store: RelaysStore
     @Environment(\.diguesTheme) private var theme
+    @Environment(AppModel.self) private var model
     @State private var customDomain = ""
     @State private var pending: Pending?
+    @State private var showingScanner = false
+    /// Held until `fullScreenCover` finishes dismissing so the confirmation alert isn't dropped mid-transition.
+    @State private var scannedQR: String?
+    @State private var inspectTask: Task<Void, Never>?
+    @State private var isCheckingQR = false
+    @State private var addingQR = false
+    @State private var invalidQRMessage: String?
     private let events: EventDispatcher
 
     init(client: RPCClient, accountId: Int, events: EventDispatcher) {
@@ -36,6 +44,27 @@ struct RelaysView: View {
                         : "Messages reach you on each of these addresses")
             }
             Section {
+                Button {
+                    showingScanner = true
+                } label: {
+                    HStack {
+                        Text("Scan QR Code")
+                            .font(DiguesTypography.listRowTitle)
+                        Spacer()
+                        if isCheckingQR || addingQR {
+                            ProgressView()
+                        } else {
+                            Image(systemName: "qrcode.viewfinder")
+                                .font(DiguesFont(size: 18, weight: .medium))
+                        }
+                    }
+                    .foregroundStyle(theme.accent)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(store.busyDomain != nil || isCheckingQR)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+
                 HStack {
                     TextField("Custom server name", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
                         .font(DiguesTypography.listRowTitle)
@@ -46,8 +75,10 @@ struct RelaysView: View {
                         .onSubmit(addCustom)
                     Button("Add", action: addCustom)
                         .font(DiguesTypography.listRowTitle)
-                        .disabled(trimmedCustomDomain.isEmpty || store.busyDomain != nil)
+                        .disabled(trimmedCustomInput.isEmpty || store.busyDomain != nil || isCheckingQR)
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+
                 Button(action: { Task { await store.discover() } }) {
                     SettingsRowText(
                         title: Text(store.discovery.title),
@@ -55,6 +86,7 @@ struct RelaysView: View {
                         titleColor: theme.accent)
                 }
                 .disabled(store.discovery != .idle)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             } header: {
                 Text("Add Relay")
             }
@@ -94,6 +126,19 @@ struct RelaysView: View {
         .coreEvents(events) { [store] event in
             if event.contextId == store.accountId, event.kind == .connectivityChanged { Task { await store.reload() } }
         }
+        .fullScreenCover(
+            isPresented: $showingScanner,
+            onDismiss: {
+                guard let code = scannedQR else { return }
+                scannedQR = nil
+                startInspectQR(code, clearCustomInput: false)
+            }
+        ) {
+            QRScannerView(scansInvites: false) { code in
+                scannedQR = code
+            }
+        }
+        .onDisappear { inspectTask?.cancel() }
         .alert(
             pending?.title ?? "", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
             presenting: pending
@@ -104,13 +149,32 @@ struct RelaysView: View {
             case .add(let domain):
                 Button("Add Relay") {
                     Task {
+                        guard activeProfileMatches else { return }
                         if await store.add(domain), domain == trimmedCustomDomain { customDomain = "" }
+                    }
+                }
+            case .addQR(let relay, let clearCustomInput, _):
+                Button("Add Relay") {
+                    Task {
+                        guard activeProfileMatches else { return }
+                        addingQR = true
+                        defer { addingQR = false }
+                        if await store.addQR(relay.qr, label: relay.label), clearCustomInput { customDomain = "" }
                     }
                 }
             case .remove(let address): Button("Remove", role: .destructive) { Task { await store.remove(address) } }
             }
         } message: { pending in
             Text(pending.message)
+        }
+        .alert(
+            "Not a Relay QR Code",
+            isPresented: Binding(get: { invalidQRMessage != nil }, set: { if !$0 { invalidQRMessage = nil } })
+        ) {
+            Button("Scan Again") { showingScanner = true }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(invalidQRMessage ?? "")
         }
         .alert("Relays", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
             Button("OK", role: .cancel) {}
@@ -119,12 +183,40 @@ struct RelaysView: View {
         }
     }
 
-    private var trimmedCustomDomain: String { customDomain.trimmingCharacters(in: .whitespaces).lowercased() }
+    private var trimmedCustomInput: String { customDomain.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedCustomDomain: String { trimmedCustomInput.lowercased() }
+    private var activeProfileName: String? { model.profiles.name(of: store.accountId) }
+    private var activeProfileMatches: Bool {
+        if case .ready(let id) = model.phase { id == store.accountId } else { false }
+    }
 
     private func addCustom() {
-        let domain = trimmedCustomDomain
-        guard !domain.isEmpty, store.busyDomain == nil else { return }
-        pending = .add(domain)
+        let raw = trimmedCustomInput
+        guard !raw.isEmpty, store.busyDomain == nil, !isCheckingQR else { return }
+        if RelaysStore.isRelayQRScheme(raw) {
+            startInspectQR(raw, clearCustomInput: true)
+        } else {
+            pending = .add(raw.lowercased())
+        }
+    }
+
+    private func startInspectQR(_ code: String, clearCustomInput: Bool) {
+        inspectTask?.cancel()
+        inspectTask = Task { await inspectQR(code, clearCustomInput: clearCustomInput) }
+    }
+
+    private func inspectQR(_ code: String, clearCustomInput: Bool) async {
+        guard !isCheckingQR, store.busyDomain == nil else { return }
+        isCheckingQR = true
+        defer { isCheckingQR = false }
+        let result = await store.inspectQR(code)
+        guard !Task.isCancelled, activeProfileMatches else { return }
+        switch result {
+        case .valid(let relay):
+            pending = .addQR(relay, clearCustomInput: clearCustomInput, profileName: activeProfileName)
+        case .invalid(let message):
+            invalidQRMessage = message
+        }
     }
 }
 
@@ -190,11 +282,12 @@ private struct RelayRow: View {
 
 private enum Pending {
     case add(String)
+    case addQR(RelaysStore.RelayQR, clearCustomInput: Bool, profileName: String?)
     case remove(String)
 
     var title: String {
         switch self {
-        case .add: String(localized: "Add Relay")
+        case .add, .addQR: String(localized: "Add Relay")
         case .remove: String(localized: "Remove Relay")
         }
     }
@@ -203,6 +296,12 @@ private enum Pending {
         switch self {
         case .add(let domain):
             String(localized: "Add \(domain) as a relay for this profile? Contacts will reach you through it too.")
+        case .addQR(let relay, _, let profileName):
+            if let profileName, !profileName.isEmpty {
+                String(localized: "Add \(relay.label) as a relay for \(profileName)? Contacts will reach you through it too.")
+            } else {
+                String(localized: "Add \(relay.label) as a relay for this profile? Contacts will reach you through it too.")
+            }
         case .remove(let address):
             String(localized: "Remove \(address)? This profile will no longer receive messages on this address.")
         }

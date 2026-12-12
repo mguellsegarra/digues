@@ -13,9 +13,12 @@ struct AttachmentSheet: View {
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
-    enum Tab { case gallery, file, app, location, poll }
+    enum Tab { case gallery, file, contact, app, location, poll }
     /// The profile whose apps the App tab lists; nil hides the tab.
     var appsAccountId: Int?
+    var contactsClient: (any CoreClient)?
+    var ownProfile: Profile?
+    var makeVCard: (Int) async throws -> String = { _ in throw URLError(.unsupportedURL) }
     var loadRecentApps: () async -> [ChatMessage] = { [] }
     var fetchApp: AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) }
     var onSendPoll: (OutgoingAttachment, PollDraft) async -> Bool = { _, _ in false }
@@ -77,7 +80,10 @@ struct AttachmentSheet: View {
     init(
         library: PhotoLibrary? = nil, caption: String = "", locationChat: LocationSharing.ChatKey? = nil,
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
-        appsAccountId: Int? = nil, appsChatName: String = "", loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
+        appsAccountId: Int? = nil, appsChatName: String = "",
+        contactsClient: (any CoreClient)? = nil, ownProfile: Profile? = nil,
+        makeVCard: @escaping (Int) async throws -> String = { _ in throw URLError(.unsupportedURL) },
+        loadRecentApps: @escaping () async -> [ChatMessage] = { [] },
         fetchApp: @escaping AppCatalogue.Fetch = { _, _ in throw URLError(.unsupportedURL) },
         onSendPoll: @escaping (OutgoingAttachment, PollDraft) async -> Bool = { _, _ in false },
         onSend: @escaping ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
@@ -88,6 +94,9 @@ struct AttachmentSheet: View {
         self.onSendLocation = onSendLocation
         self.appsAccountId = appsAccountId
         self.appsChatName = appsChatName
+        self.contactsClient = contactsClient
+        self.ownProfile = ownProfile
+        self.makeVCard = makeVCard
         self.loadRecentApps = loadRecentApps
         self.fetchApp = fetchApp
         self.onSendPoll = onSendPoll
@@ -95,7 +104,9 @@ struct AttachmentSheet: View {
     }
 
     private let usesPhotoKit = PhotoLibrary.hasUsageDescription
-    private var sheetBackground: Color { tab != .gallery ? theme.list.blocksBackground : theme.list.plainBackground }
+    private var sheetBackground: Color {
+        tab == .gallery || tab == .contact ? theme.list.plainBackground : theme.list.blocksBackground
+    }
     private var selectedCount: Int { usesPhotoKit ? selection.count : pickerItems.count }
     private var isSelecting: Bool { tab == .gallery && selectedCount > 0 }
 
@@ -111,7 +122,7 @@ struct AttachmentSheet: View {
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                if tab == .gallery || tab == .app || tab == .poll { bottomEdge }
+                if tab == .gallery || tab == .app || tab == .poll || tab == .contact { bottomEdge }
                 Group {
                     if isSelecting {
                         captionPanel.transition(.opacity)
@@ -273,6 +284,8 @@ struct AttachmentSheet: View {
     @ViewBuilder private var title: some View {
         if tab == .file {
             Text("File").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+        } else if tab == .contact {
+            Text("Contact").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if tab == .app {
             Text("Apps").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if tab == .location {
@@ -358,6 +371,20 @@ struct AttachmentSheet: View {
         switch tab {
         case .gallery: gallery
         case .file: fileTab.padding(.top, Self.headerHeight)
+        case .contact:
+            if let appsAccountId, let contactsClient {
+                ContactPickerTab(
+                    client: contactsClient, accountId: appsAccountId, ownProfile: ownProfile, isSending: isSending
+                ) { contactId in
+                    send(withCaption: false) {
+                        let text = try await makeVCard(contactId)
+                        return [try await AttachmentExport.writeVCard(text)]
+                    }
+                }
+                .padding(.top, Self.headerHeight)
+                .contentMargins(.top, 4, for: .scrollContent)
+                .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
+            }
         case .app:
             if let appsAccountId {
                 AppPickerTab(
@@ -487,18 +514,24 @@ struct AttachmentSheet: View {
         HStack(spacing: 0) {
             tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
             tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
+            if appsAccountId != nil, contactsClient != nil {
+                tabButton(.contact, title: String(localized: "Contact"), icon: "person.crop.circle.fill")
+            }
             if appsAccountId != nil { tabButton(.poll, title: String(localized: "Poll"), icon: "chart.bar.fill") }
             if locationChat != nil { tabButton(.location, title: String(localized: "Location"), icon: "location.fill") }
             if appsAccountId != nil { tabButton(.app, title: String(localized: "App"), icon: "square.grid.2x2.fill") }
         }
         .padding(3)
-        .frame(width: CGFloat(tabCount) * (tabCount >= 5 ? 68 : 80), height: 62)
+        .frame(width: CGFloat(tabCount) * (tabCount >= 6 ? 58 : (tabCount == 5 ? 68 : 80)), height: 62)
         .diguesGlassPill(.panel)
         .padding(.bottom, 22)  // glass panel inset
         .animation(DiguesMotion.tabLiquidLens, value: tab)
     }
 
-    private var tabCount: Int { 2 + (appsAccountId == nil ? 0 : 2) + (locationChat == nil ? 0 : 1) }
+    private var tabCount: Int {
+        2 + (appsAccountId == nil ? 0 : 2) + (appsAccountId != nil && contactsClient != nil ? 1 : 0)
+            + (locationChat == nil ? 0 : 1)
+    }
 
     /// The tab bar with its bottom inset.
     private static let tabBarHeight: CGFloat = 62 + 22
@@ -512,7 +545,10 @@ struct AttachmentSheet: View {
                 Image(systemName: icon)
                     .font(.system(size: 22))
                     .frame(width: 30, height: 30)
-                Text(title).font(DiguesTypography.tabLabel)
+                Text(title)
+                    .font(DiguesTypography.tabLabel)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
             .frame(maxWidth: .infinity, maxHeight: .infinity)

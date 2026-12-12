@@ -43,6 +43,12 @@ final class ContactsStore {
         try await client.request("create_chat_by_contact_id", [accountId, contact.id], as: Int.self)
     }
 
+    /// Deletes a contact from core (or hides it if chats exist) and removes it from the list.
+    func delete(_ contact: PeerContact) async throws {
+        try await client.deleteContact(accountId: accountId, contactId: contact.id)
+        contacts.removeAll { $0.id == contact.id }
+    }
+
     /// Opens (creating the contact and chat if needed) the 1:1 chat with an email address.
     func chatId(forAddress address: String) async throws -> Int? {
         let resolution = try await client.resolveChatAddress(address, accountId: accountId)
@@ -63,7 +69,39 @@ enum ChatAddress {
     case blocked, known(Int), unknown
 }
 
+enum DeleteContactError: LocalizedError {
+    case specialContact
+    case rejected
+
+    var errorDescription: String? {
+        switch self {
+        case .specialContact: String(localized: "This contact can't be deleted.")
+        case .rejected: String(localized: "The contact couldn't be removed. Try again later.")
+        }
+    }
+}
+
+/// Core's `delete_contact` returns `null` on success; older builds may return a Bool.
+struct DeleteContactResult: Decodable, Sendable {
+    let succeeded: Bool
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if container.decodeNil() {
+            succeeded = true
+        } else {
+            succeeded = try container.decode(Bool.self)
+        }
+    }
+}
+
 extension CoreClient {
+    func deleteContact(accountId: Int, contactId: Int) async throws {
+        guard contactId > 9 else { throw DeleteContactError.specialContact }
+        let result = try await request("delete_contact", [accountId, contactId], as: DeleteContactResult.self)
+        guard result.succeeded else { throw DeleteContactError.rejected }
+    }
+
     func resolveChatAddress(_ address: String, accountId: Int) async throws -> ChatAddress {
         if let id = try await request("lookup_contact_id_by_addr", [accountId, address], as: Int?.self) {
             return .known(id)

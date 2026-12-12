@@ -1,5 +1,7 @@
 import Chatmail
+import Foundation
 import Observation
+import SwiftUI
 
 /// A configured profile as the switcher shows it.
 struct Profile: Identifiable, Equatable {
@@ -18,8 +20,14 @@ struct Profile: Identifiable, Equatable {
 @MainActor @Observable
 final class ProfileStore {
     private(set) var profiles: [Profile] = []
+    var reorderError: String?
     @ObservationIgnored private var client: (any CoreClient)?
     @ObservationIgnored private let reloader = Coalescer()
+    @ObservationIgnored private let reorderPersister = Coalescer()
+    /// Target id order while a `set_accounts_order` write is pending; reloads preserve it until core confirms.
+    @ObservationIgnored private var pendingOrder: [Int]?
+    /// Last order confirmed by core before the current drag sequence, used to roll back on failure.
+    @ObservationIgnored private var lastConfirmedOrder: [Int]?
 
     func attach(_ client: any CoreClient) { self.client = client }
 
@@ -41,6 +49,42 @@ final class ProfileStore {
     @discardableResult
     func reload() -> Task<Void, Never> { reloader.run { await self.load() } }
 
+    /// Reorders profiles optimistically and persists the new order to core sequentially, rolling back on failure.
+    @discardableResult
+    func reorder(fromOffsets source: IndexSet, toOffset destination: Int) -> Task<Void, Never>? {
+        guard profiles.count > 1, client != nil else { return nil }
+        let previousIds = profiles.map(\.id)
+        profiles.move(fromOffsets: source, toOffset: destination)
+        let newIds = profiles.map(\.id)
+        guard newIds != previousIds else { return nil }
+        if lastConfirmedOrder == nil { lastConfirmedOrder = previousIds }
+        pendingOrder = newIds
+        return reorderPersister.run { await self.persistPendingOrder() }
+    }
+
+    private func persistPendingOrder() async {
+        guard let client, let target = pendingOrder else { return }
+        do {
+            try await CoreIOLock.holding {
+                _ = try await client.request("set_accounts_order", [target], as: CoreNull.self)
+            }
+            if pendingOrder == target {
+                pendingOrder = nil
+                lastConfirmedOrder = nil
+            }
+        } catch {
+            guard pendingOrder == target else { return }
+            let rollback = lastConfirmedOrder
+            pendingOrder = nil
+            lastConfirmedOrder = nil
+            if let rollback {
+                profiles = Self.ordered(profiles, by: rollback)
+            }
+            reorderError = error.localizedDescription
+            reload()
+        }
+    }
+
     private func load() async {
         // A failed read keeps what was shown.
         guard let client, let ids = try? await client.getAllAccountIds() else { return }
@@ -60,6 +104,16 @@ final class ProfileStore {
                     id: id, name: info.displayName.flatMap { $0.isEmpty ? nil : $0 } ?? address ?? "", address: address ?? "",
                     color: info.color, avatarPath: info.profileImage, unread: fresh?.count ?? known?.unread ?? 0))
         }
-        if loaded != profiles { profiles = loaded }
+        let orderedLoaded = pendingOrder.map { Self.ordered(loaded, by: $0) } ?? loaded
+        if orderedLoaded != profiles { profiles = orderedLoaded }
+    }
+
+    private static func ordered(_ profiles: [Profile], by ids: [Int]) -> [Profile] {
+        let positions = Dictionary(uniqueKeysWithValues: ids.enumerated().map { ($1, $0) })
+        return profiles.enumerated().sorted { a, b in
+            let pa = positions[a.element.id] ?? Int.max
+            let pb = positions[b.element.id] ?? Int.max
+            return pa != pb ? pa < pb : a.offset < b.offset
+        }.map(\.element)
     }
 }

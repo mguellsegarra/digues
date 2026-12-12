@@ -7,9 +7,13 @@ struct ContactsView: View {
     @Bindable var store: ContactsStore
     @Environment(\.tabRouter) private var router
     @State private var searching = false
+    @State private var deleting: PeerContact?
+    /// Kept after the dialog closes, so its title doesn't lose the name while it animates away.
+    @State private var deletingName = ""
+    @State private var deleteError: String?
 
     var body: some View {
-        ContactList(store: store, addContact: addContact) { contact in
+        ContactList(store: store, addContact: addContact, onDelete: { deleting = $0 }) { contact in
             Task {
                 if let id = try? await store.chatId(for: contact) {
                     await router?.openChat(id, session: session, accountId: store.accountId)
@@ -29,6 +33,35 @@ struct ContactsView: View {
             }
         }
         .rootTabBarHidden(searching)
+        .confirmationDialog(
+            Text("Delete \(deletingName)?"),
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            titleVisibility: .visible, presenting: deleting
+        ) { contact in
+            Button("Delete Contact", role: .destructive) { delete(contact) }
+        } message: { _ in
+            Text("This removes the contact from your list. Existing chats and messages are kept.")
+        }
+        .onChange(of: deleting) { _, contact in if let contact { deletingName = contact.displayName } }
+        .alert(
+            "Couldn't Delete Contact",
+            isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
+    }
+
+    private func delete(_ contact: PeerContact) {
+        Task {
+            do {
+                try await store.delete(contact)
+                DiguesHaptics.success()
+            } catch {
+                deleteError = error.localizedDescription
+            }
+        }
     }
 
     private func addContact() {
@@ -41,16 +74,20 @@ struct ContactList<Header: View>: View {
     let store: ContactsStore
     /// Set: an empty list offers Add Contact.
     var addContact: (() -> Void)?
+    /// Set: rows offer swipe-to-delete and context-menu deletion (only ContactsView, not pickers).
+    var onDelete: ((PeerContact) -> Void)?
     let select: (PeerContact) -> Void
     @ViewBuilder var header: Header
     @Environment(\.diguesTheme) private var theme
 
     init(
-        store: ContactsStore, addContact: (() -> Void)? = nil, select: @escaping (PeerContact) -> Void,
+        store: ContactsStore, addContact: (() -> Void)? = nil, onDelete: ((PeerContact) -> Void)? = nil,
+        select: @escaping (PeerContact) -> Void,
         @ViewBuilder header: () -> Header = { EmptyView() }
     ) {
         self.store = store
         self.addContact = addContact
+        self.onDelete = onDelete
         self.select = select
         self.header = header()
     }
@@ -71,6 +108,16 @@ struct ContactList<Header: View>: View {
                 // No hairline under the search field when nothing sits above the first contact.
                 .listRowSeparator(isFirst && Header.self == EmptyView.self ? .hidden : .automatic, edges: .top)
                 .alignmentGuide(.listRowSeparatorLeading) { _ in DiguesMetrics.List.contactTextLeadingInset }
+                .swipeActions(allowsFullSwipe: false) {
+                    if let onDelete, contact.id > 9 {
+                        Button("Delete", systemImage: "trash", role: .destructive) { onDelete(contact) }
+                    }
+                }
+                .contextMenu {
+                    if let onDelete, contact.id > 9 {
+                        Button("Delete Contact", systemImage: "trash", role: .destructive) { onDelete(contact) }
+                    }
+                }
             }
         }
         .listStyle(.plain)

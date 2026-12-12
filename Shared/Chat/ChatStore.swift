@@ -137,6 +137,8 @@ final class ChatStore {
     private(set) var scrollToNewestRevision = 0
     /// `call_info` of the loaded call messages, by message id.
     private(set) var calls: [Int: CallInfo] = [:]
+    /// Parsed vCard payloads for loaded contact-card messages, by message id.
+    private(set) var vcards: [Int: VCardMessageData] = [:]
     /// Who reacted to the loaded messages whose chips show avatars, by message id.
     private(set) var reactors: [Int: MessageReactors] = [:]
     private let client: any CoreClient
@@ -290,6 +292,8 @@ final class ChatStore {
         case .msgsChanged, .incomingMsg, .msgDelivered, .msgRead, .msgFailed, .reactionsChanged:
             // MsgsChanged with chatId 0 means "several chats changed".
             if event.chatId == chatId || event.chatId == 0 { reload() }
+        case .unknown("ContactsChanged"):
+            if !vcards.isEmpty { reload() }
         default: break
         }
     }
@@ -902,9 +906,11 @@ final class ChatStore {
                 }
             }
             let reactors = await readReactors(of: loaded)
+            let vcards = await readVCards(of: loaded)
             guard generation == localGeneration, version == pageRevision, destination == includedId else { return reload() }
             self.calls = calls
             self.reactors = reactors
+            self.vcards = vcards
             hasNewer = range.upperBound < ids.count
             hasOlder = range.lowerBound > 0
             pageIds = page
@@ -946,6 +952,76 @@ final class ChatStore {
             historyReadError = error.localizedDescription
             self.error = error.localizedDescription
         }
+    }
+
+    // MARK: - vCards
+
+    func makeVCard(contactIds: [Int]) async throws -> String {
+        try await client.makeVCard(accountId: accountId, contactIds: contactIds)
+    }
+
+    func importVCard(file: String) async throws -> [Int] {
+        try await client.importVCard(accountId: accountId, path: file)
+    }
+
+    /// Resolves a vCard contact's current relation to this profile (own, known, blocked or unknown).
+    func vcardContactStatus(for addr: String, ownAddress: String? = nil) async -> VCardContactStatus {
+        let own: String?
+        if let ownAddress {
+            own = ownAddress
+        } else {
+            own = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
+        }
+        if let own, !own.isEmpty, own.caseInsensitiveCompare(addr) == .orderedSame {
+            return .own
+        }
+        guard let resolution = try? await client.resolveChatAddress(addr, accountId: accountId) else {
+            return .unknown
+        }
+        switch resolution {
+        case .known(let id): return id == 1 ? .own : .known(id)
+        case .blocked: return .blocked
+        case .unknown: return .unknown
+        }
+    }
+
+    /// Refreshes one message's cached vCard status after an import without waiting for a full reload.
+    func refreshVCardStatus(for messageId: Int) async {
+        guard let existing = vcards[messageId], let first = existing.contacts.first else { return }
+        let status = await vcardContactStatus(for: first.addr)
+        guard vcards[messageId]?.file == existing.file else { return }
+        vcards[messageId] = VCardMessageData(file: existing.file, contacts: existing.contacts, firstStatus: status)
+    }
+
+    private func readVCards(of loaded: [ChatMessage]) async -> [Int: VCardMessageData] {
+        let vcardMessages = loaded.filter {
+            guard let file = $0.file else { return false }
+            return $0.viewType == "Vcard" || ($0.viewType == "File" && file.lowercased().hasSuffix(".vcf"))
+        }
+        guard !vcardMessages.isEmpty else { return [:] }
+        let ownAddress = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
+        var result: [Int: VCardMessageData] = [:]
+        for message in vcardMessages {
+            guard let file = message.file else { continue }
+            let contacts: [VCardContact]
+            if let cached = self.vcards[message.id], cached.file == file {
+                contacts = cached.contacts
+            } else {
+                do {
+                    contacts = try await client.parseVCard(path: file)
+                } catch {
+                    continue
+                }
+            }
+            guard let first = contacts.first else { continue }
+            // Only single-contact cards render an inline status bar; multi-contact cards open the sheet.
+            let status =
+                contacts.count == 1
+                ? await vcardContactStatus(for: first.addr, ownAddress: ownAddress)
+                : .unknown
+            result[message.id] = VCardMessageData(file: file, contacts: contacts, firstStatus: status)
+        }
+        return result
     }
 }
 
