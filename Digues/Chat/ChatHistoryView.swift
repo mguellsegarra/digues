@@ -216,7 +216,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
         let cell = UICollectionView.CellRegistration<HistoryMessageCell, String> { [weak self] cell, _, id in
             guard let self, let item = itemsById[id] else { return }
+            // A reconfigure of the same row (it was just marked seen) keeps its entrance running.
+            if cell.item?.id != id { cell.endEntrance() }
             cell.item = item
+            SendFlight.configure(cell, id: id)
+            MediaFlight.configure(cell, id: id)
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
             cell.contentConfiguration = UIHostingConfiguration {
@@ -229,6 +233,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     .environment(\.historyMentions, mentions)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
+                    .environment(cell.entrance)
                     .messageAppearance(messageAppearance)
                     .environment(
                         \.openURL,
@@ -354,9 +359,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     /// A visible row changed height: the rows it pushes slide from where they were, and a growing row is revealed
     /// from the top of its content. The existing text stays visible while a new reaction appears underneath it.
-    private func animateHeightChanges(_ changes: [String: (from: CGFloat, to: CGFloat)], previous bottoms: [String: CGFloat]) {
+    /// `sending`: album pictures fly into a row, so it grows on their curve and in their time.
+    private func animateHeightChanges(
+        _ changes: [String: (from: CGFloat, to: CGFloat)], previous bottoms: [String: CGFloat], sending: Bool = false
+    ) {
         guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
-        let duration = DiguesHistoryMotion.heightChange
+        let duration = sending ? DiguesHistoryMotion.sendDuration : DiguesHistoryMotion.heightChange
+        func motion(_ keyPath: String, from: CGFloat) -> CAAnimation {
+            sending
+                ? DiguesHistoryMotion.curve(
+                    keyPath: keyPath, from: from, duration: duration, timing: DiguesHistoryMotion.sendHorizontal)
+                : DiguesHistoryMotion.listSpring(keyPath: keyPath, from: from, duration: duration)
+        }
         let cells = collectionView.visibleCells.compactMap { cell -> (cell: HistoryMessageCell, id: String, index: Int)? in
             guard let cell = cell as? HistoryMessageCell, let id = cell.item?.id,
                 let index = dataSource.indexPath(for: id)?.item
@@ -376,8 +390,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let shift = bottomShift + heightChange
             // The list draws flipped, so a visual move down by d is -d along the cells' y.
             if abs(shift) > 0.5 {
-                layer.add(
-                    DiguesHistoryMotion.listSpring(keyPath: "position.y", from: -shift, duration: duration), forKey: "height.y")
+                layer.add(motion("position.y", from: -shift), forKey: "height.y")
             }
             guard let change = changes[rowId] else { continue }
             // A second update may shrink the row while its previous reveal is still running.
@@ -391,7 +404,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             mask.anchorPoint = CGPoint(x: 0, y: 1)
             mask.frame = CGRect(x: -cell.bounds.width, y: 0, width: cell.bounds.width * 3, height: height)
             layer.mask = mask
-            let grow = DiguesHistoryMotion.listSpring(keyPath: "bounds.size.height", from: previous - height, duration: duration)
+            let grow = motion("bounds.size.height", from: previous - height)
             CATransaction.begin()
             CATransaction.setCompletionBlock { [weak cell] in if cell?.layer.mask === mask { cell?.layer.mask = nil } }
             mask.add(grow, forKey: "grow")
@@ -549,6 +562,23 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if let key = unreadOpening, !items.contains(where: { $0.id == key }) { unreadOpening = nil }
             // At the end of a page that stops short, newer rows go below what the reader sees.
             let pinned = unreadOpening == nil && (returned || (isAtNewest && !self.hasNewer))
+            // The sender whose avatar already sits at the newest end; it stays put when their next message arrives.
+            let avatarSender = existing.first.flatMap { itemsById[$0] }.flatMap { item -> Int? in
+                guard case let .message(message, _, _, true, _, _, _) = item else { return nil }
+                return message.sender.id
+            }
+            // Album pictures that joined a row already shown, to fly them from the picker.
+            let joined = changed.reduce(into: [String: Set<Int>]()) { result, id in
+                let old = Set(itemsById[id]?.messageIds ?? [])
+                let new = items.first { $0.id == id }?.messageIds.filter { !old.contains($0) } ?? []
+                if !old.isEmpty, !new.isEmpty { result[id] = Set(new) }
+            }
+            let landed = joined.keys.reduce(into: [String: [Int: MediaFlight.Landed]]()) { result, id in
+                guard let index = dataSource.indexPath(for: id),
+                    let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell
+                else { return }
+                result[id] = MediaFlight.landed(in: cell)
+            }
             itemsById = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
             if !pinned && !scrollingToNewest {
                 if readingAnchor.flatMap({ itemsById[$0.id] }) == nil {
@@ -595,13 +625,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             if animate {
                 collectionView.layoutIfNeeded()
-                animateInsertion(of: Set(inserted), previous: before)
+                animateInsertion(of: Set(inserted), previous: before, avatarSender: avatarSender)
             } else if !oldHeights.isEmpty {
                 collectionView.layoutIfNeeded()
                 let changes = oldHeights.reduce(into: [String: (from: CGFloat, to: CGFloat)]()) { result, entry in
                     if let height = rowHeights[entry.key], height != entry.value { result[entry.key] = (entry.value, height) }
                 }
-                if !changes.isEmpty { animateHeightChanges(changes, previous: bottomsBefore) }
+                if !changes.isEmpty {
+                    animateHeightChanges(changes, previous: bottomsBefore, sending: joined.keys.contains(where: MediaFlight.owns))
+                }
+            }
+            for (id, messageIds) in joined {
+                guard let index = dataSource.indexPath(for: id),
+                    let cell = collectionView.cellForItem(at: index) as? HistoryMessageCell
+                else { continue }
+                MediaFlight.join(cell: cell, messageIds: messageIds, landed: landed[id] ?? [:])
             }
             if collectionView.isDragging || collectionView.isDecelerating { readingAnchor = nil }
         } else if (returningToNewest || requestedNewest) && !hasNewer {
@@ -639,7 +677,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     /// Send transition for a sent text: the bubble leaves the input field and flies to its slot while
     /// the list moves up with the same curve. Received rows rise with the list's insertion spring.
-    private func animateInsertion(of inserted: Set<String>, previous: [String: CGFloat]) {
+    private func animateInsertion(of inserted: Set<String>, previous: [String: CGFloat], avatarSender: Int?) {
         guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
         // The list draws flipped, so a visual move down by d is -d along the cells' y.
         let shift: CGFloat = {
@@ -670,7 +708,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if sent { sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration }
         motionCount += 1
         let key = "insertion.\(motionCount)"
-        for case let cell as HistoryMessageCell in collectionView.visibleCells {
+        // Oldest first, so photos sent together take their thumbnails in send order.
+        let cells = collectionView.visibleCells.compactMap { $0 as? HistoryMessageCell }
+            .sorted { ($0.item?.messageIds.first ?? 0) < ($1.item?.messageIds.first ?? 0) }
+        // A sent row that did not fly (a link preview's picture) leaves the composer's picture to no later row.
+        defer { if sent { SendFlight.forget() } }
+        for cell in cells {
             guard let id = cell.item?.id else { continue }
             let layer = cell.layer
             if inserted.contains(id), sentSticker, let frame = cell.bubbleFrame,
@@ -679,6 +722,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             {
                 // The copy flying above the keyboard stands in for the row until it lands.
                 cell.alpha = 0
+            } else if inserted.contains(id), sent, MediaFlight.fly(cell: cell) {
+                // The copy leaving the picker's thumbnail stands in for the row until it lands.
+            } else if inserted.contains(id), sent, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
+                message.viewType == "Text",
+                SendFlight.fly(
+                    cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.cornerRadius, under: view)
+            {
+                // The copy over the composer stands in for the row until it lands.
             } else if inserted.contains(id), sent, let frame = cell.bubbleFrame {
                 let bubble = cell.contentView.convert(frame, to: view)
                 layer.add(
@@ -703,6 +754,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     DiguesHistoryMotion.listSpring(
                         keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
                     forKey: key + ".y")
+                if inserted.contains(id) {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    fade.toValue = 1
+                    fade.duration = DiguesHistoryMotion.insertionFadeDuration
+                    fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                    layer.add(fade, forKey: key + ".alpha")
+                    cell.pinAvatar(in: view, newAvatar: cell.message?.sender.id != avatarSender)
+                }
             }
         }
     }
@@ -721,6 +781,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }).first,
             abs(shift) > 0.5
         else { return }
+        SendFlight.glide(by: shift, remaining: remaining)
+        MediaFlight.glide(by: shift, remaining: remaining)
         motionCount += 1
         for cell in cells {
             cell.layer.add(
@@ -1084,6 +1146,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         menuRequest += 1
         menu?.removeFromConversation()
         menu = nil
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        // A sent bubble still flying must not stay over the next screen.
+        SendFlight.reset()
+        MediaFlight.reset()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

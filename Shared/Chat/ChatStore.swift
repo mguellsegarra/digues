@@ -352,7 +352,13 @@ final class ChatStore {
                 .map { (file: $0, width: Int(preview.imageWidth), height: Int(preview.imageHeight)) }
         }
         if let placeholder = ChatMessage.pending(
-            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted, fragment: fragment, image: image)
+            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted,
+            quotedText: mode?.quoted.map { quoted in
+                quoted.quotedText(
+                    appName: WebxdcStore.shared.info(accountId: accountId, messageId: quoted.id)?.name,
+                    contactName: vcards[quoted.id]?.contacts.first?.displayName, call: calls[quoted.id])
+            },
+            fragment: fragment, image: image)
         {
             inFlight[pendingId] = placeholder
             localGeneration += 1
@@ -1172,9 +1178,50 @@ private extension ComposerMode {
 }
 
 extension ChatMessage {
+    /// The quote core writes for this message, so the sending row shows what the sent one will: its text, or for a
+    /// message without text core's summary, such as "📷 Image". `appName`, `contactName` and `call`: a webxdc app's
+    /// name, a shared contact's name and how a call went, when known.
+    func quotedText(appName: String? = nil, contactName: String? = nil, call: CallInfo? = nil) -> String {
+        guard text.isEmpty else { return text }
+        let summary: String? =
+            switch viewType {
+            case "Image": "📷 " + stock(9)
+            case "Video": "🎥 " + stock(10)
+            case "Gif": stock(23)
+            case "Sticker": stock(67)
+            case "Voice": "🎤 " + stock(7)
+            case "Audio": "🎵 " + (fileName ?? stock(11))
+            case "File": "📎 " + (fileName ?? stock(12))
+            case "Webxdc": appName.map { "📱 " + $0 }
+            case "Vcard": contactName.map { "👤 " + $0 }
+            case "Call": callSummary(call)
+            case "Text" where systemMessageType == "LocationOnly": stock(66)
+            default: nil
+            }
+        guard let summary else { return text }
+        return isForwarded == true ? stock(97) + ": " + summary : summary
+    }
+
+    private func callSummary(_ call: CallInfo?) -> String {
+        let video = call?.hasVideo ?? false
+        let name: Int =
+            switch call?.state ?? .alerting {
+            case .alerting, .active, .completed: isOutgoing ? (video ? 233 : 232) : (video ? 235 : 234)
+            case .missed: 198
+            case .declined: 196
+            case .canceled: 197
+            }
+        return (video ? "🎥 " : "📞 ") + stock(name)
+    }
+
+    private func stock(_ id: Int) -> String {
+        Bundle.main.localizedString(forKey: "stock.\(id)", value: nil, table: StockStrings.table)
+    }
+
     /// A local outgoing row (text, or a link preview picture with its caption) shown while core encrypts and stores the message (state 20 = pending, clock).
     static func pending(
-        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, fragment: String? = nil,
+        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, quotedText: String? = nil,
+        fragment: String? = nil,
         image: (file: URL, width: Int, height: Int)? = nil, now: Date = .now
     ) -> ChatMessage? {
         let time = Int64(now.timeIntervalSince1970)
@@ -1195,9 +1242,11 @@ extension ChatMessage {
             json["quote"] = ["kind": "JustText", "text": fragment]
         } else if let quoted {
             json["quote"] = [
-                "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": quoted.chatId,
+                "kind": "WithMessage", "text": quotedText ?? quoted.quotedText(), "messageId": quoted.id,
+                "chatId": quoted.chatId,
                 "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,
                 "overrideSenderName": quoted.overrideSenderName as Any? ?? NSNull(),
+                "image": ["Image", "Gif", "Sticker"].contains(quoted.viewType) ? quoted.file as Any? ?? NSNull() : NSNull(),
             ]
         }
         // The core model has no public memberwise init; decoding keeps the row in its exact shape.

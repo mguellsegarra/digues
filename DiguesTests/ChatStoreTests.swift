@@ -653,4 +653,43 @@ struct ChatStoreTests {
         let pending = try #require(ChatMessage.pending(id: -1, chatId: privateChat, text: "Private reply", replyingTo: message))
         #expect(pending.quote?.chatId == group)
     }
+
+    @Test(arguments: [
+        ("Image", "\"file\":\"/tmp/a.jpg\",", "📷 Image", "/tmp/a.jpg"),
+        ("Gif", "\"file\":\"/tmp/a.gif\",", "GIF", "/tmp/a.gif"),
+        ("File", "\"fileName\":\"notes.pdf\",", "📎 notes.pdf", nil),
+        ("Image", "\"isForwarded\":true,", "Forwarded: 📷 Image", nil),
+    ])
+    func aSendingReplyQuotesWhatCoreWill(viewType: String, extra: String, text: String, image: String?) throws {
+        let quoted = try quotable(viewType: viewType, extra: extra)
+        let pending = try #require(ChatMessage.pending(id: -1, chatId: 1, text: "Nice", replyingTo: quoted))
+        // Core's English stock strings: the test host runs in English.
+        #expect(pending.quote?.text == text)
+        #expect(pending.quote?.image == image)
+    }
+
+    @Test(arguments: [
+        ("Vcard", "", "Unknown", nil, "👤 Alice"),
+        ("Call", "", "Unknown", CallInfo(hasVideo: false, state: .completed(seconds: 3)), "📞 Outgoing audio call"),
+        ("Call", "", "Unknown", CallInfo(hasVideo: true, state: .missed), "🎥 Missed call"),
+        ("Call", "", "Unknown", nil, "📞 Outgoing audio call"),
+        ("Text", "", "LocationOnly", nil, "Location"),
+    ])
+    func aQuotedContactCallOrLocationReadsLikeCoresSummary(
+        viewType: String, extra: String, system: String, call: CallInfo?, text: String
+    ) throws {
+        let quoted = try quotable(viewType: viewType, extra: extra, system: system)
+        #expect(quoted.quotedText(contactName: "Alice", call: call) == text)
+    }
+
+    private func quotable(viewType: String, extra: String, system: String = "Unknown") throws -> ChatMessage {
+        try JSONDecoder().decode(
+            ChatMessage.self,
+            from: Data(
+                """
+                {"id":7,"chatId":1,"fromId":1,"text":"","state":26,"timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,
+                 "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},"viewType":"\(viewType)",
+                 \(extra)"dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"\(system)"}
+                """.utf8))
+    }
 }

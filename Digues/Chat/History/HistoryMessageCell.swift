@@ -2,8 +2,24 @@ import Chatmail
 import SwiftUI
 import UIKit
 
+/// Parts of a row hidden while a copy stands in for them: a received group row's avatar, and a sent text's bubble
+/// fill, date and quote while its flight takes them apart.
+@MainActor @Observable
+final class RowEntrance {
+    var avatarHidden = false
+    var fillHidden = false
+    var metaHidden = false
+    var quoteTextHidden = false
+    var quoteBackgroundHidden = false
+    /// Album tiles (by message id) whose sent picture is still flying in.
+    var hiddenAlbumTiles: Set<Int> = []
+}
+
 final class HistoryMessageCell: UICollectionViewCell {
     var item: HistoryItem?
+    let entrance = RowEntrance()
+    private var avatarCopy: UIView?
+    private var entranceEnd: Task<Void, Never>?
     private var highlight: UIView?
     private weak var marker: HistoryBubbleMarker.Marker?
 
@@ -19,6 +35,144 @@ final class HistoryMessageCell: UICollectionViewCell {
             $0.convert($0.bounds, to: contentView).contains(point)
         }
         return album.first { $0.id == tile?.messageId }
+    }
+
+    /// Each album tile's frame in content view coordinates, by message id.
+    func albumTileFrames() -> [Int: CGRect] {
+        (markers(in: contentView) as [AlbumTileMarker.Marker]).reduce(into: [:]) {
+            $0[$1.messageId] = $1.convert($1.bounds, to: contentView)
+        }
+    }
+
+    func setHiddenAlbumTiles(_ ids: Set<Int>) {
+        guard entrance.hiddenAlbumTiles != ids else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { entrance.hiddenAlbumTiles = ids }
+        contentView.layoutIfNeeded()
+    }
+
+    /// The row rises into place while its avatar stays at the group's bottom, as a still copy in `container`;
+    /// a new sender's avatar fades in and grows there.
+    func pinAvatar(in container: UIView, newAvatar: Bool) {
+        endEntrance()
+        guard let marker: HistoryAvatarMarker.Marker = findMarker(in: contentView) else { return }
+        let frame = marker.convert(marker.bounds, to: contentView)
+        guard !frame.isEmpty,
+            let copy = contentView.resizableSnapshotView(
+                from: frame, afterScreenUpdates: true, withCapInsets: .zero)
+        else { return }
+        copy.frame = contentView.convert(frame, to: container)
+        copy.isUserInteractionEnabled = false
+        container.addSubview(copy)
+        avatarCopy = copy
+        setAvatarHidden(true)
+        if newAvatar {
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            let grow = CABasicAnimation(keyPath: "transform.scale")
+            grow.fromValue = DiguesHistoryMotion.avatarEntranceScale
+            for animation in [fade, grow] {
+                animation.toValue = 1
+                animation.duration = DiguesHistoryMotion.insertionFadeDuration
+                animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                copy.layer.add(animation, forKey: animation.keyPath)
+            }
+        }
+        entranceEnd = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(DiguesHistoryMotion.insertionDuration)) } catch { return }
+            self?.endEntrance()
+        }
+    }
+
+    /// One piece of a sent bubble, drawn `copies` times (one per flying copy), with its frame in window coordinates.
+    struct FlightPiece {
+        let views: [UIView]
+        let frame: CGRect
+    }
+
+    /// A sent bubble taken apart for its flight, in window coordinates, each piece without the bubble fill: what sits
+    /// above the text, the text and what follows it, the date, and a quote's background, author and snippet.
+    struct FlightParts {
+        let bubble: CGRect
+        let header: FlightPiece?
+        let body: FlightPiece
+        let text: CGRect
+        /// One line of the bubble's text, spacing included.
+        let lineHeight: CGFloat
+        let status: FlightPiece?
+        let quote: (background: FlightPiece, title: FlightPiece?, text: FlightPiece?, image: FlightPiece?)?
+    }
+
+    func flightParts(in window: UIWindow, copies: Int) -> FlightParts? {
+        guard let bubble = bubbleFrame, let marker: HistoryTextMarker.Marker = findMarker(in: contentView) else { return nil }
+        let text = marker.convert(marker.bounds, to: contentView)
+        let font = marker.measure.flatMap { $0.length > 0 ? $0.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil }
+        let lineHeight = (font?.lineHeight ?? text.height) + marker.lineSpacing
+        let quoteParts = (markers(in: contentView) as [SendSourceMarker.Marker]).reduce(into: [SendSourceMarker.Kind: CGRect]()) {
+            $0[$1.kind] = $1.convert($1.bounds, to: contentView)
+        }
+        // The first picture draws the state just set; the others repeat it from the same frame.
+        func snapshot(_ rect: CGRect?) -> FlightPiece? {
+            guard let rect, rect.width > 0, rect.height > 0 else { return nil }
+            let views = (0..<copies).compactMap { index in
+                contentView.resizableSnapshotView(from: rect, afterScreenUpdates: index == 0, withCapInsets: .zero)
+            }
+            return views.count == copies ? FlightPiece(views: views, frame: contentView.convert(rect, to: window)) : nil
+        }
+        hide(fill: true)
+        let statusMarker: HistoryStatusMarker.Marker? = findMarker(in: contentView)
+        let status = snapshot(statusMarker.map { $0.convert($0.bounds, to: contentView) })
+        hide(fill: true, meta: true, quoteText: true, quoteBackground: true)
+        let header = snapshot(CGRect(x: bubble.minX, y: bubble.minY, width: bubble.width, height: text.minY - bubble.minY))
+        let body = snapshot(CGRect(x: bubble.minX, y: text.minY, width: bubble.width, height: bubble.maxY - text.minY))
+        var quote: (background: FlightPiece, title: FlightPiece?, text: FlightPiece?, image: FlightPiece?)?
+        if let backgroundRect = quoteParts[.quoteBackground] {
+            hide(fill: true, meta: true, quoteText: true)
+            let background = snapshot(backgroundRect)
+            hide(fill: true, meta: true, quoteBackground: true)
+            if let background {
+                quote = (
+                    background, snapshot(quoteParts[.quoteTitle]), snapshot(quoteParts[.quoteText]),
+                    snapshot(quoteParts[.quoteImage])
+                )
+            }
+        }
+        hide()
+        guard let body else { return nil }
+        return FlightParts(
+            bubble: contentView.convert(bubble, to: window), header: header, body: body,
+            text: contentView.convert(text, to: window), lineHeight: lineHeight, status: status, quote: quote)
+    }
+
+    private func hide(fill: Bool = false, meta: Bool = false, quoteText: Bool = false, quoteBackground: Bool = false) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) {
+            entrance.fillHidden = fill
+            entrance.metaHidden = meta
+            entrance.quoteTextHidden = quoteText
+            entrance.quoteBackgroundHidden = quoteBackground
+        }
+        contentView.layoutIfNeeded()
+    }
+
+    /// Puts the avatar back in the row; safe to call when no entrance runs.
+    func endEntrance() {
+        entranceEnd?.cancel()
+        entranceEnd = nil
+        guard let copy = avatarCopy else { return }
+        avatarCopy = nil
+        setAvatarHidden(false)
+        copy.removeFromSuperview()
+    }
+
+    private func setAvatarHidden(_ hidden: Bool) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { entrance.avatarHidden = hidden }
+        // Draw it now, in the same frame as the copy appearing or leaving.
+        contentView.layoutIfNeeded()
     }
 
     var bubbleFrame: CGRect? {
@@ -104,6 +258,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         super.prepareForReuse()
         marker = nil
         item = nil
+        endEntrance()
         highlight?.removeFromSuperview()
         setExtracted(nil)
         layer.mask = nil

@@ -7,6 +7,7 @@ struct ReplyQuoteView: View {
     let isOutgoing: Bool
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
+    @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     var body: some View {
         HStack(spacing: 6) {
@@ -22,23 +23,32 @@ struct ReplyQuoteView: View {
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(SendSourceMarker(kind: .quoteImage))
+                    .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
                     .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 0) {
                 if let author {
                     Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(accent)
+                        .background(SendSourceMarker(kind: .quoteTitle))
                 }
                 Text(snippet)
                     .font(DiguesTypography.replySnippet)
                     .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+                    .background(SendSourceMarker(kind: .quoteText))
             }
             .lineLimit(1)
+            .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.leading, 9)
         .padding(.trailing, 8)
         .padding(.vertical, 3)
-        .background(InlineBlockBackground(color: accent))
+        .background {
+            InlineBlockBackground(color: accent)
+                .opacity(entrance?.quoteBackgroundHidden == true ? 0 : 1)
+                .background(SendSourceMarker(kind: .quoteBackground))
+        }
         .contentShape(Rectangle())
         .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
         .accessibilityElement(children: .combine)

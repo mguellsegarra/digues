@@ -170,6 +170,12 @@ struct HistoryScrollTests {
             jumpTarget: .constant(nil))
         shortList.layoutIfNeeded()
         #expect(abs(shortList.contentOffset.y + shortList.contentInset.top) <= 1)
+        // The next message rises in like in any chat read to the end.
+        short.apply(
+            HistoryItem.build(messages, isGroup: false, unreadBoundary: 3), unreadBoundary: 3, jumpTarget: .constant(nil))
+        let arrived = try #require(
+            shortList.visibleCells.compactMap { $0 as? HistoryMessageCell }.first { $0.message?.id == 31 })
+        #expect(arrived.layer.animationKeys()?.contains { $0.hasPrefix("insertion.") } == true)
     }
 
     @Test func incomingMessageWhileScrolledUpKeepsPosition() async throws {

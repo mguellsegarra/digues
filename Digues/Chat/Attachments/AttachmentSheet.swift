@@ -735,6 +735,7 @@ struct AttachmentSheet: View {
             send(keepingUnsent: true) {
                 var items: [OutgoingAttachment] = []
                 for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
+                MediaFlight.prepare(zip(assets.map(\.localIdentifier), items).map { ($0, $1) })
                 return items
             }
         } else {
@@ -786,9 +787,14 @@ struct AttachmentSheet: View {
                 let rest = await onSend(items, text.isEmpty ? nil : text)
                 await AttachmentExport.discard(items.filter { item in !rest.contains { $0.id == item.id } })
                 if rest.isEmpty {
-                    dismiss()
+                    // Pictures already flew out of a hidden picker: it closes without sliding down.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = MediaFlight.sheetHidden
+                    withTransaction(transaction) { dismiss() }
                     return
                 }
+                // What stays unsent keeps its thumbnail's picture from flying out with a later row.
+                MediaFlight.reset()
                 if keepingUnsent { unsent = rest } else { retryItems = rest }
             } catch {
                 // Every item stays unsent; the error below offers a retry.

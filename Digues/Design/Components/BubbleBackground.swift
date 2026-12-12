@@ -7,6 +7,7 @@ public struct BubbleBackground: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.bubbleCornerRadius) private var cornerRadius
+    @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     private let direction: BubbleDirection
     private let position: BubbleMergePosition
@@ -47,6 +48,7 @@ public struct BubbleBackground: View {
                 )
             }
         }
+        .opacity(entrance?.fillHidden == true ? 0 : 1)
     }
 
     @ViewBuilder

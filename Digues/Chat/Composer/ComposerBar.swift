@@ -152,6 +152,7 @@ struct ComposerBar: View {
             VStack(spacing: 0) {
                 if let mode {
                     ComposerAccessory(mode: mode) { self.mode = nil }
+                        .background(SendSourceMarker(kind: .reply))
                         .disabled(recording.phase == .sending)
                         // The card grows and shrinks while the keyboard moves the bar on its own curve, so the panel
                         // shows only once the card has room for it and leaves before it shrinks; otherwise its text
@@ -171,8 +172,11 @@ struct ComposerBar: View {
                         // Keep the text view's keyboard and the microphone at their touch-down height.
                         HStack(alignment: .bottom, spacing: 0) {
                             field
-                            if showDictationButton { dictationToggle }
-                            emojiToggle
+                            Group {
+                                if showDictationButton { dictationToggle }
+                                emojiToggle
+                            }
+                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
                         .padding(.leading, dictationActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
@@ -193,8 +197,10 @@ struct ComposerBar: View {
                         clearButton.transition(.opacity)
                     } else if showSend {
                         sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
+                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                     }
                 }
+                .background(SendSourceMarker(kind: .field))
             }
             .diguesGlassCard(cornerRadius: 20)
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
@@ -505,7 +511,10 @@ struct ComposerBar: View {
         let preview = sendsLinkPreviews && !isEdit && !hidesLinkPreview && linkPreviewURL == typedURL ? linkPreview : nil
         sendingText = true
         // The store shows a pending row before core answers; the field clears in the frame that row lands.
-        if !isEdit { clearOnArrival = draft }
+        if !isEdit {
+            clearOnArrival = draft
+            SendFlight.prepare()
+        }
         Task {
             let success = await onSendText(message, context, hidesLinkPreview, preview?.imageFile == nil ? nil : preview)
             sendingText = false
@@ -519,6 +528,7 @@ struct ComposerBar: View {
             } else {
                 // Nothing was sent: give the text and the reply back unless the user already typed something new.
                 clearOnArrival = nil
+                SendFlight.reset()
                 if text.isEmpty {
                     withTransaction(Transaction(animation: nil)) { text = draft }
                     if mode == nil { mode = context }
