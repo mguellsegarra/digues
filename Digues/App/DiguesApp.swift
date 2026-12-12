@@ -33,7 +33,6 @@ struct DiguesApp: App {
                     PrivacyCover.update(active: phase == .active)
                 }
         }
-        .backgroundTask(.appRefresh(AppModel.refreshTaskId)) { await model.backgroundRefresh() }
     }
 
     /// The first message would otherwise initialize the link and phone number detector during layout.

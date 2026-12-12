@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Web Push token for the core: notifications.delta.chat posts to our bridge, which forwards the push to APNs.
-/// The APNs token travels sealed in the bridge URL; the bridge only keeps it while the device registers for heartbeats.
+/// The APNs token travels sealed in the bridge URL; the bridge forwards each alert without storing it.
 enum PushToken {
     static let bridgeURL = "https://push.digues.me/"
     // Public half of BRIDGE_PRIVATE_JWK ("Digues push bridge key" in 1Password).
@@ -55,21 +55,26 @@ enum PushToken {
         environmentPrefix + apnsToken.map { String(format: "%02x", $0) }.joined()
     }
 
-    enum Heartbeats: String {
-        case register, unregister
+    /// Use the previous installation's token even if notification permission has since been denied.
+    @MainActor static func unsubscribeLegacyHeartbeats(
+        defaults: UserDefaults = .standard, send: @Sendable (String) async -> Bool = unregister
+    ) async {
+        let key = "heartbeatsRegistered"
+        guard defaults.bool(forKey: key),
+            let source = defaults.string(forKey: "pushTokenSource")?.split(separator: "|").first,
+            let body = try? sealed(String(source), bridgeKey: bridgePublicKey, info: registerInfo),
+            await send(body)
+        else { return }
+        defaults.removeObject(forKey: key)
     }
 
-    /// Starts or stops the bridge's heartbeats to this device. The bridge sees the device's IP; it forgets a device
-    /// that hasn't registered for 30 days.
-    @concurrent static func heartbeats(_ action: Heartbeats, apnsToken: Data) async {
-        guard let url = URL(string: bridgeURL + action.rawValue),
-            let body = try? sealed(plaintext(apnsToken), bridgeKey: bridgePublicKey, info: registerInfo)
-        else { return }
+    @concurrent private static func unregister(_ body: String) async -> Bool {
+        guard let url = URL(string: bridgeURL + "unregister") else { return false }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.httpBody = Data(body.utf8)
-        // Without it the device only misses heartbeats, or gets some it ignores; the next launch tries again.
-        _ = try? await URLSession.shared.data(for: request)
+        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        return response?.statusCode == 204
     }
 
     static func base64URL(_ data: Data) -> String {

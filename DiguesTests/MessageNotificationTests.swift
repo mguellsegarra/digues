@@ -11,6 +11,17 @@ import UserNotifications
 struct MessageNotificationTests {
     private let info = MessageNotificationInfo(chatName: "Team", summaryPrefix: "Anna", summaryText: "**hi**")
 
+    @MainActor @Test(arguments: ["IncomingMsg", "IncomingWebxdcNotify"])
+    func withoutPermissionNoLocalBannerIsQueued(_ kind: String) throws {
+        let model = AppModel()
+        let json = #"{"contextId":1,"event":{"kind":"\#(kind)","chatId":10,"msgId":99,"text":"Hello"}}"#
+        let event = try JSONDecoder().decode(CoreEvent.self, from: Data(json.utf8))
+        model.notificationsAuthorized = false
+        model.notifyIfInactive(event)
+        #expect(model.pendingNotifications.isEmpty)
+        #expect(model.notificationQueue == nil)
+    }
+
     @Test func aPreviewNamesTheChatSenderAndProfile() {
         let content = MessageNotification.content(info, accountId: 2, chatId: 10, msgId: 99, profile: "Work", preview: true)
         #expect(content.title == "Team")

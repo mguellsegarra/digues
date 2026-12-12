@@ -24,7 +24,7 @@ enum PowerFeature: String, CaseIterable {
     private var switchedOff: Set<PowerFeature>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var batteryObserver: NSObjectProtocol?
-    /// The iPhone stops or starts its push heartbeats.
+    /// The Mac keeps its connection open in the background when enabled.
     @ObservationIgnored var onBackgroundUpdatesChange: (() -> Void)?
 
     init(defaults: UserDefaults) {
@@ -44,10 +44,7 @@ enum PowerFeature: String, CaseIterable {
         }
     }
 
-    // Background fetch delivers message notifications. Space checks out on low battery unless the user turns them off.
     func allows(_ feature: PowerFeature) -> Bool { self[isOn: feature] && (feature == .backgroundUpdates || !isActive) }
-
-    var refreshInterval: TimeInterval { isActive ? 60 * 60 : 15 * 60 }
 
     /// iOS reports -1 while the level is unknown.
     nonisolated static func isActive(threshold: Int, batteryLevel: Float) -> Bool {

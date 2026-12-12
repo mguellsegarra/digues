@@ -5,6 +5,22 @@ import Testing
 @testable import Digues
 
 struct PushTokenTests {
+    @MainActor @Test func legacyHeartbeatsRetryUntilUnsubscribed() async throws {
+        let suite = "PushTokenTests-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "heartbeatsRegistered")
+        _ = try PushToken.webPush(apnsToken: Data(repeating: 3, count: 32), defaults: defaults)
+        await PushToken.unsubscribeLegacyHeartbeats(defaults: defaults) { _ in false }
+        #expect(defaults.bool(forKey: "heartbeatsRegistered"))
+        await PushToken.unsubscribeLegacyHeartbeats(defaults: defaults) { !$0.isEmpty }
+        #expect(!defaults.bool(forKey: "heartbeatsRegistered"))
+        await PushToken.unsubscribeLegacyHeartbeats(defaults: defaults) { _ in
+            Issue.record("Already unsubscribed")
+            return false
+        }
+    }
+
     /// Mirrors the bridge's decryption (push-bridge/src/index.js).
     private func open(_ sealed: String, with bridge: P256.KeyAgreement.PrivateKey, info: String) throws -> String {
         let raw = PushToken.base64URLDecoded(sealed)

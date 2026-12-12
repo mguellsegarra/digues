@@ -27,7 +27,6 @@ struct PowerSavingTests {
         power.threshold = 100
         #expect(PowerFeature.allCases.filter { $0 != .backgroundUpdates }.allSatisfy { !power.allows($0) })
         #expect(power.allows(.backgroundUpdates))
-        #expect(power.refreshInterval == 3600)
         #expect(power[isOn: .preloadMedia])
 
         power[isOn: .backgroundUpdates] = false

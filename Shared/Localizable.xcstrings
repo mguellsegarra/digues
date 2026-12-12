@@ -23684,100 +23684,6 @@
         }
       }
     },
-    "Check for new messages in the background" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprova si hi ha missatges nous en segon pla"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Im Hintergrund nach neuen Nachrichten suchen"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Busca mensajes nuevos en segundo plano"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Egiaztatu mezu berririk dagoen atzeko planoan"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vérifier l’arrivée de nouveaux messages en arrière-plan"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comproba se hai mensaxes novas en segundo plano"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controlla se ci sono nuovi messaggi in background"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックグラウンドで新着メッセージを確認します"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "백그라운드에서 새 메시지를 확인합니다"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Comprove se i a messatges naui en dusau plan"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Procurar novas mensagens em segundo plano"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Verifică dacă există mesaje noi în fundal"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Проверять наличие новых сообщений в фоне"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Перевіряти наявність нових повідомлень у фоні"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在后台检查新消息"
-          }
-        }
-      }
-    },
     "Check for updates automatically" : {
       "localizations" : {
         "ca" : {
@@ -112007,96 +111913,96 @@
         }
       }
     },
-    "The features below are always off, and Background Updates check less often" : {
+    "The features below are always off" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les funcions de sota estan sempre desactivades i les actualitzacions en segon pla comproven menys sovint"
+            "value" : "Les funcions de sota estan sempre desactivades"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Die Funktionen unten sind immer aus, und Hintergrundaktualisierungen prüfen seltener"
+            "value" : "Die Funktionen unten sind immer aus"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Las funciones de abajo están siempre desactivadas y Actualizaciones en segundo plano comprueba con menos frecuencia"
+            "value" : "Las funciones de abajo están siempre desactivadas"
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beheko funtzioak beti daude desaktibatuta, eta atzeko planoko eguneratzeek gutxiagotan egiaztatzen dute"
+            "value" : "Beheko funtzioak beti daude desaktibatuta"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Les fonctions ci-dessous sont toujours désactivées, et l’actualisation en arrière-plan vérifie moins souvent"
+            "value" : "Les fonctions ci-dessous sont toujours désactivées"
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As funcións de abaixo están sempre desactivadas e Actualizacións en segundo plano comproba con menos frecuencia"
+            "value" : "As funcións de abaixo están sempre desactivadas"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Le funzioni qui sotto sono sempre disattivate e gli aggiornamenti in background controllano meno spesso"
+            "value" : "Le funzioni qui sotto sono sempre disattivate"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以下の機能は常にオフになり、バックグラウンド更新の確認頻度が下がります"
+            "value" : "以下の機能は常にオフです"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "아래 기능은 항상 꺼져 있으며, 백그라운드 업데이트 확인 빈도가 줄어듭니다"
+            "value" : "아래 기능은 항상 꺼져 있습니다"
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Es foncions de dejós son tostemp desactivades e Actualizacions en dusau plan comprove mens soent"
+            "value" : "Es foncions de dejós son tostemp desactivades"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "As funções abaixo estão sempre desativadas e as Atualizações em segundo plano verificam com menos frequência"
+            "value" : "As funções abaixo estão sempre desativadas"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Funcțiile de mai jos sunt mereu dezactivate, iar Actualizările în fundal verifică mai rar"
+            "value" : "Funcțiile de mai jos sunt mereu dezactivate"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Функции ниже всегда отключены, а фоновое обновление проверяет реже"
+            "value" : "Функции ниже всегда отключены"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Функції нижче завжди вимкнено, а фонові оновлення перевіряють рідше"
+            "value" : "Функції нижче завжди вимкнено"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "以下功能始终关闭，且后台更新的检查频率会降低"
+            "value" : "以下功能始终关闭"
           }
         }
       }
@@ -118693,96 +118599,96 @@
         }
       }
     },
-    "Turns off the features below when your battery is under %lld%%, and Background Updates check less often" : {
+    "Turns off the features below when your battery is under %lld%%" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactiva les funcions de sota quan la bateria queda per sota del %lld %%, i les actualitzacions en segon pla comproven menys sovint"
+            "value" : "Desactiva les funcions de sota quan la bateria queda per sota del %lld %%"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schaltet die Funktionen unten aus, wenn deine Batterie unter %lld %% liegt, und Hintergrundaktualisierungen prüfen seltener"
+            "value" : "Schaltet die Funktionen unten aus, wenn deine Batterie unter %lld %% liegt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactiva las funciones de abajo cuando tu batería está por debajo del %lld%%, y Actualizaciones en segundo plano comprueba con menos frecuencia"
+            "value" : "Desactiva las funciones de abajo cuando tu batería está por debajo del %lld%%"
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beheko funtzioak desaktibatzen ditu bateria %lld%% azpitik dagoenean, eta atzeko planoko eguneratzeek gutxiagotan egiaztatzen dute"
+            "value" : "Beheko funtzioak desaktibatzen ditu bateria %lld%% azpitik dagoenean"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactive les fonctions ci-dessous quand ta batterie passe sous %lld %%, et l’actualisation en arrière-plan vérifie moins souvent"
+            "value" : "Désactive les fonctions ci-dessous quand ta batterie passe sous %lld %%"
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactiva as funcións de abaixo cando a batería baixa do %lld%%, e Actualizacións en segundo plano comproba con menos frecuencia"
+            "value" : "Desactiva as funcións de abaixo cando a batería baixa do %lld%%"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Disattiva le funzioni qui sotto quando la batteria è sotto il %lld%% e gli aggiornamenti in background controllano meno spesso"
+            "value" : "Disattiva le funzioni qui sotto quando la batteria è sotto il %lld%%"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "バッテリー残量が%lld%%を下回ると以下の機能をオフにし、バックグラウンド更新の確認頻度を下げます"
+            "value" : "バッテリー残量が%lld%%を下回ると以下の機能をオフにします"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "배터리 잔량이 %lld%% 미만이면 아래 기능을 끄고 백그라운드 업데이트 확인 빈도를 줄입니다"
+            "value" : "배터리 잔량이 %lld%% 미만이면 아래 기능을 끕니다"
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desactive es foncions de dejós quan era bateria ei per dejós deth %lld%%, e Actualizacions en dusau plan comprove mens soent"
+            "value" : "Desactive es foncions de dejós quan era bateria ei per dejós deth %lld%%"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Desativa as funções abaixo quando a bateria estiver abaixo de %lld%% e as Atualizações em segundo plano verificam com menos frequência"
+            "value" : "Desativa as funções abaixo quando a bateria estiver abaixo de %lld%%"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezactivează funcțiile de mai jos când bateria scade sub %lld%%, iar Actualizările în fundal verifică mai rar"
+            "value" : "Dezactivează funcțiile de mai jos când bateria scade sub %lld%%"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Отключает функции ниже, когда заряд ниже %lld %%, а фоновое обновление проверяет реже"
+            "value" : "Отключает функции ниже, когда заряд ниже %lld %%"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Вимикає функції нижче, коли заряд нижчий за %lld %%, а фонові оновлення перевіряють рідше"
+            "value" : "Вимикає функції нижче, коли заряд нижчий за %lld %%"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "电量低于 %lld%% 时关闭以下功能，且后台更新的检查频率会降低"
+            "value" : "电量低于 %lld%% 时关闭以下功能"
           }
         }
       }

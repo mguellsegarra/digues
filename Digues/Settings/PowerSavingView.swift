@@ -57,9 +57,6 @@ struct PowerSavingView: View {
                     icon: "sparkles", color: .cyan)
                 row(
                     .preloadMedia, "Preload Media", detail: "Link previews and nearby videos", icon: "photo.fill", color: .blue)
-                row(
-                    .backgroundUpdates, "Background Updates", detail: "Check for new messages in the background",
-                    icon: "clock.fill", color: .purple)
             } header: {
                 Text("Battery-Heavy Features")
             }
@@ -113,20 +110,19 @@ struct PowerSavingView: View {
     private var thresholdExplanation: Text {
         switch power.threshold {
         case ...0: Text("Power saving never turns on by itself")
-        case 100...: Text("The features below are always off, and Background Updates check less often")
+        case 100...: Text("The features below are always off")
         default: belowExplanation(power.threshold)
         }
     }
 
-    // Background Updates stay on while saving power; they only check less often (`PowerSaving.refreshInterval`).
     private func belowExplanation(_ percent: Int) -> Text {
-        Text("Turns off the features below when your battery is under \(percent)%, and Background Updates check less often")
+        Text("Turns off the features below when your battery is under \(percent)%")
     }
 
     private func row(
         _ feature: PowerFeature, _ title: LocalizedStringKey, detail: LocalizedStringKey, icon: String, color: SettingsIconColor
     ) -> some View {
-        let paused = power.isActive && feature != .backgroundUpdates
+        let paused = power.isActive
         return Toggle(isOn: paused ? .constant(false) : $power[isOn: feature]) {
             Label {
                 SettingsRowText(title, detail: detail)

@@ -16,18 +16,18 @@ final class AppModel {
         didSet {
             if case .ready(let accountId) = phase { screens.select(accountId: accountId) }
             TrackingFilterStore.shared.accountChanged(model: self)
-            onBackgroundStateChange?()
         }
     }
-    /// The iPhone registers or unregisters its push token when the phase, sync pause or background updates change.
-    @ObservationIgnored var onBackgroundStateChange: (() -> Void)?
+    #if os(iOS)
+        @ObservationIgnored var notificationsAuthorized = false
+    #endif
     private var activeAccountId: Int? { if case .ready(let id) = phase { id } else { nil } }
     private(set) var session: CoreSession?
-    /// nil until a scene reports it; a background refresh launch may never have one.
+    /// nil until a scene reports it.
     private(set) var scenePhase: ScenePhase?
     /// Whether core's network was last started; the share extension leaves its sending to it (ShareHandoff).
     private(set) var isIORunning = false
-    /// Shared by the UI launch and a background refresh launch, so core opens once.
+    /// Concurrent callers share the same core startup.
     private var startTask: Task<Void, Never>?
     private let ioReconciler = Coalescer()
     /// Profiles whose proxy changed, reconnected by the next network start.
@@ -53,7 +53,6 @@ final class AppModel {
     let screens = ProfileScreens()
     /// Messages waiting for their notification, posted one at a time by `notificationQueue`.
     @ObservationIgnored var pendingNotifications: [NotificationJob] = []
-    /// A background refresh waits for it before iOS suspends the app.
     @ObservationIgnored var notificationQueue: Task<Void, Never>?
     /// The Add Profile sheet of the iPhone, shown over whatever is open.
     var addProfile: AddProfileRequest?
@@ -132,7 +131,6 @@ final class AppModel {
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             SyncPause.shared.onChange = { [weak self] in
                 self?.reconcileIO()
-                self?.onBackgroundStateChange?()
             }
             LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
             await LocationSharing.shared.attach(session.client)
@@ -582,7 +580,6 @@ final class AppModel {
             Task { await start() }
         }
         #if os(iOS)
-            if scenePhase == .background, case .ready = phase { scheduleRefresh() }
             if scenePhase != .inactive { Task { await MessageNotification.removeQuiet() } }
         #endif
         reconcileIO()
@@ -602,7 +599,7 @@ final class AppModel {
         #endif
     }
 
-    /// Whether core's network should run; nil leaves it alone until a scene is known (a refresh uses background_fetch).
+    /// Whether core's network should run; nil leaves it alone until a scene is known.
     /// A call needs it in the background too, to hear that the peer hung up; a pause waits for the call to end.
     nonisolated static func runsIO(
         in scenePhase: ScenePhase?, inCall: Bool = false, sharingLocation: Bool = false, paused: Bool = false

@@ -24,9 +24,14 @@ extension AppModel {
                 UNNotificationCategory(identifier: Self.replyCategoryId, actions: [reply], intentIdentifiers: []),
                 CallManager.category,
             ])
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        #else
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
+                [weak self] granted, error in
+                guard error == nil else { return }
+                Task { @MainActor in self?.notificationPermissionChanged(granted) }
+            }
         #endif
-        // Asks once; later calls return the stored answer.
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
     nonisolated static let replyCategoryId = "chat-reply"
@@ -34,6 +39,13 @@ extension AppModel {
 
     /// Last notification that played a sound; a fetch can bring dozens of messages at once.
     private static var lastSoundAt: ContinuousClock.Instant?
+
+    private var canPostMessages: Bool {
+        #if os(iOS)
+            guard notificationsAuthorized else { return false }
+        #endif
+        return Self.supportsUserNotifications && NotificationPreferences.isEnabled() && scenePhase != .active
+    }
 
     /// The open app already shows new messages, so only post while it is not active.
     func notifyIfInactive(_ event: CoreEvent) {
@@ -50,12 +62,12 @@ extension AppModel {
             // After the posts before it, so a banner still being built when its message went is withdrawn too.
             enqueue(.withdrawDeleted(accountId: event.contextId))
         case .incomingMsg:
-            guard Self.supportsUserNotifications, NotificationPreferences.isEnabled(), scenePhase != .active,
+            guard canPostMessages,
                 let chatId = event.chatId, let msgId = event.msgId
             else { return }
             enqueue(.post(accountId: event.contextId, chatId: chatId, msgId: msgId))
         case .incomingWebxdcNotify:
-            guard Self.supportsUserNotifications, NotificationPreferences.isEnabled(), scenePhase != .active,
+            guard canPostMessages,
                 let chatId = event.chatId, let msgId = event.msgId, let text = event.text, !text.isEmpty
             else { return }
             enqueue(.postWebxdc(accountId: event.contextId, chatId: chatId, msgId: msgId, text: text, href: event.href))
