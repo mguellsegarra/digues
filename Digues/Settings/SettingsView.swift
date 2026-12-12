@@ -303,6 +303,7 @@ struct SettingsView: View {
         switch AppCatalogue.shared.source {
         case .digues: "Digues"
         case .official: String(localized: "Official")
+        case .store: "xdc store"
         case .custom: String(localized: "Custom")
         }
     }

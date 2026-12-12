@@ -119163,100 +119163,6 @@
         }
       }
     },
-    "Unblock %@?" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vols desbloquejar %@?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Blockierung von %@ aufheben?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Desbloquear a %@?"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desblokeatu %@?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Débloquer %@ ?"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desbloquear a %@?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sbloccare %@?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@のブロックを解除しますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ 님을 차단 해제할까요?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòs desblocar %@?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desbloquear %@?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Deblochezi %@?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Разблокировать %@?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розблокувати %@?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "取消阻止 %@？"
-          }
-        }
-      }
-    },
     "Unblock User" : {
       "localizations" : {
         "ca" : {
@@ -131576,6 +131482,12 @@
             "value" : "Llegeix missatges al servidor"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichten auf dem Server vorlesen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -131588,22 +131500,16 @@
             "value" : "Irakurri mezuak zerbitzarian"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ler mensaxes no servidor"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lieger messatges en servidor"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lire les messages sur le serveur"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ler mensaxes no servidor"
           }
         },
         "it" : {
@@ -131612,10 +131518,22 @@
             "value" : "Leggi i messaggi sul server"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Citește mesajele pe server"
+            "value" : "サーバーでメッセージを読み上げる"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버에서 메시지 읽어주기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lieger messatges en servidor"
           }
         },
         "pt" : {
@@ -131624,28 +131542,10 @@
             "value" : "Ler mensagens no servidor"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nachrichten auf dem Server vorlesen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在服务器上朗读消息"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバーでメッセージを読み上げる"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Озвучувати повідомлення на сервері"
+            "value" : "Citește mesajele pe server"
           }
         },
         "ru" : {
@@ -131654,10 +131554,16 @@
             "value" : "Озвучивать сообщения на сервере"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "서버에서 메시지 읽어주기"
+            "value" : "Озвучувати повідомлення на сервері"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在服务器上朗读消息"
           }
         }
       }
@@ -131668,6 +131574,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El servidor de veu ha retornat HTTP %lld."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Sprachserver hat HTTP %lld zurückgegeben."
           }
         },
         "es" : {
@@ -131682,22 +131594,16 @@
             "value" : "Ahots-zerbitzariak HTTP %lld itzuli du."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O servidor de voz devolveu HTTP %lld."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eth servidor de votz a retornat HTTP %lld."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le serveur vocal a renvoyé HTTP %lld."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor de voz devolveu HTTP %lld."
           }
         },
         "it" : {
@@ -131706,10 +131612,22 @@
             "value" : "Il server vocale ha restituito HTTP %lld."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serverul vocal a returnat HTTP %lld."
+            "value" : "音声サーバーが HTTP %lld を返しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 서버가 HTTP %lld 응답을 반환했습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth servidor de votz a retornat HTTP %lld."
           }
         },
         "pt" : {
@@ -131718,28 +131636,10 @@
             "value" : "O servidor de voz retornou HTTP %lld."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Sprachserver hat HTTP %lld zurückgegeben."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "语音服务器返回了 HTTP %lld。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "音声サーバーが HTTP %lld を返しました。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Голосовий сервер повернув HTTP %lld."
+            "value" : "Serverul vocal a returnat HTTP %lld."
           }
         },
         "ru" : {
@@ -131748,10 +131648,16 @@
             "value" : "Голосовой сервер вернул HTTP %lld."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "음성 서버가 HTTP %lld 응답을 반환했습니다."
+            "value" : "Голосовий сервер повернув HTTP %lld."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语音服务器返回了 HTTP %lld。"
           }
         }
       }
@@ -131762,6 +131668,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "El servidor no ha retornat cap àudio."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat kein Audio zurückgegeben."
           }
         },
         "es" : {
@@ -131776,22 +131688,16 @@
             "value" : "Zerbitzariak ez du audiorik itzuli."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O servidor non devolveu ningún audio."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eth servidor non a retornat cap d'àudio."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le serveur n'a renvoyé aucun audio."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O servidor non devolveu ningún audio."
           }
         },
         "it" : {
@@ -131800,10 +131706,22 @@
             "value" : "Il server non ha restituito alcun audio."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Serverul nu a returnat niciun fișier audio."
+            "value" : "サーバーから音声が返されませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "서버가 오디오를 반환하지 않았습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eth servidor non a retornat cap d'àudio."
           }
         },
         "pt" : {
@@ -131812,28 +131730,10 @@
             "value" : "O servidor não retornou nenhum áudio."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Server hat kein Audio zurückgegeben."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "服务器未返回任何音频。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サーバーから音声が返されませんでした。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Сервер не повернув аудіо."
+            "value" : "Serverul nu a returnat niciun fișier audio."
           }
         },
         "ru" : {
@@ -131842,10 +131742,16 @@
             "value" : "Сервер не вернул аудио."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "서버가 오디오를 반환하지 않았습니다."
+            "value" : "Сервер не повернув аудіо."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "服务器未返回任何音频。"
           }
         }
       }
@@ -131856,6 +131762,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fa servir el teu servidor per a Speak, amb detecció automàtica d'idioma."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verwendet deinen Server für Vorlesen mit automatischer Spracherkennung."
           }
         },
         "es" : {
@@ -131870,22 +131782,16 @@
             "value" : "Zure zerbitzaria erabiltzen du Speak-erako, hizkuntza automatikoki detektatuta."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Usa o teu servidor para Speak, con detección automática de idioma."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Emplegue eth tòn servidor entà Speak, damb deteccion automatica d'idioma."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utilise votre serveur pour Énoncer, avec détection automatique de la langue."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa o teu servidor para Speak, con detección automática de idioma."
           }
         },
         "it" : {
@@ -131894,10 +131800,22 @@
             "value" : "Usa il tuo server per Pronuncia, con rilevamento automatico della lingua."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Folosește serverul tău pentru Citire, cu detectare automată a limbii."
+            "value" : "自動言語検出付きでサーバーを使って読み上げます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "자동 언어 감지와 함께 서버를 사용해 메시지를 읽어줍니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emplegue eth tòn servidor entà Speak, damb deteccion automatica d'idioma."
           }
         },
         "pt" : {
@@ -131906,28 +131824,10 @@
             "value" : "Usa o seu servidor para Falar, com deteção automática de idioma."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verwendet deinen Server für Vorlesen mit automatischer Spracherkennung."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "使用你的服务器朗读消息，并自动检测语言。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "自動言語検出付きでサーバーを使って読み上げます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Використовує ваш сервер для озвучування з автоматичним визначенням мови."
+            "value" : "Folosește serverul tău pentru Citire, cu detectare automată a limbii."
           }
         },
         "ru" : {
@@ -131936,10 +131836,16 @@
             "value" : "Использует ваш сервер для озвучивания с автоопределением языка."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "자동 언어 감지와 함께 서버를 사용해 메시지를 읽어줍니다."
+            "value" : "Використовує ваш сервер для озвучування з автоматичним визначенням мови."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "使用你的服务器朗读消息，并自动检测语言。"
           }
         }
       }
@@ -135635,6 +135541,12 @@
             "value" : "Suprimeix %lld contactes"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Kontakte löschen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -135647,22 +135559,16 @@
             "value" : "Ezabatu %lld kontaktu"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar %lld contactos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suprimir %lld contactes"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer %lld contacts"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar %lld contactos"
           }
         },
         "it" : {
@@ -135671,10 +135577,22 @@
             "value" : "Elimina %lld contatti"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Șterge %lld contacte"
+            "value" : "%lld件の連絡先を削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연락처 %lld개 삭제"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir %lld contactes"
           }
         },
         "pt" : {
@@ -135683,28 +135601,10 @@
             "value" : "Eliminar %lld contactos"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Kontakte löschen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除 %lld 位联系人"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld件の連絡先を削除"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити %lld контакти"
+            "value" : "Șterge %lld contacte"
           }
         },
         "ru" : {
@@ -135713,10 +135613,16 @@
             "value" : "Удалить %lld контактов"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연락처 %lld개 삭제"
+            "value" : "Видалити %lld контакти"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %lld 位联系人"
           }
         }
       }
@@ -135727,6 +135633,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vols suprimir %lld contactes?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Kontakte löschen?"
           }
         },
         "es" : {
@@ -135741,22 +135653,16 @@
             "value" : "%lld kontaktu ezabatu?"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar %lld contactos?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suprimir %lld contactes ?"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer %lld contacts ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar %lld contactos?"
           }
         },
         "it" : {
@@ -135765,10 +135671,22 @@
             "value" : "Eliminare %lld contatti?"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ștergi %lld contacte?"
+            "value" : "%lld件の連絡先を削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연락처 %lld개를 삭제할까요?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir %lld contactes ?"
           }
         },
         "pt" : {
@@ -135777,28 +135695,10 @@
             "value" : "Eliminar %lld contactos?"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Kontakte löschen?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除 %lld 位联系人？"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld件の連絡先を削除しますか？"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити %lld контакти?"
+            "value" : "Ștergi %lld contacte?"
           }
         },
         "ru" : {
@@ -135807,10 +135707,16 @@
             "value" : "Удалить %lld контактов?"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "연락처 %lld개를 삭제할까요?"
+            "value" : "Видалити %lld контакти?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %lld 位联系人？"
           }
         }
       }
@@ -135821,6 +135727,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Suprimeix (%lld)"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Löschen (%lld)"
           }
         },
         "es" : {
@@ -135835,22 +135747,16 @@
             "value" : "Ezabatu (%lld)"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar (%lld)"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suprimir (%lld)"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer (%lld)"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar (%lld)"
           }
         },
         "it" : {
@@ -135859,10 +135765,22 @@
             "value" : "Elimina (%lld)"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Șterge (%lld)"
+            "value" : "削除 (%lld)"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "삭제 (%lld)"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir (%lld)"
           }
         },
         "pt" : {
@@ -135871,28 +135789,10 @@
             "value" : "Eliminar (%lld)"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Löschen (%lld)"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除 (%lld)"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "削除 (%lld)"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити (%lld)"
+            "value" : "Șterge (%lld)"
           }
         },
         "ru" : {
@@ -135901,10 +135801,16 @@
             "value" : "Удалить (%lld)"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "삭제 (%lld)"
+            "value" : "Видалити (%lld)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 (%lld)"
           }
         }
       }
@@ -135915,6 +135821,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Això treu aquests contactes de la llista. Els xats i els missatges existents es conserven."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dadurch werden diese Kontakte aus deiner Liste entfernt. Bestehende Chats und Nachrichten bleiben erhalten."
           }
         },
         "es" : {
@@ -135929,22 +135841,16 @@
             "value" : "Honek kontaktu hauek zure zerrendatik kentzen ditu. Lehendik dauden txatak eta mezuak gordetzen dira."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Isto elimina estes contactos da túa lista. Os chats e mensaxes existentes consérvanse."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquò lèva aquestes contactes de vòstra lista. Las discussions e los messatges existents son conservats."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cela retire ces contacts de votre liste. Les discussions et messages existants sont conservés."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto elimina estes contactos da túa lista. Os chats e mensaxes existentes consérvanse."
           }
         },
         "it" : {
@@ -135953,10 +135859,22 @@
             "value" : "Questo rimuove questi contatti dalla tua lista. Le chat e i messaggi esistenti vengono mantenuti."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Acest lucru elimină aceste contacte din listă. Conversațiile și mesajele existente sunt păstrate."
+            "value" : "連絡先リストから削除されます。既存のチャットとメッセージはそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "목록에서 이 연락처들이 제거됩니다. 기존 채팅과 메시지는 유지됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquò lèva aquestes contactes de vòstra lista. Las discussions e los messatges existents son conservats."
           }
         },
         "pt" : {
@@ -135965,28 +135883,10 @@
             "value" : "Isto remove estes contactos da sua lista. As conversas e mensagens existentes são mantidas."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dadurch werden diese Kontakte aus deiner Liste entfernt. Bestehende Chats und Nachrichten bleiben erhalten."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "这将从列表中移除这些联系人。现有聊天和消息将会保留。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "連絡先リストから削除されます。既存のチャットとメッセージはそのまま残ります。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Це видалить ці контакти зі списку. Наявні чати й повідомлення збережуться."
+            "value" : "Acest lucru elimină aceste contacte din listă. Conversațiile și mesajele existente sunt păstrate."
           }
         },
         "ru" : {
@@ -135995,10 +135895,204 @@
             "value" : "Эти контакты будут удалены из списка. Существующие чаты и сообщения сохранятся."
           }
         },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Це видалить ці контакти зі списку. Наявні чати й повідомлення збережуться."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这将从列表中移除这些联系人。现有聊天和消息将会保留。"
+          }
+        }
+      }
+    },
+    "Community catalog at experintellia.github.io" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catàleg comunitari a experintellia.github.io"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catálogo comunitario en experintellia.github.io"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Komunitatearen katalogoa experintellia.github.io helbidean"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catálogo comunitario en experintellia.github.io"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalòg comunitari sus experintellia.github.io"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogue communautaire sur experintellia.github.io"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalogo della community su experintellia.github.io"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catalog comunitar la experintellia.github.io"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Catálogo comunitário em experintellia.github.io"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Community-Katalog auf experintellia.github.io"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "experintellia.github.io 上的社区目录"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "experintellia.github.io のコミュニティカタログ"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог спільноти на experintellia.github.io"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Каталог сообщества на experintellia.github.io"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "목록에서 이 연락처들이 제거됩니다. 기존 채팅과 메시지는 유지됩니다."
+            "value" : "experintellia.github.io의 커뮤니티 카탈로그"
+          }
+        }
+      }
+    },
+    "xdc store" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "xdc store"
           }
         }
       }
