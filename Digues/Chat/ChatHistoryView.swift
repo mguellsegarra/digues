@@ -41,6 +41,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
     static func dismantleUIViewController(_ controller: ChatHistoryViewController, coordinator: Void) {
+        controller.cancelNewestScroll()
         controller.removeMessageMenu()
     }
 
@@ -88,7 +89,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var measuredGeometry: RowGeometry?
     private var sizingView: (UIView & UIContentView)?
     private var readingAnchor: (id: String, displacement: CGFloat)?
-    private var scrollingToNewest = false
+    private var newestScroll: (link: CADisplayLink, start: CFTimeInterval, distance: CGFloat)?
+    private var scrollingToNewest: Bool { newestScroll != nil }
     private var hasNewer = false
     private var searchQuery: String?
     private var matchedIds: Set<Int> = []
@@ -243,6 +245,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         view.isUserInteractionEnabled = !hidden
         // Keep the scroll anchor in the collection while the results list owns the screen.
         if hidden {
+            cancelNewestScroll()
             if collectionView.superview != nil { collectionView.removeFromSuperview() }
         } else if collectionView.superview == nil {
             collectionView.frame = view.bounds
@@ -315,7 +318,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // sees; shift the offset with it. Visible rows grow upwards with the list's own animation.
         let pinned = isAtNewest
         var shift: CGFloat = 0
-        if !pinned, let index = dataSource.indexPath(for: id),
+        if !pinned, !scrollingToNewest, let index = dataSource.indexPath(for: id),
             let frame = collectionView.layoutAttributesForItem(at: index)?.frame,
             frame.maxY <= collectionView.contentOffset.y + collectionView.contentInset.top
         {
@@ -470,9 +473,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else if pinned {
             scrollToNewest()
             if !before.isEmpty { glideWithFlight(from: before) }
-        } else if scrollingToNewest, !collectionView.isTracking {
-            scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled)
-        } else if shift != 0, !collectionView.isTracking {
+        } else if shift != 0, !scrollingToNewest, !collectionView.isTracking {
             collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
         }
     }
@@ -568,8 +569,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 scrollToNewest()
             } else {
                 restoreAnchor()
-                if !hasNewer, requestedNewest || (scrollingToNewest && existing != ids) {
-                    scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled)
+                if !hasNewer, requestedNewest {
+                    scrollToNewest(animated: true)
                 }
             }
             if animate {
@@ -586,7 +587,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else if (returningToNewest || requestedNewest) && !hasNewer {
             // The newest page came back with the same rows, or a send started before its row landed.
             returningToNewest = false
-            if !isAtNewest { scrollToNewest(animated: !UIAccessibility.isReduceMotionEnabled) }
+            if !isAtNewest { scrollToNewest(animated: true) }
         }
         if changedSearch {
             var snapshot = dataSource.snapshot()
@@ -731,7 +732,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         flashAfterScroll = nil
         centeredSearchRow = nil
         readingAnchor = nil
-        scrollingToNewest = false
+        cancelNewestScroll()
         returningToNewest = false
         holdStickyDate(for: nil)
     }
@@ -818,7 +819,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        scrollingToNewest = false
         if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
             (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(
                 theme: theme, cornerRadius: messageAppearance.cornerRadius)
@@ -838,8 +838,38 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func scrollToNewest(animated: Bool = false) {
         readingAnchor = nil
-        scrollingToNewest = animated
-        collectionView.setContentOffset(CGPoint(x: 0, y: -collectionView.contentInset.top), animated: animated)
+        cancelNewestScroll()
+        if animated { collectionView.stopScrollingAndZooming() }
+        let distance = collectionView.contentOffset.y + collectionView.contentInset.top
+        guard animated, distance > 2, !UIAccessibility.isReduceMotionEnabled, collectionView.window != nil else {
+            collectionView.contentOffset.y = -collectionView.contentInset.top
+            return
+        }
+        // Confirming a pending row can interrupt UIKit's offset animation without changing the row key.
+        let link = CADisplayLink(target: self, selector: #selector(stepNewestScroll(_:)))
+        newestScroll = (link, CACurrentMediaTime(), distance)
+        link.add(to: .main, forMode: .common)
+    }
+
+    fileprivate func cancelNewestScroll() {
+        newestScroll?.link.invalidate()
+        newestScroll = nil
+    }
+
+    @objc private func stepNewestScroll(_ link: CADisplayLink) {
+        advanceNewestScroll(at: link.targetTimestamp)
+    }
+
+    func advanceNewestScroll(at timestamp: CFTimeInterval) {
+        guard let scroll = newestScroll else { return }
+        if collectionView.isTracking {
+            cancelNewestScroll()
+            return
+        }
+        let remaining = max(0, 1 - max(0, timestamp - scroll.start) / DiguesHistoryMotion.sendDuration)
+        if remaining == 0 { cancelNewestScroll() }
+        collectionView.contentOffset.y = clampedOffset(
+            scroll.distance * remaining * remaining * remaining - collectionView.contentInset.top)
     }
 
     private func configureNewestButton() {
@@ -939,7 +969,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let index = dataSource.indexPath(for: key)
         else { return false }
         readingAnchor = nil
-        scrollingToNewest = false
+        cancelNewestScroll()
         flashAfterScroll = nil
         centeredSearchRow = searchQuery == nil ? nil : key
         collectionView.layoutIfNeeded()
@@ -1013,6 +1043,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        if scrollingToNewest { scrollToNewest() }
         // A sheet opened from the menu may temporarily cover the conversation.
         if menu?.parent?.presentedViewController == nil { removeMessageMenu() }
     }
@@ -1088,6 +1119,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     @objc private func dragReply() {
         let translation = swipe.translation(in: collectionView)
         if swipe.state == .began {
+            cancelNewestScroll()
             var start = swipe.location(in: collectionView)
             start.x -= translation.x
             start.y -= translation.y

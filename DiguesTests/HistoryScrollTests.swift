@@ -71,6 +71,36 @@ struct HistoryScrollTests {
         #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
     }
 
+    @Test(arguments: [false, true])
+    func confirmingPendingRowDuringScrollRespectsNewDrag(drag: Bool) throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        let messages = try (1...30).map { try makeMessage(id: $0, outgoing: false) }
+        controller.apply(HistoryItem.build(messages, isGroup: true), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        list.contentOffset.y = 700
+        let pending = try makeMessage(id: -1, outgoing: true)
+        let sent = try makeMessage(id: 31, outgoing: true)
+        let initial = HistoryItem.build(messages + [pending], isGroup: true)
+        let confirmed = HistoryItem.build(messages + [sent], isGroup: true, rowKeys: [31: -1])
+        try #require(initial.map(\.id) == confirmed.map(\.id))
+        controller.apply(initial, scrollToNewestRevision: 1, jumpTarget: .constant(nil))
+        let now = CACurrentMediaTime()
+        controller.advanceNewestScroll(at: now + DiguesHistoryMotion.sendDuration / 3)
+        if !UIAccessibility.isReduceMotionEnabled {
+            #expect(list.contentOffset.y > -list.contentInset.top && list.contentOffset.y < 700)
+        }
+        list.stopScrollingAndZooming()
+        controller.setInsets(top: 120, bottom: 30)
+        controller.apply(confirmed, scrollToNewestRevision: 1, jumpTarget: .constant(nil))
+        if drag {
+            controller.scrollViewWillBeginDragging(list)
+            list.contentOffset.y = 320
+        }
+        controller.advanceNewestScroll(at: now + 1)
+        #expect(abs(list.contentOffset.y - (drag ? 320 : -list.contentInset.top)) <= 2)
+    }
+
     @Test func incomingMessageWhileScrolledUpKeepsPosition() async throws {
         let (window, controller, collectionView) = try makeHostedController()
         defer { window.isHidden = true }
