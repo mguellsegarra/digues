@@ -13,22 +13,34 @@ final class VoiceDictation {
         case transcribing
     }
 
+    /// Where the transcription goes: into the field for editing, or straight out as a message.
+    enum Destination: Equatable {
+        case insert
+        case send
+    }
+
     private(set) var phase = Phase.idle
+    private(set) var destination = Destination.insert
     private(set) var elapsed = 0.0
     private(set) var levels: [CGFloat] = []
     var error: String?
 
     private var recorder: AVAudioRecorder?
     private var file: URL?
+    /// The recording whose transcription failed, kept so it can be tried again.
+    private var failedAudio: URL?
+    var canRetry: Bool { failedAudio != nil }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var activeTask: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
 
     func start() {
         guard phase == .idle else { return }
+        discardFailed()
         generation += 1
         let token = generation
         error = nil
+        destination = .insert
         elapsed = 0
         levels = []
         phase = .starting
@@ -69,7 +81,7 @@ final class VoiceDictation {
                         input.updateMeters()
                         let normalized = min(1, max(0.08, pow(10, CGFloat(input.averagePower(forChannel: 0)) / 32)))
                         levels.append(normalized)
-                        if levels.count > 24 { levels.removeFirst(levels.count - 24) }
+                        if levels.count > 300 { levels.removeFirst(levels.count - 300) }
                         try? await Task.sleep(for: .milliseconds(45))
                     }
                 }
@@ -84,35 +96,72 @@ final class VoiceDictation {
         }
     }
 
-    func finish(onResult: @escaping @MainActor (String) -> Void) {
+    func finish(_ destination: Destination, onResult: @escaping @MainActor (String, Destination) -> Void) {
+        // A second tap before the buttons disable must not cancel the transcription it started.
+        if phase == .transcribing { return }
         guard phase == .recording, let recorder, let file else {
             cancel()
             return
         }
-        generation += 1
-        let token = generation
         elapsed = recorder.currentTime
         stopInput()
         DiguesHaptics.impact(.light)
-        let audioURL = file
         self.file = nil
         guard elapsed >= 0.25 else {
-            try? FileManager.default.removeItem(at: audioURL)
+            try? FileManager.default.removeItem(at: file)
             reset()
             return
         }
+        self.destination = destination
+        transcribe(file, onResult: onResult)
+    }
+
+    /// A tap on ✓ while a send is transcribing puts the text in the field instead.
+    func insertInstead() {
+        if phase == .transcribing { destination = .insert }
+    }
+
+    func retry(onResult: @escaping @MainActor (String, Destination) -> Void) {
+        guard phase == .idle, let audio = failedAudio else { return }
+        failedAudio = nil
+        error = nil
+        transcribe(audio, onResult: onResult)
+    }
+
+    func discardFailed() {
+        guard let failedAudio else { return }
+        try? FileManager.default.removeItem(at: failedAudio)
+        self.failedAudio = nil
+    }
+
+    /// Deletes the recording once it is transcribed; a failure keeps it for `retry` and sends nothing.
+    private func transcribe(_ audio: URL, onResult: @escaping @MainActor (String, Destination) -> Void) {
+        generation += 1
+        let token = generation
         phase = .transcribing
         let snapshot = TranscriptionSettings.shared.snapshot()
         activeTask = Task {
-            defer { try? FileManager.default.removeItem(at: audioURL) }
             do {
-                let text = try await VoiceTranscripts.transcribe(audioURL, using: snapshot)
+                let text = try await VoiceTranscripts.transcribe(audio, using: snapshot)
+                try? FileManager.default.removeItem(at: audio)
                 guard !Task.isCancelled, token == generation else { return }
+                let destination = destination
                 reset()
-                onResult(text)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    self.error = String(localized: "Couldn't recognize any speech. Try again.")
+                } else {
+                    onResult(text, destination)
+                }
             } catch {
-                guard !Task.isCancelled, token == generation else { return }
+                guard !Task.isCancelled, token == generation else {
+                    try? FileManager.default.removeItem(at: audio)
+                    return
+                }
+                // A retry shows the same length and waveform.
+                let (kept, length) = (levels, elapsed)
                 reset()
+                (levels, elapsed) = (kept, length)
+                failedAudio = audio
                 self.error = error.localizedDescription
             }
         }
@@ -182,58 +231,125 @@ final class VoiceDictation {
     }
 }
 
+/// The dictation bar inside the composer card: cancel, the live waveform, the length and ✓ (insert into the field).
+/// Send sits outside the card, in the microphone's slot (`DictationSendButton`).
 struct DictationPanel: View {
     let dictation: VoiceDictation
-    let onFinish: () -> Void
+    let onCancel: () -> Void
+    let onInsert: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    private var transcribing: Bool { dictation.phase == .transcribing }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Button(action: onCancel) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(theme.composer.inputText)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressDim)
+            .accessibilityLabel("Cancel dictation")
+            DictationWaveform(levels: dictation.levels, color: theme.composer.inputText)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+                .opacity(transcribing ? 0.45 : 1)
+                .padding(.leading, 4)
+                .accessibilityElement()
+                .accessibilityLabel(transcribing ? "Transcribing…" : "Starting…")
+                .accessibilityHidden(dictation.phase == .recording)
+            Text(BubbleFormat.duration(seconds: dictation.elapsed))
+                .font(DiguesFont(size: 13, monospacedDigit: true))
+                .foregroundStyle(theme.composer.placeholderText)
+                .fixedSize()
+                .padding(.horizontal, 8)
+            Button {
+                if transcribing { dictation.insertInstead() } else { onInsert() }
+            } label: {
+                ZStack {
+                    if transcribing && dictation.destination == .insert {
+                        ProgressView().controlSize(.small).tint(theme.accent)
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(theme.accent)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .background(theme.accent.opacity(0.14), in: Circle())
+                .padding(3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressDim)
+            .disabled(dictation.phase == .starting || (transcribing && dictation.destination == .insert))
+            .opacity(dictation.phase == .starting ? 0.4 : 1)
+            .accessibilityLabel(
+                !transcribing
+                    ? "Insert dictated text"
+                    : dictation.destination == .send ? "Insert instead of sending" : "Transcribing…")
+        }
+        .frame(minHeight: 40)
+    }
+}
+
+/// Sends the dictation as soon as it is transcribed; it takes the microphone's place beside the card.
+struct DictationSendButton: View {
+    let dictation: VoiceDictation
+    let onSend: () -> Void
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 8) {
-            if dictation.phase == .transcribing || dictation.phase == .starting {
-                ProgressView()
-                    .controlSize(.small)
-                    .padding(.leading, 14)
-                Text(dictation.phase == .starting ? "Starting…" : "Transcribing…")
-                    .font(DiguesTypography.composerInput())
-                    .foregroundStyle(theme.composer.placeholderText)
-                Spacer(minLength: 0)
-            } else {
-                Circle()
-                    .fill(theme.accent)
-                    .frame(width: 8, height: 8)
-                    .padding(.leading, 14)
-                Text(BubbleFormat.duration(seconds: dictation.elapsed))
-                    .font(DiguesFont(size: 14, monospacedDigit: true))
-                    .foregroundStyle(theme.composer.inputText)
-                Canvas { context, size in
-                    let barWidth: CGFloat = 2.5
-                    let spacing: CGFloat = 2.5
-                    let maxBars = Int((size.width + spacing) / (barWidth + spacing))
-                    let samples = dictation.levels.suffix(max(0, maxBars))
-                    for (index, value) in samples.enumerated() {
-                        let height = max(4, (size.height - 2) * value)
-                        let x = CGFloat(index) * (barWidth + spacing)
-                        let y = (size.height - height) / 2
-                        let rect = CGRect(x: x, y: y, width: barWidth, height: height)
-                        context.fill(Path(roundedRect: rect, cornerRadius: barWidth / 2), with: .color(theme.accent))
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 20)
-                .accessibilityHidden(true)
-                Button(action: onFinish) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 17, weight: .bold))
+        let sending = dictation.phase == .transcribing && dictation.destination == .send
+        Button(action: onSend) {
+            ZStack {
+                if sending {
+                    ProgressView().controlSize(.small).tint(theme.composer.sendButtonIcon)
+                } else {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 18))
                         .foregroundStyle(theme.composer.sendButtonIcon)
-                        .frame(width: 40, height: 34)
-                        .background(theme.composer.sendButtonBackground, in: Capsule())
-                        .padding(3)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Finish dictation")
+            }
+            .frame(width: 40, height: 40)
+            .background(theme.composer.sendButtonBackground, in: Circle())
+        }
+        .buttonStyle(.pressDim)
+        .disabled(dictation.phase != .recording)
+        .opacity(dictation.phase == .recording || sending ? 1 : 0.4)
+        .accessibilityLabel(sending ? "Sending dictated message" : "Send dictated message")
+    }
+}
+
+/// Fills the whole width from the first frame: slots without a sample yet are resting dots, newest audio on the right.
+struct DictationWaveform: View {
+    let levels: [CGFloat]
+    let color: Color
+
+    nonisolated static let barWidth: CGFloat = 2
+    nonisolated static let pitch: CGFloat = 4.5
+
+    /// One entry per bar that fits `width`, the newest sample last; `nil` is a slot no sample has reached yet.
+    nonisolated static func slots(_ levels: [CGFloat], width: CGFloat) -> [CGFloat?] {
+        let count = max(1, Int((width + pitch - barWidth) / pitch))
+        let samples = levels.suffix(count)
+        return Array(repeating: nil, count: count - samples.count) + samples.map { $0 }
+    }
+
+    var body: some View {
+        Canvas { context, size in
+            let slots = Self.slots(levels, width: size.width)
+            let leading = (size.width - (CGFloat(slots.count - 1) * Self.pitch + Self.barWidth)) / 2
+            for (slot, value) in slots.enumerated() {
+                let height = value.map { max(3, (size.height - 2) * $0) } ?? 3
+                let rect = CGRect(
+                    x: leading + CGFloat(slot) * Self.pitch, y: (size.height - height) / 2, width: Self.barWidth,
+                    height: height)
+                let opacity = value.map { 0.35 + 0.55 * $0 } ?? 0.2
+                context.fill(
+                    Path(roundedRect: rect, cornerRadius: Self.barWidth / 2), with: .color(color.opacity(opacity)))
             }
         }
-        .frame(minHeight: 40)
     }
 }
