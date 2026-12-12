@@ -86,6 +86,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let settings: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
+    private var barTracking: CADisplayLink?
+    private weak var arrivingScreen: UIView?
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
         keyOptions: .weakMemory, valueOptions: .strongMemory)
     private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
@@ -243,18 +245,29 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         }
     }
 
-    /// The bar enters on the push's own curve, so the back button stays on the arriving screen.
+    /// The bar tracks the arriving screen every frame, so the back button stays on it. An alongside animation runs
+    /// on its own curve: it trails the screen and snaps the back button and title in the last frames.
     private func showBarMovingIn(coordinator: UIViewControllerTransitionCoordinator) {
         setNavigationBarHidden(false, animated: false)
+        arrivingScreen = coordinator.view(forKey: .to) ?? coordinator.viewController(forKey: .to)?.view
         navigationBar.transform = CGAffineTransform(translationX: navigationBar.bounds.width, y: 0)
-        coordinator.animate { [weak self] _ in
-            self?.navigationBar.transform = .identity
-        } completion: { [weak self] context in
+        barTracking?.invalidate()
+        let link = CADisplayLink(target: self, selector: #selector(followArrivingScreen))
+        link.add(to: .main, forMode: .common)
+        barTracking = link
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
             guard let self else { return }
+            barTracking?.invalidate()
+            barTracking = nil
             navigationBar.transform = .identity
             // A cancelled back swipe also calls willShow for the screen it stays on; that one keeps its bar.
             if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
         }
+    }
+
+    @objc private func followArrivingScreen() {
+        guard let screen = arrivingScreen?.layer.presentation(), let container = view.layer.presentation() else { return }
+        navigationBar.transform = CGAffineTransform(translationX: screen.convert(CGPoint.zero, to: container).x, y: 0)
     }
 
     /// Tapping the tab already shown scrolls its list to the top, like a tap on the status bar.
