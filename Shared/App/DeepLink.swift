@@ -1,12 +1,19 @@
 import Foundation
 
+/// A webxdc app to open after its chat is shown, optionally at a relative `href`.
+struct PendingWebxdc: Equatable, Sendable {
+    let messageId: Int
+    let href: String?
+}
+
 /// A link Digues handles itself instead of handing it to the system.
 /// Parsing is strict (deltachat-ios #3260/#3262): a malformed link is rejected here, before anything reaches core.
 enum DeepLink: Equatable {
     /// Text for core's `check_qr`: invites, relay/login codes, fingerprints and addresses.
     case qr(String)
     /// `digues://chat?accountId=…&chatId=…`: opens a chat in a named profile.
-    case chat(accountId: Int, chatId: Int)
+    /// `webxdc` is only attached by local notification taps, never parsed from external URLs.
+    case chat(accountId: Int, chatId: Int, webxdc: PendingWebxdc? = nil)
 
     /// Chat ids up to this are core's special ids (trash, archive link…), never a real chat.
     static let lastSpecialChatId = 9

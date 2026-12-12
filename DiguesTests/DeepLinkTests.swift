@@ -178,6 +178,14 @@ struct DeepLinkTests {
         // Invites tapped in a message still work.
         #expect(model.open(try #require(URL(string: "https://i.delta.chat/#ABC")), inApp: true))
     }
+
+    @MainActor @Test func notificationTapQueuesPendingWebxdcWhileExternalChatLinkDoesNot() throws {
+        #expect(link("digues://chat?accountId=1&chatId=10&href=%23item") == .chat(accountId: 1, chatId: 10, webxdc: nil))
+        let model = AppModel()
+        let pending = PendingWebxdc(messageId: 42, href: "#item-1")
+        model.handleNotificationTap(accountId: 1, chatId: 10, webxdc: pending)
+        #expect(model.queuedLink == .chat(accountId: 1, chatId: 10, webxdc: pending))
+    }
 }
 
 /// Core double: accounts with their configured flag and chat ids.

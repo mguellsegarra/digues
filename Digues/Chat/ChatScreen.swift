@@ -53,6 +53,7 @@ private struct ChatScreenContent: View {
     @State private var infoPhoto: PeerInfoPhoto?
     @State private var photoPreparation: (request: PhotoRequest, task: Task<Void, Never>)?
     @State private var infoPreparation: Task<Void, Never>?
+    @State private var webxdcInfoTask: Task<Void, Never>?
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
     @State private var forwarding: ChatMessage?
@@ -79,6 +80,16 @@ private struct ChatScreenContent: View {
         _locations = State(initialValue: ChatLocations(client: session.client, accountId: store.accountId, chatId: store.chatId))
         _jumpTarget = State(initialValue: initialMessageId)
         _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
+        // Needed on frame 0 so `sizeForItemAt` reserves the webxdc icon slot before `bindActions()` runs.
+        let initialActions = ChatActions()
+        initialActions.accountId = store.accountId
+        initialActions.webxdcInfoParent = { [weak store] messageId in
+            guard let message = store?.messages.first(where: { $0.id == messageId }),
+                message.systemMessageType == "WebxdcInfoMessage"
+            else { return nil }
+            return message.parentId
+        }
+        _actions = State(initialValue: initialActions)
     }
 
     var body: some View {
@@ -253,7 +264,11 @@ private struct ChatScreenContent: View {
             locations.handle(event)
             search?.handle(event, accountId: store.accountId, chatId: store.chatId)
         }
-        .onAppear { store.isVisible = true }
+        .onAppear {
+            store.isVisible = true
+            // Webxdc notifications don't increment fresh count, so core may not emit `MsgsNoticed` on open.
+            model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
+        }
         .task { locations.reload() }
         .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
         .sheet(item: $mapFocus) { focus in
@@ -271,6 +286,8 @@ private struct ChatScreenContent: View {
         .onDisappear {
             store.isVisible = false
             infoPreparation?.cancel()
+            webxdcInfoTask?.cancel()
+            webxdcInfoTask = nil
             photoPreparation?.task.cancel()
             photoPreparation = nil
             loadingInfo = false
@@ -427,19 +444,50 @@ private struct ChatScreenContent: View {
         }
         let webxdcDock = model.screens.webxdcDock
         actions.openWebxdc = { [weak store, weak webxdcDock, model, theme] message in
-            guard let store, let session = model.session, let client = model.client else { return }
+            guard let store, let session = model.session, let client = model.client, let webxdcDock else { return }
             UIApplication.shared.dismissKeyboard()
-            guard let webxdcDock else { return }
-            if let existing = webxdcDock.minimized.first(where: { $0.accountId == store.accountId && $0.messageId == message.id })
-            {
-                webxdcDock.present(existing)
-                return
-            }
-            let runner = WebxdcViewController(
+            webxdcDock.open(
                 client: client, events: session.events, accountId: store.accountId, messageId: message.id, href: nil,
                 chatName: store.chat?.name ?? "", fallbackTitle: (message.fileName as NSString?)?.deletingPathExtension ?? "",
                 theme: theme)
-            webxdcDock.present(runner)
+        }
+        actions.webxdcInfoParent = { [weak store] messageId in
+            guard let message = store?.messages.first(where: { $0.id == messageId }),
+                message.systemMessageType == "WebxdcInfoMessage"
+            else { return nil }
+            return message.parentId
+        }
+        let webxdcInfoTask = $webxdcInfoTask
+        actions.openWebxdcInfo = { [weak store, weak webxdcDock, model, theme] infoMsgId in
+            guard let store, let session = model.session, let client = model.client, let webxdcDock,
+                let info = store.messages.first(where: { $0.id == infoMsgId }),
+                info.systemMessageType == "WebxdcInfoMessage", let parentId = info.parentId
+            else { return }
+            let accountId = store.accountId
+            let chatId = store.chatId
+            let chatName = store.chat?.name ?? ""
+            webxdcInfoTask.wrappedValue?.cancel()
+            webxdcInfoTask.wrappedValue = Task {
+                let href = try? await client.request("get_webxdc_href", [accountId, infoMsgId], as: String?.self)
+                let parent: ChatMessage?
+                if let cached = store.messages.first(where: { $0.id == parentId }) {
+                    parent = cached
+                } else {
+                    parent = try? await client.getMessage(accountId: accountId, messageId: parentId)
+                }
+                guard !Task.isCancelled, store.isVisible, model.phase == .ready(accountId: accountId),
+                    let parent, parent.chatId == chatId, parent.viewType == "Webxdc"
+                else { return }
+                if parent.downloadState == "Available" || parent.downloadState == "Failure" {
+                    await store.download(parent)
+                    return
+                }
+                UIApplication.shared.dismissKeyboard()
+                webxdcDock.open(
+                    client: client, events: session.events, accountId: accountId, messageId: parent.id, href: href,
+                    chatName: chatName, fallbackTitle: (parent.fileName as NSString?)?.deletingPathExtension ?? "",
+                    theme: theme)
+            }
         }
         actions.locations = locations
         let map = $mapFocus

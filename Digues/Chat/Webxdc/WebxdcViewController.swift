@@ -9,7 +9,7 @@ import WebKit
     private let events: EventDispatcher
     let accountId: Int
     let messageId: Int
-    private let href: String?
+    private var href: String?
     private let theme: DiguesTheme
     let model: WebxdcRunnerModel
     weak var dock: WebxdcDock?
@@ -119,7 +119,10 @@ import WebKit
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
-        if isBeingDismissed, !minimizing { discard() }
+        if isBeingDismissed {
+            dock?.didDismiss(self)
+            if !minimizing { discard() }
+        }
         minimizing = false
     }
 
@@ -142,10 +145,33 @@ import WebKit
         }
     }
 
-    private func minimize() {
-        guard !isBeingDismissed else { return }
+    fileprivate func minimize(animated: Bool = true, completion: (() -> Void)? = nil) {
+        guard !isBeingDismissed else {
+            if let coordinator = transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { _ in completion?() }
+            } else {
+                completion?()
+            }
+            return
+        }
+        let token = dock?.generation
         minimizing = true
-        dismiss(animated: true) { self.dock?.minimize(self) }
+        dismiss(animated: animated) {
+            if let token, self.dock?.generation == token { self.dock?.minimize(self) }
+            completion?()
+        }
+    }
+
+    /// Navigates an already-created runner to a new `href`; a nil or blank `href` leaves the current screen as is.
+    func navigate(to newHref: String?) {
+        guard let trimmed = newHref?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return }
+        href = trimmed
+        guard isViewLoaded else { return }
+        if model.isLoaded {
+            page.navigate(to: trimmed)
+        } else {
+            start()
+        }
     }
 
     // MARK: Loading
@@ -165,6 +191,7 @@ import WebKit
     private var loadGeneration = 0
 
     private func reload() {
+        href = page.currentHref ?? href
         loadGeneration += 1
         webView.alpha = 0
         model.isLoaded = false
@@ -292,20 +319,30 @@ import WebKit
 
 @MainActor @Observable final class WebxdcDock {
     private(set) var minimized: [WebxdcViewController] = []
+    private(set) weak var presented: WebxdcViewController?
+    fileprivate private(set) var generation = 0
     var showsCards = false
 
     func minimize(_ runner: WebxdcViewController) {
+        if presented === runner { presented = nil }
         guard !minimized.contains(runner) else { return }
         minimized.append(runner)
     }
 
+    func didDismiss(_ runner: WebxdcViewController) {
+        if presented === runner { presented = nil }
+    }
+
     func close(_ runner: WebxdcViewController) {
+        if presented === runner { presented = nil }
         minimized.removeAll { $0 === runner }
         runner.discard()
         if minimized.isEmpty { showsCards = false }
     }
 
     func reset() {
+        generation += 1
+        presented = nil
         for runner in minimized { runner.discard() }
         minimized.removeAll()
         showsCards = false
@@ -313,6 +350,51 @@ import WebKit
 
     func expand() {
         if minimized.count == 1, let runner = minimized.first { present(runner) } else { showsCards = !minimized.isEmpty }
+    }
+
+    /// Opens or reuses one webxdc instance, navigating to `href` when given and minimizing any other open app first.
+    func open(
+        client: any CoreClient, events: EventDispatcher, accountId: Int, messageId: Int, href: String?, chatName: String,
+        fallbackTitle: String, theme: DiguesTheme
+    ) {
+        if let active = presented, active.presentingViewController != nil {
+            if active.accountId == accountId, active.messageId == messageId {
+                active.navigate(to: href)
+                return
+            }
+            let expected = generation
+            active.minimize { [weak self] in
+                guard let self, self.generation == expected else { return }
+                self.openReady(
+                    client: client, events: events, accountId: accountId, messageId: messageId, href: href,
+                    chatName: chatName, fallbackTitle: fallbackTitle, theme: theme)
+            }
+            return
+        }
+        openReady(
+            client: client, events: events, accountId: accountId, messageId: messageId, href: href, chatName: chatName,
+            fallbackTitle: fallbackTitle, theme: theme)
+    }
+
+    /// Minimizes any presented app without animation before a navigation stack reset would otherwise discard it.
+    func preservePresentedBeforeNavigation() {
+        guard let active = presented, active.presentingViewController != nil else { return }
+        active.minimize(animated: false)
+    }
+
+    private func openReady(
+        client: any CoreClient, events: EventDispatcher, accountId: Int, messageId: Int, href: String?, chatName: String,
+        fallbackTitle: String, theme: DiguesTheme
+    ) {
+        if let existing = minimized.first(where: { $0.accountId == accountId && $0.messageId == messageId }) {
+            existing.navigate(to: href)
+            present(existing)
+            return
+        }
+        let runner = WebxdcViewController(
+            client: client, events: events, accountId: accountId, messageId: messageId, href: href, chatName: chatName,
+            fallbackTitle: fallbackTitle, theme: theme)
+        present(runner)
     }
 
     func present(_ runner: WebxdcViewController) {
@@ -323,6 +405,7 @@ import WebKit
         minimized.removeAll { $0 === runner }
         runner.dock = self
         runner.configureSheet()
+        presented = runner
         presenter.present(runner, animated: true)
     }
 }

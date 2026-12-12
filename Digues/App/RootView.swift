@@ -122,6 +122,7 @@ private struct MainTabView: View {
     @State private var profile: SettingsProfile?
     @State private var keyboard = KeyboardHold()
     @State private var chatRouter: TabRouter
+    @Environment(\.diguesTheme) private var theme
 
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
         self.model = model
@@ -149,9 +150,35 @@ private struct MainTabView: View {
                     .task(id: model.chatToOpen) {
                         guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
                         let store = await ChatPreload.load(session.client, accountId: chat.accountId, chatId: chat.chatId)
-                        guard !Task.isCancelled, model.chatToOpen == chat else { return }
+                        let webxdcTarget: (message: ChatMessage, href: String?)? =
+                            if let pending = chat.webxdc {
+                                await resolvePendingWebxdc(pending, accountId: chat.accountId, chatId: chat.chatId)
+                            } else {
+                                nil
+                            }
+                        guard !Task.isCancelled, model.chatToOpen == chat, model.phase == .ready(accountId: chat.accountId)
+                        else { return }
                         model.chatToOpen = nil
+                        let dock = model.screens.webxdcDock
+                        // Already showing the exact webxdc instance: navigate in place without tearing down the sheet.
+                        if let webxdcTarget, let active = dock.presented, active.presentingViewController != nil,
+                            active.accountId == chat.accountId, active.messageId == webxdcTarget.message.id
+                        {
+                            active.navigate(to: webxdcTarget.href)
+                            return
+                        }
+                        // Preserve any other presented webxdc app in the dock before `openFromTabRoot` dismisses modals.
+                        dock.preservePresentedBeforeNavigation()
                         chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(chat.chatId)))
+                        if let webxdcTarget {
+                            WebxdcStore.shared.attach(client: session.client, events: session.events)
+                            dock.open(
+                                client: session.client, events: session.events, accountId: chat.accountId,
+                                messageId: webxdcTarget.message.id, href: webxdcTarget.href,
+                                chatName: store.chat?.name ?? chats.item(chat.chatId)?.name ?? "",
+                                fallbackTitle: (webxdcTarget.message.fileName as NSString?)?.deletingPathExtension ?? "",
+                                theme: theme)
+                        }
                     }
                     if let runner = model.screens.webxdcDock.minimized.last, !keyboard.isPresented {
                         WebxdcMinimizedBar(runner: runner, dock: model.screens.webxdcDock)
@@ -186,6 +213,29 @@ private struct MainTabView: View {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
             folders.updateProfileAddress(profile?.address)
         }
+    }
+
+    private func resolvePendingWebxdc(
+        _ pending: PendingWebxdc, accountId: Int, chatId: Int
+    ) async -> (message: ChatMessage, href: String?)? {
+        guard let raw = try? await session.client.getMessage(accountId: accountId, messageId: pending.messageId) else {
+            return nil
+        }
+        var target = raw
+        var href = pending.href
+        if raw.systemMessageType == "WebxdcInfoMessage" {
+            if href == nil {
+                href = try? await session.client.request("get_webxdc_href", [accountId, raw.id], as: String?.self)
+            }
+            guard let parentId = raw.parentId,
+                let parent = try? await session.client.getMessage(accountId: accountId, messageId: parentId)
+            else { return nil }
+            target = parent
+        }
+        guard target.chatId == chatId, target.viewType == "Webxdc",
+            target.downloadState != "Available", target.downloadState != "Failure"
+        else { return nil }
+        return (target, href)
     }
 }
 

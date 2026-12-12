@@ -4,7 +4,7 @@ import WebKit
 
 /// One archive origin, website data store and ordered stream of status updates per running app.
 @MainActor final class WebxdcPage: NSObject {
-    private static let scheme = "webxdc"
+    private nonisolated static let scheme = "webxdc"
     private let client: any CoreClient
     private let dataStore: WKWebsiteDataStore?
     private let events: EventDispatcher
@@ -102,11 +102,77 @@ import WebKit
         } else {
             content.removeAllContentRuleLists()
         }
-        let base = "\(Self.scheme)://\(archiveHost)/"
-        guard let url = URL(string: base + (href ?? "index.html")) ?? URL(string: base + "index.html") else {
-            throw URLError(.badURL)
-        }
+        let url = Self.resolveURL(href: href, host: archiveHost)
         webView.load(URLRequest(url: url))
+    }
+
+    func navigate(to href: String?) {
+        guard !stopped else { return }
+        webView.load(URLRequest(url: Self.resolveURL(href: href, host: archiveHost)))
+    }
+
+    /// Relative path, query and fragment currently open in the web view, when still on this app's origin.
+    var currentHref: String? {
+        guard let url = webView.url, url.scheme?.lowercased() == Self.scheme, url.host == archiveHost else { return nil }
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        var path = components?.percentEncodedPath ?? ""
+        while path.hasPrefix("/") { path.removeFirst() }
+        if path.isEmpty { path = "index.html" }
+        var result = path
+        if let query = components?.percentEncodedQuery { result += "?\(query)" }
+        if let fragment = components?.percentEncodedFragment { result += "#\(fragment)" }
+        return result
+    }
+
+    /// Resolves an app-relative `href` inside `webxdc://<host>/`, falling back to `index.html` on anything unsafe or malformed.
+    nonisolated static func resolveURL(href: String?, host: String) -> URL {
+        let base = URL(string: "\(scheme)://\(host)/")!
+        let fallback = URL(string: "\(scheme)://\(host)/index.html")!
+        guard let raw = href?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return fallback }
+        guard raw.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) else { return fallback }
+        guard !raw.hasPrefix("//"), !raw.contains("\\") else { return fallback }
+        if URLComponents(string: raw)?.scheme != nil { return fallback }
+        var cleaned = raw
+        while cleaned.hasPrefix("/") { cleaned.removeFirst() }
+        if cleaned.isEmpty { return fallback }
+        // Keep `#hash` and `?query` on `index.html` so same-document navigation doesn't trigger a full reload.
+        if cleaned.hasPrefix("#") || cleaned.hasPrefix("?") { cleaned = "index.html" + cleaned }
+        let pathPart = cleaned.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+        let decodedPath = pathPart.removingPercentEncoding ?? pathPart
+        if decodedPath.split(separator: "/").contains("..") { return fallback }
+        let candidate =
+            URL(string: cleaned, relativeTo: base)
+            ?? Self.percentEncodedRelative(cleaned).flatMap { URL(string: $0, relativeTo: base) }
+        guard let url = candidate?.absoluteURL.standardized,
+            url.scheme?.lowercased() == scheme, url.host == host
+        else { return fallback }
+        return url
+    }
+
+    /// Encodes path, query and fragment separately so `?` and `#` delimiters are never turned into `%3F` or `%23`.
+    private nonisolated static func percentEncodedRelative(_ value: String) -> String? {
+        let hashIndex = value.firstIndex(of: "#")
+        let beforeHash = hashIndex.map { value[..<$0] } ?? value[...]
+        let fragment = hashIndex.map { value[value.index(after: $0)...] }
+        let queryIndex = beforeHash.firstIndex(of: "?")
+        let path = queryIndex.map { beforeHash[..<$0] } ?? beforeHash
+        let query = queryIndex.map { beforeHash[beforeHash.index(after: $0)...] }
+
+        guard let encodedPath = String(path).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        var result = encodedPath
+        if let query {
+            guard let encodedQuery = String(query).addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) else {
+                return nil
+            }
+            result += "?\(encodedQuery)"
+        }
+        if let fragment {
+            guard let encodedFragment = String(fragment).addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) else {
+                return nil
+            }
+            result += "#\(encodedFragment)"
+        }
+        return result
     }
 
     /// Not translated: a localized fallback would tell the app the user's language.

@@ -135,6 +135,11 @@ enum PushFetch {
                 collected.messages.append(
                     IncomingMessage(
                         accountId: event.contextId, chatId: chatId, msgId: msgId, isCall: event.kind == .incomingCall))
+            case .incomingWebxdcNotify:
+                guard let chatId = event.chatId, let msgId = event.msgId, let text = event.text, !text.isEmpty else { return }
+                collected.messages.append(
+                    IncomingMessage(
+                        accountId: event.contextId, chatId: chatId, msgId: msgId, webxdcText: text, webxdcHref: event.href))
             case .unknown("AccountsBackgroundFetchDone"):
                 collected.finish()
             default:
