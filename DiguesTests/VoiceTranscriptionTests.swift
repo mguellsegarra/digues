@@ -142,6 +142,36 @@ struct VoiceTranscriptionTests {
         #expect(TranscriptionSettings.QRConfig.parse("digues-stt://configure?model=whisper-1") == nil)
         #expect(TranscriptionSettings.QRConfig.parse("digues-stt://configure?url=ftp://bad") == nil)
     }
+
+    @Test(arguments: [
+        ("https://mac-studio.tail6aee1a.ts.net:8787", "https://mac-studio.tail6aee1a.ts.net:8787/v1/audio/speech"),
+        ("https://mac-studio.tail6aee1a.ts.net:8787/v1", "https://mac-studio.tail6aee1a.ts.net:8787/v1/audio/speech"),
+        (
+            "https://mac-studio.tail6aee1a.ts.net:8787/v1/audio/transcriptions",
+            "https://mac-studio.tail6aee1a.ts.net:8787/v1/audio/speech"
+        ),
+    ])
+    func speechEndpointURLNormalization(input: String, expected: String) {
+        let snapshot = TranscriptionSettings.Snapshot(
+            engine: .customServer, serverURL: input, model: "", language: "", apiKey: "", ttsOnServer: true)
+        #expect(snapshot.speechEndpointURL()?.absoluteString == expected)
+    }
+
+    @Test func openAISpeechClientSynthesizesAndFetchesVoices() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockTranscriptionURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let snapshot = TranscriptionSettings.Snapshot(
+            engine: .customServer, serverURL: "https://mock-stt.local/v1",
+            model: "whisper-large-v3-turbo", language: "ca", apiKey: "secret-key",
+            ttsOnServer: true, ttsVoice: "elia")
+
+        let audio = try await OpenAISpeechClient.synthesize(text: "Bon dia", using: snapshot, speed: 1.0, session: session)
+        #expect(audio == Data([0x49, 0x44, 0x33, 0x04]))
+
+        let voices = try await OpenAISpeechClient.fetchVoices(using: snapshot, session: session)
+        #expect(voices.map(\.id) == ["elia", "grau"])
+    }
 }
 
 private final class MockTranscriptionURLProtocol: URLProtocol, @unchecked Sendable {
@@ -159,6 +189,14 @@ private final class MockTranscriptionURLProtocol: URLProtocol, @unchecked Sendab
         if auth == "Bearer bad-key" {
             status = 401
             payload = Data("{\"error\":{\"message\":\"Invalid key\"}}".utf8)
+        } else if url.path.hasSuffix("/audio/speech") {
+            status = 200
+            payload = Data([0x49, 0x44, 0x33, 0x04])
+        } else if url.path.hasSuffix("/audio/voices") {
+            status = 200
+            payload = Data(
+                "{\"default\":\"auto\",\"voices\":[{\"id\":\"auto\",\"label\":\"Auto\"},{\"id\":\"elia\",\"language\":\"ca\",\"label\":\"Elia\"},{\"id\":\"grau\",\"language\":\"ca\",\"label\":\"Grau\"}]}"
+                    .utf8)
         } else {
             status = 200
             payload = Data("{\"text\":\" Bon dia \\n\"}".utf8)

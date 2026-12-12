@@ -13,8 +13,13 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     private let scanQRButton = NSButton(title: String(localized: "Scan Server QR Code"), target: nil, action: nil)
     private let testStatus = NSTextField(wrappingLabelWithString: "")
     private let languagePopup = NSPopUpButton()
+    private let voicePopup = NSPopUpButton()
+    private var voices = TranscriptionSettings.defaultVoices
     private var serverViews: [NSView] = []
+    private var ttsViews: [NSView] = []
+    private var voiceRowView: NSView?
     private var testTask: Task<Void, Never>?
+    private var voicesTask: Task<Void, Never>?
 
     override func loadView() {
         let dictationToggle = SettingsToggle(
@@ -74,6 +79,30 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         for row in serverViews { form.addArrangedSubview(row) }
         form.addArrangedSubview(scanQRButton)
 
+        let ttsHeading = NSTextField(labelWithString: String(localized: "Read Aloud"))
+        ttsHeading.font = .preferredFont(forTextStyle: .headline)
+        let ttsToggle = SettingsToggle(
+            String(localized: "Read Messages on Server"), on: settings.ttsOnServer
+        ) { [weak self] on in
+            guard let self else { return }
+            settings.ttsOnServer = on
+            updateServerVisibility()
+            if on { loadVoices() }
+        }
+        reloadVoicePopup()
+        voicePopup.target = self
+        voicePopup.action = #selector(voiceChanged)
+        let voiceRow = labeledRow(String(localized: "Voice"), voicePopup, width: nil)
+        voiceRowView = voiceRow
+        let ttsNote = NSTextField(
+            wrappingLabelWithString: String(localized: "Uses your server for Speak, with automatic language detection."))
+        ttsNote.font = .preferredFont(forTextStyle: .subheadline)
+        ttsNote.textColor = .secondaryLabelColor
+        ttsNote.preferredMaxLayoutWidth = 540
+        ttsViews = [ttsHeading, ttsToggle, voiceRow, ttsNote]
+        form.setCustomSpacing(24, after: scanQRButton)
+        for row in ttsViews { form.addArrangedSubview(row) }
+
         languagePopup.addItem(withTitle: String(localized: "Automatic"))
         languagePopup.addItems(withTitles: TranscriptionSettings.languages.map(\.name))
         if let index = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
@@ -84,11 +113,12 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         languagePopup.target = self
         languagePopup.action = #selector(languageChanged)
         let langRow = labeledRow(String(localized: "Language"), languagePopup, width: nil)
-        form.setCustomSpacing(24, after: scanQRButton)
+        form.setCustomSpacing(24, after: ttsNote)
         form.addArrangedSubview(langRow)
         form.note(String(localized: "Used for dictation and received voice messages."))
 
         updateServerVisibility()
+        if settings.engine == .customServer && settings.ttsOnServer { loadVoices() }
         view = form.page()
     }
 
@@ -96,6 +126,8 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         super.viewWillDisappear()
         testTask?.cancel()
         testTask = nil
+        voicesTask?.cancel()
+        voicesTask = nil
     }
 
     private func labeledRow(_ title: String, _ control: NSControl, width: CGFloat? = 260) -> NSStackView {
@@ -112,8 +144,38 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         let showServer = settings.engine == .customServer
         let hasValidURL = settings.snapshot().endpointURL() != nil
         for row in serverViews { row.isHidden = !showServer }
+        for row in ttsViews { row.isHidden = !showServer }
+        voiceRowView?.isHidden = !showServer || !settings.ttsOnServer
         testButton.isEnabled = showServer && hasValidURL
         shareQRButton.isEnabled = showServer && hasValidURL
+    }
+
+    private func reloadVoicePopup() {
+        voicePopup.removeAllItems()
+        voicePopup.addItem(withTitle: String(localized: "Automatic"))
+        voicePopup.addItems(withTitles: voices.map(\.label))
+        if let idx = voices.firstIndex(where: { $0.id == settings.ttsVoice }) {
+            voicePopup.selectItem(at: idx + 1)
+        } else {
+            voicePopup.selectItem(at: 0)
+        }
+    }
+
+    private func loadVoices() {
+        voicesTask?.cancel()
+        let snapshot = settings.snapshot()
+        guard snapshot.voicesEndpointURL() != nil else { return }
+        voicesTask = Task { [weak self] in
+            if let remote = try? await OpenAISpeechClient.fetchVoices(using: snapshot), !Task.isCancelled, !remote.isEmpty {
+                self?.voices = remote
+                self?.reloadVoicePopup()
+            }
+        }
+    }
+
+    @objc private func voiceChanged() {
+        let index = voicePopup.indexOfSelectedItem
+        settings.ttsVoice = index == 0 ? TranscriptionSettings.defaultTTSVoice : voices[index - 1].id
     }
 
     @objc private func engineChanged() {

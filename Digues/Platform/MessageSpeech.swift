@@ -2,7 +2,7 @@ import AVFoundation
 import Chatmail
 import Observation
 
-/// Reads a message aloud with the system voice for the language it is written in; the chat's playback bar drives it.
+/// Reads a message aloud with the system voice or a configured OpenAI-compatible TTS server; the chat's playback bar drives it.
 @MainActor @Observable
 final class MessageSpeech {
     static let shared = MessageSpeech()
@@ -21,6 +21,10 @@ final class MessageSpeech {
     @ObservationIgnored private var synthesizer: AVSpeechSynthesizer?
     /// The synthesizer holds its delegate weakly.
     @ObservationIgnored private var delegate: Delegate?
+    @ObservationIgnored private var player: AVAudioPlayer?
+    @ObservationIgnored private var playerDelegate: PlayerDelegate?
+    @ObservationIgnored private var fetchTask: Task<Void, Never>?
+    @ObservationIgnored private var progressTask: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var text: NSString = ""
     @ObservationIgnored private var voice: AVSpeechSynthesisVoice?
@@ -42,11 +46,35 @@ final class MessageSpeech {
         item = Item(accountId: accountId, messageID: message.id, sender: message.voiceSenderName)
         text = spoken as NSString
         voice = Self.language(of: spoken).flatMap { AVSpeechSynthesisVoice(language: $0.rawValue) }
-        start(at: 0)
+        let snapshot = TranscriptionSettings.shared.snapshot()
+        if snapshot.usesServerTTS {
+            startServerSpeech(spoken, snapshot: snapshot)
+        } else {
+            start(at: 0)
+        }
     }
 
     func toggle() {
         guard item != nil, !VoicePlayback.shared.recording else { return }
+        if let player {
+            if playing {
+                player.pause()
+                progressTask?.cancel()
+                progressTask = nil
+                playing = false
+            } else {
+                VoicePlayback.shared.stop()
+                player.rate = Float(VoicePlayback.shared.speed)
+                player.play()
+                playing = true
+                startProgressLoop(for: player, generation: generation)
+            }
+            return
+        }
+        guard fetchTask == nil else {
+            stop()
+            return
+        }
         if playing {
             // Before the audio starts there is nothing to pause: silence it and resume from the word reached.
             if synthesizer?.pauseSpeaking(at: .word) != true {
@@ -67,6 +95,11 @@ final class MessageSpeech {
     /// The utterance can't change speed while it plays, so the rest is read again from the current word.
     func speedChanged() {
         guard item != nil else { return }
+        if let player {
+            player.rate = Float(VoicePlayback.shared.speed)
+            return
+        }
+        guard fetchTask == nil else { return }
         if playing { start(at: reached) } else { restart = true }
     }
 
@@ -79,10 +112,68 @@ final class MessageSpeech {
 
     private func discard() {
         generation += 1
+        fetchTask?.cancel()
+        fetchTask = nil
+        progressTask?.cancel()
+        progressTask = nil
+        player?.delegate = nil
+        player?.stop()
+        player = nil
+        playerDelegate = nil
         synthesizer?.delegate = nil
         synthesizer?.stopSpeaking(at: .immediate)
         synthesizer = nil
         delegate = nil
+    }
+
+    private func startServerSpeech(_ spoken: String, snapshot: TranscriptionSettings.Snapshot) {
+        discard()
+        let token = generation
+        playing = true
+        fetchTask = Task {
+            do {
+                let audioData = try await OpenAISpeechClient.synthesize(
+                    text: spoken, using: snapshot, speed: 1.0)
+                guard !Task.isCancelled, token == generation else { return }
+                fetchTask = nil
+                try startAudioPlayer(with: audioData, generation: token)
+            } catch {
+                guard !Task.isCancelled, token == generation else { return }
+                fetchTask = nil
+                // Fall back to the system voice when the server is unreachable or fails.
+                start(at: 0)
+            }
+        }
+    }
+
+    private func startAudioPlayer(with data: Data, generation token: Int) throws {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio)
+        try? session.setActive(true)
+        let audioPlayer = try AVAudioPlayer(data: data)
+        audioPlayer.enableRate = true
+        audioPlayer.rate = Float(VoicePlayback.shared.speed)
+        let delegate = PlayerDelegate(generation: token)
+        audioPlayer.delegate = delegate
+        guard audioPlayer.prepareToPlay(), audioPlayer.play() else {
+            throw OpenAISpeechClient.SpeechError.emptyAudio
+        }
+        self.player = audioPlayer
+        self.playerDelegate = delegate
+        playing = true
+        startProgressLoop(for: audioPlayer, generation: token)
+    }
+
+    private func startProgressLoop(for audioPlayer: AVAudioPlayer, generation token: Int) {
+        progressTask?.cancel()
+        progressTask = Task {
+            while !Task.isCancelled, token == generation {
+                if audioPlayer.duration > 0 {
+                    progress = min(1, max(0, audioPlayer.currentTime / audioPlayer.duration))
+                }
+                try? await Task.sleep(for: .milliseconds(80))
+            }
+        }
     }
 
     private func start(at position: Int) {
@@ -157,6 +248,17 @@ private final class Delegate: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        let generation = generation
+        Task { @MainActor in MessageSpeech.shared.ended(generation: generation) }
+    }
+}
+
+private final class PlayerDelegate: NSObject, AVAudioPlayerDelegate {
+    let generation: Int
+
+    init(generation: Int) { self.generation = generation }
+
+    func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         let generation = generation
         Task { @MainActor in MessageSpeech.shared.ended(generation: generation) }
     }

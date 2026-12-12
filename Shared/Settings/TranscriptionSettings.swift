@@ -13,15 +13,69 @@ final class TranscriptionSettings {
         case customServer
     }
 
+    struct SpeechVoice: Identifiable, Equatable, Sendable {
+        let id: String
+        let label: String
+        let language: String?
+    }
+
+    nonisolated static let defaultTTSVoice = "auto"
+
+    nonisolated static let defaultVoices: [SpeechVoice] = [
+        SpeechVoice(id: "elia", label: "Elia · Català central", language: "ca"),
+        SpeechVoice(id: "grau", label: "Grau · Català central", language: "ca"),
+        SpeechVoice(id: "olga", label: "Olga · Balear", language: "ca"),
+        SpeechVoice(id: "quim", label: "Quim · Balear", language: "ca"),
+        SpeechVoice(id: "emma", label: "Emma · Nord-occidental", language: "ca"),
+        SpeechVoice(id: "pere", label: "Pere · Nord-occidental", language: "ca"),
+        SpeechVoice(id: "gina", label: "Gina · Valencià", language: "ca"),
+        SpeechVoice(id: "lluc", label: "Lluc · Valencià", language: "ca"),
+        SpeechVoice(id: "ef_dora", label: "Dora · Castellano", language: "es"),
+        SpeechVoice(id: "em_alex", label: "Alex · Castellano", language: "es"),
+        SpeechVoice(id: "af_heart", label: "Heart · English", language: "en"),
+        SpeechVoice(id: "af_bella", label: "Bella · English", language: "en"),
+        SpeechVoice(id: "am_michael", label: "Michael · English", language: "en"),
+        SpeechVoice(id: "bf_emma", label: "Emma · English UK", language: "en"),
+    ]
+
     struct Snapshot: Sendable, Equatable {
         let engine: Engine
         let serverURL: String
         let model: String
         let language: String
         let apiKey: String
+        let ttsOnServer: Bool
+        let ttsVoice: String
+
+        init(
+            engine: Engine, serverURL: String, model: String, language: String, apiKey: String,
+            ttsOnServer: Bool = false, ttsVoice: String = TranscriptionSettings.defaultTTSVoice
+        ) {
+            self.engine = engine
+            self.serverURL = serverURL
+            self.model = model
+            self.language = language
+            self.apiKey = apiKey
+            self.ttsOnServer = ttsOnServer
+            self.ttsVoice = ttsVoice
+        }
 
         /// Resolves a base URL (`https://host`, `https://host/v1`) or full transcription URL to `/audio/transcriptions`.
         nonisolated func endpointURL() -> URL? {
+            resolvedEndpoint(leaf: "/audio/transcriptions")
+        }
+
+        /// Resolves the same base URL to `/v1/audio/speech` for OpenAI-compatible TTS.
+        nonisolated func speechEndpointURL() -> URL? {
+            resolvedEndpoint(leaf: "/audio/speech")
+        }
+
+        /// Resolves the same base URL to `/v1/audio/voices` for listing server TTS voices.
+        nonisolated func voicesEndpointURL() -> URL? {
+            resolvedEndpoint(leaf: "/audio/voices")
+        }
+
+        private nonisolated func resolvedEndpoint(leaf: String) -> URL? {
             let trimmed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, var components = URLComponents(string: trimmed) else { return nil }
             guard let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
@@ -29,14 +83,27 @@ final class TranscriptionSettings {
             else { return nil }
             var path = components.path
             while path.hasSuffix("/") { path.removeLast() }
-            if path.hasSuffix("/audio/transcriptions") {
-                components.path = path
-            } else if path.hasSuffix("/v1") {
-                components.path = path + "/audio/transcriptions"
+            for suffix in ["/audio/transcriptions", "/audio/speech", "/audio/voices"] {
+                if path.hasSuffix(suffix) {
+                    path.removeLast(suffix.count)
+                    break
+                }
+            }
+            if path.hasSuffix("/v1") {
+                components.path = path + leaf
             } else {
-                components.path = path + "/v1/audio/transcriptions"
+                components.path = path + "/v1" + leaf
             }
             return components.url
+        }
+
+        nonisolated var effectiveTTSVoice: String {
+            let trimmed = ttsVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? TranscriptionSettings.defaultTTSVoice : trimmed
+        }
+
+        nonisolated var usesServerTTS: Bool {
+            engine == .customServer && ttsOnServer && speechEndpointURL() != nil
         }
 
         /// ISO-639-1 code for OpenAI-compatible servers, or nil for automatic language detection.
@@ -62,6 +129,8 @@ final class TranscriptionSettings {
     private static let serverURLKey = "transcriptionServerURL"
     private static let modelKey = "transcriptionModel"
     private static let languageKey = "transcriptionLanguage"
+    private static let ttsOnServerKey = "transcriptionTTSOnServer"
+    private static let ttsVoiceKey = "transcriptionTTSVoice"
     private static let apiKeyAccount = "transcriptionServerAPIKey"
 
     static var languages: [(code: String, name: String)] { AppLanguage.all }
@@ -90,6 +159,15 @@ final class TranscriptionSettings {
         didSet { defaults.set(language, forKey: Self.languageKey) }
     }
 
+    var ttsOnServer: Bool {
+        didSet { defaults.set(ttsOnServer, forKey: Self.ttsOnServerKey) }
+    }
+
+    /// `"auto"` lets the server detect the message language (`ca` / `es` / `en`).
+    var ttsVoice: String {
+        didSet { defaults.set(ttsVoice, forKey: Self.ttsVoiceKey) }
+    }
+
     private(set) var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
@@ -100,6 +178,8 @@ final class TranscriptionSettings {
         self.serverURL = defaults.string(forKey: Self.serverURLKey) ?? ""
         self.model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
         self.language = defaults.string(forKey: Self.languageKey) ?? ""
+        self.ttsOnServer = defaults.bool(forKey: Self.ttsOnServerKey)
+        self.ttsVoice = defaults.string(forKey: Self.ttsVoiceKey) ?? Self.defaultTTSVoice
         self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
     }
 
@@ -206,7 +286,9 @@ final class TranscriptionSettings {
     }
 
     func snapshot() -> Snapshot {
-        Snapshot(engine: engine, serverURL: serverURL, model: model, language: language, apiKey: apiKey())
+        Snapshot(
+            engine: engine, serverURL: serverURL, model: model, language: language, apiKey: apiKey(),
+            ttsOnServer: ttsOnServer, ttsVoice: ttsVoice)
     }
 
     var languageDisplayName: String {
