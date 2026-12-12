@@ -16,6 +16,8 @@ enum LottieSticker {
     /// Layers counted with every precomp expanded, and how deep precomps nest; real stickers stay under 600 and 3.
     nonisolated static let maxLayers = 2000
     nonisolated static let maxNesting = 8
+    /// Shape items counted the same way; real stickers stay under 2000.
+    nonisolated static let maxShapes = 10_000
     /// Files already refused, so a bad one is not unpacked and parsed again on every appearance.
     private nonisolated static let refused = Mutex<Set<String>>([])
 
@@ -52,7 +54,7 @@ enum LottieSticker {
     }
 
     /// Refuses before Lottie builds anything: image assets, which a sticker never has and which decode at any size,
-    /// and precomps nested too deep (a cycle) or expanding to too many layers.
+    /// precomps nested too deep (a cycle) or expanding to too many layers, and repeaters or too many shapes.
     nonisolated static func isPlain(_ json: Data) -> Bool {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
             let layers = root["layers"] as? [[String: Any]]
@@ -63,10 +65,18 @@ enum LottieSticker {
             precomps[id] = assetLayers
         }
         var budget = maxLayers
+        var shapeBudget = maxShapes
+        // The sticker format has no repeaters, and one can multiply its shapes without limit.
+        func plain(_ shapes: [[String: Any]]) -> Bool {
+            shapeBudget -= shapes.count
+            return shapeBudget >= 0
+                && shapes.allSatisfy { $0["ty"] as? String != "rp" && plain($0["it"] as? [[String: Any]] ?? []) }
+        }
         func expands(_ layers: [[String: Any]], depth: Int) -> Bool {
             budget -= layers.count
             guard budget >= 0, depth <= maxNesting else { return false }
             return layers.allSatisfy { layer in
+                guard plain(layer["shapes"] as? [[String: Any]] ?? []) else { return false }
                 guard let ref = layer["refId"] as? String, let inner = precomps[ref] else { return true }
                 return expands(inner, depth: depth + 1)
             }

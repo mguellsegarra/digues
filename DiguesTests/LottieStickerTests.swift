@@ -134,8 +134,9 @@ struct LottieStickerTests {
     @Test(arguments: [
         #"{"layers":[],"assets":[{"id":"i","w":20000,"h":20000,"p":"data:image/png;base64,AA=="}]}"#,
         #"{"layers":[{"ty":0,"refId":"a"}],"assets":[{"id":"a","layers":[{"ty":0,"refId":"a"}]}]}"#,
+        #"{"layers":[{"ty":4,"shapes":[{"ty":"gr","it":[{"ty":"rp","c":{"a":0,"k":1000000}}]}]}]}"#,
     ])
-    func refusesImagesAndPrecompCycles(_ json: String) {
+    func refusesImagesPrecompCyclesAndRepeaters(_ json: String) {
         #expect(!LottieSticker.isPlain(Data(json.utf8)))
     }
 
@@ -147,6 +148,11 @@ struct LottieStickerTests {
         #expect(!LottieSticker.isPlain(Data(nested.utf8)))
         let shallow = #"{"layers":[{"ty":0,"refId":"b"}],"assets":\#(assets)}"#
         #expect(LottieSticker.isPlain(Data(shallow.utf8)))
+        // 50 layers that each reuse a precomp of 300 shapes expand to 15,000 shapes.
+        let shapes = Array(repeating: #"{"ty":"el"}"#, count: 300).joined(separator: ",")
+        let reuse = Array(repeating: #"{"ty":0,"refId":"s"}"#, count: 50).joined(separator: ",")
+        let crowded = #"{"layers":[\#(reuse)],"assets":[{"id":"s","layers":[{"ty":4,"shapes":[\#(shapes)]}]}]}"#
+        #expect(!LottieSticker.isPlain(Data(crowded.utf8)))
     }
 
     @Test(arguments: [
