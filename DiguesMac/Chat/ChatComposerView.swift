@@ -47,8 +47,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
     private let store: ChatStore
     private(set) var buffer: ChatComposition?
     private let voice: ChatVoiceRecorder
+    private let dictation = ChatVoiceDictation()
     private lazy var voicePanel = ChatVoicePanel(recorder: voice)
-    var hasVoiceSession: Bool { voice.phase != .idle }
+    var hasVoiceSession: Bool { voice.phase != .idle || dictation.isActive }
     let autocomplete = ChatAutocompleteView()
     var mentions = MentionRoster() { didSet { updateAutocomplete() } }
     let editor = ChatEditor(usingTextLayoutManager: false)
@@ -62,6 +63,10 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
     private lazy var attach = chatButton(
         "paperclip", String(localized: "Attach"), target: self, action: #selector(attachmentMenu))
     private lazy var emoji = chatButton("face.smiling", String(localized: "Emoji"), target: self, action: #selector(chooseEmoji))
+    private lazy var dictate = chatButton(
+        "waveform", String(localized: "Dictate message"), target: self, action: #selector(toggleDictation))
+    private let dictationLabel = NSTextField(labelWithString: "")
+    private let dictationSpinner = NSProgressIndicator()
     private let primary = ChatMicrophoneButton()
     private lazy var cancel = chatButton(
         "xmark.circle.fill", String(localized: "Cancel"), target: self, action: #selector(cancelMode))
@@ -232,10 +237,21 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         primaryFill.layer?.cornerRadius = Self.button / 2
         for child in [primaryGlass, primaryFill, primary] { primaryBox.addSubview(child) }
         for child in [attachGlass, primaryBox, fieldGlass] { addSubview(child) }
-        for button in [attach, emoji, primary] {
+        dictationLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        dictationLabel.textColor = .labelColor
+        dictationLabel.isHidden = true
+        dictationSpinner.style = .spinning
+        dictationSpinner.controlSize = .small
+        dictationSpinner.isDisplayedWhenStopped = false
+        for button in [attach, emoji, dictate, primary] {
             button.symbolConfiguration = .init(pointSize: 17, weight: .regular)
         }
-        for child in [scroll, emoji, cardClip, capsule, accessory, cancel, retry, reason, voicePanel] { field.addSubview(child) }
+        for child in [
+            scroll, emoji, dictate, dictationLabel, dictationSpinner, cardClip, capsule, accessory, cancel, retry, reason,
+            voicePanel,
+        ] {
+            field.addSubview(child)
+        }
     }
 
     required init?(coder: NSCoder) { nil }
@@ -278,7 +294,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         } else if let failure = buffer.failedText {
             label = failure.text; retryVisible = true
         }
-        let error = localError ?? voice.error ?? buffer.error ?? (store.historyReadError == nil ? store.error : nil)
+        let error =
+            localError ?? voice.error ?? dictation.error ?? buffer.error ?? (store.historyReadError == nil ? store.error : nil)
         reason.stringValue = error ?? ""
         reason.toolTip = error
         reason.isHidden = error == nil
@@ -303,30 +320,70 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             card.show(
                 message, editing: buffer.edit != nil, accent: accent, fragment: buffer.edit == nil ? buffer.replyFragment : nil)
         }
-        editor.isEditable = enabled && !buffer.needsDraftReview && voice.phase == .idle
+        let dictating = dictation.isActive
         let recording = voice.showsPanel
-        scroll.isHidden = recording
-        emoji.isHidden = recording
+        editor.isEditable = enabled && !buffer.needsDraftReview && voice.phase == .idle && !dictating
+        scroll.isHidden = recording || dictating
+        emoji.isHidden = recording || dictating
+        let showDictate =
+            TranscriptionSettings.shared.dictationEnabled && !recording && buffer.edit == nil
+            && (dictating || (editor.isEditable && InlineQuery.parse(editor.string) == nil))
+        dictate.isHidden = !showDictate
+        dictate.isEnabled = enabled && !buffer.sending && dictation.phase != .transcribing && dictation.phase != .starting
+        if dictation.phase == .recording {
+            dictate.image = NSImage(
+                systemSymbolName: "checkmark.circle.fill", accessibilityDescription: String(localized: "Finish dictation"))
+            dictate.contentTintColor = accent
+            dictate.toolTip = String(localized: "Finish dictation")
+            dictate.setAccessibilityLabel(String(localized: "Finish dictation"))
+            dictationLabel.stringValue = BubbleFormat.duration(seconds: dictation.elapsed)
+            dictationLabel.isHidden = false
+            dictationSpinner.stopAnimation(nil)
+        } else if dictation.phase == .transcribing || dictation.phase == .starting {
+            dictate.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: String(localized: "Dictate message"))
+            dictate.contentTintColor = .secondaryLabelColor
+            dictationLabel.stringValue =
+                dictation.phase == .starting ? String(localized: "Starting…") : String(localized: "Transcribing…")
+            dictationLabel.isHidden = false
+            dictationSpinner.startAnimation(nil)
+        } else {
+            dictate.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: String(localized: "Dictate message"))
+            dictate.contentTintColor = accent
+            dictate.toolTip = String(localized: "Dictate message")
+            dictate.setAccessibilityLabel(String(localized: "Dictate message"))
+            dictationLabel.isHidden = true
+            dictationSpinner.stopAnimation(nil)
+        }
         let preparing = incoming != nil
-        attach.isEnabled = preparing || recording || (editor.isEditable && !buffer.sending && buffer.edit == nil)
+        attach.isEnabled = preparing || recording || dictating || (editor.isEditable && !buffer.sending && buffer.edit == nil)
         let attachTitle =
             preparing
-            ? String(localized: "Cancel") : recording ? String(localized: "Discard voice message") : String(localized: "Attach")
-        attach.action = preparing ? #selector(cancelPreparation) : recording ? #selector(cancelMode) : #selector(attachmentMenu)
+            ? String(localized: "Cancel")
+            : dictating
+                ? String(localized: "Cancel dictation")
+                : recording ? String(localized: "Discard voice message") : String(localized: "Attach")
+        attach.action =
+            preparing
+            ? #selector(cancelPreparation) : (recording || dictating) ? #selector(cancelMode) : #selector(attachmentMenu)
         attach.image =
-            preparing ? nil : NSImage(systemSymbolName: recording ? "trash" : "paperclip", accessibilityDescription: attachTitle)
-        attach.toolTip = preparing || recording ? shortcutTip(attachTitle, "⎋") : attachTitle
+            preparing
+            ? nil
+            : NSImage(
+                systemSymbolName: dictating ? "xmark" : recording ? "trash" : "paperclip",
+                accessibilityDescription: attachTitle)
+        attach.toolTip = preparing || recording || dictating ? shortcutTip(attachTitle, "⎋") : attachTitle
         attach.setAccessibilityLabel(attachTitle)
         emoji.isEnabled = editor.isEditable
         let ready = enabled && !buffer.needsDraftReview && !buffer.sending
         let editing = buffer.edit != nil
         let hasText = !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        let sends = voice.phase == .idle && (editing || hasText)
+        let sends = voice.phase == .idle && !dictating && (editing || hasText)
         updateAutocomplete()
         let inline = !editing && InlineQuery.parse(editor.string) != nil
         capsule.isEnabled = ready && sends && hasText && !preparing
         capsule.action = inline ? #selector(clearSearch) : #selector(sendText)
-        primary.isEnabled = ready && !sends && buffer.attachments.isEmpty && voice.phase != .sending && voice.phase != .finishing
+        primary.isEnabled =
+            ready && !sends && !dictating && buffer.attachments.isEmpty && voice.phase != .sending && voice.phase != .finishing
         capsule.show(
             symbol: inline ? "xmark" : editing ? "checkmark" : "paperplane.fill",
             label: inline
@@ -362,7 +419,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
     }
 
     /// The capsule's slot (4 + 40 + 6) equals the 10 + 40 the field gains, so the text never rewraps when it appears.
-    private func textWidth(_ width: CGFloat) -> CGFloat { fieldWidth(width) - Self.textLeft - Self.button }
+    private func textWidth(_ width: CGFloat) -> CGFloat {
+        fieldWidth(width) - Self.textLeft - Self.button - (dictate.isHidden ? 0 : 32)
+    }
 
     func height(for width: CGFloat, paneHeight: CGFloat) -> CGFloat {
         guard enabled else { lastPaneSize = nil; return 0 }
@@ -426,6 +485,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         linkCard.frame = lastCard
         card.frame = showsLink ? lastCard.offsetBy(dx: 0, dy: -cardHeight - 10) : lastCard
         emoji.frame = CGRect(x: fieldWidth(bounds.width) - side, y: bottom - side, width: side, height: side)
+        dictate.frame = CGRect(
+            x: dictation.isActive ? width - side : emoji.frame.minX - 32,
+            y: bottom - side, width: dictation.isActive ? side : 32, height: side)
+        dictationSpinner.frame = CGRect(x: Self.textLeft, y: bottom - side + (side - 16) / 2, width: 16, height: 16)
+        let labelX = dictationSpinner.isHidden ? Self.textLeft : dictationSpinner.frame.maxX + 8
+        dictationLabel.frame = CGRect(
+            x: labelX, y: bottom - side + (side - 18) / 2, width: max(40, dictate.frame.minX - labelX - 8), height: 18)
         let capsuleSize = ChatComposerSendCapsule.size, inset = ChatComposerSendCapsule.inset
         // The glass grows to meet the send button; its flight never crosses the emoji button.
         let expandedWidth = fieldWidth(bounds.width) + Self.gap + side
@@ -540,8 +606,11 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
     }
 
     @objc private func cancelMode() {
-        if voice.phase != .idle {
+        if dictation.isActive {
+            dictation.cancel()
+        } else if voice.phase != .idle {
             voice.discard()
+            dictation.cancel()
         } else if buffer?.attachments.isEmpty == false {
             buffer?.discardAttachments()
         } else {
@@ -550,6 +619,30 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         localError = nil
         update()
         focus()
+    }
+
+    @objc private func toggleDictation() {
+        switch dictation.phase {
+        case .idle:
+            guard editor.isEditable, voice.phase == .idle else { return }
+            localError = nil
+            stopPlayback?()
+            dictation.start()
+        case .recording:
+            dictation.finish { [weak self] spoken in
+                guard let self else { return }
+                let trimmed = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !trimmed.isEmpty else { return }
+                focus()
+                let current = editor.string
+                let needsSpace = !current.isEmpty && current.last?.isWhitespace == false && current.last?.isNewline == false
+                let insert = needsSpace ? " " + trimmed : trimmed
+                let end = NSRange(location: (current as NSString).length, length: 0)
+                editor.insertText(insert, replacementRange: end)
+            }
+        case .starting, .transcribing:
+            break
+        }
     }
 
     private func dismissCard() {
@@ -838,6 +931,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         cancelPreparation()
         if let buffer, let recording = voice.detachPreview() { buffer.keepVoice(recording) }
         voice.discard()
+        dictation.cancel()
         cameraSheet?.cancelCapture()
         cameraSheet = nil
         if let sheet = attachmentSheet {

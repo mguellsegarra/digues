@@ -42,6 +42,7 @@ struct ComposerBar: View {
     @State private var clearOnArrival: String?
     @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
+    @State private var dictation = VoiceDictation()
     @State private var discardedAt: Date?
     @AppStorage(LinkPreviewStore.sendEnabledKey) private var sendsLinkPreviews = true
     /// The link the panel shows, and its preview once loaded (nil while loading).
@@ -89,8 +90,13 @@ struct ComposerBar: View {
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var isEditing: Bool { if case .edit = mode { true } else { false } }
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
+    private var dictationActive: Bool { dictation.phase != .idle }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
-    private var showSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
+    private var showSend: Bool { !dictationActive && (voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing))) }
+    private var hideOuterMic: Bool { showSend || dictationActive }
+    private var showDictationButton: Bool {
+        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && !dictationActive && inlineQuery == nil
+    }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
         sendsLinkPreviews && !isEditing && !MessageLinks.isBotCommand(text) ? MessageLinks.firstWebURL(in: text) : nil
@@ -120,7 +126,19 @@ struct ComposerBar: View {
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
-            if !recordingVisible {
+            if dictationActive {
+                Button {
+                    dictation.cancel()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(theme.composer.inputText)
+                        .frame(width: 40, height: 40)
+                        .diguesGlassCircle(.panel, interactive: true)
+                }
+                .buttonStyle(.pressDim)
+                .accessibilityLabel("Cancel dictation")
+            } else if !recordingVisible {
                 Button {
                     onAttach(isEditing ? "" : text)
                 } label: {
@@ -161,15 +179,18 @@ struct ComposerBar: View {
                         // Keep the text view's keyboard and the microphone at their touch-down height.
                         HStack(alignment: .bottom, spacing: 0) {
                             field
+                            if showDictationButton { dictationToggle }
                             emojiToggle
                         }
-                        .opacity(recordingVisible ? 0 : 1)
-                        .allowsHitTesting(!recordingVisible)
-                        .accessibilityHidden(recordingVisible)
+                        .opacity(recordingVisible || dictationActive ? 0 : 1)
+                        .allowsHitTesting(!recordingVisible && !dictationActive)
+                        .accessibilityHidden(recordingVisible || dictationActive)
 
                         if recordingVisible {
                             RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
                                 .disabled(recording.phase == .sending)
+                        } else if dictationActive {
+                            DictationPanel(dictation: dictation, onFinish: finishDictation)
                         }
                     }
                     if showSend, inlineQuery != nil {
@@ -193,17 +214,17 @@ struct ComposerBar: View {
                     focused = false
                 }
             )
-            .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
+            .padding(.trailing, hideOuterMic ? 0 : 40 + DiguesMetrics.Composer.elementGap)
         }
         .overlay(alignment: .bottomTrailing) {
             RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
-                .offset(x: showSend ? 56 : 0)
-                .opacity(showSend ? 0 : 1)
-                .allowsHitTesting(!showSend)
-                .accessibilityHidden(showSend)
+                .offset(x: hideOuterMic ? 56 : 0)
+                .opacity(hideOuterMic ? 0 : 1)
+                .allowsHitTesting(!hideOuterMic)
+                .accessibilityHidden(hideOuterMic)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: showSend)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: recordingVisible)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hideOuterMic)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: recordingVisible || dictationActive)
         .padding(.horizontal, insets.horizontal)
         // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
         .overlay(alignment: .top) {
@@ -240,6 +261,7 @@ struct ComposerBar: View {
                 focused = false
                 keyboard = .text
                 interruptRecording()
+                dictation.cancel()
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
@@ -254,6 +276,7 @@ struct ComposerBar: View {
             }
             if new != nil {
                 recording.discard()
+                dictation.cancel()
                 focused = true
             }
         }
@@ -272,15 +295,20 @@ struct ComposerBar: View {
             NavigationStack { StickerSettingsView(isSheet: true) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { interruptRecording() }
+            if phase == .background {
+                interruptRecording()
+                dictation.cancel()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
                 interruptRecording()
+                dictation.cancel()
             }
         }
         .onDisappear {
             recording.discard()
+            dictation.cancel()
             // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
             onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
         }
@@ -290,10 +318,17 @@ struct ComposerBar: View {
         } message: {
             Text(recording.error ?? "")
         }
+        .alert(
+            "Voice Dictation", isPresented: Binding(get: { dictation.error != nil }, set: { if !$0 { dictation.error = nil } })
+        ) {
+            Button("OK") { dictation.error = nil }
+        } message: {
+            Text(dictation.error ?? "")
+        }
     }
 
-    /// The sticker toggle (32 + 4) and, when shown, the send or clear button (40 + 2 × 3).
-    private var trailingButtonsWidth: CGFloat { 36 + (showSend ? 46 : 0) }
+    /// The sticker toggle (32 + 4), optional dictation toggle (32), and, when shown, the send or clear button (40 + 2 × 3).
+    private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + (showSend ? 46 : 0) }
 
     private var field: some View {
         ComposerTextView(
@@ -336,6 +371,37 @@ struct ComposerBar: View {
                 .animation(nil, value: hint)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    private var dictationToggle: some View {
+        Button {
+            dictation.start()
+        } label: {
+            Image(systemName: "waveform")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(theme.accent)
+                .frame(width: 28, height: 28)
+                .background(theme.accent.opacity(0.14), in: Circle())
+                .frame(width: 32, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityLabel("Dictate message")
+    }
+
+    private func finishDictation() {
+        dictation.finish { spoken in
+            let trimmedSpoken = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedSpoken.isEmpty else { return }
+            if text.isEmpty {
+                text = trimmedSpoken
+            } else if text.last?.isWhitespace == true || text.last?.isNewline == true {
+                text += trimmedSpoken
+            } else {
+                text += " " + trimmedSpoken
+            }
+            focused = true
         }
     }
 

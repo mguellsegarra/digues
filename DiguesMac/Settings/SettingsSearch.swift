@@ -2,7 +2,7 @@ import Foundation
 
 enum SettingsSection {
     case profile, profiles, linkDevice, backup, relays, appearance, stickers, privacy, notifications, media, storage, power,
-        language, advanced, about
+        language, transcription, advanced, about
 
     var title: String {
         switch self {
@@ -17,6 +17,7 @@ enum SettingsSection {
         case .stickers: String(localized: "Stickers and GIFs")
         case .power: String(localized: "Power Saving")
         case .language: String(localized: "Language")
+        case .transcription: String(localized: "Voice & Transcription")
         case .media: String(localized: "Chats and Media")
         case .storage: String(localized: "Data and Storage")
         case .advanced: String(localized: "Advanced")
@@ -37,6 +38,7 @@ enum SettingsSection {
         case .stickers: "face.smiling"
         case .power: "bolt"
         case .language: "globe"
+        case .transcription: "waveform"
         case .media: "photo.on.rectangle"
         case .storage: "internaldrive"
         case .advanced: "gearshape.2"
@@ -65,7 +67,10 @@ enum SettingsSearch {
     private static let groups: [(String, [SettingsSection])] = [
         (String(localized: "Account"), [.profile, .profiles, .linkDevice, .backup, .relays]),
         (String(localized: "Personalization"), [.appearance, .stickers]),
-        (String(localized: "General"), [.privacy, .power, .language, .notifications, .media, .storage, .advanced, .about]),
+        (
+            String(localized: "General"),
+            [.privacy, .power, .language, .transcription, .notifications, .media, .storage, .advanced, .about]
+        ),
     ]
 
     static func options(_ section: SettingsSection) -> [Option] {
@@ -116,6 +121,13 @@ enum SettingsSearch {
         case .media: [Option("Video Quality", "compression bitrate"), Option("Click edges to browse photos and videos")]
         case .storage: [Option("Auto-Download Limit", "attachment bytes automatic download", related: ["File", "Media"])]
         case .advanced: [Option("Go Offline", "network sync pause")]
+        case .transcription:
+            [
+                Option("Voice Dictation", "speech whisper microphone transcribe"),
+                Option("Custom Server", "openai url model api key"),
+                Option("Test Connection"),
+                Option("Language", "catalan spanish english auto"),
+            ]
         case .power:
             [
                 Option("Power Saving Mode", "battery"), Option("Autoplay Videos"), Option("Autoplay GIFs"),

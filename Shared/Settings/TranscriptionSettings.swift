@@ -1,0 +1,265 @@
+import Foundation
+import Observation
+import Security
+
+/// Shared voice dictation and transcription preferences (iOS and Mac).
+/// The server API key lives in the data-protection Keychain, never in UserDefaults.
+@MainActor @Observable
+final class TranscriptionSettings {
+    static let shared = TranscriptionSettings()
+
+    enum Engine: String, CaseIterable, Sendable {
+        case onDevice
+        case customServer
+    }
+
+    struct Snapshot: Sendable, Equatable {
+        let engine: Engine
+        let serverURL: String
+        let model: String
+        let language: String
+        let apiKey: String
+
+        /// Resolves a base URL (`https://host`, `https://host/v1`) or full transcription URL to `/audio/transcriptions`.
+        nonisolated func endpointURL() -> URL? {
+            let trimmed = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, var components = URLComponents(string: trimmed) else { return nil }
+            guard let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
+                let host = components.host, !host.isEmpty
+            else { return nil }
+            var path = components.path
+            while path.hasSuffix("/") { path.removeLast() }
+            if path.hasSuffix("/audio/transcriptions") {
+                components.path = path
+            } else if path.hasSuffix("/v1") {
+                components.path = path + "/audio/transcriptions"
+            } else {
+                components.path = path + "/v1/audio/transcriptions"
+            }
+            return components.url
+        }
+
+        /// ISO-639-1 code for OpenAI-compatible servers, or nil for automatic language detection.
+        nonisolated var isoLanguage: String? {
+            let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            if trimmed.hasPrefix("zh") { return "zh" }
+            if let dash = trimmed.firstIndex(of: "-") { return String(trimmed[..<dash]) }
+            return trimmed
+        }
+
+        nonisolated var effectiveModel: String {
+            let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? TranscriptionSettings.defaultModel : trimmed
+        }
+    }
+
+    nonisolated static let defaultModel = "whisper-large-v3-turbo"
+    nonisolated static let defaultKeychainService = "dev.ondori.Digues.transcription-keys"
+
+    private static let dictationEnabledKey = "transcriptionDictationEnabled"
+    private static let engineKey = "transcriptionEngine"
+    private static let serverURLKey = "transcriptionServerURL"
+    private static let modelKey = "transcriptionModel"
+    private static let languageKey = "transcriptionLanguage"
+    private static let apiKeyAccount = "transcriptionServerAPIKey"
+
+    static var languages: [(code: String, name: String)] { AppLanguage.all }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let keychainService: String
+
+    var dictationEnabled: Bool {
+        didSet { defaults.set(dictationEnabled, forKey: Self.dictationEnabledKey) }
+    }
+
+    var engine: Engine {
+        didSet { defaults.set(engine.rawValue, forKey: Self.engineKey) }
+    }
+
+    var serverURL: String {
+        didSet { defaults.set(serverURL, forKey: Self.serverURLKey) }
+    }
+
+    var model: String {
+        didSet { defaults.set(model, forKey: Self.modelKey) }
+    }
+
+    /// Empty string means automatic language detection.
+    var language: String {
+        didSet { defaults.set(language, forKey: Self.languageKey) }
+    }
+
+    private(set) var hasAPIKey: Bool
+
+    init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
+        self.defaults = defaults
+        self.keychainService = keychainService
+        self.dictationEnabled = defaults.bool(forKey: Self.dictationEnabledKey)
+        self.engine = defaults.string(forKey: Self.engineKey).flatMap(Engine.init(rawValue:)) ?? .onDevice
+        self.serverURL = defaults.string(forKey: Self.serverURLKey) ?? ""
+        self.model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
+        self.language = defaults.string(forKey: Self.languageKey) ?? ""
+        self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
+    }
+
+    struct QRConfig: Equatable, Sendable {
+        nonisolated static let scheme = "digues-stt"
+
+        let serverURL: String
+        let model: String?
+        let language: String?
+        let apiKey: String?
+
+        nonisolated static func parse(_ raw: String) -> QRConfig? {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            if trimmed.hasPrefix("{") {
+                return parseJSON(trimmed)
+            }
+            guard let components = URLComponents(string: trimmed),
+                components.scheme?.lowercased() == scheme
+            else { return nil }
+            let items = components.queryItems ?? []
+            func value(_ names: String...) -> String? {
+                for name in names {
+                    if let hit = items.first(where: { $0.name.lowercased() == name })?.value {
+                        let cleaned = hit.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !cleaned.isEmpty { return cleaned }
+                    }
+                }
+                return nil
+            }
+            guard let serverURL = value("url", "server"), isValidServerURL(serverURL) else { return nil }
+            return QRConfig(
+                serverURL: serverURL,
+                model: value("model"),
+                language: value("lang", "language"),
+                apiKey: value("key", "apikey", "api_key"))
+        }
+
+        nonisolated func encodeURI(includeAPIKey: Bool = true) -> String? {
+            let cleanURL = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard Self.isValidServerURL(cleanURL) else { return nil }
+            var components = URLComponents()
+            components.scheme = Self.scheme
+            components.host = "configure"
+            var items = [URLQueryItem(name: "url", value: cleanURL)]
+            if let model = model?.trimmingCharacters(in: .whitespacesAndNewlines), !model.isEmpty {
+                items.append(URLQueryItem(name: "model", value: model))
+            }
+            if let language = language?.trimmingCharacters(in: .whitespacesAndNewlines), !language.isEmpty {
+                items.append(URLQueryItem(name: "lang", value: language))
+            }
+            if includeAPIKey, let apiKey = apiKey?.trimmingCharacters(in: .whitespacesAndNewlines), !apiKey.isEmpty {
+                items.append(URLQueryItem(name: "key", value: apiKey))
+            }
+            components.queryItems = items
+            return components.url?.absoluteString
+        }
+
+        private nonisolated static func parseJSON(_ text: String) -> QRConfig? {
+            struct Payload: Decodable {
+                let url: String?
+                let server: String?
+                let model: String?
+                let language: String?
+                let lang: String?
+                let apiKey: String?
+                let key: String?
+            }
+            guard let payload = try? JSONDecoder().decode(Payload.self, from: Data(text.utf8)) else { return nil }
+            let rawURL = (payload.url ?? payload.server)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let serverURL = rawURL, isValidServerURL(serverURL) else { return nil }
+            let cleanModel = payload.model?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanLang = (payload.language ?? payload.lang)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cleanKey = (payload.apiKey ?? payload.key)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return QRConfig(
+                serverURL: serverURL,
+                model: cleanModel?.isEmpty == false ? cleanModel : nil,
+                language: cleanLang?.isEmpty == false ? cleanLang : nil,
+                apiKey: cleanKey?.isEmpty == false ? cleanKey : nil)
+        }
+
+        private nonisolated static func isValidServerURL(_ value: String) -> Bool {
+            Snapshot(engine: .customServer, serverURL: value, model: "", language: "", apiKey: "").endpointURL() != nil
+        }
+    }
+
+    func qrConfig() -> QRConfig? {
+        let snap = snapshot()
+        guard snap.endpointURL() != nil else { return nil }
+        return QRConfig(
+            serverURL: snap.serverURL.trimmingCharacters(in: .whitespacesAndNewlines),
+            model: snap.effectiveModel,
+            language: snap.language.isEmpty ? nil : snap.language,
+            apiKey: snap.apiKey.isEmpty ? nil : snap.apiKey)
+    }
+
+    func apply(_ config: QRConfig) {
+        engine = .customServer
+        dictationEnabled = true
+        serverURL = config.serverURL
+        if let model = config.model { self.model = model }
+        if let language = config.language { self.language = language }
+        if let apiKey = config.apiKey { _ = setAPIKey(apiKey) }
+    }
+
+    func snapshot() -> Snapshot {
+        Snapshot(engine: engine, serverURL: serverURL, model: model, language: language, apiKey: apiKey())
+    }
+
+    var languageDisplayName: String {
+        guard !language.isEmpty else { return String(localized: "Automatic") }
+        return Self.languages.first { $0.code == language }?.name ?? language
+    }
+
+    var summaryDetail: String {
+        switch engine {
+        case .onDevice: String(localized: "This Device")
+        case .customServer:
+            if let host = snapshot().endpointURL()?.host { host } else { String(localized: "Custom Server") }
+        }
+    }
+
+    func apiKey() -> String {
+        Self.readSecret(account: Self.apiKeyAccount, service: keychainService)
+    }
+
+    @discardableResult
+    func setAPIKey(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ok = Self.writeSecret(trimmed, account: Self.apiKeyAccount, service: keychainService)
+        if ok { hasAPIKey = !trimmed.isEmpty }
+        return ok
+    }
+
+    private nonisolated static func keychainItem(account: String, service: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecUseDataProtectionKeychain as String: true,
+        ]
+    }
+
+    private nonisolated static func readSecret(account: String, service: String) -> String {
+        var query = keychainItem(account: account, service: service)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
+            return ""
+        }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private nonisolated static func writeSecret(_ value: String, account: String, service: String) -> Bool {
+        var item = keychainItem(account: account, service: service)
+        SecItemDelete(item as CFDictionary)
+        guard !value.isEmpty else { return true }
+        item[kSecValueData as String] = Data(value.utf8)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+    }
+}

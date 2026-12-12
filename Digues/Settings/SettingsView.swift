@@ -273,6 +273,13 @@ struct SettingsView: View {
             // The choice is stored outside the app's observed state; read it again when the screen comes back.
             .onAppear { language = AppLanguage.selected() }
             TabNavigationLink {
+                VoiceTranscriptionSettingsView()
+            } label: {
+                SettingsRow(
+                    title: "Voice & Transcription", icon: "waveform", color: .indigo,
+                    detail: TranscriptionSettings.shared.summaryDetail)
+            }
+            TabNavigationLink {
                 AppCatalogSettingsView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(

@@ -67,6 +67,7 @@ final class SettingsDetailViewController: NSViewController {
         case .advanced: page = GeneralSettingsViewController(.advanced, model: model)
         case .power: page = GeneralSettingsViewController(.power, model: model)
         case .language: page = GeneralSettingsViewController(.language, model: model)
+        case .transcription: page = VoiceTranscriptionSettingsViewController()
         case .stickers: page = StickerSettingsViewController()
         case .profile: page = ProfileSettingsViewController(model: model)
         case .profiles: page = ProfilesSettingsViewController(model: model)
