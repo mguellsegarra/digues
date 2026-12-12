@@ -4,6 +4,8 @@
 <dict>
 	<!-- Merged with the generated Info.plist (INFOPLIST_KEY_* build settings). Kept outside Digues/ so the
 	     synchronized group doesn't copy it as a resource. -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Digues uses your local network to transfer a profile between your devices.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

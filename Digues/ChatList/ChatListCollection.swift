@@ -76,6 +76,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var tagsByRowId: [String: [ChatFolder]] = [:]
     private var hasApplied = false
     private var swipedRowIds: Set<String> = []
+    private var confirmedHighlightRowId: String?
+    private var pendingHighlightTask: Task<Void, Never>?
     /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
     private let pinnedBand = UIView()
     private var emptyFolderHost: UIHostingController<AnyView>?
@@ -95,6 +97,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             frame: .zero, collectionViewLayout: UICollectionViewCompositionalLayout.list(using: config))
         collectionView.backgroundColor = .clear
         collectionView.alwaysBounceVertical = true
+        collectionView.topEdgeEffect.isHidden = true
         collectionView.keyboardDismissMode = .onDrag
         collectionView.allowsMultipleSelectionDuringEditing = true
         collectionView.delegate = self
@@ -176,11 +179,12 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                 leading: fullWidth ? 0 : DiguesMetrics.ChatList.separatorLeadingInset,
                 trailing: fullWidth ? 0 : DiguesMetrics.ChatList.separatorTrailingInset)
             // A pressed, selected or swiped row covers its separator.
-            line.isHidden = state.isHighlighted || state.isSwiped || (state.isSelected && !state.isEditing)
+            let showHighlight = state.isHighlighted && self?.confirmedHighlightRowId == row.id
+            line.isHidden = showHighlight || state.isSwiped || (state.isSelected && !state.isEditing)
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
             if state.isSwiped {
                 background.backgroundColor = swiped
-            } else if !state.isHighlighted, !(state.isSelected && !state.isEditing) {
+            } else if !showHighlight, !(state.isSelected && !state.isEditing) {
                 background.backgroundColor = fill
             }
             cell.backgroundConfiguration = background
@@ -457,6 +461,30 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     func collectionView(_ collectionView: UICollectionView, shouldSelectItemAt indexPath: IndexPath) -> Bool {
         guard let row = row(at: indexPath) else { return false }
         return !collectionView.isEditing || row.chat != nil
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didHighlightItemAt indexPath: IndexPath) {
+        guard !collectionView.isEditing, let id = rowId(indexPath) else { return }
+        pendingHighlightTask?.cancel()
+        confirmedHighlightRowId = nil
+        // Delay the press highlight briefly so starting a horizontal folder swipe or scroll never flashes a row.
+        pendingHighlightTask = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            self.confirmedHighlightRowId = id
+            if let cell = self.collectionView.cellForItem(at: indexPath) {
+                cell.setNeedsUpdateConfiguration()
+            }
+        }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didUnhighlightItemAt indexPath: IndexPath) {
+        pendingHighlightTask?.cancel()
+        pendingHighlightTask = nil
+        if confirmedHighlightRowId != nil {
+            confirmedHighlightRowId = nil
+            collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
+        }
     }
 
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {

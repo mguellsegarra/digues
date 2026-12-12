@@ -327,56 +327,68 @@ struct ChatFolderTests {
         scrollView.contentOffset.x = scrollView.bounds.width
         controller.scrollViewDidScroll(scrollView)
         #expect(abs(try redComponent(of: headerView.backgroundColor) - plainRed) < 0.01)
+
+        // The pager controller must expose shouldBeRequiredToFailBy to UIKit so center swipes beat row swipe actions.
+        #expect(
+            controller.responds(
+                to: #selector(UIGestureRecognizerDelegate.gestureRecognizer(_:shouldBeRequiredToFailBy:))))
     }
 
-    @Test func pagerClaimsCenterHorizontalSwipesAndYieldsEdgesAndBoundariesToRowActions() {
-        let width: CGFloat = 390
-        let leftDrag = CGPoint(x: -20, y: 2)
-        let rightDrag = CGPoint(x: 20, y: 2)
-        let verticalDrag = CGPoint(x: 4, y: -20)
+    @Test func pagerClaimsCenterHorizontalSwipesAndYieldsEdgesToRowActions() {
+        let width: CGFloat = 402
 
-        // Center swipe toward a neighbor folder pages.
+        // Center allows both directions on every page (ends rubber-band instead of triggering row swipes).
         #expect(
-            ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
-                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 200, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
+                == [.left, .right])
         #expect(
-            ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: rightDrag, velocity: .zero, containerWidth: width,
-                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 340, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false)
+                == [.left, .right])
 
-        // Edge swipes (65pt on a 390pt screen) yield to row actions.
+        // True edge touches (<40pt or >362pt) yield immediately to row swipe actions.
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 30, translation: rightDrag, velocity: .zero, containerWidth: width,
-                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 20, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false
+            )
+            .isEmpty)
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 360, translation: leftDrag, velocity: .zero, containerWidth: width,
-                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 380, containerWidth: width, currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false
+            )
+            .isEmpty)
 
-        // First/last page boundaries yield swipes past the end to row actions.
+        // Open row swipe and pull-down always yield.
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: rightDrag, velocity: .zero, containerWidth: width,
-                currentPage: 0, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 200, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: true, isPulledDown: false
+            )
+            .isEmpty)
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
-                currentPage: 2, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.allowedDirections(
+                startX: 200, containerWidth: width, currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: true
+            )
+            .isEmpty)
+    }
 
-        // Vertical scroll, open row swipe, and pull-down all yield.
+    @Test func pagerTargetPageCommitsGentleFlicksAndCancelsReversals() {
+        let width: CGFloat = 402
+
+        // Gentle left flick (>10 pt/s) commits next page.
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: verticalDrag, velocity: .zero, containerWidth: width,
-                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: false))
+            ChatFolderPagerController.targetPage(
+                startIndex: 0, translationX: -60, velocityX: -80, width: width, pageCount: 3, cancelled: false) == 1)
+        // Reversing velocity back right cancels switch.
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
-                currentPage: 1, pageCount: 3, hasSwipedRow: true, isPulledDown: false))
+            ChatFolderPagerController.targetPage(
+                startIndex: 0, translationX: -120, velocityX: 40, width: width, pageCount: 3, cancelled: false) == 0)
+        // Zero velocity commits only past half-width.
         #expect(
-            !ChatFolderPagerController.shouldBeginPaging(
-                startX: 195, translation: leftDrag, velocity: .zero, containerWidth: width,
-                currentPage: 1, pageCount: 3, hasSwipedRow: false, isPulledDown: true))
+            ChatFolderPagerController.targetPage(
+                startIndex: 0, translationX: -220, velocityX: 0, width: width, pageCount: 3, cancelled: false) == 1)
+        #expect(
+            ChatFolderPagerController.targetPage(
+                startIndex: 0, translationX: -120, velocityX: 0, width: width, pageCount: 3, cancelled: false) == 0)
     }
 }

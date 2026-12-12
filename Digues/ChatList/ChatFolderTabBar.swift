@@ -448,10 +448,13 @@ private final class FolderTabCellView: UIControl {
 
     func updateSelection(closeness: CGFloat) {
         titleLabel.textColor = baseTextColor
-        if closeness > 0.5 {
-            accessibilityTraits.insert(.selected)
-        } else {
-            accessibilityTraits.remove(.selected)
+        let selected = closeness > 0.5
+        if selected != accessibilityTraits.contains(.selected) {
+            if selected {
+                accessibilityTraits.insert(.selected)
+            } else {
+                accessibilityTraits.remove(.selected)
+            }
         }
     }
 

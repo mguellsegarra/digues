@@ -41,9 +41,10 @@ struct ChatFolderPager: UIViewControllerRepresentable {
     }
 }
 
-final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
+final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private let headerBackgroundView = UIView()
-    private let scrollView = FolderPagingScrollView()
+    private let scrollView = UIScrollView()
+    private var pagerPan: FolderPagerPanGestureRecognizer!
     private var tabs: [ChatFolderTabId] = []
     private var pages: [ChatFolderTabId: ChatListCollectionController] = [:]
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
@@ -51,9 +52,24 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
-    private var isProgrammaticScroll = false
+    private var isInteractiveDragging = false
+    private var panStartOffsetX: CGFloat = 0
+    private var panStartIndex = 0
+    private var settleLink: CADisplayLink?
+    private var settleStartTime: CFTimeInterval = 0
+    private var settleStartX: CGFloat = 0
+    private var settleTargetX: CGFloat = 0
+    private var settleInitialVelocity: CGFloat = 0
     private var onActiveScrollOffset: (CGFloat, Bool) -> Void = { _, _ in }
     private var isAdjustingLayout = false
+
+    private static let springOmega: CGFloat = 2 * .pi / 0.34
+
+    deinit {
+        MainActor.assumeIsolated {
+            settleLink?.invalidate()
+        }
+    }
 
     override func loadView() {
         let container = UIView()
@@ -62,22 +78,30 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         headerBackgroundView.isUserInteractionEnabled = false
         container.addSubview(headerBackgroundView)
 
-        scrollView.isPagingEnabled = true
+        scrollView.isPagingEnabled = false
+        scrollView.isScrollEnabled = false
         scrollView.showsHorizontalScrollIndicator = false
         scrollView.showsVerticalScrollIndicator = false
-        scrollView.alwaysBounceHorizontal = true
+        scrollView.alwaysBounceHorizontal = false
         scrollView.alwaysBounceVertical = false
         scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.topEdgeEffect.isHidden = true
         scrollView.backgroundColor = .clear
         scrollView.delegate = self
         scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scrollView.shouldBeginHorizontalPaging = { [weak self] startX, translation, velocity, width in
-            guard let self, let currentIndex = self.tabs.firstIndex(of: self.currentTab) else { return false }
-            let activePage = self.pages[self.currentTab]
-            return Self.shouldBeginPaging(
+        container.addSubview(scrollView)
+
+        let pan = FolderPagerPanGestureRecognizer(target: self, action: #selector(handlePagerPan(_:)))
+        pan.delegate = self
+        pan.delaysTouchesBegan = false
+        pan.cancelsTouchesInView = true
+        pan.allowedDirections = { [weak self] startX, width in
+            guard let self else { return [] }
+            let activeTab = self.pager?.selectedTab ?? self.currentTab
+            guard let currentIndex = self.tabs.firstIndex(of: activeTab) else { return [] }
+            let activePage = self.pages[activeTab]
+            return Self.allowedDirections(
                 startX: startX,
-                translation: translation,
-                velocity: velocity,
                 containerWidth: width,
                 currentPage: currentIndex,
                 pageCount: self.tabs.count,
@@ -85,7 +109,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
                 isPulledDown: (activePage?.currentScrollOffset ?? 0) < -1
             )
         }
-        container.addSubview(scrollView)
+        container.addGestureRecognizer(pan)
+        pagerPan = pan
 
         view = container
         registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
@@ -111,7 +136,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         self.pager = pager
         self.theme = environment.diguesTheme
         self.onActiveScrollOffset = onActiveScrollOffset
-        scrollView.isScrollEnabled = !isEditing && newTabs.count > 1
+        pagerPan.isEnabled = !isEditing && newTabs.count > 1
 
         let tabsChanged = newTabs != tabs
         tabs = newTabs
@@ -196,7 +221,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
                 child.view.frame = frame
             }
         }
-        if !scrollView.isTracking, !scrollView.isDecelerating, !isProgrammaticScroll {
+        if !isInteractiveDragging, settleLink == nil {
             scrollToSelected(animated: false)
         }
         updateHeaderBackground()
@@ -219,13 +244,16 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         }
         let targetX = CGFloat(index) * scrollView.bounds.width
         if abs(scrollView.contentOffset.x - targetX) > 0.5 {
-            isProgrammaticScroll = animated
-            scrollView.setContentOffset(CGPoint(x: targetX, y: 0), animated: animated)
-            if !animated {
+            if animated {
+                startSpringSettle(to: targetX, initialVelocity: 0)
+            } else {
+                stopSpringSettle()
+                scrollView.contentOffset.x = targetX
                 pager.publishProgress(CGFloat(index), isInteractive: false)
                 onActiveScrollOffset(pages[pager.selectedTab]?.currentScrollOffset ?? 0, false)
             }
         } else {
+            stopSpringSettle()
             pager.publishProgress(CGFloat(index), isInteractive: false)
             onActiveScrollOffset(pages[pager.selectedTab]?.currentScrollOffset ?? 0, false)
         }
@@ -289,62 +317,173 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
         )
     }
 
-    static func edgeWidth(for containerWidth: CGFloat) -> CGFloat {
-        min(max(containerWidth / 6, 22), 80)
+    struct PagingDirections: OptionSet {
+        let rawValue: Int
+        static let left = PagingDirections(rawValue: 1 << 0)
+        static let right = PagingDirections(rawValue: 1 << 1)
     }
 
-    /// Center horizontal drags switch folders; edge drags and swipes over an open row belong to row actions.
-    static func shouldBeginPaging(
+    static func edgeWidth(for containerWidth: CGFloat) -> CGFloat {
+        min(max(containerWidth / 10, 24), 44)
+    }
+
+    /// Center horizontal drags switch folders (with rubber-banding at the ends); edge drags and swipes over an
+    /// open row belong to row actions.
+    static func allowedDirections(
         startX: CGFloat,
-        translation: CGPoint,
-        velocity: CGPoint,
         containerWidth: CGFloat,
         currentPage: Int,
         pageCount: Int,
         hasSwipedRow: Bool,
         isPulledDown: Bool
-    ) -> Bool {
-        guard pageCount > 1, containerWidth > 0, !hasSwipedRow, !isPulledDown else { return false }
+    ) -> PagingDirections {
+        guard pageCount > 1, containerWidth > 0, !hasSwipedRow, !isPulledDown else { return [] }
         let edge = edgeWidth(for: containerWidth)
-        guard startX >= edge, startX <= containerWidth - edge else { return false }
-        let dx = abs(translation.x) > 0.5 ? translation.x : velocity.x
-        let dy = abs(translation.y) > 0.5 ? translation.y : velocity.y
-        guard abs(dx) > abs(dy), abs(dx) > 0 else { return false }
-        if dx > 0, currentPage <= 0 { return false }
-        if dx < 0, currentPage >= pageCount - 1 { return false }
-        return true
+        guard startX >= edge, startX <= containerWidth - edge else { return [] }
+        return [.left, .right]
+    }
+
+    static func rubberBand(_ overscroll: CGFloat) -> CGFloat {
+        let range: CGFloat = 600
+        let coefficient: CGFloat = 0.4
+        return (1 - 1 / ((overscroll * coefficient / range) + 1)) * range
+    }
+
+    static func targetPage(
+        startIndex: Int,
+        translationX: CGFloat,
+        velocityX: CGFloat,
+        width: CGFloat,
+        pageCount: Int,
+        cancelled: Bool
+    ) -> Int {
+        guard pageCount > 1, !cancelled else { return min(max(startIndex, 0), max(0, pageCount - 1)) }
+        var step = 0
+        if abs(velocityX) > 10 {
+            if translationX < 0, velocityX < 0 {
+                step = 1
+            } else if translationX > 0, velocityX > 0 {
+                step = -1
+            }
+        } else if abs(translationX) > width * 0.5 {
+            step = translationX < 0 ? 1 : -1
+        }
+        return min(max(startIndex + step, 0), pageCount - 1)
+    }
+
+    @objc private func handlePagerPan(_ recognizer: FolderPagerPanGestureRecognizer) {
+        let width = view.bounds.width
+        guard width > 0, !tabs.isEmpty else { return }
+        switch recognizer.state {
+        case .began:
+            isInteractiveDragging = true
+            stopSpringSettle()
+            panStartOffsetX = scrollView.contentOffset.x
+            panStartIndex = min(max(Int((panStartOffsetX / width).rounded()), 0), tabs.count - 1)
+            syncSiblingHeaders()
+        case .changed:
+            let maxX = CGFloat(max(0, tabs.count - 1)) * width
+            let rawX = panStartOffsetX - recognizer.translation(in: view).x
+            let offsetX: CGFloat
+            if rawX < 0 {
+                offsetX = -Self.rubberBand(-rawX)
+            } else if rawX > maxX {
+                offsetX = maxX + Self.rubberBand(rawX - maxX)
+            } else {
+                offsetX = rawX
+            }
+            scrollView.contentOffset.x = offsetX
+        case .ended, .cancelled, .failed:
+            isInteractiveDragging = false
+            let translationX = recognizer.translation(in: view).x
+            let velocityX = recognizer.velocity(in: view).x
+            let targetIndex = Self.targetPage(
+                startIndex: panStartIndex,
+                translationX: translationX,
+                velocityX: velocityX,
+                width: width,
+                pageCount: tabs.count,
+                cancelled: recognizer.state != .ended
+            )
+            let targetX = CGFloat(targetIndex) * width
+            if abs(scrollView.contentOffset.x - targetX) > 0.5, !UIAccessibility.isReduceMotionEnabled {
+                let clampedVelocity = min(max(-velocityX, -3000), 3000)
+                startSpringSettle(to: targetX, initialVelocity: clampedVelocity)
+            } else {
+                scrollView.contentOffset.x = targetX
+                settleSelection()
+            }
+        default:
+            break
+        }
+    }
+
+    private func startSpringSettle(to targetX: CGFloat, initialVelocity: CGFloat) {
+        stopSpringSettle()
+        settleStartTime = 0
+        settleStartX = scrollView.contentOffset.x
+        settleTargetX = targetX
+        settleInitialVelocity = initialVelocity
+        let link = CADisplayLink(target: self, selector: #selector(stepSpringSettle(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        settleLink = link
+    }
+
+    private func stopSpringSettle() {
+        settleLink?.invalidate()
+        settleLink = nil
+    }
+
+    @objc private func stepSpringSettle(_ link: CADisplayLink) {
+        let now = link.targetTimestamp
+        if settleStartTime == 0 {
+            settleStartTime = link.timestamp
+        }
+        let elapsed = CGFloat(max(0, now - settleStartTime))
+        let omega = Self.springOmega
+        let x0 = settleStartX - settleTargetX
+        let v0 = settleInitialVelocity
+        let decay = exp(-omega * elapsed)
+        let displacement = (x0 + (v0 + omega * x0) * elapsed) * decay
+        let velocity = (v0 - omega * (v0 + omega * x0) * elapsed) * decay
+
+        if abs(displacement) < 0.35 && abs(velocity) < 5 || elapsed > 1.2 {
+            stopSpringSettle()
+            scrollView.contentOffset.x = settleTargetX
+            settleSelection()
+            return
+        }
+        scrollView.contentOffset.x = settleTargetX + displacement
+    }
+
+    // MARK: UIGestureRecognizerDelegate
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        gestureRecognizer === pagerPan
+            && otherGestureRecognizer is UIPanGestureRecognizer
+            && otherGestureRecognizer.view?.isDescendant(of: view) == true
     }
 
     // MARK: UIScrollViewDelegate
-
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        isProgrammaticScroll = false
-        syncSiblingHeaders()
-    }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         guard !isAdjustingLayout, scrollView.bounds.width > 0, !tabs.isEmpty, let pager else { return }
         let raw = scrollView.contentOffset.x / scrollView.bounds.width
         let clamped = min(max(raw, 0), CGFloat(tabs.count - 1))
-        let interactive = scrollView.isTracking || scrollView.isDecelerating || isProgrammaticScroll
+        let interactive = isInteractiveDragging || settleLink != nil
         pager.publishProgress(clamped, isInteractive: interactive)
         updateHeaderBackground()
-    }
-
-    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        isProgrammaticScroll = false
-        settleSelection()
-    }
-
-    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        isProgrammaticScroll = false
-        settleSelection()
-    }
-
-    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
-        if !decelerate {
-            settleSelection()
-        }
     }
 
     private func settleSelection() {
@@ -363,28 +502,76 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate {
     }
 }
 
-/// Paging scroll view that claims center horizontal swipes ahead of descendant row swipe actions and vertical
-/// scrolls, while immediately failing on edge swipes so row actions open cleanly.
-private final class FolderPagingScrollView: UIScrollView {
-    var shouldBeginHorizontalPaging: ((_ startX: CGFloat, _ translation: CGPoint, _ velocity: CGPoint, _ width: CGFloat) -> Bool)?
+/// Custom horizontal pan recognizer that validates at 2pt in the center (ahead of row swipe actions) and fails
+/// immediately at `touchesBegan` on screen edges or open rows so row actions open with zero lag.
+private final class FolderPagerPanGestureRecognizer: UIPanGestureRecognizer {
+    var allowedDirections: ((_ startX: CGFloat, _ width: CGFloat) -> ChatFolderPagerController.PagingDirections)?
+    private var firstLocation: CGPoint = .zero
+    private var currentDirections: ChatFolderPagerController.PagingDirections = []
+    private var validated = false
 
-    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-        if gestureRecognizer === panGestureRecognizer, let check = shouldBeginHorizontalPaging {
-            let reference = superview ?? self
-            let translation = panGestureRecognizer.translation(in: reference)
-            let velocity = panGestureRecognizer.velocity(in: reference)
-            let startX = panGestureRecognizer.location(in: reference).x - translation.x
-            return check(startX, translation, velocity, reference.bounds.width)
-        }
-        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    override func reset() {
+        super.reset()
+        validated = false
+        currentDirections = []
     }
 
-    func gestureRecognizer(
-        _ gestureRecognizer: UIGestureRecognizer,
-        shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer
-    ) -> Bool {
-        gestureRecognizer === panGestureRecognizer
-            && otherGestureRecognizer is UIPanGestureRecognizer
-            && otherGestureRecognizer.view?.isDescendant(of: self) == true
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        guard let view, let touch = touches.first else {
+            state = .failed
+            return
+        }
+        firstLocation = touch.location(in: view)
+        let directions = allowedDirections?(firstLocation.x, view.bounds.width) ?? []
+        if directions.isEmpty {
+            state = .failed
+        } else {
+            currentDirections = directions
+        }
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let view, let touch = touches.first else { return }
+        let location = touch.location(in: view)
+        let dx = location.x - firstLocation.x
+        let dy = location.y - firstLocation.y
+        let absX = abs(dx)
+        let absY = abs(dy)
+
+        var fireBegan = false
+        if !validated {
+            if absX > 2, dx < 0, !currentDirections.contains(.left) {
+                state = .failed
+                return
+            }
+            if absX > 2, dx > 0, !currentDirections.contains(.right) {
+                state = .failed
+                return
+            }
+            let total = hypot(absX, absY)
+            if total > 10 {
+                if absX >= absY {
+                    validated = true
+                    fireBegan = true
+                } else {
+                    state = .failed
+                    return
+                }
+            } else if absY > 2, absY > absX * 2 {
+                state = .failed
+                return
+            } else if absX > 2, absX > absY * 2 {
+                validated = true
+                fireBegan = true
+            }
+        }
+
+        if validated {
+            super.touchesMoved(touches, with: event)
+            if fireBegan, state == .possible {
+                state = .began
+            }
+        }
     }
 }
