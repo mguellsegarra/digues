@@ -107,6 +107,9 @@ final class HistoryMessageMenu: UIViewController {
 
         view.addSubview(card)
         card.cornerConfiguration = .corners(radius: .fixed(30))
+        // The glass shape doesn't clip its content, so the row highlight would show square corners.
+        card.contentView.layer.cornerRadius = 30
+        card.contentView.layer.cornerCurve = .continuous
         card.contentView.clipsToBounds = true
         rows.axis = .vertical
         actionScroll.contentInsetAdjustmentBehavior = .never
