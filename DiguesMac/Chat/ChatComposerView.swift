@@ -143,6 +143,7 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         }
         autocomplete.onResult = { [weak self] query, result in
             guard let self, let buffer, editor.isEditable, InlineQuery.parse(buffer.input) == query else { return }
+            MentionUsage.noteInline(query.kind, accountId: store.accountId, store.linkPreviewDefaults)
             buffer.sendInline(result, kind: query.kind)
             onSend?()
             focus()
@@ -456,7 +457,13 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         autocomplete.update(
             .forInput(
                 editor.string, selection: editor.selectedRange(), roster: mentions, allowsSearch: allowsSearch,
-                stickers: allowsSearch ? StickerLibrary.shared.stickers(matching: editor.string) : []))
+                stickers: allowsSearch ? StickerLibrary.shared.stickers(matching: editor.string) : [],
+                rank: { [store, mentions] items in
+                    MentionUsage.rank(
+                        items, accountId: store.accountId,
+                        history: MentionUsage.history(in: store.messages, roster: mentions),
+                        store.linkPreviewDefaults)
+                }))
     }
 
     func textDidBeginEditing(_ notification: Notification) { updateAutocomplete() }
@@ -589,7 +596,12 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             !buffer.input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         else { return }
         if buffer.edit == nil, InlineQuery.parse(buffer.input) != nil { return }
-        if buffer.edit == nil { onSend?() }
+        if buffer.edit == nil {
+            let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
+            MentionUsage.noteMentions(
+                in: buffer.input, roster: mentions, accountId: store.accountId, baseline: baseline, store.linkPreviewDefaults)
+            onSend?()
+        }
         buffer.sendText()
         update()
     }

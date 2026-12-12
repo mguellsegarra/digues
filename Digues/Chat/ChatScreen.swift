@@ -815,7 +815,16 @@ private struct ChatScreenContent: View {
                 mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                 keyboardPresented: keyboardHold.isPresented,
                 onSendText: { text, mode, hidesLinkPreview, linkPreview in
-                    await store.send(text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
+                    let sent = await store.send(
+                        text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
+                    if sent, case .edit = mode {
+                    } else if sent {
+                        let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
+                        MentionUsage.noteMentions(
+                            in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
+                            store.linkPreviewDefaults)
+                    }
+                    return sent
                 },
                 onAttach: {
                     attachmentCaption = $0; openAttachments()
@@ -842,19 +851,27 @@ private struct ChatScreenContent: View {
                     let file: URL
                     do { file = try await InlineSearch.download(result) } catch { return false }
                     defer { try? FileManager.default.removeItem(at: file) }
-                    return await store.send(
+                    let sent = await store.send(
                         [
                             OutgoingAttachment(
                                 url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
                         ],
                         caption: nil, quoting: quoting
                     ).isEmpty
+                    if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
+                    return sent
                 },
                 onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
                 captionSent: $captionSent,
                 loadChatStickers: { await store.stickersInChats() },
                 newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                 mentions: mentions,
+                rankSuggestions: { items in
+                    MentionUsage.rank(
+                        items, accountId: store.accountId,
+                        history: MentionUsage.history(in: store.messages, roster: mentions),
+                        store.linkPreviewDefaults)
+                },
                 onLeave: { [store] text, mode in
                     let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                     Task { await store.saveDraft(text, replyingTo: reply) }

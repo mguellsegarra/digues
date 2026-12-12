@@ -14,7 +14,8 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
         private static var emojiToken: Regex<(Substring, Substring, Substring)> { /(?:^|\s)(:([\p{L}]{2,}))$/ }
 
         static func forInput(
-            _ text: String, selection: NSRange, roster: MentionRoster, allowsSearch: Bool, stickers: [Sticker] = []
+            _ text: String, selection: NSRange, roster: MentionRoster, allowsSearch: Bool, stickers: [Sticker] = [],
+            rank: ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 }
         ) -> Self? {
             guard selection.length == 0 else { return nil }
             if allowsSearch, let query = InlineQuery.parse(text) { return .inline(query) }
@@ -29,7 +30,7 @@ final class ChatAutocompleteView: NSView, NSTableViewDataSource, NSTableViewDele
             guard let query = MentionRoster.query(in: text, caret: selection.location) else { return nil }
             let bots = allowsSearch && NSMaxRange(query.range) == text.utf16.count ? InlineQuery.suggestions(for: text) : []
             let choices = bots.map(ComposerSuggestion.search) + roster.suggestions(for: query.text).map(ComposerSuggestion.member)
-            return choices.isEmpty ? nil : .suggestions(query, choices)
+            return choices.isEmpty ? nil : .suggestions(query, rank(choices))
         }
     }
 

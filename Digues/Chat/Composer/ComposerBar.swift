@@ -25,6 +25,8 @@ struct ComposerBar: View {
     var newestMessageId: Int?
     /// A group's members, offered after `@`.
     let mentions: MentionRoster
+    /// Orders `@` suggestions by usage frequency.
+    let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
@@ -62,6 +64,7 @@ struct ComposerBar: View {
         captionSent: Binding<String?> = .constant(nil),
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
+        rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.aboveMinimizedApp = aboveMinimizedApp
@@ -80,6 +83,7 @@ struct ComposerBar: View {
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
         self.mentions = mentions
+        self.rankSuggestions = rankSuggestions
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -97,10 +101,11 @@ struct ComposerBar: View {
     private var inlineSuggestions: [InlineQuery.Kind] {
         isEditing || recordingVisible ? [] : InlineQuery.suggestions(for: text)
     }
-    /// The searches, then the members whose name or address matches the `@query` at the caret.
+    /// Matching searches and members, ranked by usage frequency.
     private var suggestions: [ComposerSuggestion] {
         let members = recordingVisible ? [] : mention.map { mentions.suggestions(for: $0.text) } ?? []
-        return inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
+        let all = inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
+        return all.count > 1 ? rankSuggestions(all) : all
     }
     /// The strip stays on the query whose result is being sent until the message lands, then fades.
     private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }

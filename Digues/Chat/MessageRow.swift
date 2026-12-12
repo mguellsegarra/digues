@@ -18,6 +18,7 @@ struct MessageRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.chatActions) private var actions
+    @Environment(\.historyMentions) private var mentions
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     @State private var linkPreview: LinkPreview?
@@ -438,7 +439,8 @@ struct MessageRow: View {
         if reactions.isEmpty {
             if let text {
                 BubbleTimestampLayout(
-                    measure: FormattedMessageText.timestampMeasure(MessageMarkup.format(text), base: bodySize),
+                    measure: FormattedMessageText.timestampMeasure(
+                        MessageMarkup.format(text), base: bodySize, mentions: mentions),
                     baselineOffset: 1 - hairline, fillsWidth: fillsWidth
                 ) {
                     textView(text)

@@ -46,14 +46,38 @@ enum MessageTextStyle {
         return font
     }
 
+    static func mentionFont(base: CGFloat, cell: Cell? = nil) -> Font {
+        if cell != nil {
+            return Font.system(size: cellSize(base: base), weight: .semibold, design: .monospaced)
+        }
+        return Font.system(size: size([], base: base), weight: .semibold)
+    }
+
+    static func mentionUIFont(base: CGFloat, cell: Cell? = nil) -> UIFont {
+        let fontSize = cell == nil ? size([], base: base) : cellSize(base: base)
+        return cell != nil
+            ? UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
+            : UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+    }
+
+    /// True when no styled markup run overlaps `range`, so a mention takes its semibold weight without overriding markup.
+    static func isPlain(_ range: NSRange, in inline: MessageMarkup.Inline) -> Bool {
+        !inline.runs.contains { !$0.style.isEmpty && NSIntersectionRange($0.range, range).length > 0 }
+    }
+
     /// The same text and fonts as the drawn Text, for BubbleTimestampLayout and the long-press link lookup.
-    static func measure(_ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil) -> NSAttributedString {
+    static func measure(
+        _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster()
+    ) -> NSAttributedString {
         let result = NSMutableAttributedString(string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell)])
         for run in inline.runs {
             if !run.style.isEmpty {
                 result.addAttribute(.font, value: uiFont(run.style, base: base, cell: cell), range: run.range)
             }
             if let link = run.link { result.addAttribute(.link, value: link, range: run.range) }
+        }
+        for mention in mentions.spans(in: inline.text) where isPlain(mention.range, in: inline) {
+            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell), range: mention.range)
         }
         return result
     }
@@ -117,10 +141,12 @@ struct FormattedMessageText: View {
     /// What BubbleTimestampLayout needs: the last paragraph's text, or none when a block ends the message.
     static func timestampMeasure(
         _ formatted: MessageMarkup.Formatted,
-        base: CGFloat = DiguesTypography.defaultBaseSize
+        base: CGFloat = DiguesTypography.defaultBaseSize,
+        mentions: MentionRoster = MentionRoster()
     ) -> BubbleTextMeasure {
         guard case .paragraph(let last) = formatted.blocks.last else { return BubbleTextMeasure(last: nil, blocksAbove: true) }
-        return BubbleTextMeasure(last: MessageTextStyle.measure(last, base: base), blocksAbove: formatted.blocks.count > 1)
+        return BubbleTextMeasure(
+            last: MessageTextStyle.measure(last, base: base, mentions: mentions), blocksAbove: formatted.blocks.count > 1)
     }
 }
 
@@ -152,7 +178,7 @@ struct InlineMarkupText: View {
         .background {
             if cell == nil {
                 HistoryTextMarker(
-                    measure: MessageTextStyle.measure(inline, base: base),
+                    measure: MessageTextStyle.measure(inline, base: base, mentions: mentions),
                     lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
             }
         }
@@ -190,6 +216,9 @@ struct InlineMarkupText: View {
                 guard let range = Range(mention.range, in: styled) else { continue }
                 styled[range].link = MessageTextAction.url(mentioning: mention.contactId)
                 styled[range].foregroundColor = linkColor
+                if MessageTextStyle.isPlain(mention.range, in: inline) {
+                    styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
+                }
             }
             return styled.markingSearch(query)
         }
