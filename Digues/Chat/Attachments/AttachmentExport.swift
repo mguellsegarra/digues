@@ -56,11 +56,19 @@ enum AttachmentExport {
     }
 
     /// A document-picker file, always sent as a file (the File tab).
-    @concurrent static func copyDocument(_ url: URL) async throws -> OutgoingAttachment {
+    @concurrent static func copyDocument(
+        _ url: URL, validate: (@Sendable (URL) throws -> Void)? = nil
+    ) async throws -> OutgoingAttachment {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        try validate?(url)
         let target = try privateURL(filename: url.lastPathComponent)
-        try FileManager.default.copyItem(at: url, to: target)
+        do {
+            try FileManager.default.copyItem(at: url, to: target)
+        } catch {
+            try? FileManager.default.removeItem(at: target.deletingLastPathComponent())
+            throw error
+        }
         return OutgoingAttachment(url: target, viewtype: "File", filename: url.lastPathComponent)
     }
 

@@ -5,6 +5,10 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(AppearanceStore.self) private var appearance
 
+    @State private var document: WebxdcDocument?
+    @State private var selection: (file: WebxdcDocument, chat: PendingChat)?
+    @State private var sendTask: Task<Void, Never>?
+
     var body: some View {
         content
             .sheet(
@@ -19,7 +23,14 @@ struct RootView: View {
             .preferredColorScheme(appearance.settings.colorScheme)
             .modifier(AutoNightUpdates())
             .appEnvironment(model, appearance: appearance)
-            .onOpenURL { model.open($0) }
+            .onOpenURL { url in
+                if let file = WebxdcDocument(url) {
+                    model.screens.webxdcDock.preservePresentedBeforeNavigation()
+                    document = file
+                } else {
+                    model.open(url)
+                }
+            }
             .linkPromptAlert(model)
             .alert(
                 "Call Failed",
@@ -35,6 +46,21 @@ struct RootView: View {
             }
     }
 
+    private func send(_ file: WebxdcDocument, to chat: PendingChat) {
+        guard let client = model.client, model.phase == .ready(accountId: chat.accountId) else { return }
+        sendTask?.cancel()
+        sendTask = Task {
+            do {
+                let target = try await file.send(client: client, accountId: chat.accountId, chatId: chat.chatId)
+                guard !Task.isCancelled, model.phase == .ready(accountId: chat.accountId) else { return }
+                model.requestOpenChat(target)
+            } catch {
+                guard !Task.isCancelled, model.phase == .ready(accountId: chat.accountId) else { return }
+                model.linkPrompt = LinkPrompt(title: String(localized: "Couldn’t Send"), message: error.localizedDescription)
+            }
+        }
+    }
+
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .starting:
@@ -44,6 +70,20 @@ struct RootView: View {
         case .ready(let accountId):
             if let session = model.session {
                 MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
+                    .sheet(
+                        item: $document,
+                        onDismiss: {
+                            if let selection {
+                                self.selection = nil
+                                send(selection.file, to: selection.chat)
+                            }
+                        }
+                    ) { file in
+                        ChatPicker(client: session.client, accountId: accountId, filename: file.url.lastPathComponent) {
+                            account, chat in
+                            selection = (file, PendingChat(accountId: account, chatId: chat))
+                        }
+                    }
                     .id(accountId)  // another profile gets its own tabs and stores
                     .overlay {
                         if model.showsWelcome, let client = model.client {

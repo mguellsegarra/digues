@@ -6,6 +6,49 @@ import WebKit
 @testable import Digues
 
 struct WebxdcTests {
+    @Test(arguments: ["https://example.org/app.xdc", "file:///app.zip", "file:///app.xdc.txt"])
+    func ignoresNonDocumentURLs(_ value: String) throws {
+        let url = try #require(URL(string: value))
+        #expect(WebxdcDocument(url) == nil)
+    }
+
+    @Test(arguments: ["directory", "symlink", "private"])
+    func rejectsNonDocumentsAndPrivateFiles(_ kind: String) async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        let inbox = folder.appending(path: "Inbox", directoryHint: .isDirectory)
+        let files = FileManager.default
+        try files.createDirectory(at: inbox, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: folder) }
+        let source = folder.appending(path: "private.xdc")
+        try Data().write(to: source)
+        let url = kind == "private" ? source : inbox.appending(path: "app.xdc")
+        if kind == "directory" { try files.createDirectory(at: url, withIntermediateDirectories: false) }
+        if kind == "symlink" { try files.createSymbolicLink(at: url, withDestinationURL: source) }
+        let file = try #require(WebxdcDocument(url, inbox: inbox))
+        let core = FakeChatCore()
+        await #expect(throws: CocoaError.self) { try await file.send(client: core, accountId: 7, chatId: 10) }
+        #expect(core.sent.isEmpty)
+    }
+
+    @Test func importedAppOpensTheSentInstanceInTheChosenChat() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let source = folder.appending(path: "Salut.XDC")
+        try Data("fixture".utf8).write(to: source)
+        let file = try #require(WebxdcDocument(source, inbox: folder))
+        let core = FakeChatCore()
+        let target = try await file.send(client: core, accountId: 7, chatId: 10)
+        #expect(target == PendingChat(accountId: 7, chatId: 10, webxdc: PendingWebxdc(messageId: 2, href: nil)))
+        let message = try #require(core.sent.first)
+        #expect(core.sent.count == 1)
+        #expect(message.viewtype == "Webxdc")
+        #expect(message.filename == "Salut.XDC")
+        let path = try #require(message.file)
+        #expect(!FileManager.default.fileExists(atPath: path))
+        #expect(try Data(contentsOf: source) == Data("fixture".utf8))
+    }
+
     /// Core encodes blobs as base64 without padding.
     @Test(arguments: ["a", "ab", "abc", "abcd", "digues"])
     func blobDecodesUnpaddedBase64(text: String) {

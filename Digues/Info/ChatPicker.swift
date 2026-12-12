@@ -7,6 +7,7 @@ struct ChatPicker: View {
     /// The profile the list opens in.
     let accountId: Int
     var profiles: [Profile] = []
+    var filename: String?
     /// The chosen profile and chat.
     let onSelect: (_ accountId: Int, _ chatId: Int) -> Void
     @State private var selectedAccountId: Int?
@@ -31,6 +32,7 @@ struct ChatPicker: View {
             .listStyle(.plain)
             .scrollDismissesKeyboard(.immediately)
             .navigationTitle(profiles.count > 1 ? "" : String(localized: "Forward to…"))
+            .navigationSubtitle(filename ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search")
             .toolbar {
