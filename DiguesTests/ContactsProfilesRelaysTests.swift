@@ -118,6 +118,27 @@ struct ContactsProfilesRelaysTests {
         }
     }
 
+    @Test func contactsStoreBatchDeleteKeepsFailedContacts() async throws {
+        let core = StubCore()
+        core.contactsJSON =
+            ##"[{"id":12,"displayName":"Joan","color":"#0ea5e9","address":"joan@example.org","status":"","isBlocked":false,"isBot":false,"e2eeAvail":false,"lastSeen":0},{"id":13,"displayName":"Anna","color":"#8b5cf6","address":"anna@example.org","status":"","isBlocked":false,"isBot":false,"e2eeAvail":false,"lastSeen":0}]"##
+        let store = ContactsStore(client: core, accountId: 1)
+        await store.reload().value
+
+        let targets = [
+            store.contacts[0],
+            PeerContact(
+                id: 1, displayName: "Me", color: "#000000", address: "me@example.org", status: "", profileImage: nil,
+                isBlocked: false, isBot: false, e2eeAvail: false, lastSeen: 0),
+        ]
+        core.contactsJSON =
+            ##"[{"id":13,"displayName":"Anna","color":"#8b5cf6","address":"anna@example.org","status":"","isBlocked":false,"isBot":false,"e2eeAvail":false,"lastSeen":0}]"##
+        let result = await store.delete(targets)
+        #expect(result.deleted == [12])
+        #expect(result.error != nil)
+        #expect(store.contacts.map(\.id) == [13])
+    }
+
     // MARK: - Profile Reordering
 
     @Test func profileStoreReordersSequentiallyPreservesPendingOrderAndRollsBackOnFailure() async throws {

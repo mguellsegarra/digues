@@ -49,6 +49,25 @@ final class ContactsStore {
         contacts.removeAll { $0.id == contact.id }
     }
 
+    /// Deletes several contacts in one sequential pass, keeping only failed ones and reloading once at the end.
+    func delete(_ targets: [PeerContact]) async -> (deleted: Set<Int>, error: String?) {
+        var deleted: Set<Int> = []
+        var firstError: String?
+        for contact in targets {
+            do {
+                try await client.deleteContact(accountId: accountId, contactId: contact.id)
+                deleted.insert(contact.id)
+            } catch {
+                if firstError == nil { firstError = error.localizedDescription }
+            }
+        }
+        if !deleted.isEmpty {
+            contacts.removeAll { deleted.contains($0.id) }
+            _ = await reload().value
+        }
+        return (deleted, firstError)
+    }
+
     /// Opens (creating the contact and chat if needed) the 1:1 chat with an email address.
     func chatId(forAddress address: String) async throws -> Int? {
         let resolution = try await client.resolveChatAddress(address, accountId: accountId)
