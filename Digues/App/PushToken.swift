@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Web Push token for the core: notifications.delta.chat posts to our bridge, which forwards the push to APNs.
-/// The APNs token travels sealed in the bridge URL; the bridge forwards each alert without storing it.
+/// The APNs token travels sealed in the bridge URL; the bridge forwards each alert and keeps only hashes, for a minute.
 enum PushToken {
     static let bridgeURL = "https://push.digues.me/"
     // Public half of BRIDGE_PRIVATE_JWK ("Digues push bridge key" in 1Password).
@@ -15,13 +15,17 @@ enum PushToken {
     #endif
 
     /// Same token while the APNs token, bridge and environment stay the same, so the core doesn't register a new one
-    /// with the relay on every launch; a new bridge key or URL in an update seals it again.
+    /// with the relay on every launch; a new bridge key or URL in an update seals it again. Every token made is kept, so
+    /// going back to a build of the other APNs environment reuses its string and the relay doesn't store one more.
     static func webPush(apnsToken: Data, defaults: UserDefaults = .standard) throws -> String {
         let source = [plaintext(apnsToken), bridgeURL, bridgePublicKey].joined(separator: "|")
-        if defaults.string(forKey: "pushTokenSource") == source, let cached = defaults.string(forKey: "pushToken") {
-            return cached
+        var made = defaults.dictionary(forKey: "pushTokens") as? [String: String] ?? [:]
+        if let current = defaults.string(forKey: "pushTokenSource"), let cached = defaults.string(forKey: "pushToken") {
+            made[current] = cached
         }
-        let token = try make(plaintext: plaintext(apnsToken), bridgeKey: bridgePublicKey)
+        let token = try made[source] ?? make(plaintext: plaintext(apnsToken), bridgeKey: bridgePublicKey)
+        made[source] = token
+        defaults.set(made, forKey: "pushTokens")
         defaults.set(source, forKey: "pushTokenSource")
         defaults.set(token, forKey: "pushToken")
         return token

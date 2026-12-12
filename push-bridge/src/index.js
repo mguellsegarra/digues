@@ -1,6 +1,7 @@
 // Push bridge: turns the Web Push "ping" that notifications.delta.chat sends into an APNs alert for Digues.
-// The APNs token travels sealed in the URL path, so message pushes need no state. Heartbeats keep the APNs tokens of
-// devices that registered (D1 `devices`) and see their IP when they do.
+// The APNs token travels sealed in the URL path. Message pushes keep only hashes, for a minute, to alert a device once
+// per message (D1 `sent`). Heartbeats keep the APNs tokens of devices that registered (D1 `devices`) and see their IP
+// when they do.
 
 const te = new TextEncoder();
 const td = new TextDecoder();
@@ -108,6 +109,25 @@ export const PER_RUN = 40; // Leaves room under the 50 subrequests of a run for 
 export const STALE_DAYS = 30; // A device that hasn't registered for this long is forgotten.
 
 export const day = (ms = Date.now()) => Math.floor(ms / 86400000);
+// The relay sends one Web Push per copy of a device's token it holds, all within a second or two, for each message.
+export const ALERT_GAP_MS = 2000;
+
+const sha256 = async (text) => b64urlEncode(await crypto.subtle.digest("SHA-256", te.encode(text)));
+
+// The copy that alerted a device keeps alerting it, so each message alerts once, even two messages a second apart;
+// another copy takes over once none came for ALERT_GAP_MS. Returns the claim's time, null if another copy holds it, or
+// 0 on a database error, which sends rather than drop an alert.
+async function claimAlert(env, device, copy, now = Date.now()) {
+    try {
+        const row = await env.DB.prepare(
+            "INSERT INTO sent (device, copy, at) VALUES (?, ?, ?) ON CONFLICT (device) DO UPDATE SET copy = excluded.copy, " +
+            "at = excluded.at WHERE sent.at <= ? OR sent.copy = excluded.copy RETURNING at")
+            .bind(device, copy, now, now - ALERT_GAP_MS).first();
+        return row ? now : null;
+    } catch {
+        return 0;
+    }
+}
 
 // Reasons that mean this token will never work for this app.
 const DEAD = new Set(["DeviceTokenNotForTopic", "Unregistered", "ExpiredToken"]);
@@ -147,6 +167,7 @@ async function postAPNs(env, token, sandbox, payload) {
 // Silent pushes to this minute's bucket, so the app fetches mail from servers without push.
 export async function heartbeat(env, now = Date.now()) {
     await env.DB.prepare("DELETE FROM devices WHERE seen < ?").bind(day(now) - STALE_DAYS).run();
+    await env.DB.prepare("DELETE FROM sent WHERE at < ?").bind(now - 60000).run().catch(() => {});
     const bucket = Math.floor(now / 60000) % BUCKETS;
     const { results } = await env.DB.prepare(
         "SELECT token, sandbox FROM devices WHERE bucket = ? ORDER BY random() LIMIT ?").bind(bucket, PER_RUN).all();
@@ -244,8 +265,13 @@ export default {
             // 404 makes notifiers answer 410, so the relay forgets this token.
             return new Response("unknown token", { status: 404 });
         }
+        const hashed = await sha256(device.token);
+        const claimed = await claimAlert(env, hashed, await sha256(url.pathname));
+        if (claimed === null) return new Response(null, { status: 201 });
         const result = await sendAPNs(env, device, ALERT);
         if (result === "sent" || result === "flipped") return new Response(null, { status: 201 });
+        // Nothing reached the device, so the next copy or the relay's retry gets its turn.
+        if (claimed) await env.DB.prepare("DELETE FROM sent WHERE device = ? AND at = ?").bind(hashed, claimed).run().catch(() => {});
         // The token is dead: 404 lets the relay drop it.
         return result === "dead" ? new Response("gone", { status: 404 }) : new Response("apns error", { status: 502 });
     },

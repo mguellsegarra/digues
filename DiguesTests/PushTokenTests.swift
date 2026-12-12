@@ -71,6 +71,10 @@ struct PushTokenTests {
         let apns = Data(repeating: 7, count: 32)
         let first = try PushToken.webPush(apnsToken: apns, defaults: defaults)
         #expect(try PushToken.webPush(apnsToken: apns, defaults: defaults) == first)
-        #expect(try PushToken.webPush(apnsToken: Data(repeating: 8, count: 32), defaults: defaults) != first)
+        let other = try PushToken.webPush(apnsToken: Data(repeating: 8, count: 32), defaults: defaults)
+        #expect(other != first)
+        // Switching back to the build of the other APNs environment reuses its token.
+        #expect(try PushToken.webPush(apnsToken: apns, defaults: defaults) == first)
+        #expect(try PushToken.webPush(apnsToken: Data(repeating: 8, count: 32), defaults: defaults) == other)
     }
 }
