@@ -60,6 +60,7 @@ private struct ChatScreenContent: View {
     @State private var addingSticker: ChatMessage?
     @State private var headerShown = false
     @State private var actions = ChatActions()
+    @State private var navigationTask = CancellableTask()
     /// A group's members, for `@` suggestions and mention links.
     @State private var mentions = MentionRoster()
     @State private var locations: ChatLocations
@@ -93,7 +94,7 @@ private struct ChatScreenContent: View {
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
-                mentions: mentions
+                mentions: mentions, saveLinks: store.saveLinks
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
@@ -269,6 +270,7 @@ private struct ChatScreenContent: View {
             store.reload()
         }
         .onDisappear {
+            navigationTask.cancel()
             store.isVisible = false
             infoPreparation?.cancel()
             photoPreparation?.task.cancel()
@@ -386,6 +388,30 @@ private struct ChatScreenContent: View {
             $composerMode, $forwarding, $quickLookURL, $jumpTarget, $addingSticker
         )
         actions.reply = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .reply($0) } }
+        actions.canReplyPrivately = { [weak store] message in
+            guard let chatType = store?.chat?.chatType,
+                chatType == "Group" || chatType == "InBroadcast" || chatType == "Mailinglist"
+            else { return false }
+            return !message.isOutgoing && !message.isInfo && message.id > 0 && message.fromId > 9
+        }
+        actions.replyPrivately = { [session, model, navigationTask, accountId = store.accountId] message in
+            guard !message.isOutgoing, !message.isInfo, message.id > 0, message.fromId > 9 else { return }
+            navigationTask.replace {
+                // Errors leave the user on the chat they were reading.
+                guard
+                    let privateChatId = try? await session.client.request(
+                        "create_chat_by_contact_id", [accountId, message.fromId], as: Int.self),
+                    !Task.isCancelled
+                else { return }
+                guard
+                    await ChatStore.preparePrivateReplyDraft(
+                        client: session.client, accountId: accountId, privateChatId: privateChatId,
+                        quotedMessageId: message.id),
+                    !Task.isCancelled
+                else { return }
+                await model.openChat(accountId: accountId, chatId: privateChatId)
+            }
+        }
         actions.react = { [weak store] message, emoji in
             if let emoji { ReactionUsage.noteUsed(emoji) }
             Task { await store?.react(message, emoji) }
@@ -462,6 +488,17 @@ private struct ChatScreenContent: View {
             store?.messages.last { $0.isLiveLocationStart && $0.fromId == message.fromId }?.id == message.id
         }
         actions.jumpTo = { jump.wrappedValue = $0 }
+        actions.jumpToQuote = { [weak store, model, navigationTask] quote in
+            guard let messageId = quote.messageId else { return }
+            if let quoteChatId = quote.chatId, let store, quoteChatId != store.chatId {
+                let accountId = store.accountId
+                navigationTask.replace {
+                    await model.openChat(accountId: accountId, chatId: quoteChatId, messageId: messageId)
+                }
+            } else {
+                jump.wrappedValue = messageId
+            }
+        }
         actions.download = { [weak store] message in Task { await store?.download(message) } }
         actions.resend = { [weak store] message in Task { await store?.resend(message) } }
         actions.readReceipts = { [weak store, session] message in
@@ -471,13 +508,49 @@ private struct ChatScreenContent: View {
                 (try? await session.client.request(
                     "get_message_read_receipts", [store.accountId, message.id], as: [MessageReadReceipt].self)) ?? []
         }
+        actions.readReceiptCount = { [weak store, session] message in
+            guard let store, message.isOutgoing, message.state >= 26 else { return nil }
+            return try? await session.client.request(
+                "get_message_read_receipt_count", [store.accountId, message.id], as: Int.self)
+        }
         actions.isGroup = { [weak store] in store?.chat?.chatType == "Group" }
+        actions.isMultiUser = { [weak store] in
+            let type = store?.chat?.chatType
+            return type == "Group" || type == "OutBroadcast"
+        }
+        actions.isSelfTalk = { [weak store] in store?.chat?.isSelfTalk == true }
+        actions.saveLink = { [weak store] message in store?.saveLinks[message.id] }
+        actions.toggleSave = { [weak store] message in
+            guard let store else { return }
+            let isSaved = store.saveLinks[message.id]?.savedMessageId != nil
+            Task {
+                if isSaved { await store.unsave(message) } else { await store.save(message) }
+            }
+        }
+        actions.openOriginal = { [weak store, session, model, navigationTask] message in
+            guard let store, let originalId = store.saveLinks[message.id]?.originalMsgId else { return }
+            let accountId = store.accountId
+            let currentChatId = store.chatId
+            navigationTask.replace {
+                // Errors leave the user in Saved Messages.
+                guard let original = try? await session.client.getMessage(accountId: accountId, messageId: originalId),
+                    !Task.isCancelled
+                else { return }
+                if original.chatId == currentChatId {
+                    jump.wrappedValue = originalId
+                } else {
+                    await model.openChat(accountId: accountId, chatId: original.chatId, messageId: originalId)
+                }
+            }
+        }
         let loadingMessageInfo = $loadingMessageInfo
         actions.info = { [weak store, weak actions, session, tabRouter] message in
             guard let store, let actions, !loadingMessageInfo.wrappedValue else { return }
             loadingMessageInfo.wrappedValue = true
             let accountId = store.accountId
-            let isGroup = actions.isGroup()
+            let chatType = store.chat?.chatType
+            let isGroup = chatType == "Group"
+            let isOutBroadcast = chatType == "OutBroadcast"
             Task {
                 defer { loadingMessageInfo.wrappedValue = false }
                 // A report core can't read leaves the user in the chat.
@@ -485,12 +558,23 @@ private struct ChatScreenContent: View {
                     let details = try? await session.client.request(
                         "get_message_info", [accountId, message.id], as: String.self)
                 else { return }
-                let receipts = await actions.readReceipts(message)
-                let object = try? await session.client.request(
+                async let infoObject = try? session.client.request(
                     "get_message_info_object", [accountId, message.id], as: MessageInfoObject.self)
+                async let loadedCount: Int? =
+                    (isGroup || isOutBroadcast) && message.isOutgoing && message.state >= 26
+                    ? try? session.client.request("get_message_read_receipt_count", [accountId, message.id], as: Int.self)
+                    : nil
+                async let loadedReceipts: [MessageReadReceipt] =
+                    !isOutBroadcast && message.isOutgoing && message.state == 28
+                    ? (try? session.client.request(
+                        "get_message_read_receipts", [accountId, message.id], as: [MessageReadReceipt].self)) ?? []
+                    : []
+                let object = await infoObject
+                let count = await loadedCount
+                let receipts = await loadedReceipts
                 var readers: [MessageInfoView.Reader] = []
                 if isGroup, !receipts.isEmpty {
-                    // Unknown contacts drop out of the list; the count in the menu still has them.
+                    // Unknown contacts drop out of the list; the count still has them.
                     let contacts =
                         (try? await session.client.request(
                             "get_contacts_by_ids", [accountId, receipts.map(\.contactId)], as: [String: PeerContact].self))
@@ -501,11 +585,20 @@ private struct ChatScreenContent: View {
                         }
                     }
                 }
+                let readCount: Int? =
+                    if isOutBroadcast {
+                        count.flatMap { $0 > 0 ? $0 : nil }
+                    } else if isGroup {
+                        (count ?? (receipts.isEmpty ? nil : receipts.count)).flatMap { $0 > 0 ? $0 : nil }
+                    } else {
+                        nil
+                    }
                 guard !Task.isCancelled else { return }
                 tabRouter?.push(
                     MessageInfoView(
                         message: message, details: details,
-                        readAt: isGroup ? nil : receipts.map(\.timestamp).max(), readers: readers,
+                        readAt: (isGroup || isOutBroadcast) ? nil : receipts.map(\.timestamp).max(),
+                        readCount: readCount, readers: readers,
                         disappearsAt: object?.ephemeralTimestamp.flatMap { $0 > 0 ? $0 : nil }
                     )
                     .environment(\.chatActions, actions))
@@ -628,7 +721,11 @@ private struct ChatScreenContent: View {
         infoPreparation = Task {
             if needsInfo {
                 let peerId = chat.chatType == "Single" && !chat.isSelfTalk ? store.peer?.id : nil
-                await ChatPreload.run { await info.loadNow(isGroup: chat.chatType == "Group", peerId: peerId) }
+                let hasDescription =
+                    chat.chatType == "Group" || chat.chatType == "OutBroadcast" || chat.chatType == "InBroadcast"
+                await ChatPreload.run {
+                    await info.loadNow(isGroup: chat.chatType == "Group", hasDescription: hasDescription, peerId: peerId)
+                }
             }
             await pendingPhoto?.value
             if request != photoRequest, !Task.isCancelled { await preparePhoto(photoRequest)?.value }
@@ -1014,4 +1111,19 @@ private struct PastedMedia: Identifiable {
     let id = UUID()
     let providers: [NSItemProvider]
     var caption = ""
+}
+
+/// Holds one replaceable async navigation task so a newer tap or view dismissal cancels the previous one.
+@MainActor private final class CancellableTask {
+    private var task: Task<Void, Never>?
+
+    func replace(_ work: @escaping @MainActor () async -> Void) {
+        task?.cancel()
+        task = Task { await work() }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+    }
 }

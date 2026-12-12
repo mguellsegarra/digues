@@ -30,6 +30,8 @@ struct MessageRow: View {
     private var direction: BubbleDirection { message.isOutgoing ? .outgoing : .incoming }
     private var kind: BubbleContentKind { BubbleContentKind(message) }
     private var isFailed: Bool { message.isFailed }
+    private var isSaved: Bool { actions.saveLink(message)?.savedMessageId != nil }
+    private var hasOriginal: Bool { actions.isSelfTalk() && actions.saveLink(message)?.originalMsgId != nil }
     /// An album shows every picture's reactions; each chip reacts to its own picture.
     private var reactions: [OwnedReaction] {
         (album.isEmpty ? [message] : album).flatMap { owner in
@@ -52,6 +54,23 @@ struct MessageRow: View {
         .buttonStyle(.pressDim)
         .accessibilityHint(Text("Shows message info."))
     }
+    /// In Saved Messages, jumps straight to the original chat and message.
+    private var originalMarker: some View {
+        Button {
+            actions.openOriginal(message)
+        } label: {
+            Image(systemName: "arrow.uturn.left")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(theme.bubbles.mediaOverlayPillText)
+                .frame(width: 24, height: 24)
+                .background(theme.bubbles.mediaOverlayPillBackground, in: Circle())
+                .padding(10)
+                .contentShape(Rectangle())
+                .padding(-10)
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityLabel(Text("Show in Chat"))
+    }
     /// A failed message drops the check from its date and shows the red marker instead.
     private var status: MessageDeliveryStatus? { isFailed ? nil : MessageDeliveryStatus(coreState: message.state) }
 
@@ -67,7 +86,7 @@ struct MessageRow: View {
         let cloudMaxWidth = max(
             120,
             DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth)
-                - DiguesMetrics.Bubble.groupAvatarColumnWidth - dotBridgeWidth - (isFailed ? 24 : 0))
+                - DiguesMetrics.Bubble.groupAvatarColumnWidth - dotBridgeWidth - (isFailed ? 24 : 0) - (hasOriginal ? 30 : 0))
         let font = DiguesTypography.messageBody()
         let fontSize = font.pointSize(for: dynamicTypeSize)
         let bodyAttributed = Self.actionBody(action)
@@ -105,6 +124,13 @@ struct MessageRow: View {
                 CumulusThoughtDots(isOutgoing: false)
             }
             cloud
+                .overlay(alignment: message.isOutgoing ? .leading : .trailing) {
+                    if hasOriginal {
+                        originalMarker
+                            .padding(.bottom, 20)
+                            .offset(x: message.isOutgoing ? -30 : 30)
+                    }
+                }
             if message.isOutgoing {
                 CumulusThoughtDots(isOutgoing: true)
                 actionAvatar.padding(.trailing, DiguesMetrics.Bubble.groupAvatarLeadingInset)
@@ -196,7 +222,13 @@ struct MessageRow: View {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
             }
             OutsideReactionsLayout(isOutgoing: message.isOutgoing) {
-                bubble.background(HistoryBubbleMarker())
+                bubble
+                    .background(HistoryBubbleMarker())
+                    .overlay(alignment: message.isOutgoing ? .leading : .trailing) {
+                        if hasOriginal {
+                            originalMarker.offset(x: message.isOutgoing ? -30 : 30)
+                        }
+                    }
                 if reactionsOutsideBubble { reactionChips }
             }
             .frame(maxWidth: maxBubbleWidth, alignment: message.isOutgoing ? .trailing : .leading)
@@ -227,6 +259,7 @@ struct MessageRow: View {
         DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth)
             - (reservesAvatarColumn ? DiguesMetrics.Bubble.groupAvatarColumnWidth : 0)
             - (isFailed ? 24 : 0)
+            - (hasOriginal ? 30 : 0)
     }
 
     private var senderName: String { message.overrideSenderName ?? message.sender.displayName }
@@ -252,7 +285,8 @@ struct MessageRow: View {
                 AttributedString(emoji).markingSearch(searchQuery)
                     .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
                     .font(DiguesTypography.standaloneEmoji)
-                MediaTimestampPill(date: message.date, isEdited: message.isEdited ?? false, status: status, isBlurred: true)
+                MediaTimestampPill(
+                    date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
             }
             // Lines up with the bubble bodies, past the tail gutter.
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
@@ -504,7 +538,7 @@ struct MessageRow: View {
     private var meta: some View {
         BubbleTimestampView(
             date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status,
-            isCleaned: cleanedText != nil)
+            isCleaned: cleanedText != nil, isSaved: isSaved)
     }
 
     private var bodyText: String {

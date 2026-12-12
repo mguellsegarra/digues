@@ -7,6 +7,8 @@ import SwiftUI
 /// value would invalidate every row that reads it.
 @MainActor final class ChatActions {
     var reply: (ChatMessage) -> Void = { _ in }
+    var canReplyPrivately: (ChatMessage) -> Bool = { _ in false }
+    var replyPrivately: (ChatMessage) -> Void = { _ in }
     /// nil removes the own reaction.
     var react: (ChatMessage, String?) -> Void = { _, _ in }
     var edit: (ChatMessage) -> Void = { _ in }
@@ -28,6 +30,8 @@ import SwiftUI
     var openWebxdc: (ChatMessage) -> Void = { _ in }
     /// Scrolls the history to a message (tap on a reply quote).
     var jumpTo: (Int) -> Void = { _ in }
+    /// Jumps to a reply quote, switching chats when the quote came from another conversation.
+    var jumpToQuote: (MessageQuote) -> Void = { _ in }
     /// Downloads a partially fetched message (downloadState "Available").
     var download: (ChatMessage) -> Void = { _ in }
     /// Pins (true) or unpins (false) a message.
@@ -37,7 +41,15 @@ import SwiftUI
     var info: (ChatMessage) -> Void = { _ in }
     /// Who read an outgoing message and when; empty when core can't tell.
     var readReceipts: (ChatMessage) async -> [MessageReadReceipt] = { _ in [] }
+    /// Total read receipts on an outgoing group or channel message; nil when unavailable.
+    var readReceiptCount: (ChatMessage) async -> Int? = { _ in nil }
     var isGroup: () -> Bool = { false }
+    /// Groups and outgoing channels show aggregate read counts instead of a single timestamp.
+    var isMultiUser: () -> Bool = { false }
+    var isSelfTalk: () -> Bool = { false }
+    var saveLink: (ChatMessage) -> MessageSaveLink? = { _ in nil }
+    var toggleSave: (ChatMessage) -> Void = { _ in }
+    var openOriginal: (ChatMessage) -> Void = { _ in }
     /// Sends a failed message again.
     var resend: (ChatMessage) -> Void = { _ in }
     /// Keeps a received sticker in a local pack.

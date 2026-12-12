@@ -497,4 +497,62 @@ struct ChatStoreTests {
         #expect(await store.sendLocation(latitude: 41.387, longitude: 2.17))
         #expect(store.scrollToNewestRevision == 2)
     }
+
+    @Test func saveAndUnsaveTrackOriginalLinkAndCrossChatQuoteDraftLoads() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = try CoreSession(directory: directory).client
+        let account = try await client.addAccount()
+        _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
+        let alice = try await client.request("create_contact", [account, "alice@example.invalid", "Alice"], as: Int.self)
+        let group = try await client.request("create_group_chat_unencrypted", [account, "Team"], as: Int.self)
+        _ = try await client.request("add_contact_to_chat", [account, group, alice], as: CoreNull.self)
+        _ = try? await client.miscSendTextMessage(accountId: account, chatId: group, text: "Remember this")
+
+        let groupStore = ChatStore(
+            client: client, accountId: account, chatId: group, draftDirectory: directory.appending(path: "d1"))
+        await groupStore.loadNow()
+        let message = try #require(groupStore.messages.first(where: { $0.text == "Remember this" }))
+        let msgId = message.id
+        #expect(groupStore.saveLinks[msgId] == nil)
+
+        await groupStore.save(message)
+        await groupStore.loadNow()
+        let savedId = try #require(groupStore.saveLinks[msgId]?.savedMessageId)
+
+        let selfChat = try await client.request("create_chat_by_contact_id", [account, 1], as: Int.self)
+        let savedStore = ChatStore(
+            client: client, accountId: account, chatId: selfChat, draftDirectory: directory.appending(path: "d2"))
+        await savedStore.loadNow()
+        #expect(savedStore.saveLinks[savedId]?.originalMsgId == msgId)
+
+        await groupStore.unsave(message)
+        await groupStore.loadNow()
+        #expect(groupStore.saveLinks[msgId]?.savedMessageId == nil)
+        #expect(groupStore.messages.contains(where: { $0.id == msgId }))
+        await savedStore.loadNow()
+        #expect(!savedStore.messages.contains(where: { $0.id == savedId }))
+
+        let privateChat = try await client.request("create_chat_by_contact_id", [account, alice], as: Int.self)
+        try await client.setDraft(accountId: account, chatId: privateChat, text: "Keep this text", quotedMessageId: nil)
+        #expect(
+            await ChatStore.preparePrivateReplyDraft(
+                client: client, accountId: account, privateChatId: privateChat, quotedMessageId: msgId))
+        let privateStore = ChatStore(
+            client: client, accountId: account, chatId: privateChat, draftDirectory: directory.appending(path: "d3"))
+        await privateStore.loadNow()
+        #expect(privateStore.draft == "Keep this text")
+        #expect(privateStore.draftReply?.id == msgId)
+        #expect(privateStore.draftReply?.chatId == group)
+
+        let failingCore = FakeChatCore(failingDraftRead: true)
+        failingCore.setDraft("must survive")
+        #expect(
+            await !ChatStore.preparePrivateReplyDraft(
+                client: failingCore, accountId: 1, privateChatId: 10, quotedMessageId: msgId))
+        #expect(failingCore.calls("misc_set_draft") == 0)
+
+        let pending = try #require(ChatMessage.pending(id: -1, chatId: privateChat, text: "Private reply", replyingTo: message))
+        #expect(pending.quote?.chatId == group)
+    }
 }

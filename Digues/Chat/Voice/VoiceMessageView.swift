@@ -66,7 +66,8 @@ struct VoiceMessageView: View {
                 if message.text.isEmpty && (message.reactions?.reactions.isEmpty ?? true) {
                     BubbleTimestampView(
                         date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
-                        status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state)
+                        status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state),
+                        isSaved: actions.saveLink(message)?.savedMessageId != nil
                     )
                     .fixedSize()
                     .padding(.top, 4)
@@ -77,7 +78,8 @@ struct VoiceMessageView: View {
                 // the play control's bottom + 8pt, rather than the duration baseline.
                 BubbleTimestampView(
                     date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false,
-                    status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state)
+                    status: message.state == 24 ? nil : MessageDeliveryStatus(coreState: message.state),
+                    isSaved: actions.saveLink(message)?.savedMessageId != nil
                 )
                 .fixedSize()
                 // Like files, the date ends 3pt past the row.

@@ -27,21 +27,32 @@ extension ChatInfo {
 extension CoreClient {
     func chatMembers(accountId: Int, chatId: Int) async throws -> [PeerContact] {
         let ids = try await request("get_chat_contacts", [accountId, chatId], as: [Int].self)
-        let contacts: [PeerContact]
-        if let found = try? await request("get_contacts_by_ids", [accountId, ids], as: [String: PeerContact].self) {
-            contacts = ids.compactMap { found[String($0)] }
-        } else {
-            var resolved: [PeerContact] = []
-            for id in ids {
-                if let member = try? await peerContact(accountId: accountId, contactId: id) {
-                    resolved.append(member)
-                }
-            }
-            contacts = resolved
-        }
+        let contacts = await resolveContacts(accountId: accountId, ids: ids)
         return contacts.sorted {
             ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())
         }
+    }
+
+    func pastChatMembers(accountId: Int, chatId: Int) async throws -> [PeerContact] {
+        let ids = try await request("get_past_chat_contacts", [accountId, chatId], as: [Int].self)
+        let contacts = await resolveContacts(accountId: accountId, ids: ids).filter { $0.id != 1 }
+        return contacts.sorted { $0.displayName.lowercased() < $1.displayName.lowercased() }
+    }
+
+    private func resolveContacts(accountId: Int, ids: [Int]) async -> [PeerContact] {
+        var seen: Set<Int> = []
+        let unique = ids.filter { seen.insert($0).inserted }
+        guard !unique.isEmpty else { return [] }
+        if let found = try? await request("get_contacts_by_ids", [accountId, unique], as: [String: PeerContact].self) {
+            return unique.compactMap { found[String($0)] }
+        }
+        var resolved: [PeerContact] = []
+        for id in unique {
+            if let member = try? await peerContact(accountId: accountId, contactId: id) {
+                resolved.append(member)
+            }
+        }
+        return resolved
     }
 
     func peerContact(accountId: Int, contactId: Int) async throws -> PeerContact {

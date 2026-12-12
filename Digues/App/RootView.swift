@@ -148,10 +148,14 @@ private struct MainTabView: View {
                     .ignoresSafeArea()
                     .task(id: model.chatToOpen) {
                         guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }
-                        let store = await ChatPreload.load(session.client, accountId: chat.accountId, chatId: chat.chatId)
+                        let store = await ChatPreload.load(
+                            session.client, accountId: chat.accountId, chatId: chat.chatId, including: chat.messageId)
                         guard !Task.isCancelled, model.chatToOpen == chat else { return }
                         model.chatToOpen = nil
-                        chatRouter.openFromTabRoot(ChatScreen(session: session, store: store, seed: chats.item(chat.chatId)))
+                        chatRouter.openFromTabRoot(
+                            ChatScreen(
+                                session: session, store: store, seed: chats.item(chat.chatId),
+                                initialMessageId: chat.messageId))
                     }
                     if let runner = model.screens.webxdcDock.minimized.last, !keyboard.isPresented {
                         WebxdcMinimizedBar(runner: runner, dock: model.screens.webxdcDock)

@@ -149,6 +149,43 @@ struct PeerInfoTests {
         #expect(store.photoChange == nil)
     }
 
+    @MainActor @Test func groupDescriptionAndPastMembersLoadAndUpdate() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let client = try CoreSession(directory: directory).client
+        let account = try await client.addAccount()
+        _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
+        let alice = try await client.request("create_contact", [account, "alice@example.invalid", "Alice"], as: Int.self)
+        let bob = try await client.request("create_contact", [account, "bob@example.invalid", "Bob"], as: Int.self)
+        let group = try await client.request("create_group_chat_unencrypted", [account, "Design"], as: Int.self)
+        _ = try await client.request("add_contact_to_chat", [account, group, alice], as: CoreNull.self)
+        _ = try await client.request("add_contact_to_chat", [account, group, bob], as: CoreNull.self)
+        // Promoting the group records removed contacts as past members.
+        _ = try? await client.miscSendTextMessage(accountId: account, chatId: group, text: "Hello team")
+        _ = try await client.request("remove_contact_from_chat", [account, group, bob], as: CoreNull.self)
+
+        let store = PeerInfoStore(client: client, accountId: account, chatId: group)
+        await store.loadNow(isGroup: true, hasDescription: true)
+        #expect(store.members.contains(where: { $0.id == alice }))
+        #expect(store.pastMembers.map(\.id) == [bob])
+
+        // Removing/re-adding in an unencrypted promoted group under pseudo-transport updates membership even if SMTP fails.
+        try? await store.addMember(bob)
+        await store.loadNow(isGroup: true, hasDescription: true)
+        #expect(store.pastMembers.isEmpty)
+        #expect(store.members.contains(where: { $0.id == bob }))
+
+        // Encrypted groups and channels support descriptions.
+        let encryptedGroup = try await client.request("create_group_chat", [account, "Encrypted Team", false], as: Int.self)
+        let descStore = PeerInfoStore(client: client, accountId: account, chatId: encryptedGroup)
+        await descStore.loadNow(isGroup: true, hasDescription: true)
+        #expect(descStore.description == "")
+        try await descStore.setDescription("Weekly design notes")
+        #expect(descStore.description == "Weekly design notes")
+        await descStore.loadNow(isGroup: true, hasDescription: true)
+        #expect(descStore.description == "Weekly design notes")
+    }
+
     private static func pixel() -> CGImage? {
         CGContext(
             data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
