@@ -135,6 +135,11 @@ private struct ChatScreenContent: View {
                     guard var selected = selectedMessageIds else { return }
                     MessageSelection.toggle(ids, in: &selected)
                     selectedMessageIds = selected
+                },
+                onSetSelection: { ids, isSelected in
+                    guard var selected = selectedMessageIds else { return }
+                    MessageSelection.set(ids, selected: isSelected, in: &selected)
+                    selectedMessageIds = selected
                 }
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
@@ -840,27 +845,19 @@ private struct ChatScreenContent: View {
                         let toast = StickerPackToast.make(
                             outcome: outcome, accountId: accountId, messageId: message.id, displayTitle: displayTitle)
                     else { return }
-                    let dismissedSheet = previewingStickerPack.wrappedValue?.id == message.id
-                    if dismissedSheet {
+                    if previewingStickerPack.wrappedValue?.id == message.id {
                         previewingStickerPack.wrappedValue = nil
                     }
                     DiguesHaptics.success()
-                    if !dismissedSheet {
-                        UIAccessibility.post(notification: .announcement, argument: toast.announcement)
-                    }
                     stickerToastDismissalBinding.wrappedValue?.cancel()
                     withAnimation(DiguesMotion.standardSpring) { stickerToastBinding.wrappedValue = toast }
                     stickerToastDismissalBinding.wrappedValue = Task {
-                        if dismissedSheet {
-                            // Let the modal dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
-                            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                            if appearedBinding.wrappedValue {
-                                UIAccessibility.post(notification: .announcement, argument: toast.announcement)
-                            }
-                            do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
-                        } else {
-                            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        // Let any sheet dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
+                        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                        if appearedBinding.wrappedValue {
+                            UIAccessibility.post(notification: .announcement, argument: toast.announcement)
                         }
+                        do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
                         withAnimation(DiguesMotion.standardSpring) {
                             if stickerToastBinding.wrappedValue?.id == toast.id {
                                 stickerToastBinding.wrappedValue = nil
@@ -1285,25 +1282,33 @@ private struct ChatScreenContent: View {
         Task { await store.delete(ids, forAll: forAll) }
     }
 
+    private func shareSelected(_ items: [Any]) {
+        guard !items.isEmpty, let presenter = UIApplication.shared.topViewController else { return }
+        let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = presenter.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(
+            x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 60, width: 1, height: 1)
+        sheet.completionWithItemsHandler = { _, completed, _, _ in
+            if completed { exitSelection() }
+        }
+        presenter.present(sheet, animated: true)
+    }
+
     @ViewBuilder private var bottomBar: some View {
         if let selected = selectedMessageIds {
             let messages = MessageSelection.orderedMessages(ids: selected, in: store.messages)
             let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
-            let copyable = MessageSelection.copyText(for: messages, cleansReceivedLinks: cleans)
+            let shareItems = MessageSelection.shareItems(for: messages, cleansReceivedLinks: cleans)
             ChatSelectionBar(
                 canDelete: !selected.isEmpty,
                 canDeleteForAll: canDeleteSelectedForAll,
                 deleteTitle: bulkDeleteTitle,
-                canCopy: copyable != nil,
+                canShare: !shareItems.isEmpty,
                 canForward: !selected.isEmpty,
                 aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                 onDeleteForMe: { deleteSelected(forAll: false) },
                 onDeleteForAll: { deleteSelected(forAll: true) },
-                onCopy: {
-                    if let copyable { MessageMarkup.copy(copyable) }
-                    DiguesHaptics.tap()
-                    exitSelection()
-                },
+                onShare: { shareSelected(shareItems) },
                 onForward: {
                     let ids = messages.isEmpty ? Array(selected).sorted() : messages.map(\.id)
                     forwarding = ForwardBatch(messageIds: ids)

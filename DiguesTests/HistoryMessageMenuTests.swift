@@ -100,4 +100,68 @@ struct HistoryMessageMenuTests {
         #expect(await iterator.next() == 2)
         #expect(menu.view.window == nil)
     }
+
+    @Test func withTheKeyboardUpTheMenuOpensInTheKeyboardWindowAndClosesBackToTheEditor() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        let previousKeyWindow = scene.keyWindow
+        window.makeKeyAndVisible()
+        // Stands in for the keyboard's window, which a hosted test can't count on.
+        let keyboardWindow = UIWindow(windowScene: scene)
+        keyboardWindow.isHidden = false
+        defer {
+            keyboardWindow.isHidden = true
+            window.isHidden = true
+            previousKeyWindow?.makeKey()
+        }
+        let data = Data(
+            #"""
+            {"id":3,"chatId":10,"fromId":1,"text":"Hi","state":26,"timestamp":1,"sortTimestamp":1,
+             "receivedTimestamp":0,"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """#.utf8)
+        let message = try JSONDecoder().decode(ChatMessage.self, from: data)
+        let source = UIView(frame: CGRect(x: 200, y: 230, width: 108, height: 35))
+        host.view.addSubview(source)
+        let editor = UITextField(frame: CGRect(x: 10, y: 340, width: 160, height: 40))
+        host.view.addSubview(editor)
+        try #require(editor.becomeFirstResponder())
+
+        // A contained menu moved into another window made UIKit throw (UIViewControllerHierarchyInconsistency),
+        // and without containment a weak holder (like ChatHistoryView.menu) must not lose the menu while it is open.
+        let actions = ChatActions()
+        let (replied, repliedStream) = AsyncStream<Int>.makeStream()
+        actions.reply = { repliedStream.yield($0.id) }
+        weak var weakMenu: HistoryMessageMenu?
+        do {
+            let menu = HistoryMessageMenu(
+                message: message, actions: actions, snapshot: UIImage(),
+                originalFrame: { source.convert(source.bounds, to: window) }, setExtracted: { source.isHidden = $0 })
+            weakMenu = menu
+            menu.show(over: host, keyboardWindow: keyboardWindow)
+        }
+        let menuView = try #require(weakMenu?.view)
+        #expect(menuView.window === keyboardWindow)
+        // Touches the keyboard's window passes on reach the menu through the app's window.
+        let outside = try #require(window.hitTest(CGPoint(x: 20, y: 60), with: nil))
+        #expect(outside.isDescendant(of: menuView))
+        #expect(weakMenu?.isShown == true)
+        #expect(editor.isFirstResponder)
+
+        func buttons(in view: UIView) -> [UIButton] {
+            view.subviews.flatMap { ($0 as? UIButton).map { [$0] } ?? buttons(in: $0) }
+        }
+        let reply = try #require(buttons(in: menuView).first { $0.accessibilityLabel == String(localized: "Reply") })
+        let select = buttons(in: menuView).first { $0.accessibilityLabel == String(localized: "Select") }
+        #expect(select != nil)
+        reply.sendActions(for: .touchUpInside)
+        var iterator = replied.makeAsyncIterator()
+        #expect(await iterator.next() == 3)
+        #expect(menuView.window == nil)
+        #expect(weakMenu?.isShown != true)
+        #expect(!source.isHidden)
+        #expect(editor.isFirstResponder)
+    }
 }

@@ -69,6 +69,15 @@ python3 scripts/check-strings.py
   Once the content is ready, the app prints its window number and writes the full window at backing scale. It quits after
   four seconds. Add `-DiguesSnapshotSize 2506x1409` for a content size larger than the screen. Add `-DiguesSnapshotInteractive` to keep it running and `kill -USR1 "$pid"` to refresh the PNG after
   each action. Add `-DiguesOfflineDemo` for a profile without a relay. `scripts/mac-qa/qa` uses its own container.
+- **Verify iOS UI changes on a simulator with real chats and screenshots before handing off.** Never claim "the simulator
+  has no account". Existing booted simulators (check `device_list` / `simctl list`, e.g. `iPhone 17`) already have
+  profiles with chats (look for `Documents/invite.txt` in `simctl get_app_container <udid> dev.ondori.Digues data`), and
+  if you need a fresh profile or incoming messages, create an account in the app and use `scripts/test-peer/peer`
+  (`scripts/test-peer/README.md`: `join-sim <udid>`, `send text`, `send image`, `burst`, etc.). Build the simulator app
+  (`build/dd`), install it with `xcrun simctl install <udid> build/dd/Build/Products/Debug-iphonesimulator/Digues.app`,
+  then drive and capture it with T3 `device_open` + `agent-device` (`open dev.ondori.Digues --relaunch`, `snapshot -i`,
+  `press`, `longpress`, `screenshot --pixel-density 2 <path>`). Always inspect every screenshot yourself and show it
+  inline in the final report.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.
