@@ -186,14 +186,9 @@ struct TableMetrics: Equatable, Sendable {
         return widest
     }
 
-    /// The wrapped height as SwiftUI draws it: CoreText lines with `lineSpacing` between them.
+    /// The wrapped height as SwiftUI draws it: its lines with `lineSpacing` between them.
     nonisolated static func textHeight(_ text: NSAttributedString, width: CGFloat, lineSpacing: CGFloat) -> CGFloat {
-        guard text.length > 0, width > 0 else { return 0 }
-        let setter = CTFramesetterCreateWithAttributedString(text)
-        let frame = CTFramesetterCreateFrame(
-            setter, CFRange(), CGPath(rect: CGRect(x: 0, y: 0, width: width, height: 100_000), transform: nil), nil)
-        let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
-        let heights = lines.map { line in
+        let heights = TextLines.lines(text, width: width).map { line in
             var ascent: CGFloat = 0, descent: CGFloat = 0, leading: CGFloat = 0
             CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
             // SwiftUI keeps the line height of the fonts it was given when glyphs fall back to another (CJK).

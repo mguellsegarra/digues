@@ -5,6 +5,14 @@ import Testing
 
 /// 40pt field 2pt under the bar, 45pt band.
 struct SearchPillScrollTests {
+    @Test(arguments: [(-20, 44), (0, 44), (30, 22), (45, 11), (60, 0), (200, 0)])
+    func contactSearchFoldsUnlessPinned(offset: Int, height: Int) {
+        let layout = SearchPillScroll.contactLayout(offset: CGFloat(offset), pinned: false)
+        #expect(layout.height == CGFloat(height))
+        #expect(layout.top + layout.height <= max(0, 60 - CGFloat(offset)))
+        #expect(SearchPillScroll.contactLayout(offset: CGFloat(offset), pinned: true).height == 44)
+    }
+
     @Test func restsFullyShown() {
         let layout = SearchPillScroll.layout(offset: 0)
         #expect(layout.top == CGFloat(2))

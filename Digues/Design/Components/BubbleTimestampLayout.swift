@@ -73,7 +73,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         fileprivate var measure: BubbleTextMeasure?
         fileprivate var blocksAbove = false
         fileprivate var endsWithBlock = false
-        fileprivate var framesetter: CTFramesetter?
+        fileprivate var text: NSAttributedString?
         fileprivate var singleLineHeight: CGFloat = 0
         fileprivate var endsWithNewline: Bool = false
     }
@@ -93,7 +93,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache.endsWithBlock = measure.last == nil
             cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
-            cache.framesetter = measure.last.map { CTFramesetterCreateWithAttributedString($0) }
+            cache.text = measure.last
             return
         }
         cache.measure = nil
@@ -117,13 +117,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             let uiFont = UIFont.systemFont(ofSize: descriptor.fontSize, weight: .regular)
             cache.endsWithNewline = trimmed.hasSuffix("\n")
             cache.singleLineHeight = uiFont.lineHeight
-            let attributes: [NSAttributedString.Key: Any] = [.font: uiFont]
-            let attributed = NSAttributedString(string: trimmed, attributes: attributes)
-            cache.framesetter = CTFramesetterCreateWithAttributedString(attributed)
+            cache.text = NSAttributedString(string: trimmed, attributes: [.font: uiFont])
         } else {
             cache.endsWithNewline = false
             cache.singleLineHeight = 0
-            cache.framesetter = nil
+            cache.text = nil
         }
     }
 
@@ -224,7 +222,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             return PlacementDecision(fitsInline: false, isMultiLine: true, lastLineWidth: 0)
         }
 
-        if let framesetter = cache.framesetter,
+        if let text = cache.text,
             cache.singleLineHeight > 0,
             cache.blocksAbove || textSize.height >= cache.singleLineHeight * 1.4
         {
@@ -237,9 +235,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             }
 
             let measureWidth = max(1, max(maxWidth, ceil(textSize.width) + 1))
-            let path = CGPath(rect: CGRect(x: 0, y: 0, width: measureWidth, height: 100_000), transform: nil)
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
-            let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+            let lines = TextLines.lines(text, width: measureWidth)
 
             if lines.count > 1 || cache.blocksAbove, let lastLine = lines.last {
                 let rawWidth = CGFloat(CTLineGetTypographicBounds(lastLine, nil, nil, nil))

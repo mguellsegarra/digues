@@ -30,8 +30,18 @@ struct DiguesApp: App {
                 // initial: a launch straight into the foreground has no later change to report.
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     model.scenePhaseChanged(phase)
+                    if phase == .active { Self.capTextSize() }
                     PrivacyCover.update(active: phase == .active)
                 }
+        }
+    }
+
+    /// The text steps stop at the first accessibility size (`DiguesTypography.step`); system text and bars stop
+    /// there too, so they keep their room. A size changed in Settings is read when the app comes back.
+    private static func capTextSize() {
+        let size = min(UIApplication.shared.preferredContentSizeCategory, .accessibilityMedium)
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            scene.traitOverrides.preferredContentSizeCategory = size
         }
     }
 

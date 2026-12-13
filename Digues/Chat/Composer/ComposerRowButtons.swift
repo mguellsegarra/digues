@@ -367,19 +367,20 @@ struct ComposerMicrophoneGlyph: UIViewRepresentable {
     }
 }
 
-/// Sends the draft or saves the edit: an icon on a filled capsule, 3pt inside its 46 × 40 slot at the card's end.
+/// Sends the draft or saves the edit: an icon on a filled capsule, 3pt inside its 46pt-wide slot at the card's end.
 struct ComposerSendButton: UIViewRepresentable {
     let editing: Bool
     let enabled: Bool
     let label: String
     let color: Color
     let background: Color
+    let height: CGFloat
     let action: () -> Void
 
-    static let size = CGSize(width: 46, height: 40)
+    private var size: CGSize { CGSize(width: 46, height: height) }
 
     final class Control: ComposerRowControl {
-        let capsule = UIView(frame: CGRect(x: 3, y: 3, width: 40, height: 34))
+        let capsule = UIView()
         let icon = UIImageView()
         var editing: Bool?
 
@@ -389,12 +390,17 @@ struct ComposerSendButton: UIViewRepresentable {
             pressedAlpha = 0.75
             disabledAlpha = 0.5
             content.layer.allowsGroupOpacity = false
-            capsule.layer.cornerRadius = 17
             for view in [capsule, icon] { content.addSubview(view) }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            capsule.frame = bounds.insetBy(dx: 3, dy: 3)
+            capsule.layer.cornerRadius = min(capsule.bounds.width, capsule.bounds.height) / 2
         }
     }
 
-    func makeUIView(context: Context) -> Control { Control(frame: CGRect(origin: .zero, size: Self.size)) }
+    func makeUIView(context: Context) -> Control { Control(frame: CGRect(origin: .zero, size: size)) }
 
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
@@ -417,7 +423,7 @@ struct ComposerSendButton: UIViewRepresentable {
         control.setNeedsLayout()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { size }
 }
 
 /// A plain icon button: the clear button of an `@gif` query.
@@ -486,23 +492,28 @@ struct ComposerDictationToggle: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }
 }
 
-/// The composer card's glass, `diguesGlassCard(cornerRadius: 20)` drawn by UIKit behind the SwiftUI content.
+/// The glass follows the single-line radius even when the draft wraps.
 struct ComposerCardGlass: UIViewRepresentable {
     let tint: Color?
+    let radius: CGFloat
 
     final class Glass: UIVisualEffectView {
         /// The tint the glass was built with; a new effect on every update would restart its material.
         var tint: Color??
+        var radius: CGFloat = 0
     }
 
     func makeUIView(context: Context) -> Glass {
         let glass = Glass(effect: nil)
-        glass.cornerConfiguration = .corners(radius: .fixed(20))
         glass.isUserInteractionEnabled = false
         return glass
     }
 
     func updateUIView(_ glass: Glass, context: Context) {
+        if glass.radius != radius {
+            glass.radius = radius
+            glass.cornerConfiguration = .corners(radius: .fixed(radius))
+        }
         guard glass.tint != .some(tint) else { return }
         glass.tint = .some(tint)
         let effect = UIGlassEffect(style: .regular)

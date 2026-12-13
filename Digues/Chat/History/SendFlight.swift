@@ -8,8 +8,6 @@ import UIKit
 @MainActor enum SendFlight {
     private static var flight: (copies: [UIView], id: String, row: UIView, landing: Task<Void, Never>)?
     private static var source: Source?
-    /// The composer card's corner radius (`ComposerBar`).
-    private static let composerRadius: CGFloat = 20
 
     /// Pure flight geometry, computed from window rects so unit tests can verify every case.
     struct Geometry: Equatable, Sendable {
@@ -58,6 +56,7 @@ import UIKit
 
     /// The composer as it looked when send was tapped: it may clear before the row arrives.
     private struct Source {
+        let fieldRadius: CGFloat
         let field: CGRect
         let input: CGRect
         let inputCopy: UIImageView
@@ -96,6 +95,7 @@ import UIKit
         let contentHeight = input.contentSize.height - insets.top - insets.bottom
         let inputOneLine = contentHeight < lineHeight * 1.5
         return Source(
+            fieldRadius: floor(ComposerTextView.singleLineHeight(input.baseFont) / 2),
             field: fieldRect, input: inputFrame, inputCopy: inputCopy, inputOneLine: inputOneLine,
             typed: CGPoint(
                 x: inputFrame.minX + insets.left + input.textContainer.lineFragmentPadding,
@@ -215,7 +215,7 @@ import UIKit
             content.addSubview(fieldCopy)
             animateFrame(fieldCopy.layer, from: plan.fieldStart)
             animate(
-                fieldCopy.layer, "cornerRadius", from: min(fieldRect.height / 2, composerRadius), to: cornerRadius,
+                fieldCopy.layer, "cornerRadius", from: min(fieldRect.height / 2, source.fieldRadius), to: cornerRadius,
                 timing: DiguesHistoryMotion.sendVertical)
             fade(fieldCopy.layer, from: 1, to: 0, duration: 0.15)
         }

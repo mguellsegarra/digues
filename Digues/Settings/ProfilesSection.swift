@@ -123,6 +123,7 @@ private struct ReorderProfilesSheet: View {
 private struct ProfileRow: View {
     let profile: Profile
     let isActive: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -139,10 +140,10 @@ private struct ProfileRow: View {
                     Text(address).font(DiguesTypography.listSectionFooter).foregroundStyle(theme.list.secondaryText)
                 }
             }
-            .lineLimit(1)
+            .lineLimit(dynamicTypeSize > .large ? nil : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
             // The avatar's initial is the row's first text; the separator starts at the name instead.
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Spacer(minLength: 8)
             if isActive {
                 Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.accent)
                     .accessibilityHidden(true)

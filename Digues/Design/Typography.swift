@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Base chat font scale (`regular` = 17pt default).
+/// The text steps (`regular` = 17pt default) the system text size maps to.
 public enum DiguesFontScale: CGFloat, CaseIterable, Sendable, Hashable, Identifiable {
     case extraSmall = 14
     case small = 15
@@ -55,29 +55,22 @@ public enum DiguesTypography {
 
     // MARK: Dynamic Type
 
-    /// `size` scaled like the text style nearest to it, the same value SwiftUI text and UIKit measurement use.
+    /// `size` scaled by the text step of the system text size, the same value SwiftUI text and UIKit measurement use.
     public static func scaled(_ size: CGFloat, for dynamicTypeSize: DynamicTypeSize) -> CGFloat {
         scaled(size, compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize)))
     }
 
     public static func scaled(_ size: CGFloat, compatibleWith traits: UITraitCollection) -> CGFloat {
-        UIFontMetrics(forTextStyle: textStyle(nearest: size)).scaledValue(for: size, compatibleWith: traits)
+        size * step(for: traits.preferredContentSizeCategory).pointSize / defaultBaseSize
     }
 
-    /// The text style whose default size is closest to `size` (sizes from Apple's Large text size table).
-    static func textStyle(nearest size: CGFloat) -> UIFont.TextStyle {
-        switch size {
-        case ..<11.5: .caption2
-        case ..<12.5: .caption1
-        case ..<14: .footnote
-        case ..<15.5: .subheadline
-        case ..<16.5: .callout
-        case ..<18.5: .body
-        case ..<21: .title3
-        case ..<25: .title2
-        case ..<31: .title1
-        default: .largeTitle
-        }
+    /// The step nearest to the system body size. The accessibility sizes stop at the largest step, so bars, pills and
+    /// bubbles keep room for their text instead of growing without end.
+    static func step(for category: UIContentSizeCategory) -> DiguesFontScale {
+        let body = UIFont.preferredFont(
+            forTextStyle: .body, compatibleWith: UITraitCollection(preferredContentSizeCategory: category)
+        ).pointSize
+        return DiguesFontScale.allCases.min { abs($0.pointSize - body) < abs($1.pointSize - body) } ?? .regular
     }
 
     // MARK: Chat Messages

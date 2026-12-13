@@ -28,6 +28,7 @@ struct AttachmentSheet: View {
     var locationChat: LocationSharing.ChatKey?
     var onSendLocation: (CLLocationCoordinate2D) async -> Bool = { _ in false }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
     @State private var library: PhotoLibrary
@@ -636,10 +637,11 @@ struct AttachmentSheet: View {
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    /// Glass caption field: one 40pt capsule (radius 20) with the 40x34 send capsule 3pt inside its
+    /// The caption field keeps the send capsule 3pt inside its
     /// right end. Insets: 28pt sides and bottom; 16pt sides and 8pt above the keyboard while typing.
     private var captionPanel: some View {
-        HStack(alignment: .bottom, spacing: 0) {
+        let row = ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize))
+        return HStack(alignment: .bottom, spacing: 0) {
             TextField("Add a caption...", text: $caption, axis: .vertical)
                 .font(DiguesTypography.composerInput())
                 .lineLimit(1...6)
@@ -647,7 +649,7 @@ struct AttachmentSheet: View {
                 .padding(.leading, 13)
                 .padding(.trailing, 14)
                 .padding(.vertical, 9)
-                .frame(minHeight: 40)
+                .frame(minHeight: row)
             Button {
                 send(asFile: false)
             } label: {
@@ -659,7 +661,7 @@ struct AttachmentSheet: View {
                     }
                 }
                 .foregroundStyle(theme.composer.sendButtonIcon)
-                .frame(width: 40, height: 34)
+                .frame(width: 40, height: row - 6)
                 .diguesGlassPill(.tinted(theme.composer.sendButtonBackground), interactive: true)
             }
             .buttonStyle(.plain)
@@ -667,7 +669,7 @@ struct AttachmentSheet: View {
             .padding(3)
             .accessibilityLabel("Send \(selectedCount)")
         }
-        .diguesGlass(.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: true)
+        .diguesGlass(.panel, in: RoundedRectangle(cornerRadius: floor(row / 2), style: .continuous), interactive: true)
         .padding(.horizontal, captionFocused ? 16 : 28)
         .padding(.bottom, captionFocused ? 8 : 28)
         .animation(.spring(duration: 0.4, bounce: 0), value: captionFocused)

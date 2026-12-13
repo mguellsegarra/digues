@@ -48,6 +48,11 @@ struct ComposerTextView: UIViewRepresentable {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
     }
 
+    /// The empty field's height: one line and its insets, never under the 40pt row.
+    static func singleLineHeight(_ font: UIFont) -> CGFloat {
+        max(DiguesMetrics.Composer.rowHeight, lineHeight(font) + insets.top + insets.bottom)
+    }
+
     /// The field's height at `maxLines`; longer text scrolls inside it.
     static func maxHeight(_ font: UIFont) -> CGFloat {
         (lineHeight(font) + 1) * CGFloat(maxLines) + insets.top + insets.bottom
@@ -97,7 +102,7 @@ struct ComposerTextView: UIViewRepresentable {
         inset.right += trailingOverlap
         if view.textContainerInset != inset { view.textContainerInset = inset }
         view.verticalScrollIndicatorInsets = UIEdgeInsets(
-            top: 10, left: 0, bottom: DiguesMetrics.Composer.rowHeight, right: 4)
+            top: 10, left: 0, bottom: Self.singleLineHeight(font), right: 4)
         if view.text != text || view.markupColor != textColor || view.baseFont != font
             || view.inlineSearch != inlineSearch || view.accentColor != tint || view.mentions != mentions
         {
@@ -145,8 +150,9 @@ struct ComposerTextView: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-        let maxHeight = Self.maxHeight(Self.font(context.environment.dynamicTypeSize))
-        return CGSize(width: width, height: max(DiguesMetrics.Composer.rowHeight, min(ceil(fitting), ceil(maxHeight))))
+        let font = Self.font(context.environment.dynamicTypeSize)
+        let maxHeight = Self.maxHeight(font)
+        return CGSize(width: width, height: max(Self.singleLineHeight(font), min(ceil(fitting), ceil(maxHeight))))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }

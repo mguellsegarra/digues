@@ -42,6 +42,7 @@ struct ComposerBar: View {
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var focused = false
     /// The bar's top in the window, without the panel's lift.
     @State private var top: CGFloat = 0
@@ -191,6 +192,7 @@ struct ComposerBar: View {
                                 if showDictationButton { dictationToggle }
                                 emojiToggle
                             }
+                            .padding(.bottom, rowLift)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
                         .padding(.leading, dictationActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
@@ -200,23 +202,25 @@ struct ComposerBar: View {
 
                         if recordingVisible {
                             RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
+                                .frame(minHeight: fieldRow)
                                 .disabled(recording.phase == .sending)
                         } else if dictationActive {
                             DictationPanel(
                                 dictation: dictation, onCancel: { dictation.cancel() }, onInsert: { finishDictation(.insert) }
                             )
+                            .frame(minHeight: fieldRow)
                         }
                     }
                     if showSend, inlineQuery != nil {
-                        clearButton.transition(.opacity)
+                        clearButton.padding(.bottom, rowLift).transition(.opacity)
                     } else if showSend {
                         sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
             }
-            .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint) }
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint, radius: fieldRadius) }
+            .contentShape(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
             .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick, onFill: fill) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
@@ -412,6 +416,11 @@ struct ComposerBar: View {
         }
     }
 
+    /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
+    private var fieldRow: CGFloat { ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize)) }
+    private var fieldRadius: CGFloat { floor(fieldRow / 2) }
+    private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
+
     /// The sticker toggle (32 + 4), optional dictation toggle (32), and, when shown, the send or clear button (40 + 2 × 3).
     /// A dictation keeps the widths it started with, so the hidden field doesn't rewrap.
     private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + (typedSend ? 46 : 0) }
@@ -434,6 +443,7 @@ struct ComposerBar: View {
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
             Text("Message")
+                .lineLimit(1)
                 .font(DiguesTypography.composerInput())
                 .foregroundStyle(theme.composer.placeholderText)
                 .padding(.leading, ComposerTextView.insets.left)
@@ -524,7 +534,7 @@ struct ComposerBar: View {
             label: voicePreview
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
-            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground
+            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }

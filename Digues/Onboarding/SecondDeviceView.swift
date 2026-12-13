@@ -115,6 +115,7 @@ struct SecondDeviceView: View {
                 : Text("Enter the recovery key or passphrase for this backup.")
         }
         .scrollDismissesKeyboard(.interactively)
+        .labelStyle(.settingsRow)
         .navigationTitle("Existing Profile")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: photo) { _, item in
