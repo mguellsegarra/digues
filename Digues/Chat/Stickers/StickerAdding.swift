@@ -283,7 +283,7 @@ private struct RemoteStickerPackSheet: View {
         self.actions = actions
         self.addSingle = addSingle
         _phase = State(initialValue: .confirmBot)
-        _botName = State(initialValue: target.knownBotName ?? String(localized: "the sticker bot"))
+        _botName = State(initialValue: target.knownBotName ?? target.botInvite.address)
     }
 
     var body: some View {

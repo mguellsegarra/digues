@@ -300,6 +300,12 @@
             "value" : "%@ afegit"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hinzugefügt"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -312,22 +318,16 @@
             "value" : "%@ gehituta"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ engadido"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ apondut"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ ajouté"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ engadido"
           }
         },
         "it" : {
@@ -336,10 +336,22 @@
             "value" : "%@ aggiunto"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ adăugat"
+            "value" : "%@ を追加しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 추가됨"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ apondut"
           }
         },
         "pt" : {
@@ -348,28 +360,10 @@
             "value" : "%@ adicionado"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ hinzugefügt"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已添加 %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を追加しました"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ додано"
+            "value" : "%@ adăugat"
           }
         },
         "ru" : {
@@ -378,10 +372,16 @@
             "value" : "%@ добавлено"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 추가됨"
+            "value" : "%@ додано"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加 %@"
           }
         }
       }
@@ -980,6 +980,12 @@
             "value" : "%lld paquets"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Pakete"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -992,22 +998,16 @@
             "value" : "%lld sorta"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld paquetes"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld paquets"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld packs"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld paquetes"
           }
         },
         "it" : {
@@ -1016,10 +1016,22 @@
             "value" : "%lld pacchetti"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld pachete"
+            "value" : "%lld パック"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팩 %lld개"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld paquets"
           }
         },
         "pt" : {
@@ -1028,28 +1040,10 @@
             "value" : "%lld pacotes"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Pakete"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个贴纸包"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld パック"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld наборів"
+            "value" : "%lld pachete"
           }
         },
         "ru" : {
@@ -1058,10 +1052,16 @@
             "value" : "%lld наборов"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "팩 %lld개"
+            "value" : "%lld наборів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个贴纸包"
           }
         }
       }
@@ -2758,16 +2758,22 @@
     },
     "%lld of %lld stickers. Add the pack to see them all." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$lld of %2$lld stickers. Add the pack to see them all."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld de %lld stickers. Afegeix el paquet per veure'ls tots."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld von %lld Stickern. Füge das Paket hinzu, um alle zu sehen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld of %2$lld stickers. Add the pack to see them all."
           }
         },
         "es" : {
@@ -2782,22 +2788,16 @@
             "value" : "%lld / %lld eranskailu. Gehitu sorta guztiak ikusteko."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld de %lld adhesivos. Engade o paquete para velos todos."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld de %lld autocollants. Apondètz lo paquet per los veire totes."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld sur %lld autocollants. Ajoutez le pack pour tous les voir."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld de %lld adhesivos. Engade o paquete para velos todos."
           }
         },
         "it" : {
@@ -2806,10 +2806,22 @@
             "value" : "%lld di %lld sticker. Aggiungi il pacchetto per vederli tutti."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld din %lld stickere. Adaugă pachetul pentru a le vedea pe toate."
+            "value" : "%lld / %lld 個のスタンプ。すべて見るにはパックを追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 %lld / %lld개. 모두 보려면 팩을 추가하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld de %lld autocollants. Apondètz lo paquet per los veire totes."
           }
         },
         "pt" : {
@@ -2818,28 +2830,10 @@
             "value" : "%lld de %lld figurinhas. Adicione o pacote para ver todas."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld von %lld Stickern. Füge das Paket hinzu, um alle zu sehen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "显示 %lld / %lld 个贴纸。添加贴纸包即可查看全部。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld / %lld 個のスタンプ。すべて見るにはパックを追加してください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld із %lld стікерів. Додайте набір, щоб побачити всі."
+            "value" : "%lld din %lld stickere. Adaugă pachetul pentru a le vedea pe toate."
           }
         },
         "ru" : {
@@ -2848,10 +2842,16 @@
             "value" : "%lld из %lld стикеров. Добавьте набор, чтобы увидеть все."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스티커 %lld / %lld개. 모두 보려면 팩을 추가하세요."
+            "value" : "%lld із %lld стікерів. Додайте набір, щоб побачити всі."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示 %lld / %lld 个贴纸。添加贴纸包即可查看全部。"
           }
         }
       }
@@ -3709,6 +3709,12 @@
             "value" : "%lld stickers"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Sticker"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -3721,22 +3727,16 @@
             "value" : "%lld eranskailu"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld adhesivos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld autocollants"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld autocollants"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld adhesivos"
           }
         },
         "it" : {
@@ -3745,10 +3745,22 @@
             "value" : "%lld sticker"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld stickere"
+            "value" : "%lld 個のスタンプ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 %lld개"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld autocollants"
           }
         },
         "pt" : {
@@ -3757,28 +3769,10 @@
             "value" : "%lld figurinhas"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%lld Sticker"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 个贴纸"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld 個のスタンプ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld стікерів"
+            "value" : "%lld stickere"
           }
         },
         "ru" : {
@@ -3787,10 +3781,16 @@
             "value" : "%lld стикеров"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스티커 %lld개"
+            "value" : "%lld стікерів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 个贴纸"
           }
         }
       }
@@ -6021,6 +6021,12 @@
             "value" : "Hi ha un catàleg de stickers més nou en aquest xat. Obre aquell."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In diesem Chat gibt es einen neueren Stickerkatalog. Öffne stattdessen diesen."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6033,22 +6039,16 @@
             "value" : "Eranskailu-katalogo berriago bat dago txat honetan. Ireki hura."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hai un catálogo de adhesivos máis novo neste chat. Abre ese."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I a un catalòg d'autocollants mai recent dins aqueste chat. Dobrissètz aquel."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un catalogue d'autocollants plus récent est dans cette discussion. Ouvrez celui-là."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hai un catálogo de adhesivos máis novo neste chat. Abre ese."
           }
         },
         "it" : {
@@ -6057,10 +6057,22 @@
             "value" : "In questa chat c'è un catalogo sticker più recente. Apri quello."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Există un catalog de stickere mai nou în acest chat. Deschide-l pe acela."
+            "value" : "このチャットに新しいスタンプカタログがあります。そちらを開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 채팅에 더 최신 스티커 카탈로그가 있습니다. 최신 카탈로그를 여세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I a un catalòg d'autocollants mai recent dins aqueste chat. Dobrissètz aquel."
           }
         },
         "pt" : {
@@ -6069,28 +6081,10 @@
             "value" : "Há um catálogo de figurinhas mais recente nesta conversa. Abra esse."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In diesem Chat gibt es einen neueren Stickerkatalog. Öffne stattdessen diesen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此聊天中有更新的贴纸目录，请打开最新目录。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このチャットに新しいスタンプカタログがあります。そちらを開いてください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "У цьому чаті є новіший каталог стікерів. Відкрийте його."
+            "value" : "Există un catalog de stickere mai nou în acest chat. Deschide-l pe acela."
           }
         },
         "ru" : {
@@ -6099,10 +6093,16 @@
             "value" : "В этом чате есть более новый каталог стикеров. Откройте его."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 채팅에 더 최신 스티커 카탈로그가 있습니다. 최신 카탈로그를 여세요."
+            "value" : "У цьому чаті є новіший каталог стікерів. Відкрийте його."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此聊天中有更新的贴纸目录，请打开最新目录。"
           }
         }
       }
@@ -6303,6 +6303,12 @@
             "value" : "AFEGIT"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "HINZUGEFÜGT"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -6315,22 +6321,16 @@
             "value" : "GEHITUTA"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ENGADIDO"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "APONDUT"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "AJOUTÉ"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ENGADIDO"
           }
         },
         "it" : {
@@ -6339,10 +6339,22 @@
             "value" : "AGGIUNTO"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ADĂUGAT"
+            "value" : "追加済み"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "추가됨"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "APONDUT"
           }
         },
         "pt" : {
@@ -6351,28 +6363,10 @@
             "value" : "ADICIONADO"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "HINZUGEFÜGT"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "已添加"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "追加済み"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ДОДАНО"
+            "value" : "ADĂUGAT"
           }
         },
         "ru" : {
@@ -6381,10 +6375,16 @@
             "value" : "ДОБАВЛЕНО"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "추가됨"
+            "value" : "ДОДАНО"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加"
           }
         }
       }
@@ -7809,6 +7809,12 @@
             "value" : "Afegeix %@"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hinzufügen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -7821,22 +7827,16 @@
             "value" : "Gehitu %@"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Engadir %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apondre %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engadir %@"
           }
         },
         "it" : {
@@ -7845,10 +7845,22 @@
             "value" : "Aggiungi %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adaugă %@"
+            "value" : "%@ を追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 추가"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apondre %@"
           }
         },
         "pt" : {
@@ -7857,28 +7869,10 @@
             "value" : "Adicionar %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ hinzufügen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加 %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を追加"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додати %@"
+            "value" : "Adaugă %@"
           }
         },
         "ru" : {
@@ -7887,10 +7881,16 @@
             "value" : "Добавить %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 추가"
+            "value" : "Додати %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 %@"
           }
         }
       }
@@ -10875,6 +10875,12 @@
             "value" : "S'està afegint %@"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ wird hinzugefügt"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -10887,22 +10893,16 @@
             "value" : "%@ gehitzen"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Engadindo %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apondon de %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajout de %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engadindo %@"
           }
         },
         "it" : {
@@ -10911,10 +10911,22 @@
             "value" : "Aggiunta di %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se adaugă %@"
+            "value" : "%@ を追加中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 추가 중"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apondon de %@"
           }
         },
         "pt" : {
@@ -10923,28 +10935,10 @@
             "value" : "Adicionando %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ wird hinzugefügt"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在添加 %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を追加中"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додавання %@"
+            "value" : "Se adaugă %@"
           }
         },
         "ru" : {
@@ -10953,10 +10947,16 @@
             "value" : "Добавление %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 추가 중"
+            "value" : "Додавання %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在添加 %@"
           }
         }
       }
@@ -29543,6 +29543,12 @@
             "value" : "Esborra la cerca"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suche löschen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -29555,22 +29561,16 @@
             "value" : "Garbitu bilaketa"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Limpar busca"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escafar la recèrca"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Effacer la recherche"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Limpar busca"
           }
         },
         "it" : {
@@ -29579,10 +29579,22 @@
             "value" : "Cancella ricerca"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Șterge căutarea"
+            "value" : "検索をクリア"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "검색 지우기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escafar la recèrca"
           }
         },
         "pt" : {
@@ -29591,28 +29603,10 @@
             "value" : "Limpar busca"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Suche löschen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除搜索"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "検索をクリア"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Очистити пошук"
+            "value" : "Șterge căutarea"
           }
         },
         "ru" : {
@@ -29621,10 +29615,16 @@
             "value" : "Очистить поиск"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "검색 지우기"
+            "value" : "Очистити пошук"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清除搜索"
           }
         }
       }
@@ -75561,6 +75561,12 @@
             "value" : "Sense resposta. Tanca això i envia /stickers al xat."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Antwort. Schließe dies und sende /stickers im Chat."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -75573,22 +75579,16 @@
             "value" : "Erantzunik ez. Itxi hau eta bidali /stickers txatean."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sen resposta. Pecha isto e envía /stickers no chat."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cap de responsa. Tampatz aquò e mandatz /stickers dins lo chat."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucune réponse. Fermez ceci et envoyez /stickers dans la discussion."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sen resposta. Pecha isto e envía /stickers no chat."
           }
         },
         "it" : {
@@ -75597,10 +75597,22 @@
             "value" : "Nessuna risposta. Chiudi e invia /stickers nella chat."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niciun răspuns. Închide și trimite /stickers în chat."
+            "value" : "応答がありません。これを閉じてチャットで /stickers を送信してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "응답이 없습니다. 이 창을 닫고 채팅에서 /stickers를 보내세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cap de responsa. Tampatz aquò e mandatz /stickers dins lo chat."
           }
         },
         "pt" : {
@@ -75609,28 +75621,10 @@
             "value" : "Sem resposta. Feche isto e envie /stickers na conversa."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine Antwort. Schließe dies und sende /stickers im Chat."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无响应。请关闭此页面并在聊天中发送 /stickers。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "応答がありません。これを閉じてチャットで /stickers を送信してください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Немає відповіді. Закрийте це та надішліть /stickers у чат."
+            "value" : "Niciun răspuns. Închide și trimite /stickers în chat."
           }
         },
         "ru" : {
@@ -75639,10 +75633,16 @@
             "value" : "Нет ответа. Закройте это окно и отправьте /stickers в чат."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "응답이 없습니다. 이 창을 닫고 채팅에서 /stickers를 보내세요."
+            "value" : "Немає відповіді. Закрийте це та надішліть /stickers у чат."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无响应。请关闭此页面并在聊天中发送 /stickers。"
           }
         }
       }
@@ -77159,6 +77159,12 @@
             "value" : "No s'han trobat stickers"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keine Sticker gefunden"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -77171,22 +77177,16 @@
             "value" : "Ez da eranskailurik aurkitu"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non se atoparon adhesivos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cap d'autocollant trobat"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun autocollant trouvé"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se atoparon adhesivos"
           }
         },
         "it" : {
@@ -77195,10 +77195,22 @@
             "value" : "Nessuno sticker trovato"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nu s-au găsit stickere"
+            "value" : "スタンプが見つかりません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커를 찾을 수 없습니다"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cap d'autocollant trobat"
           }
         },
         "pt" : {
@@ -77207,28 +77219,10 @@
             "value" : "Nenhuma figurinha encontrada"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Keine Sticker gefunden"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未找到贴纸"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スタンプが見つかりません"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Стікерів не знайдено"
+            "value" : "Nu s-au găsit stickere"
           }
         },
         "ru" : {
@@ -77237,10 +77231,16 @@
             "value" : "Стикеры не найдены"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스티커를 찾을 수 없습니다"
+            "value" : "Стікерів не знайдено"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未找到贴纸"
           }
         }
       }
@@ -104443,6 +104443,12 @@
             "value" : "Cerca stickers"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach Stickern suchen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -104455,22 +104461,16 @@
             "value" : "Bilatu eranskailuak"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Buscar adhesivos"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cercar d'autocollants"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rechercher des autocollants"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Buscar adhesivos"
           }
         },
         "it" : {
@@ -104479,10 +104479,22 @@
             "value" : "Cerca sticker"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Caută stickere"
+            "value" : "スタンプを検索"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 검색"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cercar d'autocollants"
           }
         },
         "pt" : {
@@ -104491,28 +104503,10 @@
             "value" : "Buscar figurinhas"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nach Stickern suchen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "搜索贴纸"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スタンプを検索"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Пошук стікерів"
+            "value" : "Caută stickere"
           }
         },
         "ru" : {
@@ -104521,10 +104515,16 @@
             "value" : "Поиск стикеров"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스티커 검색"
+            "value" : "Пошук стікерів"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "搜索贴纸"
           }
         }
       }
@@ -108022,6 +108022,12 @@
             "value" : "L'enviament està en pausa ara mateix. Torna-ho a provar més tard."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Versand ist derzeit pausiert. Versuche es später erneut."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -108034,22 +108040,16 @@
             "value" : "Bidalketa pausatuta dago oraingoz. Saiatu berriro geroago."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O envío está en pausa polo de agora. Ténteo máis tarde."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo mandadís es en pausa pel moment. Tornatz ensajar mai tard."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'envoi est en pause pour le moment. Réessayez plus tard."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O envío está en pausa polo de agora. Ténteo máis tarde."
           }
         },
         "it" : {
@@ -108058,10 +108058,22 @@
             "value" : "L'invio è in pausa al momento. Riprova più tardi."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trimiterea este pusă pe pauză momentan. Încearcă mai târziu."
+            "value" : "現在送信を一時停止しています。しばらくしてからお試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 전송이 일시 중지되었습니다. 나중에 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo mandadís es en pausa pel moment. Tornatz ensajar mai tard."
           }
         },
         "pt" : {
@@ -108070,28 +108082,10 @@
             "value" : "O envio está pausado no momento. Tente novamente mais tarde."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der Versand ist derzeit pausiert. Versuche es später erneut."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当前已暂停发送，请稍后再试。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在送信を一時停止しています。しばらくしてからお試しください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Надсилання тимчасово призупинено. Спробуйте пізніше."
+            "value" : "Trimiterea este pusă pe pauză momentan. Încearcă mai târziu."
           }
         },
         "ru" : {
@@ -108100,10 +108094,16 @@
             "value" : "Отправка временно приостановлена. Попробуйте позже."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "현재 전송이 일시 중지되었습니다. 나중에 다시 시도하세요."
+            "value" : "Надсилання тимчасово призупинено. Спробуйте пізніше."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前已暂停发送，请稍后再试。"
           }
         }
       }
@@ -119345,6 +119345,12 @@
             "value" : "MÉS TARD"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SPÄTER"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -119357,22 +119363,16 @@
             "value" : "GEROAGO"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MÁIS TARDE"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "MAI TARD"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "PLUS TARD"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MÁIS TARDE"
           }
         },
         "it" : {
@@ -119381,10 +119381,22 @@
             "value" : "PIÙ TARDI"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "MAI TÂRZIU"
+            "value" : "後で再試行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAI TARD"
           }
         },
         "pt" : {
@@ -119393,28 +119405,10 @@
             "value" : "DEPOIS"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "SPÄTER"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "稍后再试"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "後で再試行"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ПІЗНІШЕ"
+            "value" : "MAI TÂRZIU"
           }
         },
         "ru" : {
@@ -119423,10 +119417,16 @@
             "value" : "ПОЗЖЕ"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에"
+            "value" : "ПІЗНІШЕ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后再试"
           }
         }
       }
@@ -126778,6 +126778,12 @@
             "value" : "Massa sol·licituds ara mateix. Torna-ho a provar més tard."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Derzeit zu viele Anfragen. Versuche es später erneut."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -126790,22 +126796,16 @@
             "value" : "Eskaera gehiegi une honetan. Saiatu berriro geroago."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Demasiadas solicitudes agora mesmo. Ténteo máis tarde."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tròp de demandas pel moment. Tornatz ensajar mai tard."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop de demandes pour le moment. Réessayez plus tard."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demasiadas solicitudes agora mesmo. Ténteo máis tarde."
           }
         },
         "it" : {
@@ -126814,10 +126814,22 @@
             "value" : "Troppe richieste in questo momento. Riprova più tardi."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prea multe cereri acum. Încearcă mai târziu."
+            "value" : "リクエストが多すぎます。しばらくしてからお試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "요청이 너무 많습니다. 나중에 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tròp de demandas pel moment. Tornatz ensajar mai tard."
           }
         },
         "pt" : {
@@ -126826,28 +126838,10 @@
             "value" : "Muitas solicitações no momento. Tente novamente mais tarde."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Derzeit zu viele Anfragen. Versuche es später erneut."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "当前请求过多，请稍后再试。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "リクエストが多すぎます。しばらくしてからお試しください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Занадто багато запитів зараз. Спробуйте пізніше."
+            "value" : "Prea multe cereri acum. Încearcă mai târziu."
           }
         },
         "ru" : {
@@ -126856,10 +126850,16 @@
             "value" : "Слишком много запросов. Попробуйте позже."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "요청이 너무 많습니다. 나중에 다시 시도하세요."
+            "value" : "Занадто багато запитів зараз. Спробуйте пізніше."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前请求过多，请稍后再试。"
           }
         }
       }
@@ -128758,6 +128758,12 @@
             "value" : "Prova %@ més tard"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ später versuchen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -128770,22 +128776,16 @@
             "value" : "Saiatu %@ geroago"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Probar %@ máis tarde"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensajar %@ mai tard"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer %@ plus tard"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar %@ máis tarde"
           }
         },
         "it" : {
@@ -128794,10 +128794,22 @@
             "value" : "Riprova %@ più tardi"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Încearcă %@ mai târziu"
+            "value" : "%@ を後で再試行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에 %@ 다시 시도"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensajar %@ mai tard"
           }
         },
         "pt" : {
@@ -128806,28 +128818,10 @@
             "value" : "Tentar %@ mais tarde"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ später versuchen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "稍后再试 %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を後で再試行"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Спробувати %@ пізніше"
+            "value" : "Încearcă %@ mai târziu"
           }
         },
         "ru" : {
@@ -128836,10 +128830,16 @@
             "value" : "Попробовать %@ позже"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 %@ 다시 시도"
+            "value" : "Спробувати %@ пізніше"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后再试 %@"
           }
         }
       }
@@ -128946,6 +128946,12 @@
             "value" : "Prova més tard"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Später versuchen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -128958,22 +128964,16 @@
             "value" : "Saiatu geroago"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Probar máis tarde"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensajar mai tard"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Réessayer plus tard"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Probar máis tarde"
           }
         },
         "it" : {
@@ -128982,10 +128982,22 @@
             "value" : "Riprova più tardi"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Încearcă mai târziu"
+            "value" : "後で再試行"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "나중에 다시 시도"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ensajar mai tard"
           }
         },
         "pt" : {
@@ -128994,28 +129006,10 @@
             "value" : "Tentar mais tarde"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Später versuchen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "稍后再试"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "後で再試行"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Спробувати пізніше"
+            "value" : "Încearcă mai târziu"
           }
         },
         "ru" : {
@@ -129024,10 +129018,16 @@
             "value" : "Попробовать позже"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "나중에 다시 시도"
+            "value" : "Спробувати пізніше"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "稍后再试"
           }
         }
       }
@@ -130074,6 +130074,12 @@
             "value" : "ACTUALITZA"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AKTUALISIEREN"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -130086,22 +130092,16 @@
             "value" : "EGUNERATU"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ACTUALIZAR"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ACTUALIZAR"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "METTRE À JOUR"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACTUALIZAR"
           }
         },
         "it" : {
@@ -130110,10 +130110,22 @@
             "value" : "AGGIORNA"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ACTUALIZEAZĂ"
+            "value" : "更新"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "업데이트"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ACTUALIZAR"
           }
         },
         "pt" : {
@@ -130122,28 +130134,10 @@
             "value" : "ATUALIZAR"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "AKTUALISIEREN"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ОНОВИТИ"
+            "value" : "ACTUALIZEAZĂ"
           }
         },
         "ru" : {
@@ -130152,10 +130146,16 @@
             "value" : "ОБНОВИТЬ"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "업데이트"
+            "value" : "ОНОВИТИ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新"
           }
         }
       }
@@ -131962,6 +131962,12 @@
             "value" : "Actualitza %@"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ aktualisieren"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -131974,22 +131980,16 @@
             "value" : "Eguneratu %@"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualizar %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Actualizar %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mettre à jour %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar %@"
           }
         },
         "it" : {
@@ -131998,10 +131998,22 @@
             "value" : "Aggiorna %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Actualizează %@"
+            "value" : "%@ を更新"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ 업데이트"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizar %@"
           }
         },
         "pt" : {
@@ -132010,28 +132022,10 @@
             "value" : "Atualizar %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ aktualisieren"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "更新 %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ を更新"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Оновити %@"
+            "value" : "Actualizează %@"
           }
         },
         "ru" : {
@@ -132040,10 +132034,16 @@
             "value" : "Обновить %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ 업데이트"
+            "value" : "Оновити %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "更新 %@"
           }
         }
       }
@@ -143657,100 +143657,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "无法加载贴纸包。请重试。"
-          }
-        }
-      }
-    },
-    "the sticker bot" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "el bot de stickers"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "den Sticker-Bot"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "el bot de stickers"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "sticker bot-a"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "le bot de stickers"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "o bot de stickers"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "il bot degli sticker"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スタンプボット"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "스티커 봇"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "lo bòt d'autocollants"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "o bot de stickers"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "botul de stickere"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "бота стикеров"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "бота стікерів"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "贴纸机器人"
           }
         }
       }
