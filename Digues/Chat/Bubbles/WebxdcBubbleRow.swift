@@ -30,7 +30,27 @@ struct WebxdcBubbleRow<Meta: View>: View {
         }
         return info?.summary ?? String(localized: "App")
     }
-    private var buttonTitle: LocalizedStringKey { state == "InProgress" ? "Downloading…" : needsDownload ? "Download" : "Open" }
+    private var buttonTitle: LocalizedStringKey {
+        if state == "InProgress" { return "Downloading…" }
+        if needsDownload { return "Download" }
+        if isStickerPack {
+            switch stickerPack {
+            case .added: return "Added"
+            case .update: return "Update"
+            case .adding: return "Adding…"
+            case .updating: return "Updating…"
+            case .ready, .addFailed, nil: return "Add Stickers"
+            case .failed: return "Open"
+            }
+        }
+        return "Open"
+    }
+
+    private var isStickerPackAdded: Bool {
+        guard isStickerPack, !needsDownload, state != "InProgress" else { return false }
+        if case .added = stickerPack { return true }
+        return false
+    }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
     /// White controls (Day outgoing) carry the bubble colour inside, as cut-out glyphs.
@@ -114,7 +134,7 @@ struct WebxdcBubbleRow<Meta: View>: View {
                 Spacer(minLength: 0)
             }
             // A checked pack opens its preview, where it is added; its gallery app is in the message menu.
-            capsule(Text(buttonTitle)).padding(.top, 12)
+            capsule(Text(buttonTitle), checked: isStickerPackAdded).padding(.top, 12)
             if showsMeta {
                 meta.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 4)
             }
@@ -164,15 +184,21 @@ struct WebxdcBubbleRow<Meta: View>: View {
         }
     }
 
-    private func capsule(_ text: Text) -> some View {
-        text
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(glyph)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 36)
-            .background(control, in: .capsule)
+    private func capsule(_ text: Text, checked: Bool = false) -> some View {
+        HStack(spacing: 5) {
+            if checked {
+                Image(systemName: "checkmark")
+                    .accessibilityHidden(true)
+            }
+            text
+        }
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(checked ? control : glyph)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, minHeight: 36)
+        .background(checked ? control.opacity(0.16) : control, in: .capsule)
     }
 
     private func open() { needsDownload ? actions.download(message) : actions.openWebxdc(message) }

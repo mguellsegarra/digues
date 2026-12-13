@@ -42,14 +42,14 @@ struct StickerCatalogTests {
             [
               {"serial":1,"payload":{"have":{"duck":2,"hot-cherry":1}}},
               {"serial":2,"payload":{"queued":["duck"],"sent":["duck"],"replaced":false}},
-              {"serial":3,"payload":{"later":["croco"],"reason":"paused","replaced":true}}
+              {"serial":3,"payload":{"later":["pack-c"],"reason":"paused","replaced":true}}
             ]
             """
         let updates = StickerCatalogStore.decodeUpdates(json)
         #expect(updates.count == 3)
         #expect(updates[0].payload?.have == ["duck": 2, "hot-cherry": 1])
         #expect(updates[1].payload?.sent == ["duck"])
-        #expect(updates[2].payload?.later == ["croco"])
+        #expect(updates[2].payload?.later == ["pack-c"])
         #expect(updates[2].payload?.reason == "paused")
         #expect(updates[2].payload?.replaced == true)
     }

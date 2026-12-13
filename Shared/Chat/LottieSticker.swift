@@ -128,7 +128,8 @@ enum LottieSticker {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
             isPlain(root: root),
             let cleanJSON = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
-            cleanJSON.count <= maxJSONBytes,
+            // `gunzip` already enforced `maxJSONBytes`; Foundation expands float literals slightly on re-serialization.
+            cleanJSON.count <= maxJSONBytes * 2,
             let text = String(data: cleanJSON, encoding: .utf8),
             let width = (root["w"] as? NSNumber)?.doubleValue,
             let height = (root["h"] as? NSNumber)?.doubleValue,

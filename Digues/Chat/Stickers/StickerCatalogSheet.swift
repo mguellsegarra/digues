@@ -28,6 +28,7 @@ struct StickerCatalogSheet: View {
     @State private var previewsByEntry: [String: [StickerPackInstall.Preview]] = [:]
     @State private var loadingEntries: Set<String> = []
     @State private var botHave: [String: Int] = [:]
+    @State private var popularRank: [String] = []
     @State private var addingIds: Set<String> = []
     @State private var tryLaterIds: Set<String> = []
     @State private var timeoutTasks: [String: Task<Void, Never>] = [:]
@@ -45,6 +46,18 @@ struct StickerCatalogSheet: View {
     @Environment(\.displayScale) private var displayScale
     private let library = StickerLibrary.shared
 
+    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    private var orderedEntries: [StickerCatalog.Entry] {
+        guard !popularRank.isEmpty else { return currentCatalog.entries }
+        let order = Dictionary(popularRank.enumerated().map { ($1, $0) }) { first, _ in first }
+        let featured = currentCatalog.entries.filter(\.isFeatured)
+        let rest = currentCatalog.entries.filter { !$0.isFeatured }.sorted {
+            (order[$0.id] ?? Int.max) < (order[$1.id] ?? Int.max)
+        }
+        return featured + rest
+    }
+
     init(message: ChatMessage, catalog: StickerCatalog, session: CoreSession, actions: ChatActions) {
         self.session = session
         self.actions = actions
@@ -54,8 +67,8 @@ struct StickerCatalogSheet: View {
 
     private var filteredEntries: [StickerCatalog.Entry] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return currentCatalog.entries }
-        return currentCatalog.entries.filter { $0.matches(query: trimmed) }
+        guard !trimmed.isEmpty else { return orderedEntries }
+        return orderedEntries.filter { $0.matches(query: trimmed) }
     }
 
     private var bannerText: String? {
@@ -199,10 +212,28 @@ struct StickerCatalogSheet: View {
                         .foregroundStyle(theme.list.secondaryText)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 72)
-                } else {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                } else if !isSearching, entries.contains(where: \.isFeatured), entries.contains(where: { !$0.isFeatured }) {
+                    let featured = entries.filter(\.isFeatured)
+                    let rest = entries.filter { !$0.isFeatured }
+                    sectionHeader("Featured")
+                    ForEach(Array(featured.enumerated()), id: \.element.id) { index, entry in
                         row(entry, showsTopSeparator: index > 0)
                             .task(id: entry.id) { await ensurePreviews(for: entry) }
+                    }
+                    sectionHeader("All Packs")
+                    ForEach(Array(rest.enumerated()), id: \.element.id) { index, entry in
+                        compactRow(entry, showsTopSeparator: index > 0)
+                            .task(id: entry.id) { await ensurePreviews(for: entry) }
+                    }
+                } else {
+                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                        if entry.isFeatured {
+                            row(entry, showsTopSeparator: index > 0)
+                                .task(id: entry.id) { await ensurePreviews(for: entry) }
+                        } else {
+                            compactRow(entry, showsTopSeparator: index > 0)
+                                .task(id: entry.id) { await ensurePreviews(for: entry) }
+                        }
                     }
                 }
             }
@@ -211,6 +242,65 @@ struct StickerCatalogSheet: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.hidden)
+    }
+
+    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .textCase(.uppercase)
+            .foregroundStyle(theme.list.secondaryText)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+    }
+
+    private func compactRow(_ entry: StickerCatalog.Entry, showsTopSeparator: Bool) -> some View {
+        let rowStatus = status(for: entry)
+        let firstPreview = previewsByEntry[entry.id]?.first
+        return VStack(spacing: 0) {
+            if showsTopSeparator {
+                Rectangle()
+                    .fill(theme.list.separator)
+                    .frame(height: 1 / displayScale)
+                    .padding(.horizontal, 16)
+            }
+            HStack(alignment: .center, spacing: 12) {
+                Group {
+                    if let firstPreview {
+                        switch firstPreview.content {
+                        case .image(let image):
+                            Image(uiImage: image).resizable().scaledToFit()
+                        case .lottie(let data):
+                            LottieStickerView(path: "\(cachePrefix)\(entry.id)/\(firstPreview.id)", motion: .grid, packed: data)
+                        }
+                    } else {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(theme.list.secondaryText.opacity(0.08))
+                    }
+                }
+                .frame(width: 52, height: 52)
+                .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(entry.title)
+                        .font(DiguesTypography.stickerCatalogTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                        .lineLimit(1)
+                    Text("\(entry.count) stickers")
+                        .font(DiguesTypography.chatListPreview)
+                        .foregroundStyle(theme.list.secondaryText)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                actionPill(for: entry, status: rowStatus)
+            }
+            .padding(.leading, 14)
+            .padding(.trailing, 16)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+            .onTapGesture { openRow(entry) }
+        }
     }
 
     private func row(_ entry: StickerCatalog.Entry, showsTopSeparator: Bool) -> some View {
@@ -352,9 +442,9 @@ struct StickerCatalogSheet: View {
         if addingIds.contains(entry.id) { return .adding }
         if tryLaterIds.contains(entry.id) { return .tryLater }
         let owned = library.packs.contains { $0.name == entry.packTitle }
-        if let haveRev = botHave[entry.id] {
+        if owned, let haveRev = botHave[entry.id] {
             if haveRev < entry.rev { return .update }
-            if owned { return .added }
+            return .added
         }
         if !entry.isSplitPart, owned { return .added }
         return .add
@@ -403,6 +493,9 @@ struct StickerCatalogSheet: View {
             guard let payload = update.payload else { continue }
             if let have = payload.have {
                 for (id, rev) in have { botHave[id] = rev }
+            }
+            if let rank = payload.rank, !rank.isEmpty {
+                popularRank = rank
             }
             if let queued = payload.queued {
                 for id in queued where addingIds.contains(id) {

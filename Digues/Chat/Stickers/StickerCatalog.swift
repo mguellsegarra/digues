@@ -22,6 +22,7 @@ struct StickerCatalog: Equatable, Sendable {
         }
 
         nonisolated var isSplitPart: Bool { Self.stripPartSuffix(title) != title }
+        nonisolated var isFeatured: Bool { preview.count > 1 }
 
         /// Matches by pack title (accent- and case-insensitive) or by any emoji in the pack.
         nonisolated func matches(query: String) -> Bool {
@@ -58,6 +59,7 @@ struct StickerCatalogUpdate: Decodable, Sendable {
         let later: [String]?
         let reason: String?
         let replaced: Bool?
+        let rank: [String]?
     }
 
     let serial: Int
@@ -90,9 +92,9 @@ struct StickerCatalogUpdate: Decodable, Sendable {
     }
 
     nonisolated static let manifestPath = "packs.json"
-    nonisolated static let maxManifestBytes = 512 << 10
-    nonisolated static let maxEntries = 200
-    nonisolated static let maxArchiveEntries = 1024
+    nonisolated static let maxManifestBytes = 2 << 20
+    nonisolated static let maxEntries = 2000
+    nonisolated static let maxArchiveEntries = 4096
     nonisolated static let maxPreviewsPerEntry = 5
     nonisolated private static let previewPixelSize = 180
 

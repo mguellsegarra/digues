@@ -223,6 +223,7 @@ struct OwnedStickerPackSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(.regularMaterial)
     }
 
     private func peeked(_ sticker: Sticker) -> StickerPeek.Sticker {
@@ -282,7 +283,7 @@ private struct RemoteStickerPackSheet: View {
         self.actions = actions
         self.addSingle = addSingle
         _phase = State(initialValue: .confirmBot)
-        _botName = State(initialValue: target.knownBotName ?? target.botInvite.address)
+        _botName = State(initialValue: target.knownBotName ?? String(localized: "the sticker bot"))
     }
 
     var body: some View {
@@ -305,6 +306,7 @@ private struct RemoteStickerPackSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(.regularMaterial)
     }
 
     private var fetchingBody: some View {
@@ -380,7 +382,7 @@ private struct RemoteStickerPackSheet: View {
 
                     switch phase {
                     case .confirmBot, .connecting:
-                        Text("To load the full pack, Digues will connect to \(target.botInvite.address).")
+                        Text("To load the full pack, Digues will connect to \(botName).")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -490,24 +492,51 @@ private struct RemoteStickerPackSheet: View {
                     botName = chat.name
                 }
                 guard !Task.isCancelled else { return }
+                await waitUntilCanSend(accountId: accountId, chatId: chatId)
+                guard !Task.isCancelled else { return }
                 phase = .fetching(botChatId: chatId)
                 await sendCommandAndWait(chatId: chatId)
             } catch {
                 guard !Task.isCancelled else { return }
-                phase = .failed(error.localizedDescription)
+                phase = .failed(String(localized: "Couldn’t connect to the sticker bot. Please try again."))
             }
+        }
+    }
+
+    /// Waits for the SecureJoin key exchange to finish before sending `/pack`, avoiding transient "key is missing" errors.
+    private func waitUntilCanSend(accountId: Int, chatId: Int) async {
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !Task.isCancelled, ContinuousClock.now < deadline {
+            if let full = try? await session.client.getFullChatById(accountId: accountId, chatId: chatId),
+                full.canSend == true
+            {
+                if !full.name.isEmpty { botName = full.name }
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
         }
     }
 
     private func sendCommandAndWait(chatId: Int) async {
         guard !Task.isCancelled else { return }
         let accountId = actions.accountId
-        do {
-            _ = try await session.client.sendMsg(
-                accountId: accountId, chatId: chatId, data: MessageData(text: target.ref.command))
-        } catch {
-            guard !Task.isCancelled else { return }
-            phase = .failed(error.localizedDescription)
+        var lastError: (any Error)?
+        for attempt in 0..<2 {
+            do {
+                _ = try await session.client.sendMsg(
+                    accountId: accountId, chatId: chatId, data: MessageData(text: target.ref.command))
+                lastError = nil
+                break
+            } catch {
+                guard !Task.isCancelled else { return }
+                lastError = error
+                if attempt == 0 {
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                }
+            }
+        }
+        if lastError != nil {
+            phase = .failed(String(localized: "Couldn’t load the sticker pack. Please try again."))
             return
         }
         do {
