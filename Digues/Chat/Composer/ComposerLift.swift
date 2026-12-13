@@ -5,12 +5,27 @@ extension Transaction {
     @Entry var panelSlide = false
 }
 
-/// Hosts the composer in its own layer, so its lift can slide on the render server in the same transaction as the
-/// sticker panel: a SwiftUI animation runs on the main thread and falls behind the panel while that one lays out.
-/// The caller moves the composer to its final place with `.offset`, without animation; the slide starts from where
-/// it was, so hit-testing is right at rest.
+extension EnvironmentValues {
+    /// Where the composer's text view hands its sticker panel, to be drawn under the composer.
+    @Entry var composerPanelDock: ComposerPanelDock?
+}
+
+/// The sticker panel the composer's text view built, for `ComposerLift` to draw under the composer.
+@MainActor final class ComposerPanelDock {
+    fileprivate var onPanel: (StickerPanel, Bool) -> Void = { _, _ in }
+
+    /// `paused` while a recording or dictation holds the field.
+    func update(_ panel: StickerPanel, paused: Bool) { onPanel(panel, paused) }
+}
+
+/// Hosts the composer and the sticker panel under it in one layer, so they are glued by construction and the expanded
+/// panel slides on the render server: a SwiftUI animation runs on the main thread and falls behind while the panel
+/// lays out. The caller moves the composer to its final place with `.offset`, without animation; the slide starts
+/// from where it was, so hit-testing is right at rest.
 struct ComposerLift<Content: View>: View {
     let lift: CGFloat
+    /// The chat's keyboard room, which the panel takes while it shows.
+    let hold: KeyboardHold
     @ViewBuilder let content: Content
 
     /// Room above the composer for what it draws over the history: suggestions, inline results, the voice lock.
@@ -21,12 +36,16 @@ struct ComposerLift<Content: View>: View {
     @State private var height: CGFloat?
 
     var body: some View {
+        // The panel reaches from the composer to the screen's bottom edge; like the room above, it is given back.
+        let below = hold.panelShown ? hold.panelHeight + lift : 0
         LiftHost(
-            lift: lift, overflow: Self.overflow, height: height,
+            lift: lift, overflow: Self.overflow, below: below, sink: hold.panelSink, keyboard: hold.panelHeight, hold: hold,
+            height: height,
             onHeight: { if $0 != height { height = $0 } },
             content: content.padding(.top, Self.overflow)
         )
         .padding(.top, -Self.overflow)
+        .padding(.bottom, -below)
     }
 }
 
@@ -45,6 +64,10 @@ private struct ComposerTouchAreas: PreferenceKey {
 private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     let lift: CGFloat
     let overflow: CGFloat
+    let below: CGFloat
+    let sink: CGFloat
+    let keyboard: CGFloat
+    let hold: KeyboardHold
     let height: CGFloat?
     let onHeight: (CGFloat) -> Void
     let content: Content
@@ -64,13 +87,44 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         }
     }
 
-    final class Controller: UIViewController {
+    final class Controller: UIViewController, UIGestureRecognizerDelegate {
         let host: UIHostingController<AnyView>
+        let dock = ComposerPanelDock()
         var onHeight: (CGFloat) -> Void = { _ in }
+        var below: CGFloat = 0
+        /// The panel's drop below the composer while the room closes; a transform, so the room's curve can carry it.
+        var sink: CGFloat = 0 {
+            didSet { applySink() }
+        }
+        var keyboard: CGFloat = 0
+        var lift: CGFloat = 0
+        weak var hold: KeyboardHold?
+        /// The composer's height with the room above.
+        var contentHeight: CGFloat = 0
+        var overflow: CGFloat = 0
+        /// The panel's extra height: a collapse keeps it until the composer has slid down.
+        private var tallLift: CGFloat = 0
+        /// Tells a finished collapse from one a later slide replaced.
+        private var generation = 0
+        /// The slides in flight, which a snap to a new lift removes.
+        private var slideKeys: [String] = []
+        private var pages: UIHostingController<StickerPanel>?
+        private var bar: UIHostingController<StickerPanel>?
+        private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        /// A drag on the history pulls the open panel down, like the keyboard it stands in for.
+        private lazy var drag: UIPanGestureRecognizer = {
+            let drag = UIPanGestureRecognizer(target: self, action: #selector(follow))
+            drag.cancelsTouchesInView = false
+            drag.delegate = self
+            return drag
+        }()
+        /// Where the composer's top was when the drag began; the panel follows the finger below it.
+        private var dragTop: CGFloat?
 
         init(rootView: AnyView) {
             host = UIHostingController(rootView: rootView)
             super.init(nibName: nil, bundle: nil)
+            dock.onPanel = { [weak self] in self?.show($0, paused: $1) }
         }
 
         @available(*, unavailable)
@@ -85,12 +139,182 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             host.view.backgroundColor = .clear
             // The chat already places the composer above the keyboard and the home indicator.
             host.safeAreaRegions = []
-            host.view.frame = view.bounds
-            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             addChild(host)
             view.addSubview(host.view)
             host.didMove(toParent: self)
         }
+
+        override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
+            super.viewWillTransition(to: size, with: coordinator)
+            coordinator.animate { [weak self] _ in
+                guard let self, let window = view.window else { return }
+                hold?.resize(to: window.bounds.size)
+            }
+        }
+
+        override func viewDidLayoutSubviews() {
+            super.viewDidLayoutSubviews()
+            let width = view.bounds.width, top = view.bounds.height - below
+            host.view.frame = CGRect(x: 0, y: 0, width: width, height: top)
+            guard let pages, let bar else { return }
+            let shown = below > 0
+            for part in [backdrop, pages.view, bar.view] { part?.isHidden = !shown }
+            guard shown else { return }
+            // Edge to edge like the keyboard, also past a landscape safe area.
+            let edge = view.window.map { view.convert(CGRect.zero, from: $0).minX } ?? 0
+            let full = view.window?.bounds.width ?? width
+            let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift))
+            // Bounds and centre, not the frame: the sink's transform moves them.
+            let resized = backdrop.bounds.size != panel.size
+            for part in [backdrop, pages.view] { Self.place(part, panel) }
+            if resized {
+                // shortcut: the paged TabView keeps its pages' old height when it shrinks and centres them (cut at
+                // the top); a fresh layout at the new height fixes it. Drop this once SwiftUI resizes its pages itself.
+                for collection in Self.collectionViews(in: pages.view) { collection.collectionViewLayout.invalidateLayout() }
+            }
+            let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
+            Self.place(bar.view, CGRect(x: edge, y: view.bounds.height - barHeight, width: full, height: barHeight))
+        }
+
+        private static func place(_ part: UIView?, _ frame: CGRect) {
+            part?.bounds.size = frame.size
+            part?.center = CGPoint(x: frame.midX, y: frame.midY)
+        }
+
+        /// Puts the panel's pages and its tab bar under the composer, the bar on the screen's bottom edge.
+        private func show(_ panel: StickerPanel, paused: Bool) {
+            var barPart = panel
+            barPart.part = .bar
+            if let pages, let bar {
+                pages.rootView = panel
+                bar.rootView = barPart
+                pages.view.isUserInteractionEnabled = !paused
+                bar.view.isUserInteractionEnabled = !paused
+                return
+            }
+            let pages = UIHostingController(rootView: panel), bar = UIHostingController(rootView: barPart)
+            for part in [pages, bar] {
+                part.view.isUserInteractionEnabled = !paused
+                // At the window's width from the start: the paged panel lays out its saved page in the first pass,
+                // and a zero width there would land on the first page.
+                part.view.frame = CGRect(x: 0, y: view.bounds.height, width: view.bounds.width, height: keyboard)
+                part.view.backgroundColor = .clear
+                // The bar keeps the home indicator's room itself; the pages scroll under it.
+                part.safeAreaRegions = []
+                addChild(part)
+            }
+            view.addSubview(backdrop)
+            view.addSubview(pages.view)
+            view.addSubview(bar.view)
+            pages.didMove(toParent: self)
+            bar.didMove(toParent: self)
+            self.pages = pages
+            self.bar = bar
+            applySink()
+            view.setNeedsLayout()
+        }
+
+        private func applySink() {
+            for part in [backdrop, pages?.view, bar?.view] { part?.transform = CGAffineTransform(translationX: 0, y: sink) }
+        }
+
+        /// Slides the composer and the panel to a new lift on `DiguesMotion.panelExpansion`; the tab bar stays on the
+        /// bottom edge. The panel grows first, and shrinks once a collapse has slid down.
+        func slide(from: CGFloat, to lift: CGFloat, animated: Bool) {
+            generation += 1
+            tallLift = animated ? max(tallLift, lift) : lift
+            view.setNeedsLayout()
+            guard animated else {
+                for key in slideKeys {
+                    view.layer.removeAnimation(forKey: key)
+                    bar?.view.layer.removeAnimation(forKey: key)
+                }
+                slideKeys = []
+                return
+            }
+            let generation = generation
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self] in
+                guard let self, generation == self.generation else { return }
+                slideKeys = []
+                tallLift = self.lift
+                view.setNeedsLayout()
+            }
+            // Additive and keyed per slide, so a reversal mid-flight starts from where the composer is.
+            let key = "panelExpansion-\(UUID())"
+            slideKeys.append(key)
+            view.layer.add(Self.slide(lift - from), forKey: key)
+            bar?.view.layer.add(Self.slide(from - lift), forKey: key)
+            CATransaction.commit()
+        }
+
+        private static func slide(_ from: CGFloat) -> CABasicAnimation {
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = from
+            slide.toValue = 0
+            slide.isAdditive = true
+            DiguesMotion.panelExpansionTiming(slide)
+            return slide
+        }
+
+        private static func collectionViews(in view: UIView) -> [UICollectionView] {
+            (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(collectionViews)
+        }
+
+        /// The drag on the history is watched only while the panel shows at the keyboard's height.
+        func updateDrag() {
+            let watching = below > 0 && lift == 0
+            if watching, drag.view !== view.window { view.window?.addGestureRecognizer(drag) }
+            if !watching, let window = drag.view {
+                window.removeGestureRecognizer(drag)
+                dragTop = nil
+            }
+        }
+
+        @objc private func follow(_ drag: UIPanGestureRecognizer) {
+            guard let window = view.window, let hold else { return }
+            switch drag.state {
+            case .began:
+                dragTop = view.convert(CGPoint(x: 0, y: host.view.frame.maxY - (contentHeight - overflow)), to: window).y
+            case .changed:
+                guard let dragTop else { return }
+                hold.dragPanel(max(0, drag.location(in: window).y - dragTop))
+            case .ended:
+                guard let dragTop else { return }
+                self.dragTop = nil
+                let distance = drag.location(in: window).y - dragTop
+                let velocity = drag.velocity(in: window).y
+                if velocity > 500 || (velocity > -100 && distance > keyboard / 2) {
+                    UIApplication.shared.dismissKeyboard()
+                } else {
+                    hold.restorePanel()
+                }
+            default:
+                guard dragTop != nil else { return }
+                dragTop = nil
+                hold.restorePanel()
+            }
+        }
+
+        // Only touches on the history itself: not a sheet, the message menu or anything else over it.
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var responder: UIResponder? = touch.view
+            while let next = responder, !(next is UIViewController) { responder = next.next }
+            return responder is ChatHistoryViewController
+        }
+
+        // Only vertical drags that start above the composer.
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            guard let window = view.window, let drag = gesture as? UIPanGestureRecognizer else { return false }
+            let velocity = drag.velocity(in: window)
+            guard abs(velocity.y) > abs(velocity.x) else { return false }
+            let top = view.convert(CGPoint(x: 0, y: host.view.frame.maxY - (contentHeight - overflow)), to: window).y
+            return gesture.location(in: window).y < top
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer)
+            -> Bool
+        { true }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -105,21 +329,32 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         controller.onHeight = onHeight
         controller.host.rootView = hosted(context, controller: controller)
         controller.passThrough?.overflow = overflow
+        controller.overflow = overflow
+        controller.hold = hold
+        controller.keyboard = keyboard
+        if controller.below != below {
+            controller.below = below
+            controller.view.setNeedsLayout()
+        }
+        if controller.sink != sink {
+            if context.transaction.keyboardRoom { context.animate { controller.sink = sink } } else { controller.sink = sink }
+        }
         let from = context.coordinator.lift
         context.coordinator.lift = lift
-        guard from != lift, context.transaction.panelSlide else { return }
-        let slide = CABasicAnimation(keyPath: "transform.translation.y")
-        slide.fromValue = lift - from
-        slide.toValue = 0
-        slide.isAdditive = true
-        DiguesMotion.panelExpansionTiming(slide)
-        // Additive and keyed per slide, so a reversal mid-flight starts from where the composer is.
-        controller.view.layer.add(slide, forKey: "panelExpansion-\(UUID())")
+        controller.lift = lift
+        if from != lift { controller.slide(from: from, to: lift, animated: context.transaction.panelSlide) }
+        controller.updateDrag()
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: Coordinator) {
+        controller.below = 0
+        controller.updateDrag()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: Controller, context: Context) -> CGSize? {
-        if let height, let width = proposal.width { return CGSize(width: width, height: height) }
-        return uiViewController.host.sizeThatFits(in: CGSize(width: proposal.width ?? .infinity, height: .infinity))
+        if let height, let width = proposal.width { return CGSize(width: width, height: height + below) }
+        let fitting = uiViewController.host.sizeThatFits(in: CGSize(width: proposal.width ?? .infinity, height: .infinity))
+        return CGSize(width: fitting.width, height: fitting.height + below)
     }
 
     private func hosted(_ context: Context, controller: Controller) -> AnyView {
@@ -130,6 +365,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                 .onGeometryChange(for: CGFloat.self) {
                     $0.size.height
                 } action: { [weak controller] in
+                    controller?.contentHeight = $0
                     controller?.onHeight($0)
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -142,6 +378,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                     }
                     .allowsHitTesting(false)
                 }
+                .environment(\.composerPanelDock, controller.dock)
                 .environment(\.diguesTheme, context.environment.diguesTheme))
     }
 }

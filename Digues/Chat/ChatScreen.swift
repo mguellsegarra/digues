@@ -115,7 +115,8 @@ private struct ChatScreenContent: View {
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
-                mentions: mentions, linksCommands: !bots.isEmpty, saveLinks: store.saveLinks
+                mentions: mentions, linksCommands: !bots.isEmpty, keyboardRoom: keyboardHold.held ?? 0,
+                saveLinks: store.saveLinks
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
@@ -1125,7 +1126,7 @@ private struct ChatScreenContent: View {
                 accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
         case .composer:
             // Its own layer, so the expanded sticker panel and the composer slide together.
-            ComposerLift(lift: panelLift) {
+            ComposerLift(lift: panelLift, hold: keyboardHold) {
                 ComposerBar(
                     mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                     keyboardPresented: keyboardHold.isPresented,
@@ -1178,7 +1179,7 @@ private struct ChatScreenContent: View {
                     },
                     onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
                     captionSent: $captionSent, panelLift: $panelLift,
-                    holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0) },
+                    holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
                     loadChatStickers: { await store.stickersInChats() },
                     newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                     mentions: mentions, botCommands: botCommands,

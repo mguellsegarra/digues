@@ -73,8 +73,8 @@ struct StickerPanel: View {
             case .bar: bottomBar
             }
         }
-        // The input view's host reports no safe area on a device, so the bar keeps the home indicator's room itself
-        // and the pages scroll under it, like the keyboard they replace.
+        // The panel's host reports no safe area, so the bar keeps the home indicator's room itself and the pages
+        // scroll under it, like the keyboard they replace.
         .ignoresSafeArea(.container, edges: .bottom)
         .environment(\.diguesTheme, theme)
         .tint(theme.accent)

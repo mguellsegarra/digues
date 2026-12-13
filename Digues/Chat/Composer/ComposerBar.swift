@@ -18,8 +18,9 @@ struct ComposerBar: View {
     @Binding var captionSent: String?
     /// How far the expanded sticker panel lifts the composer, up to the status bar; 0 while it has the keyboard's height.
     @Binding var panelLift: CGFloat
-    /// Holds the chat's keyboard room while the panel is taller than the keyboard, so only the composer moves.
-    let holdKeyboardRoom: (Bool) -> Void
+    /// Holds the chat's keyboard room for the sticker panel (true), or lets it go (false): to the system keyboard when
+    /// the field keeps the focus (second argument), else the room slides away.
+    let holdKeyboardRoom: (Bool, Bool) -> Void
     /// Sticker files seen in this profile's chats, for the panel.
     let aboveMinimizedApp: Bool
     let loadChatStickers: () async -> [String]
@@ -43,8 +44,6 @@ struct ComposerBar: View {
     /// The bar's top in the window, without the panel's lift.
     @State private var top: CGFloat = 0
     @State private var height: CGFloat = 0
-    /// The next lift change follows the field's height without a slide.
-    @State private var liftSnaps = false
     /// A reply loaded with the chat shows in the first frame; a later one fades in.
     @State private var appeared = false
     @State private var hasSelection = false
@@ -76,7 +75,7 @@ struct ComposerBar: View {
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
         captionSent: Binding<String?> = .constant(nil), panelLift: Binding<CGFloat> = .constant(0),
-        holdKeyboardRoom: @escaping (Bool) -> Void = { _ in },
+        holdKeyboardRoom: @escaping (Bool, Bool) -> Void = { _, _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
         botCommands: [BotCommand] = [],
@@ -300,9 +299,7 @@ struct ComposerBar: View {
             guard panelLift > 0, grown != 0 else { return }
             // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
             // composer stays under the status bar.
-            liftSnaps = true
             panelLift = max(0, panelLift - grown)
-            DispatchQueue.main.async { liftSnaps = false }
         }
         .onChange(of: recording.phase) { old, new in
             if (old == .locked || old == .holding) && new == .idle {
@@ -350,9 +347,10 @@ struct ComposerBar: View {
         }
         .onChange(of: panelShown) {
             guard !panelShown, panelLift > 0 else { return }
-            panelLift = 0
-            holdKeyboardRoom(false)
+            // On the same slide as the collapse button: the room slides away under it.
+            expandPanel(false)
         }
+        .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
         .onAppear {
             StickerLibrary.shared.reload()
             appeared = true
@@ -378,6 +376,8 @@ struct ComposerBar: View {
             recording.discard()
             dictation.cancel()
             dictation.discardFailed()
+            holdKeyboardRoom(false, false)
+            panelLift = 0
             // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
             onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
         }
@@ -411,9 +411,6 @@ struct ComposerBar: View {
             mentionInsert: mentionInsert,
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
             inlineSearch: !isEditing && !recordingVisible, mentions: mentions, inputPaused: recordingVisible || dictationActive,
-            panelLift: panelLift, panelSlides: !reduceMotion && !liftSnaps,
-            // Only once the keyboard reports the shrunk panel, or the chat would take the tall one for a frame.
-            onPanelRest: { if $0 == 0, panelLift == 0 { holdKeyboardRoom(false) } },
             stickerPanel: StickerPanel(
                 theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
                 onSearchGifs: searchGifs,
@@ -493,6 +490,8 @@ struct ComposerBar: View {
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         Button {
+            // The room is held before the keyboard leaves, so the panel takes its place without a jump.
+            if keyboard == .text { holdKeyboardRoom(true, true) }
             keyboard = keyboard == .text ? .panel : .text
             focused = true
         } label: {
@@ -534,7 +533,6 @@ struct ComposerBar: View {
     private func expandPanel(_ expanded: Bool) {
         let lift = expanded ? max(0, top - (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0)) : 0
         guard lift != panelLift else { return }
-        if lift > 0 { holdKeyboardRoom(true) }
         // No SwiftUI animation: the composer and the panel slide on Core Animation, from the same transaction.
         var transaction = Transaction(animation: nil)
         transaction.panelSlide = !reduceMotion
