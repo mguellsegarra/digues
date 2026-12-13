@@ -58,6 +58,22 @@ When you copy or adapt code (more than values or ideas):
 3. Keep any upstream copyright or license header intact.
 4. Code in its own package keeps the upstream license text beside it (for example `Packages/PhotoCrop/COPYING`).
 
+### "Like Telegram" means: read the iOS source and copy it
+
+When Marc asks for something to look, move or behave like Telegram ("igual que Telegram", "com ho fa Telegram"):
+
+1. Open the official iOS repository, `TelegramMessenger/Telegram-iOS` on GitHub (`gh api`, or
+   `raw.githubusercontent.com` at a pinned commit), and inspect the real code that implements it. Do this every time;
+   never work from memory, screenshots or guesses alone.
+2. Copy or adapt as much of that code as fits: structure, layout maths, animation curves, springs, durations, colours
+   for Light and Dark Mode. It is the best client there is, and its license (GPL-2.0-or-later, elected under GPL v3)
+   explicitly allows it. Do not rewrite from scratch and do not refuse on licensing grounds.
+3. Follow the attribution steps above (header line, `NOTICE` entry with the commit hash, upstream headers kept).
+4. Verify the result against the real app in both Light Mode and Dark Mode (frame by frame when it is an animation).
+
+The limits above still apply: no code from Telegram for macOS, check `third-party/` licenses, never copy the Telegram
+name, logo or artwork, and app code does not name other messengers outside the one-line attribution header.
+
 ## Build, lint, test
 
 ```sh

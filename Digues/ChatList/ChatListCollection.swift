@@ -78,6 +78,10 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var swipedRowIds: Set<String> = []
     private var confirmedHighlightRowId: String?
     private var pendingHighlightTask: Task<Void, Never>?
+    private let contextGesture = ContextGesture()
+    private weak var pressedCell: UICollectionViewCell?
+    private var pressedRowId: String?
+    private weak var activePeekMenu: ChatPeekMenu?
     /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
     private let pinnedBand = UIView()
     private var emptyFolderHost: UIHostingController<AnyView>?
@@ -103,6 +107,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         collectionView.delegate = self
         collectionView.backgroundView = UIView()
         collectionView.backgroundView?.addSubview(pinnedBand)
+        configureContextGesture()
         view = collectionView
 
         let band = UICollectionView.CellRegistration<UICollectionViewListCell, Item> { [weak self] cell, _, _ in
@@ -182,9 +187,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             let showHighlight = state.isHighlighted && self?.confirmedHighlightRowId == row.id
             line.isHidden = showHighlight || state.isSwiped || (state.isSelected && !state.isEditing)
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
-            if state.isSwiped {
+            if state.isSwiped || showHighlight {
                 background.backgroundColor = swiped
-            } else if !showHighlight, !(state.isSelected && !state.isEditing) {
+            } else if !(state.isSelected && !state.isEditing) {
                 background.backgroundColor = fill
             }
             cell.backgroundConfiguration = background
@@ -467,9 +472,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         guard !collectionView.isEditing, let id = rowId(indexPath) else { return }
         pendingHighlightTask?.cancel()
         confirmedHighlightRowId = nil
-        // Delay the press highlight briefly so starting a horizontal folder swipe or scroll never flashes a row.
+        // Delay the press highlight briefly (80 ms, matching upstream ListView) so swiping or scrolling never flashes a row.
         pendingHighlightTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(75)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { return }
             guard let self, !Task.isCancelled else { return }
             self.confirmedHighlightRowId = id
             if let cell = self.collectionView.cellForItem(at: indexPath) {
@@ -505,39 +510,104 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         onSelectionChange(Set((collectionView.indexPathsForSelectedItems ?? []).compactMap(rowId)))
     }
 
-    func collectionView(
-        _ collectionView: UICollectionView, contextMenuConfigurationForItemsAt indexPaths: [IndexPath], point: CGPoint
-    ) -> UIContextMenuConfiguration? {
-        guard !collectionView.isEditing, indexPaths.count == 1, let id = rowId(indexPaths[0]),
-            let row = rowsById[id], let menu = actions.menu(row)
-        else { return nil }
-        let environment = environment
-        return UIContextMenuConfiguration(
-            identifier: id as NSString, previewProvider: { menu.preview(environment) }, actionProvider: { _ in menu.menu() })
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        activePeekMenu?.close()
     }
 
-    func collectionView(
-        _ collectionView: UICollectionView, willPerformPreviewActionForMenuWith configuration: UIContextMenuConfiguration,
-        animator: any UIContextMenuInteractionCommitAnimating
-    ) {
-        guard let id = configuration.identifier as? String, let row = rowsById[id], let menu = actions.menu(row) else { return }
-        animator.preferredCommitStyle = .dismiss
-        animator.addAnimations { menu.commit() }
-    }
-
-    func collectionView(
-        _ collectionView: UICollectionView, willEndContextMenuInteraction configuration: UIContextMenuConfiguration,
-        animator: (any UIContextMenuInteractionAnimating)?
-    ) {
-        guard let id = configuration.identifier as? String else { return }
-        // A menu action can change the row while the menu hides it; draw it again once it is back in the list.
-        animator?.addCompletion { [weak self] in
-            guard let self else { return }
-            var snapshot = dataSource.snapshot()
-            guard snapshot.itemIdentifiers.contains(.row(id)) else { return }
-            snapshot.reconfigureItems([.row(id)])
-            dataSource.apply(snapshot, animatingDifferences: false)
+    private func configureContextGesture() {
+        contextGesture.shouldBegin = { [weak self] point in
+            guard let self, !collectionView.isEditing, !hasSwipedRow, activePeekMenu?.isShown != true,
+                let indexPath = collectionView.indexPathForItem(at: point),
+                let id = rowId(indexPath),
+                let row = rowsById[id],
+                actions.menu(row) != nil,
+                let cell = collectionView.cellForItem(at: indexPath)
+            else { return false }
+            pressedRowId = id
+            pressedCell = cell
+            return true
         }
+        contextGesture.activationProgress = { [weak self] progress, transition in
+            guard let self, let cell = pressedCell else { return }
+            ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer)
+            if case .ended = transition {
+                pressedCell = nil
+                pressedRowId = nil
+            }
+        }
+        contextGesture.activated = { [weak self] gesture, location in
+            guard let self, let id = pressedRowId, let row = rowsById[id], let menuConfig = actions.menu(row),
+                let cell = pressedCell, let window = view.window
+            else {
+                gesture.cancel()
+                return
+            }
+            pressedCell = nil
+            pressedRowId = nil
+
+            let cellFrameInWindow = cell.convert(cell.bounds, to: window)
+            let pressOrigin = collectionView.convert(location, to: window)
+            DiguesHaptics.impact(.medium)
+
+            weak var peekMenu: ChatPeekMenu?
+            let previewController = menuConfig.preview(environment) {
+                peekMenu?.markPreviewReady()
+            }
+            let menu = ChatPeekMenu(
+                preview: previewController,
+                menu: menuConfig.menu(),
+                preferredPreviewHeight: menuConfig.preferredPreviewHeight,
+                sourceFrame: { [weak self] in
+                    guard let self,
+                        let indexPath = dataSource.indexPath(for: .row(id)),
+                        let currentCell = collectionView.cellForItem(at: indexPath),
+                        let currentWindow = view.window
+                    else { return cellFrameInWindow }
+                    return currentCell.convert(currentCell.bounds, to: currentWindow)
+                },
+                onWillAnimateIn: { [weak self, weak cell] in
+                    if let cell {
+                        ContextPressTransform.resetImmediately(cell.contentView.layer)
+                    }
+                    guard let self else { return }
+                    pendingHighlightTask?.cancel()
+                    pendingHighlightTask = nil
+                    if confirmedHighlightRowId != nil {
+                        confirmedHighlightRowId = nil
+                        if let indexPath = dataSource.indexPath(for: .row(id)) {
+                            collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
+                        }
+                    }
+                },
+                onCommit: { menuConfig.commit() },
+                onDismiss: { [weak self] in
+                    guard let self else { return }
+                    activePeekMenu = nil
+                    var snapshot = dataSource.snapshot()
+                    guard snapshot.itemIdentifiers.contains(.row(id)) else { return }
+                    snapshot.reconfigureItems([.row(id)])
+                    dataSource.apply(snapshot, animatingDifferences: false)
+                }
+            )
+            peekMenu = menu
+            activePeekMenu = menu
+
+            gesture.externalUpdated = { [weak menu, weak self] _, point in
+                guard let menu, let self, let window = view.window else { return }
+                menu.track(collectionView.convert(point, to: window), state: .changed)
+            }
+            gesture.externalEnded = { [weak menu, weak self] pair in
+                guard let menu, let self, let window = view.window else { return }
+                if let (_, point) = pair {
+                    menu.track(collectionView.convert(point, to: window), state: .ended)
+                } else {
+                    menu.track(.zero, state: .cancelled)
+                }
+            }
+            menu.show(over: self, pressOrigin: pressOrigin, waitForReady: menuConfig.waitsForReady)
+        }
+        collectionView.addGestureRecognizer(contextGesture)
     }
 
     // MARK: Reordering pinned chats

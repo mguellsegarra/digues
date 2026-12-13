@@ -1,3 +1,5 @@
+// Adapted from Telegram for iOS (GPL-2.0-or-later), see NOTICE
+
 import Chatmail
 import SwiftUI
 import UIKit
@@ -9,8 +11,7 @@ final class HistoryMessageMenu: UIViewController {
     private let imageView: UIImageView
     private let originalFrame: () -> CGRect
     private let setExtracted: (Bool) -> Void
-    private let backdrop = UIVisualEffectView()
-    private let shade = UIControl()
+    private let backdrop = ContextBackdropView()
     private let strip = UIVisualEffectView(effect: UIGlassEffect())
     private let card = UIVisualEffectView(effect: UIGlassEffect())
     private let stripContainer: UIVisualEffectView = {
@@ -65,18 +66,10 @@ final class HistoryMessageMenu: UIViewController {
         super.viewDidLoad()
         // The live conversation stays visible until its snapshot is in position.
         view.backgroundColor = .clear
-        shade.alpha = 0
         for panel in [card, stripContainer, smallDropContainer] { panel.alpha = 0 }
         imageView.isHidden = true
-        backdrop.isUserInteractionEnabled = false
+        backdrop.onTap = { [weak self] in self?.close() }
         view.addSubview(backdrop)
-        view.addSubview(shade)
-        shade.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.black.withAlphaComponent(0.6)
-                : UIColor(red: 0, green: 10 / 255, blue: 38 / 255, alpha: 0.2)
-        }
-        shade.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
         view.addSubview(stripContainer)
         largeDrop.cornerConfiguration = .capsule()
         stripContainer.contentView.addSubview(largeDrop)
@@ -345,7 +338,7 @@ final class HistoryMessageMenu: UIViewController {
             label.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 8).isActive = true
         }
         let highlight = UIView()
-        highlight.backgroundColor = UIColor.label.withAlphaComponent(0.1)
+        highlight.backgroundColor = ContextBackdropView.rowHighlightColor
         highlight.layer.cornerRadius = 18
         highlight.layer.cornerCurve = .continuous
         highlight.alpha = 0
@@ -388,7 +381,6 @@ final class HistoryMessageMenu: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.frame = view.bounds
-        shade.frame = view.bounds
         // Panels animate by transform, so they are placed by bounds and center, never by frame.
         guard !closing else { return }
         let area = keyboardHostInsets.map { view.bounds.inset(by: $0) } ?? viewport.layoutFrame
@@ -502,11 +494,17 @@ final class HistoryMessageMenu: UIViewController {
                     movingView.transform = .identity
                 }
             }
+            let anchorX = stripGrowsFromLeading ? 0 : strip.bounds.width
+            let stripWidth = max(strip.bounds.width, 1)
+            for subview in emojiStack.arrangedSubviews {
+                let distance = abs(subview.center.x - anchorX)
+                let delay = 0.01 + Double(distance / stripWidth) * 0.3
+                subview.layer.animateContextSpring(
+                    from: 0.01 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4, delay: delay,
+                    damping: 104)
+            }
         }
-        UIView.animate(withDuration: 0.2) {
-            self.shade.alpha = 1
-            self.backdrop.effect = UIBlurEffect(style: .systemUltraThinMaterial)
-        }
+        backdrop.setVisible(true, animated: true, duration: 0.2)
         UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 1 }
             self.imageView.alpha = 1
@@ -596,11 +594,11 @@ final class HistoryMessageMenu: UIViewController {
     func close(reaction: Bool = false, then action: (() -> Void)? = nil) {
         guard !closing else { return }
         closing = true
-        for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
-        UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+        for control in [card, stripContainer, backdrop] { control.isUserInteractionEnabled = false }
+        let duration: TimeInterval = reaction ? 0.25 : 0.2
+        backdrop.setVisible(false, animated: true, duration: duration)
+        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
             if Self.reducesMotion { self.imageView.alpha = 0 } else { self.positionAtSource() }
-            self.backdrop.effect = nil
-            self.shade.alpha = 0
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
         } completion: { _ in
             guard self.isShown else { return }

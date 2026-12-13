@@ -168,7 +168,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var newestTrailing: NSLayoutConstraint!
     private var showsNewest = false
     private var generation = 0
-    private let press = UILongPressGestureRecognizer()
+    private let press = ContextGesture()
+    private weak var pressedBubbleCell: HistoryMessageCell?
     private let swipe = ReplySwipeRecognizer()
     /// A tap anywhere in the history closes the keyboard; it never takes the touch from buttons, links or bubbles.
     private let dismissTap = UITapGestureRecognizer()
@@ -235,9 +236,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         swipe.maximumNumberOfTouches = 1
         collectionView.addGestureRecognizer(swipe)
         collectionView.panGestureRecognizer.require(toFail: swipe)
-        press.minimumPressDuration = 0.32
-        press.addTarget(self, action: #selector(holdBubble))
-        press.delegate = self
+        configurePressGesture()
         collectionView.addGestureRecognizer(press)
         dismissTap.addTarget(self, action: #selector(tapHistory))
         dismissTap.cancelsTouchesInView = false
@@ -1272,20 +1271,39 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         if menu?.host?.presentedViewController == nil { removeMessageMenu() }
     }
 
-    @objc private func holdBubble() {
-        if press.state != .began {
-            if let menu {
-                // Window coordinates: the menu fills the screen, and may sit in the keyboard's window.
-                let point = press.location(in: nil)
-                if hypot(point.x - pressOrigin.x, point.y - pressOrigin.y) > 8 { scrubbing = true }
-                if scrubbing { menu.track(point, state: press.state) }
-            }
-            return
+    private func configurePressGesture() {
+        press.shouldBegin = { [weak self] point in
+            guard let self, selectedIds == nil, menu?.isShown != true, presentedViewController == nil,
+                let cell = bubble(at: point), cell.bubbleFrame != nil
+            else { return false }
+            pressedBubbleCell = cell
+            return true
         }
-        guard let cell = bubble(at: press.location(in: collectionView)), let rowMessage = cell.message,
+        press.activationProgress = { [weak self] progress, transition in
+            guard let self, let cell = pressedBubbleCell, let frame = cell.bubbleFrame else { return }
+            ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer, targetRect: frame)
+            if case .ended = transition {
+                pressedBubbleCell = nil
+            }
+        }
+        press.activated = { [weak self] gesture, location in
+            guard let self else {
+                gesture.cancel()
+                return
+            }
+            if let cell = pressedBubbleCell {
+                ContextPressTransform.resetImmediately(cell.contentView.layer)
+                pressedBubbleCell = nil
+            }
+            holdBubble(at: location, gesture: gesture)
+        }
+    }
+
+    private func holdBubble(at location: CGPoint, gesture: ContextGesture) {
+        guard let cell = bubble(at: location), let rowMessage = cell.message,
             var rect = cell.bubbleFrame, let window = view.window
         else { return }
-        let inCell = cell.contentView.convert(press.location(in: collectionView), from: collectionView)
+        let inCell = cell.contentView.convert(location, from: collectionView)
         let message = cell.albumMessage(at: inCell) ?? rowMessage
         if let url = cell.link(at: inCell) {
             showLinkSheet(url, from: cell, at: inCell)
@@ -1299,8 +1317,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
         }
         let source = cell.contentView.convert(rect, to: window)
-        let origin = press.location(in: window)
-        let present = { [weak self, weak cell] (receipts: [MessageReadReceipt], readCount: Int?) in
+        let origin = collectionView.convert(location, to: window)
+        let present = { [weak self, weak cell, weak gesture] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
             let menu = HistoryMessageMenu(
                 message: message, actions: actions, receipts: receipts, readCount: readCount, snapshot: snapshot,
@@ -1315,6 +1333,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             scrubbing = false
             pressOrigin = origin
             self.menu = menu
+            gesture?.externalUpdated = { [weak self, weak menu] _, point in
+                guard let self, let menu, let window = view.window else { return }
+                let pointInWindow = collectionView.convert(point, to: window)
+                if hypot(pointInWindow.x - pressOrigin.x, pointInWindow.y - pressOrigin.y) > 8 { scrubbing = true }
+                if scrubbing { menu.track(pointInWindow, state: .changed) }
+            }
+            gesture?.externalEnded = { [weak self, weak menu] pair in
+                guard let self, let menu, let window = view.window else { return }
+                if let (_, point) = pair {
+                    let pointInWindow = collectionView.convert(point, to: window)
+                    if scrubbing { menu.track(pointInWindow, state: .ended) }
+                } else if scrubbing {
+                    menu.track(.zero, state: .cancelled)
+                }
+            }
             menu.show(over: self, keyboardWindow: window.windowScene.flatMap(HistoryMessageMenu.visibleKeyboardWindow))
         }
         DiguesHaptics.impact(.light)
@@ -1352,8 +1385,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             swipeMessage = swipeCell?.message
             crossedThreshold = false
             // The swipe takes the touch from the long press, as a scroll does.
-            press.isEnabled = false
-            press.isEnabled = true
+            press.cancel()
             let badge = HistoryReplyBadge(theme: theme)
             // Behind the rows, so the bubble covers the circle where they overlap.
             view.insertSubview(badge, belowSubview: collectionView)

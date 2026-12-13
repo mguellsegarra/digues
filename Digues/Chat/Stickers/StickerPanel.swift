@@ -355,6 +355,7 @@ struct StickerPage: View {
     @State private var section: String?
     @State private var mood: EmojiCatalog.Mood?
     @State private var openings = 0
+    @State private var peek = StickerPeek()
     @Environment(\.colorScheme) private var colorScheme
 
     private static let recentID = "recent"
@@ -423,6 +424,7 @@ struct StickerPage: View {
         }
         .onAppear { library.applyStoredOrder() }
         .onDisappear {
+            peek.close()
             section = nil
             openings += 1
         }
@@ -492,7 +494,9 @@ struct StickerPage: View {
     }
 
     private func cell(_ sticker: Sticker) -> some View {
-        StickerButton(path: library.path(sticker), flight: flight, sticker: sticker, addingToPhoto: addingToPhoto) {
+        StickerButton(
+            path: library.path(sticker), flight: flight, peek: peek, sticker: sticker, addingToPhoto: addingToPhoto
+        ) {
             send(sticker)
         }
     }
@@ -691,10 +695,12 @@ private struct GifPage: View {
 private struct StickerButton: View {
     let path: String
     let flight: StickerFlight?
+    var peek: StickerPeek?
     var sticker: Sticker?
     var addingToPhoto = false
     let send: () -> Void
     @State private var anchor = Anchor()
+    @State private var cellKey = UUID().uuidString
 
     private final class Anchor {
         weak var view: UIView?
@@ -712,27 +718,37 @@ private struct StickerButton: View {
     }
 
     var body: some View {
-        if let sticker {
-            button
+        if let sticker, let peek {
+            thumbnail
                 .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
-                .contextMenu {
-                    if addingToPhoto {
-                        Button("Add", systemImage: "plus") { activate() }
-                    } else {
-                        Button("Send", systemImage: "paperplane") { activate() }
-                    }
-                    Button("Remove from Stickers", systemImage: "trash", role: .destructive) {
-                        Task { await StickerLibrary.shared.remove(sticker) }
-                    }
-                } preview: {
-                    VStack(spacing: 18) {
-                        if !sticker.emoji.isEmpty { Text(sticker.emoji).font(.system(size: 32)) }
-                        StickerThumbnail(path: path).frame(width: 180, height: 180)
-                    }
-                    .padding(12)
-                }
+                .stickerPeek(
+                    peek, id: cellKey,
+                    onTap: { activate() },
+                    sticker: {
+                        let primaryAction = StickerPeek.Action(
+                            id: "primary",
+                            title: addingToPhoto ? String(localized: "Add") : String(localized: "Send"),
+                            systemImage: addingToPhoto ? "plus" : "paperplane",
+                            run: { activate() }
+                        )
+                        let removeAction = StickerPeek.Action(
+                            id: "remove",
+                            title: String(localized: "Remove from Stickers"),
+                            systemImage: "trash",
+                            isDestructive: true,
+                            run: { Task { await StickerLibrary.shared.remove(sticker) } }
+                        )
+                        return StickerPeek.Sticker(
+                            id: cellKey,
+                            emoji: sticker.emoji,
+                            view: AnyView(StickerThumbnail(path: path)),
+                            send: { activate() },
+                            actions: [primaryAction, removeAction]
+                        )
+                    })
         } else {
-            button
+            Button(action: activate) { thumbnail }
+                .buttonStyle(.pressDim)
         }
     }
 
@@ -743,15 +759,12 @@ private struct StickerButton: View {
         send()
     }
 
-    private var button: some View {
-        Button(action: activate) {
-            StickerThumbnail(path: path)
-                .aspectRatio(1, contentMode: .fit)
-                .background { Marker(anchor: anchor) }
-                .padding(6)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressDim)
+    private var thumbnail: some View {
+        StickerThumbnail(path: path)
+            .aspectRatio(1, contentMode: .fit)
+            .background { Marker(anchor: anchor) }
+            .padding(6)
+            .contentShape(Rectangle())
     }
 }
 
