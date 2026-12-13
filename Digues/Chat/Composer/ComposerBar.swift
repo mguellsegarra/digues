@@ -489,44 +489,23 @@ struct ComposerBar: View {
 
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
-        Button {
+        ComposerStickerToggle(
+            showsKeyboard: keyboard == .panel, color: theme.composer.placeholderText, reduceMotion: reduceMotion
+        ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
             if keyboard == .text { holdKeyboardRoom(true, true) }
             keyboard = keyboard == .text ? .panel : .text
             focused = true
-        } label: {
-            ZStack {
-                Image(systemName: "keyboard")
-                    .font(.system(size: 20))
-                    .opacity(keyboard == .panel ? 1 : 0)
-                StickerGlyph()
-                    .frame(width: 24, height: 24)
-                    .opacity(keyboard == .text ? 1 : 0)
-            }
-            .foregroundStyle(theme.composer.placeholderText)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: keyboard)
-            .frame(width: 32, height: 40)
-            .contentShape(Rectangle())
         }
-        // 32pt wide, 4pt from the edge: the icon keeps its centre 20pt in.
-        .padding(.trailing, 4)
-        .buttonStyle(.pressDim)
-        .accessibilityLabel(keyboard == .panel ? "Show keyboard" : "Show stickers and emoji")
     }
 
     private var expandButton: some View {
-        Button {
+        ComposerExpandButton(
+            expanded: panelLift > 0, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
+            reduceMotion: reduceMotion
+        ) {
             expandPanel(panelLift == 0)
-        } label: {
-            Image(systemName: panelLift > 0 ? "chevron.down" : "chevron.up")
-                .contentTransition(.symbolEffect(.replace))
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(theme.composer.inputText)
-                .frame(width: 40, height: 40)
-                .diguesGlassCircle(interactive: true)
         }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel(panelLift > 0 ? "Collapse" : "Expand")
     }
 
     /// The composer rides the panel's top edge up to the status bar and back, on the panel's own curve.

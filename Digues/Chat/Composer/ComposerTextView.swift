@@ -155,6 +155,8 @@ struct ComposerTextView: UIViewRepresentable {
         var parent: ComposerTextView
         let noKeyboard = UIView()
         var appliedInsert: UUID?
+        /// Set on touch-down while the panel shows: that tap only brings the keyboard back, without the caret's menu.
+        private var tapLeavesPanel = false
 
         init(_ parent: ComposerTextView) { self.parent = parent }
 
@@ -184,6 +186,11 @@ struct ComposerTextView: UIViewRepresentable {
 
         /// A Format submenu next to the system edit actions while text is selected.
         func textView(_ view: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
+            // An empty menu isn't shown; a selection over the panel keeps its menu.
+            if tapLeavesPanel, range.length == 0 {
+                tapLeavesPanel = false
+                return UIMenu(children: [])
+            }
             guard range.length > 0, let view = view as? InputView else { return nil }
             func item(_ title: String.LocalizationValue, _ apply: @escaping (InputView) -> Void) -> UIAction {
                 UIAction(title: String(localized: title)) { [weak view] _ in if let view { apply(view) } }
@@ -208,6 +215,11 @@ struct ComposerTextView: UIViewRepresentable {
         /// A tap on the field over the sticker panel brings the keyboard back, as it would over any other input view.
         @objc func tapped() { if parent.focused, parent.keyboard == .panel { parent.keyboard = .text } }
 
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            tapLeavesPanel = parent.focused && parent.keyboard == .panel
+            return true
+        }
+
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer)
             -> Bool
         { true }
@@ -215,6 +227,7 @@ struct ComposerTextView: UIViewRepresentable {
         func textViewDidBeginEditing(_ view: UITextView) { if !parent.focused { parent.focused = true } }
 
         func textViewDidEndEditing(_ view: UITextView) {
+            tapLeavesPanel = false
             if parent.focused { parent.focused = false }
             if parent.keyboard != .text { parent.keyboard = .text }
         }
