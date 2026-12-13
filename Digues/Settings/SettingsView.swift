@@ -49,6 +49,7 @@ struct SettingsView: View {
             .ignoresSafeArea(.container, edges: .top)
         }
         .scrollDismissesKeyboard(.interactively)
+        .labelStyle(.settingsRow)
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
         // The list runs under the bar, whose blur would cover the avatar at rest.
         .scrollEdgeEffectHidden(!scrolled, for: .top)
@@ -457,6 +458,27 @@ struct SettingsView: View {
     @concurrent static func remove(_ url: URL) async { try? FileManager.default.removeItem(at: url) }
 }
 
+/// At the accessibility sizes the system label moves a wrapped title under the icon; this keeps it beside the icon.
+struct SettingsRowLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func makeBody(configuration: Configuration) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // The system label's gap at these sizes, so these rows line up with a switch's label.
+            HStack(spacing: 23) {
+                configuration.icon
+                configuration.title.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            }
+        } else {
+            Label(configuration)
+        }
+    }
+}
+
+extension LabelStyle where Self == SettingsRowLabelStyle {
+    static var settingsRow: SettingsRowLabelStyle { SettingsRowLabelStyle() }
+}
+
 /// One settings row: 30pt squircle icon, 17pt title, optional detail value.
 struct SettingsRow: View {
     /// Sendable, unlike a string key, so picker labels can build a row outside the main actor.
@@ -465,20 +487,35 @@ struct SettingsRow: View {
     let color: SettingsIconColor
     var detail: String?
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 0) {
             Label {
-                Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                // At the accessibility sizes the value goes under the title, which then keeps its words whole.
+                if dynamicTypeSize.isAccessibilitySize, let detail {
+                    VStack(alignment: .leading, spacing: 2) {
+                        titleText
+                        detailText(detail)
+                    }
+                } else {
+                    titleText
+                }
             } icon: {
                 SettingsIconBadge(systemName: icon, color: color)
             }
             Spacer(minLength: 8)
-            if let detail {
-                Text(detail).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
-            }
+            if !dynamicTypeSize.isAccessibilitySize, let detail { detailText(detail) }
         }
         .contentShape(Rectangle())
+    }
+
+    private var titleText: some View {
+        Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+    }
+
+    private func detailText(_ detail: String) -> some View {
+        Text(detail).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
     }
 }
 
@@ -531,12 +568,23 @@ struct SettingsValueRow: View {
     let title: LocalizedStringKey
     let value: String
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-            Spacer(minLength: 8)
-            Text(value).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+        let title = Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+        let value = Text(value).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+        // At the accessibility sizes the value goes under the title, like `SettingsRow`.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                value
+            }
+        } else {
+            HStack(spacing: 0) {
+                title
+                Spacer(minLength: 8)
+                value
+            }
         }
     }
 }

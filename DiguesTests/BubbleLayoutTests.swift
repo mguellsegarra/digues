@@ -17,13 +17,14 @@ struct BubbleLayoutTests {
     }
 
     /// SwiftUI carries a word down rather than leave one alone on the last line; the inline date must measure that line.
-    @Test func lastLineMatchesSwiftUIWrapping() {
+    @Test func lastLineMatchesSwiftUIWrapping() throws {
         let font = UIFont.systemFont(ofSize: 26)
         func width(_ text: String) -> CGFloat { NSAttributedString(string: text, attributes: [.font: font]).size().width }
         let text = NSAttributedString(string: "Groceries for Saturday", attributes: [.font: font])
-        let wrapped = BubbleTimestampLayout.lastLine(of: text, width: width("Groceries for ") + 10)
-        #expect(wrapped.count == 2)
-        #expect(abs(wrapped.width - width("for Saturday")) < 1)
+        let lines = TextLines.lines(text, width: width("Groceries for ") + 10)
+        #expect(lines.count == 2)
+        let last = try #require(lines.last)
+        #expect(abs(CGFloat(CTLineGetTypographicBounds(last, nil, nil, nil)) - width("for Saturday")) < 1)
     }
 
     @MainActor @Test func outgoingReceiptAdvancesThirteenPointsAfterTheTime() {
