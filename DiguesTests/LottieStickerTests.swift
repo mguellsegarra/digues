@@ -194,6 +194,24 @@ struct LottieStickerTests {
     }
 
     @Test(arguments: [
+        ProcessInfo.thermalStateDidChangeNotification,
+        Notification.Name.NSProcessInfoPowerStateDidChange,
+    ])
+    @MainActor func displayClockHandlesBackgroundEnvironmentNotifications(_ name: Notification.Name) async {
+        _ = StickerDisplayClock.shared
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .userInteractive).async {
+                NotificationCenter.default.post(name: name, object: ProcessInfo.processInfo)
+                continuation.resume()
+            }
+        }
+        // Drain the main queue so the queued observer block executes before the test ends.
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    @Test(arguments: [
         (5, 5, 4, true),
         (5, 6, 4, true),
         (4, 5, 4, false),

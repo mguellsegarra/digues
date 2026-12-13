@@ -40,11 +40,12 @@ import UIKit
             self, selector: #selector(handleResignActive), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(
             self, selector: #selector(handleBecomeActive), name: UIApplication.didBecomeActiveNotification, object: nil)
-        center.addObserver(
-            self, selector: #selector(handleEnvironmentChange), name: .NSProcessInfoPowerStateDidChange, object: nil)
-        center.addObserver(
-            self, selector: #selector(handleEnvironmentChange), name: ProcessInfo.thermalStateDidChangeNotification,
-            object: nil)
+        // Power and thermal changes are posted on a background queue.
+        for name in [Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.handleEnvironmentChange() }
+            }
+        }
     }
 
     func register(_ player: LottieFramesPlayer) {
@@ -75,7 +76,7 @@ import UIKit
         updateLink()
     }
 
-    @objc private func handleEnvironmentChange() {
+    private func handleEnvironmentChange() {
         for entry in entries.values {
             entry.player?.refreshPowerTier()
         }
