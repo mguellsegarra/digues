@@ -2,14 +2,18 @@ import SwiftUI
 
 struct RecordingPanel: View {
     let recording: VoiceRecording
+    let dictation: VoiceDictation
     let keyboardPresented: Bool
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
+        let transcribing = dictation.phase == .transcribing
+        let isDictation = transcribing || recording.purpose == .dictation
+        let isLocked = recording.phase == .locked || transcribing
         HStack(spacing: 8) {
-            if recording.phase == .preview || recording.phase == .sending {
+            if !transcribing && (recording.phase == .preview || recording.phase == .sending) {
                 Button {
                     recording.discard()
                 } label: {
@@ -19,29 +23,42 @@ struct RecordingPanel: View {
                 .accessibilityLabel("Discard voice message")
                 RecordingTrimPreview(recording: recording)
             } else {
-                let travel = max(0, -recording.slide.width - 8)
-                let nudge = travel == 0 && !reduceMotion ? 3 - 3 * cos(.pi * recording.elapsed) : 0
-                RecordingStatusLayout(slide: recording.phase == .locked ? 0 : nudge - travel / 2) {
-                    HStack(spacing: keyboardPresented ? 7 : 25) {
-                        Circle().fill(Color(hex: 0xFF2D55))
-                            .frame(width: 10, height: 10)
-                            .opacity(reduceMotion ? 1 : 0.65 + 0.35 * cos(recording.elapsed * 5))
-                        Text(
-                            String(
-                                format: "%@,%02d", BubbleFormat.duration(seconds: recording.elapsed),
-                                Int(recording.elapsed * 100) % 100)
+                let travel = transcribing ? 0 : max(0, -recording.slide.width - 8)
+                let nudge = !transcribing && travel == 0 && !reduceMotion ? 3 - 3 * cos(.pi * recording.elapsed) : 0
+                RecordingStatusLayout(slide: isLocked ? 0 : nudge - travel / 2) {
+                    if isDictation {
+                        DictationWaveform(
+                            levels: transcribing ? dictation.levels : recording.levels,
+                            color: theme.composer.inputText
                         )
-                        // 15pt camera face: proportional glyphs, fixed-width digits (not SF Mono).
-                        .font(DiguesFont(size: 15, monospacedDigit: true))
+                        .frame(width: 88, height: 22)
+                        .opacity(transcribing ? 0.45 : 1)
+                        .padding(.leading, 16)
+                        .accessibilityHidden(true)
+                    } else {
+                        HStack(spacing: keyboardPresented ? 7 : 25) {
+                            Circle().fill(Color(hex: 0xFF2D55))
+                                .frame(width: 10, height: 10)
+                                .opacity(reduceMotion ? 1 : 0.65 + 0.35 * cos(recording.elapsed * 5))
+                            Text(
+                                String(
+                                    format: "%@,%02d", BubbleFormat.duration(seconds: recording.elapsed),
+                                    Int(recording.elapsed * 100) % 100)
+                            )
+                            // 15pt camera face: proportional glyphs, fixed-width digits (not SF Mono).
+                            .font(DiguesFont(size: 15, monospacedDigit: true))
+                        }
+                        .padding(.leading, 16)
                     }
-                    .padding(.leading, 16)
                     ZStack {
-                        if recording.phase == .locked {
-                            Button("Cancel") { recording.discard() }
-                                .font(DiguesFont(size: 17))
-                                .foregroundStyle(theme.accent)
-                                .frame(minHeight: 40)
-                                .transition(.offset(y: 22).combined(with: .scale(scale: 0.25)).combined(with: .opacity))
+                        if isLocked {
+                            Button("Cancel") {
+                                if transcribing { dictation.cancel() } else { recording.discard() }
+                            }
+                            .font(DiguesFont(size: 17))
+                            .foregroundStyle(theme.accent)
+                            .frame(minHeight: 40)
+                            .transition(.offset(y: 22).combined(with: .scale(scale: 0.25)).combined(with: .opacity))
                         } else {
                             cancelHint
                                 .opacity(max(0, min(1, (100 - travel) / 20)))
@@ -52,7 +69,7 @@ struct RecordingPanel: View {
             }
         }
         .frame(minHeight: 40)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: recording.phase == .locked)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLocked)
         .buttonStyle(.plain)
     }
 
@@ -95,12 +112,12 @@ private struct RecordingStatusLayout: Layout {
 
 struct RecordingMicrophone: View {
     let recording: VoiceRecording
+    let dictation: VoiceDictation
     let keyboardPresented: Bool
     let mode: TranscriptionSettings.ComposerVoiceMode
     let canToggleMode: Bool
     let toggleMode: () -> Void
-    let startDictation: () -> Void
-    let send: () -> Void
+    let complete: () -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
@@ -108,6 +125,8 @@ struct RecordingMicrophone: View {
     var body: some View {
         let locked = recording.phase == .locked
         let live = locked || recording.phase == .holding
+        let transcribing = dictation.phase == .transcribing
+        let isDictation = recording.purpose == .dictation
         let slide = recording.slide
         let animates = !reduceMotion
         let scale = max(0.4, 1 + slide.width / 300)
@@ -123,9 +142,14 @@ struct RecordingMicrophone: View {
             if live {
                 ZStack {
                     RecordingBlob(level: recording.level, time: recording.elapsed, bottomRoom: bottomRoom)
-                    Image(systemName: locked ? "paperplane.fill" : "mic")
+                    let glyph = locked ? (isDictation ? "checkmark" : "paperplane.fill") : (isDictation ? "waveform" : "mic")
+                    let font: Font =
+                        locked && isDictation
+                        ? .system(size: 24, weight: .semibold)
+                        : .system(size: locked ? 26 : 24, weight: isDictation ? .medium : .regular)
+                    Image(systemName: glyph)
                         .contentTransition(.symbolEffect(.replace))
-                        .font(.system(size: locked ? 26 : 24, weight: .regular))
+                        .font(font)
                         .foregroundStyle(theme.composer.sendButtonIcon)
                 }
                 .allowsHitTesting(false)
@@ -139,9 +163,20 @@ struct RecordingMicrophone: View {
                         ? .offset(y: -lift).combined(with: .scale(scale: 0.2)).combined(with: .opacity)
                         : .identity)
 
-                RecordingLock(distance: slide.height, locked: locked) { recording.finish() }
-                    .offset(y: keyboardClearance)
-                    .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
+                if !(locked && isDictation) {
+                    RecordingLock(distance: slide.height, locked: locked) { recording.finish() }
+                        .offset(y: keyboardClearance)
+                        .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
+                }
+            } else if transcribing {
+                ZStack {
+                    Circle().fill(theme.composer.sendButtonBackground)
+                    ProgressView().tint(theme.composer.sendButtonIcon)
+                }
+                .frame(width: 40, height: 40)
+                .allowsHitTesting(false)
+                .accessibilityElement()
+                .accessibilityLabel("Transcribing…")
             } else {
                 ComposerMicrophoneGlyph(
                     mode: mode, color: theme.composer.inputText,
@@ -151,20 +186,26 @@ struct RecordingMicrophone: View {
             }
 
             if locked {
-                Button(action: send) {
+                Button(action: complete) {
                     Color.clear.frame(width: 100, height: 100).contentShape(Circle())
                 }
-                .accessibilityLabel("Send voice message")
+                .accessibilityLabel(isDictation ? "Insert dictated text" : "Send voice message")
                 .offset(y: lift)
-            } else {
+            } else if !transcribing {
                 MicrophoneTouch(
                     mode: mode, canToggleMode: canToggleMode,
-                    began: { recording.press(skipArmingDelay: true) }, moved: recording.move,
-                    ended: { if recording.lift(distance: $0, velocity: $1) { send() } },
+                    began: { touchMode in
+                        if touchMode == .dictation { dictation.discardFailed() }
+                        recording.press(purpose: touchMode == .dictation ? .dictation : .voiceNote, skipArmingDelay: true)
+                    },
+                    moved: recording.move,
+                    ended: { if recording.lift(distance: $0, velocity: $1) { complete() } },
                     cancelled: recording.cancelTouch,
                     tapped: toggleMode,
-                    startDictation: startDictation,
-                    accessibleStart: { recording.press(accessible: true) }
+                    accessibleStart: { touchMode in
+                        if touchMode == .dictation { dictation.discardFailed() }
+                        recording.press(purpose: touchMode == .dictation ? .dictation : .voiceNote, accessible: true)
+                    }
                 )
                 .frame(width: 44, height: 44)
             }

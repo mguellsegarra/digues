@@ -9,13 +9,12 @@ struct MicrophoneTouch: UIViewRepresentable {
 
     let mode: TranscriptionSettings.ComposerVoiceMode
     let canToggleMode: Bool
-    let began: () -> Void
+    let began: (TranscriptionSettings.ComposerVoiceMode) -> Void
     let moved: (CGSize) -> Void
     let ended: (CGSize, CGPoint) -> Void
     let cancelled: () -> Void
     let tapped: () -> Void
-    let startDictation: () -> Void
-    let accessibleStart: () -> Void
+    let accessibleStart: (TranscriptionSettings.ComposerVoiceMode) -> Void
 
     nonisolated static func shouldAcceptTouch(since previous: TimeInterval?, at now: TimeInterval) -> Bool {
         guard let previous else { return true }
@@ -47,7 +46,6 @@ struct MicrophoneTouch: UIViewRepresentable {
         private var velocity = CGPoint.zero
         private var maxTravel: CGFloat = 0
         private var holdFired = false
-        private var handedOffToDictation = false
         private var holdTimer: Timer?
         private var accessibilityState: (mode: TranscriptionSettings.ComposerVoiceMode, canToggle: Bool)?
 
@@ -93,10 +91,7 @@ struct MicrophoneTouch: UIViewRepresentable {
 
         override func accessibilityActivate() -> Bool {
             guard let callbacks else { return false }
-            switch callbacks.mode {
-            case .voice: callbacks.accessibleStart()
-            case .dictation: callbacks.startDictation()
-            }
+            callbacks.accessibleStart(callbacks.mode)
             return true
         }
 
@@ -115,7 +110,6 @@ struct MicrophoneTouch: UIViewRepresentable {
             lastTime = touch.timestamp
             maxTravel = 0
             holdFired = false
-            handedOffToDictation = false
             clearHoldTimer()
             let timer = Timer(timeInterval: MicrophoneTouch.holdThreshold, repeats: false) { [weak self] _ in
                 MainActor.assumeIsolated { self?.fireHold() }
@@ -128,16 +122,9 @@ struct MicrophoneTouch: UIViewRepresentable {
             holdTimer = nil
             guard trackedTouch != nil, !holdFired else { return }
             holdFired = true
-            switch touchMode {
-            case .voice:
-                callbacks?.began()
-                let delta = CGSize(width: last.x - origin.x, height: last.y - origin.y)
-                if delta != .zero { callbacks?.moved(delta) }
-            case .dictation:
-                handedOffToDictation = true
-                DiguesHaptics.impact(.medium)
-                callbacks?.startDictation()
-            }
+            callbacks?.began(touchMode)
+            let delta = CGSize(width: last.x - origin.x, height: last.y - origin.y)
+            if delta != .zero { callbacks?.moved(delta) }
         }
 
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -146,7 +133,7 @@ struct MicrophoneTouch: UIViewRepresentable {
             updateVelocity(at: point, time: touch.timestamp)
             let dx = point.x - origin.x, dy = point.y - origin.y
             maxTravel = max(maxTravel, hypot(dx, dy))
-            guard holdFired, !handedOffToDictation, touchMode == .voice else { return }
+            guard holdFired else { return }
             callbacks?.moved(CGSize(width: dx, height: dy))
         }
 
@@ -167,14 +154,8 @@ struct MicrophoneTouch: UIViewRepresentable {
             if point != last { updateVelocity(at: point, time: touch.timestamp) }
             let dx = point.x - origin.x, dy = point.y - origin.y
             maxTravel = max(maxTravel, hypot(dx, dy))
-            if handedOffToDictation {
-                handedOffToDictation = false
-                return
-            }
             if holdFired {
-                if touchMode == .voice {
-                    callbacks?.ended(CGSize(width: dx, height: dy), touch.timestamp - lastTime < 0.1 ? velocity : .zero)
-                }
+                callbacks?.ended(CGSize(width: dx, height: dy), touch.timestamp - lastTime < 0.1 ? velocity : .zero)
             } else if MicrophoneTouch.isTap(
                 holdFired: holdFired, maxTravel: maxTravel, canToggleMode: callbacks?.canToggleMode ?? false)
             {
@@ -191,10 +172,9 @@ struct MicrophoneTouch: UIViewRepresentable {
             clearHoldTimer()
             guard trackedTouch != nil else { return }
             trackedTouch = nil
-            let wasVoiceHold = holdFired && !handedOffToDictation && touchMode == .voice
+            let wasHold = holdFired
             holdFired = false
-            handedOffToDictation = false
-            if wasVoiceHold { callbacks?.cancelled() }
+            if wasHold { callbacks?.cancelled() }
         }
 
         private func clearHoldTimer() {
