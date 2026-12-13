@@ -381,6 +381,8 @@ private actor LottieFrames {
 
     /// Built on the main thread, where Lottie queues redraws while it sets the layer up; they run before this actor draws.
     @MainActor private static func build(_ animation: LottieAnimation, side: Int, rowBytes: Int) async -> Renderer? {
+        await BuildTurn.shared.wait()
+        let start = CACurrentMediaTime()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let layer = LottieAnimationLayer(animation: animation, configuration: LottieConfiguration(renderingEngine: .mainThread))
@@ -391,6 +393,7 @@ private actor LottieFrames {
         CATransaction.commit()
         // Commits now even inside the run loop's own transaction, so Lottie's completion block is queued before the hop.
         CATransaction.flush()
+        BuildTurn.shared.spend(CACurrentMediaTime() - start)
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
         guard
             let context = CGContext(
@@ -439,6 +442,46 @@ private actor LottieFrames {
             }
         }
         return image(raw)
+    }
+
+    /// Spreads layer setup over frames: a pack opening builds dozens at once, which stalled the main thread for several frames.
+    @MainActor private final class BuildTurn: NSObject {
+        static let shared = BuildTurn()
+        private static let budget: CFTimeInterval = 0.004
+        private var spent: CFTimeInterval = 0
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        private var link: CADisplayLink?
+
+        func wait() async {
+            while spent >= Self.budget {
+                await withCheckedContinuation { waiter in
+                    waiters.append(waiter)
+                    listen()
+                }
+            }
+        }
+
+        func spend(_ time: CFTimeInterval) {
+            spent += time
+            listen()
+        }
+
+        private func listen() {
+            guard link == nil else { return }
+            link = CADisplayLink(target: self, selector: #selector(frame))
+            link?.add(to: .main, forMode: .common)
+        }
+
+        @objc private func frame() {
+            spent = 0
+            let ready = waiters
+            waiters = []
+            if ready.isEmpty {
+                link?.invalidate()
+                link = nil
+            }
+            for waiter in ready { waiter.resume() }
+        }
     }
 
     private static let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
