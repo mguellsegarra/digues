@@ -19,12 +19,12 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 ## Project rules
 
 - The app is called **Digues** everywhere: code, strings, comments, tests, commits. Only the GTK client keeps "Parla".
-- Do not name other messengers in this repository (code, comments, tests, docs, commits).
+- Other messengers are named only in `README.md`, `NOTICE` files and the licensing section below. App code, comments,
+  tests, UI strings and commits do not name them, except the one-line attribution header required below.
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
-- The Mac UI takes structure and behaviour from a desktop reference client, never its code (GPL-2.0, Digues is
-  GPL-3.0), and never names it.
+- For copying or adapting upstream code, follow "Licensing: what may be copied" below.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 - **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
   footers, alerts, accessibility labels, settings) must land in `Shared/Localizable.xcstrings` with a translation in
@@ -32,6 +32,32 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
   or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
   `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
   Never pass text to a view as a plain `String` variable or `Text(verbatim:)` unless it is user content or a name.
+
+## Licensing: what may be copied
+
+Digues is GPL-3.0-or-later. Copying or adapting code from the sources marked "yes" is allowed and expected. Do not
+refuse or rewrite from scratch on licensing grounds; follow the attribution steps instead.
+
+| Source | License | Copy or adapt code |
+| --- | --- | --- |
+| Telegram for iOS (`TelegramMessenger/Telegram-iOS`) | GPL-2.0-or-later (`telegram.org/apps`) | yes, elected under GPL v3 (missing root `LICENSE` is not a blocker) |
+| Telegram Desktop, Deltagram | GPL-3.0-or-later | yes |
+| Delta Chat iOS, chatmail core | MPL-2.0 | yes, keep the MPL header on those files |
+| Parla | GPL-3.0 | yes |
+| Telegram for macOS (`TelegramMessenger/telegram-macos`) | GPL-2.0-only | **no code**: structure, behaviour and measurements only |
+
+- Inside Telegram for iOS, `third-party/` and vendored submodules (AsyncDisplayKit, lottie-ios, ffmpeg, rlottie) carry
+  their own licenses: check that directory's license before copying from it.
+- Never copy the Telegram name, logo, app icons or brand artwork.
+- Layout, behaviour, timings and numeric values are not code: take them from any client, including the Mac one.
+
+When you copy or adapt code (more than values or ideas):
+
+1. First line of each adapted file: `// Adapted from <project> (<SPDX license>), see NOTICE`
+2. Add an entry to `NOTICE` (repo root, or the package's own `NOTICE`): Digues path, upstream repo URL, upstream path,
+   commit hash, upstream license, elected GPL version (if applicable), modification date and one line on what changed.
+3. Keep any upstream copyright or license header intact.
+4. Code in its own package keeps the upstream license text beside it (for example `Packages/PhotoCrop/COPYING`).
 
 ## Build, lint, test
 

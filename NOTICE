@@ -1,0 +1,18 @@
+# Third-Party Notices and Adapted Code
+
+Digues is licensed under the GNU General Public License v3.0 or later (GPL-3.0-or-later).
+See LICENSE for the full license text.
+
+## Adapted upstream components
+
+### PhotoCrop (`Packages/PhotoCrop`)
+
+- Upstream: Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS)
+- Revision: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+- Upstream paths:
+  - `submodules/TelegramUI/Components/MediaCropComponent`
+  - `submodules/TelegramUI/Components/MediaEditor/Sources/MediaEditorCropPerspective.swift`
+  - `submodules/LegacyComponents/LegacyImages.xcassets/Editor`
+- Upstream license: GPL-2.0-or-later (https://telegram.org/apps#telegram-for-ios; original GPL-2.0 text in `Packages/PhotoCrop/COPYING`)
+- License in Digues: elected under GPL-3.0-or-later
+- Local changes (2026-12-03, updated 2026-12-11): replaced framework-specific layout, animation and haptic dependencies, and added circular avatar crop support. See `Packages/PhotoCrop/NOTICE`.

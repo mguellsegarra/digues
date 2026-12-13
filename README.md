@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <sub>iOS 26+ &amp; macOS 26+ &nbsp;·&nbsp; Swift 6 &nbsp;·&nbsp; 16 Languages &nbsp;·&nbsp; GPL-3.0</sub>
+  <sub>iOS 26+ &amp; macOS 26+ &nbsp;·&nbsp; Swift 6 &nbsp;·&nbsp; 16 Languages &nbsp;·&nbsp; GPL-3.0-or-later</sub>
 </p>
 
 <p align="center">
@@ -140,10 +140,18 @@ python3 scripts/check-strings.py
 
 Made by Marc Güell Segarra in Valls with ❤️ and the help of AI ([ondori.dev](https://ondori.dev/))
 
-Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla). Digues follows its features and core model
+Digues is heavily inspired by [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS), the best messaging UI on iOS (imho). A few components are adapted from its source; see [NOTICE](NOTICE)
+
+Special thanks to [trufae](https://github.com/trufae) and [Parla](https://github.com/trufae/parla) (Digues follows its features and core model), and to [Delta Chat for iOS](https://github.com/deltachat/deltachat-ios)
 
 The engine underneath is [chatmail core](https://github.com/chatmail/core) by the chatmail and [Delta Chat](https://delta.chat) contributors
 
+Digues is independent and not affiliated with Telegram or Delta Chat
+
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). The bundled chatmail core is MPL-2.0
+Licensed under [GPL-3.0-or-later](LICENSE)
+
+Code adapted from [Telegram for iOS](https://github.com/TelegramMessenger/Telegram-iOS) ([GPL-2.0-or-later](https://telegram.org/apps#telegram-for-ios)) is used under GPL v3; see [NOTICE](NOTICE)
+
+Third-party dependencies keep their own licenses, including [chatmail core](https://github.com/chatmail/core) (MPL-2.0), [Sparkle](https://github.com/sparkle-project/Sparkle) (MIT) and [WebRTC](https://github.com/stasel/WebRTC) (BSD-3-Clause)
