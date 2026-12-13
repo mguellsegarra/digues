@@ -17,6 +17,7 @@ struct ComposerBar: View {
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onPasteMedia: ([NSItemProvider], String) -> Void
     @Binding var captionSent: String?
+    @Binding var insertedCommand: String?
     /// How far the expanded sticker panel lifts the composer, up to the status bar; 0 while it has the keyboard's height.
     @Binding var panelLift: CGFloat
     /// Holds the chat's keyboard room for the sticker panel (true), or lets it go (false): to the system keyboard when
@@ -76,7 +77,8 @@ struct ComposerBar: View {
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
-        captionSent: Binding<String?> = .constant(nil), panelLift: Binding<CGFloat> = .constant(0),
+        captionSent: Binding<String?> = .constant(nil), insertedCommand: Binding<String?> = .constant(nil),
+        panelLift: Binding<CGFloat> = .constant(0),
         holdKeyboardRoom: @escaping (Bool, Bool) -> Void = { _, _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
@@ -98,6 +100,7 @@ struct ComposerBar: View {
         self.onSendInline = onSendInline
         self.onPasteMedia = onPasteMedia
         _captionSent = captionSent
+        _insertedCommand = insertedCommand
         _panelLift = panelLift
         self.holdKeyboardRoom = holdKeyboardRoom
         self.loadChatStickers = loadChatStickers
@@ -338,6 +341,20 @@ struct ComposerBar: View {
             guard let sent else { return }
             captionSent = nil
             if text == sent, !sent.isEmpty { withTransaction(Transaction(animation: nil)) { text = "" } }
+        }
+        .onChange(of: insertedCommand) { _, command in
+            guard let command else { return }
+            insertedCommand = nil
+            if case .edit = mode { return }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                text = command + " "
+            } else if text.last?.isWhitespace == true {
+                text += command + " "
+            } else {
+                text += " " + command + " "
+            }
+            keyboard = .text
+            focused = true
         }
         .onChange(of: panelShown) {
             guard !panelShown, panelLift > 0 else { return }

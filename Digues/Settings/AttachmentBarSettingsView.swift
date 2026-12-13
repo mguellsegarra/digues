@@ -461,7 +461,7 @@ private struct AttachmentBarAddView: View {
 
     private func show(_ failure: any Error) {
         switch failure {
-        case is CancellationError: return
+        case is CancellationError, AttachmentBar.AddError.missingTarget: return
         case is AttachmentBar.AddError:
             error = String(localized: "This app is already in the attachment bar, or the bar is full.")
         case is CocoaError:

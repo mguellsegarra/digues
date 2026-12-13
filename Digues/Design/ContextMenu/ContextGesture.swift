@@ -48,6 +48,12 @@ final class ContextGesture: UIGestureRecognizer {
         delegate = internalDelegate
     }
 
+    // Gestures inside the pressed view (a SwiftUI tap in a cell) wait for this one, so a lift never also taps the row.
+    override func shouldBeRequiredToFail(by otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard let view, let otherView = otherGestureRecognizer.view, otherView !== view else { return false }
+        return !(otherGestureRecognizer is UIPanGestureRecognizer) && otherView.isDescendant(of: view)
+    }
+
     override func reset() {
         super.reset()
         endPressedAppearance()

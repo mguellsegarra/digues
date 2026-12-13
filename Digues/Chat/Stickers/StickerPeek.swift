@@ -75,11 +75,13 @@ import UIKit
         pressing?.cancel()
         guard sticker != nil, closing == nil else { return }
         window?.isUserInteractionEnabled = false
-        shown = false
+        withAnimation(.easeInOut(duration: StickerPeekView.dismissDuration)) {
+            shown = false
+            showsMenu = false
+        }
         action?()
         closing = Task {
-            // The longest way out: the spring back to the cell.
-            try? await Task.sleep(for: .seconds(StickerPeekView.outSpringDuration))
+            try? await Task.sleep(for: .seconds(StickerPeekView.dismissDuration + 0.04))
             window?.isHidden = true
             window = nil
             sticker = nil
@@ -106,12 +108,16 @@ import UIKit
         window = overlay
         // The first pass draws the sticker at its cell, so the change below animates from there.
         overlay.layoutIfNeeded()
-        shown = true
+        withAnimation(StickerPeekView.springIn) {
+            shown = true
+        }
     }
 
     private func activateMenu() {
         guard sticker != nil, shown else { return }
-        showsMenu = true
+        withAnimation(StickerPeekView.springMenu) {
+            showsMenu = true
+        }
         window?.isUserInteractionEnabled = true
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
@@ -165,8 +171,9 @@ private struct StickerPeekView: View {
     }
 
     nonisolated static let outSpringDuration = 0.42
-    private static let springIn = spring(damping: 110, over: 0.4)
-    private static let springMenu = spring(damping: 104, over: outSpringDuration)
+    nonisolated static let dismissDuration = 0.22
+    static let springIn = spring(damping: 110, over: 0.4)
+    static let springMenu = spring(damping: 104, over: outSpringDuration)
     private static let side: CGFloat = 180
     private static let emojiGap: CGFloat = 50
     private static let menuGap: CGFloat = 64
@@ -193,21 +200,20 @@ private struct StickerPeekView: View {
                         sticker.view.frame(width: Self.side, height: Self.side)
                     }
                     .frame(width: frame.width, height: frame.height)
-                    .animation(peek.shown ? Self.springIn : .easeInOut(duration: 0.25)) {
-                        $0.scaleEffect(peek.shown ? 1 : 0.1)
-                    }
-                    .animation(.easeInOut(duration: peek.shown ? 0.15 : 0.2)) { $0.opacity(peek.shown ? 1 : 0) }
-                    .animation(peek.shown ? Self.springIn : Self.springMenu) { $0.offset(peek.shown ? .zero : toSource) }
+                    .compositingGroup()
+                    .scaleEffect(peek.shown ? 1 : 0.15)
+                    .opacity(peek.shown ? 1 : 0)
+                    .offset(peek.shown ? .zero : toSource)
                     .offset(x: frame.minX, y: frame.minY)
                     .accessibilityElement()
                     .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
                     .accessibilityAddTraits(.isImage)
                     menuCard(sticker.menuActions)
-                        .animation(.easeInOut(duration: 0.2)) { $0.opacity(menu ? 1 : 0) }
-                        .animation(Self.springMenu) {
-                            $0.scaleEffect(menu ? 1 : peek.shown ? 0.1 : 0)
-                                .offset(menu ? .zero : CGSize(width: 0, height: -Self.menuGap - frame.height / 2 - 30))
-                        }
+                        .scaleEffect(menu ? 1 : 0.85)
+                        .opacity(menu ? 1 : 0)
+                        .offset(
+                            menu ? .zero : CGSize(width: 0, height: peek.shown ? -Self.menuGap - frame.height / 2 - 30 : -16)
+                        )
                         // Kept on screen in landscape, where the gap under the sticker doesn't fit.
                         .offset(
                             x: (size.width - Self.menuWidth) / 2,

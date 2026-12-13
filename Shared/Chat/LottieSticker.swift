@@ -127,14 +127,16 @@ enum LottieSticker {
     nonisolated static func parseJSON(_ json: Data) -> Animation? {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
             isPlain(root: root),
-            let text = String(data: json, encoding: .utf8),
+            let cleanJSON = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+            cleanJSON.count <= maxJSONBytes,
+            let text = String(data: cleanJSON, encoding: .utf8),
             let width = (root["w"] as? NSNumber)?.doubleValue,
             let height = (root["h"] as? NSNumber)?.doubleValue,
             let framerate = (root["fr"] as? NSNumber)?.doubleValue,
             let startFrame = (root["ip"] as? NSNumber)?.doubleValue,
             let endFrame = (root["op"] as? NSNumber)?.doubleValue
         else { return nil }
-        let digest = SHA256.hash(data: json)
+        let digest = SHA256.hash(data: cleanJSON)
         let hash = digest.map { String(format: "%02x", $0) }.joined()
         let animation = Animation(
             json: text, contentHash: hash, size: CGSize(width: width, height: height),
@@ -158,7 +160,7 @@ enum LottieSticker {
     }
 
     private nonisolated static func isPlain(root: [String: Any]) -> Bool {
-        guard let layers = root["layers"] as? [[String: Any]] else { return false }
+        guard hasNoExpressions(root), let layers = root["layers"] as? [[String: Any]] else { return false }
         var precomps: [String: [[String: Any]]] = [:]
         for asset in root["assets"] as? [[String: Any]] ?? [] {
             guard let id = asset["id"] as? String, let assetLayers = asset["layers"] as? [[String: Any]] else { return false }
@@ -182,6 +184,19 @@ enum LottieSticker {
             }
         }
         return expands(layers, depth: 0)
+    }
+
+    /// Rejects Lottie expression strings (`"x": "..."`) anywhere in the tree as defense in depth.
+    private nonisolated static func hasNoExpressions(_ value: Any, depth: Int = 0) -> Bool {
+        guard depth <= 32 else { return false }
+        if let dict = value as? [String: Any] {
+            if dict["x"] is String { return false }
+            return dict.values.allSatisfy { hasNoExpressions($0, depth: depth + 1) }
+        }
+        if let array = value as? [Any] {
+            return array.allSatisfy { hasNoExpressions($0, depth: depth + 1) }
+        }
+        return true
     }
 
     /// Drops the drawn frames of stickers whose key starts with `prefix`, such as a closed sheet's pack.
@@ -506,8 +521,9 @@ final class LottieFrames: @unchecked Sendable {
     }
 
     private func rasterizeOnThorVG(_ index: Int) -> CGImage? {
+        let rasterWorker = StickerRenderPool.shared.rasterizerWorker
         // Another request may have populated the cache while we waited on the rasterizer queue.
-        if let cached = decodeCached(index, on: StickerRenderPool.shared.rasterizerWorker) { return cached }
+        if let cached = decodeCached(index, on: rasterWorker) { return cached }
         if renderer == nil {
             renderer = SoftwareRenderer(animation: animation, side: side, rowPixels: rowPixels)
         }
@@ -515,7 +531,6 @@ final class LottieFrames: @unchecked Sendable {
         let rawFrame = Float(Double(index) * animation.framerate / fps)
         let maxFrame = max(0, renderer.lottie.numberOfFrames - 0.001)
         let frameIndex = min(max(0, rawFrame), maxFrame)
-        let rasterWorker = StickerRenderPool.shared.rasterizerWorker
         // Converted once here, so playback only unpacks frames already in the window's color space.
         guard let rendered = renderer.render(frameIndex: frameIndex),
             let buffer = rasterWorker.converted(UnsafeRawPointer(rendered), side: side, rowBytes: rowBytes, to: color)

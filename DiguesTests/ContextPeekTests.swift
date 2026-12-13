@@ -47,6 +47,25 @@ struct ContextPeekTests {
         #expect(layout.previewFrame.minY >= safe.top + 8)
     }
 
+    @Test("Gestures inside the pressed view wait for the context press; scrolls and siblings don't")
+    @MainActor func contentGesturesWaitForThePress() {
+        let list = UIView()
+        let cell = UIView()
+        list.addSubview(cell)
+        let press = ContextGesture()
+        list.addGestureRecognizer(press)
+        let cellTap = UITapGestureRecognizer()
+        cell.addGestureRecognizer(cellTap)
+        let cellPan = UIPanGestureRecognizer()
+        cell.addGestureRecognizer(cellPan)
+        let listTap = UITapGestureRecognizer()
+        list.addGestureRecognizer(listTap)
+
+        #expect(press.shouldBeRequiredToFail(by: cellTap))
+        #expect(!press.shouldBeRequiredToFail(by: cellPan))
+        #expect(!press.shouldBeRequiredToFail(by: listTap))
+    }
+
     @Test("UIMenu maps actions, destructive, selected, and submenus")
     @MainActor
     func menuMapping() {

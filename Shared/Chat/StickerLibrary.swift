@@ -246,12 +246,14 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return present
     }
 
-    /// Whether any of these `<pack>__<emoji>__<name>` stickers is here, matched as `install` matches them.
-    func holdsAny(of names: [String]) async -> Bool { await Self.holdsAny(of: names, directory: directory) }
+    /// Whether every `<pack>__<emoji>__<name>` sticker in `names` is here, matched as `install` matches them.
+    func holdsAll(of names: [String]) async -> Bool { await Self.holdsAll(of: names, directory: directory) }
 
-    @concurrent private static func holdsAny(of names: [String], directory: URL) async -> Bool {
+    @concurrent private static func holdsAll(of names: [String], directory: URL) async -> Bool {
+        let stickers = names.compactMap(Sticker.init(fileName:))
+        guard !stickers.isEmpty else { return false }
         let existing = keys(in: directory)
-        return names.contains { Sticker(fileName: $0).map { existing[key($0)] != nil } ?? false }
+        return stickers.allSatisfy { existing[key($0)] != nil }
     }
 
     /// Each sticker's key and the file name it has here.

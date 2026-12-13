@@ -20,7 +20,6 @@ final class ProfileScreens {
     func leave() {
         VoicePlayback.shared.stop()
         MessageSpeech.shared.stop()
-        StickerFlight.cancel()
         SendFlight.reset()
         MediaFlight.reset()
         webxdcDock.reset()
