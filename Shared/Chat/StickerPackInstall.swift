@@ -267,7 +267,7 @@ import UniformTypeIdentifiers
             && parts.allSatisfy { !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }
     }
 
-    /// Whether a checked pack matches a sticker's `meta.digues` reference or pack title.
+    /// Whether a checked pack matches a sticker's `meta.stickerPack` reference or pack title.
     nonisolated static func matches(_ pack: Pack, ref: StickerPackRef?, packTitle: String?) -> Bool {
         if let ref {
             if let id = pack.id {

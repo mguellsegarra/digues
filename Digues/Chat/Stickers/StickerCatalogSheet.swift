@@ -7,12 +7,11 @@ struct StickerCatalogTarget: Identifiable {
     var id: Int { message.id }
 }
 
-/// Native sticker catalog browser: floating glass search bar + close button, vertical list of packs with 5 animated
-/// preview stickers each, and one-tap Add/Update wired to the bot's standard webxdc status update protocol.
+/// Native view of one sticker shelf from the bot: up to 10 packs with 5 animated preview stickers each, one-tap Add,
+/// and a search field plus Top, Lucky and More that ask the bot for the next shelf, which replaces this one in place.
 struct StickerCatalogSheet: View {
     enum RowStatus: Equatable {
         case add
-        case update
         case adding
         case added
         case tryLater
@@ -23,22 +22,25 @@ struct StickerCatalogSheet: View {
 
     @State private var currentMessage: ChatMessage
     @State private var currentCatalog: StickerCatalog
-    @State private var checkedForUpdate = false
     @State private var query = ""
     @State private var previewsByEntry: [String: [StickerPackInstall.Preview]] = [:]
     @State private var loadingEntries: Set<String> = []
-    @State private var botHave: [String: Int] = [:]
-    @State private var popularRank: [String] = []
     @State private var addingIds: Set<String> = []
+    /// Packs with a `{get}` on its way, for Add or to show them: asked once until they arrive, time out or fail.
+    @State private var fetchingIds: Set<String> = []
+    /// Packs asked from the bot, kept across shelf swaps so a pack arriving later is still installed.
+    @State private var requestedEntries: [String: StickerCatalog.Entry] = [:]
     @State private var tryLaterIds: Set<String> = []
     @State private var timeoutTasks: [String: Task<Void, Never>] = [:]
     @State private var lastSerial = 0
-    @State private var replaced = false
     @State private var notice: String?
+    @State private var shelfRequests: StickerShelfRequests
+    @State private var shelfTimeout: Task<Void, Never>?
+    @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var peek = StickerPeek()
     @State private var ownedSheet: StickerPack?
     @State private var historySheet: ChatMessage?
-    @State private var previewSheet: StickerCatalog.Entry?
+    @State private var fetchedPack: FetchedPack?
     @State private var openingRowId: String?
     @FocusState private var searchFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -46,36 +48,18 @@ struct StickerCatalogSheet: View {
     @Environment(\.displayScale) private var displayScale
     private let library = StickerLibrary.shared
 
-    private var isSearching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-
-    private var orderedEntries: [StickerCatalog.Entry] {
-        guard !popularRank.isEmpty else { return currentCatalog.entries }
-        let order = Dictionary(popularRank.enumerated().map { ($1, $0) }) { first, _ in first }
-        let featured = currentCatalog.entries.filter(\.isFeatured)
-        let rest = currentCatalog.entries.filter { !$0.isFeatured }.sorted {
-            (order[$0.id] ?? Int.max) < (order[$1.id] ?? Int.max)
-        }
-        return featured + rest
-    }
+    nonisolated private static let placeholderRows = 10
+    /// A shelf holds up to 10 packs; older all-packs catalogs load the rest as rows appear.
+    nonisolated private static let preloadRows = 10
+    nonisolated private static let shelfTimeoutSeconds = 30
 
     init(message: ChatMessage, catalog: StickerCatalog, session: CoreSession, actions: ChatActions) {
         self.session = session
         self.actions = actions
         _currentMessage = State(initialValue: message)
         _currentCatalog = State(initialValue: catalog)
-    }
-
-    private var filteredEntries: [StickerCatalog.Entry] {
-        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return orderedEntries }
-        return orderedEntries.filter { $0.matches(query: trimmed) }
-    }
-
-    private var bannerText: String? {
-        if replaced {
-            return String(localized: "A newer Sticker Catalog is in this chat. Open that one instead.")
-        }
-        return notice
+        _query = State(initialValue: catalog.searchText)
+        _shelfRequests = State(initialValue: StickerShelfRequests(newestSeen: message.id))
     }
 
     var body: some View {
@@ -85,8 +69,8 @@ struct StickerCatalogSheet: View {
             topHeader
         }
         .safeAreaInset(edge: .bottom) {
-            if let bannerText {
-                Text(bannerText)
+            if let notice {
+                Text(notice)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(theme.list.plainBackground)
                     .multilineTextAlignment(.center)
@@ -103,7 +87,6 @@ struct StickerCatalogSheet: View {
             guard !Task.isCancelled else { return }
             await preloadInitialRows()
             await pullUpdates()
-            await checkForNewerCatalog()
         }
         .coreEvents(session.events) { event in
             guard event.contextId == actions.accountId else { return }
@@ -112,6 +95,7 @@ struct StickerCatalogSheet: View {
             } else if event.kind == .incomingMsg || event.kind == .msgsChanged,
                 event.chatId == currentMessage.chatId, let msgId = event.msgId, msgId > 0
             {
+                shelfRequests.saw(messageId: msgId)
                 Task { await inspectIncomingMessage(messageId: msgId) }
             }
         }
@@ -119,19 +103,18 @@ struct StickerCatalogSheet: View {
             peek.close()
             for task in timeoutTasks.values { task.cancel() }
             timeoutTasks.removeAll()
+            shelfTimeout?.cancel()
+            shelfTimeout = nil
             LottieSticker.dropFrames(keysStartingWith: cachePrefix)
         }
         .sheet(item: $ownedSheet) { OwnedStickerPackSheet(pack: $0, actions: actions) }
         .sheet(item: $historySheet) { StickerPackSheet(message: $0, actions: actions) }
-        .sheet(item: $previewSheet) { entry in
-            CatalogEntryPreviewSheet(
-                entry: entry,
-                previews: previewsByEntry[entry.id] ?? [],
-                cachePrefix: "\(cachePrefix)\(entry.id)/",
-                status: status(for: entry),
-                replaced: replaced,
-                onAction: { tapAction(entry) }
-            )
+        .sheet(item: $fetchedPack) { fetched in
+            if let message = fetchedPack?.message, fetchedPack?.id == fetched.id {
+                StickerPackSheet(message: message, actions: actions)
+            } else {
+                StickerPackLoadingSheet(entry: fetched.entry)
+            }
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -140,50 +123,30 @@ struct StickerCatalogSheet: View {
     private var cachePrefix: String { "catalog/\(actions.accountId)/\(currentMessage.id)/" }
 
     private var topHeader: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(theme.chrome.searchPlaceholder)
-                    .accessibilityHidden(true)
-                TextField(
-                    "", text: $query,
-                    prompt: Text("Search for stickers").foregroundStyle(theme.chrome.searchPlaceholder)
-                )
-                .font(DiguesTypography.listRowTitle)
-                .foregroundStyle(theme.list.primaryText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .submitLabel(.search)
-                .focused($searchFocused)
-                if !query.isEmpty {
-                    Button {
-                        query = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 17))
-                            .foregroundStyle(theme.chrome.searchPlaceholder)
-                    }
-                    .buttonStyle(.pressDim)
-                    .accessibilityLabel("Clear search")
+                searchField
+                Button {
+                    dismiss()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(theme.list.primaryText)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.pressDim)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("Close")
+            }
+            HStack(spacing: 8) {
+                navButton("Top", systemImage: "chart.bar.fill", command: .top)
+                navButton("Lucky", systemImage: "dice.fill", command: .lucky)
+                if currentCatalog.shelf?.hasMore == true {
+                    navButton("More", systemImage: "arrow.down", command: .more)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 44)
-            .glassEffect(.regular.interactive(), in: .capsule)
-
-            Button {
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(theme.list.primaryText)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.pressDim)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("Close")
+            .frame(height: 36)
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -192,7 +155,7 @@ struct StickerCatalogSheet: View {
             LinearGradient(
                 stops: [
                     .init(color: theme.list.plainBackground, location: 0),
-                    .init(color: theme.list.plainBackground.opacity(0.92), location: 0.7),
+                    .init(color: theme.list.plainBackground.opacity(0.92), location: 0.75),
                     .init(color: theme.list.plainBackground.opacity(0), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
@@ -202,117 +165,125 @@ struct StickerCatalogSheet: View {
         }
     }
 
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(theme.chrome.searchPlaceholder)
+                .accessibilityHidden(true)
+            TextField(
+                "", text: $query,
+                prompt: Text("Search for stickers").foregroundStyle(theme.chrome.searchPlaceholder)
+            )
+            .font(DiguesTypography.listRowTitle)
+            .foregroundStyle(theme.list.primaryText)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .focused($searchFocused)
+            .submitLabel(.search)
+            .onSubmit { send(.search(query)) }
+            if !query.isEmpty {
+                Button {
+                    query = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.chrome.searchPlaceholder)
+                }
+                .buttonStyle(.pressDim)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 44)
+        .glassEffect(.regular.interactive(), in: .capsule)
+    }
+
+    private func navButton(_ title: LocalizedStringKey, systemImage: String, command: StickerShelfCommand) -> some View {
+        Button {
+            send(command)
+        } label: {
+            Label(title, systemImage: systemImage)
+                .font(DiguesTypography.panelTab)
+                .foregroundStyle(theme.list.primaryText)
+                .padding(.horizontal, 14)
+                .frame(height: 36)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.pressDim)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .disabled(shelfRequests.isPending)
+    }
+
     private var scrollList: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                let entries = filteredEntries
-                if entries.isEmpty {
-                    Text("No stickers found")
-                        .font(DiguesTypography.chatListPreview)
-                        .foregroundStyle(theme.list.secondaryText)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 72)
-                } else if !isSearching, entries.contains(where: \.isFeatured), entries.contains(where: { !$0.isFeatured }) {
-                    let featured = entries.filter(\.isFeatured)
-                    let rest = entries.filter { !$0.isFeatured }
-                    sectionHeader("Featured")
-                    ForEach(Array(featured.enumerated()), id: \.element.id) { index, entry in
+                shelfHeader
+                if shelfRequests.isPending {
+                    ForEach(0..<Self.placeholderRows, id: \.self) { index in
+                        placeholderRow(showsTopSeparator: index > 0)
+                    }
+                } else {
+                    ForEach(Array(currentCatalog.entries.enumerated()), id: \.element.id) { index, entry in
                         row(entry, showsTopSeparator: index > 0)
                             .task(id: entry.id) { await ensurePreviews(for: entry) }
                     }
-                    sectionHeader("All Packs")
-                    ForEach(Array(rest.enumerated()), id: \.element.id) { index, entry in
-                        compactRow(entry, showsTopSeparator: index > 0)
-                            .task(id: entry.id) { await ensurePreviews(for: entry) }
-                    }
-                } else {
-                    ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
-                        if entry.isFeatured {
-                            row(entry, showsTopSeparator: index > 0)
-                                .task(id: entry.id) { await ensurePreviews(for: entry) }
-                        } else {
-                            compactRow(entry, showsTopSeparator: index > 0)
-                                .task(id: entry.id) { await ensurePreviews(for: entry) }
-                        }
-                    }
                 }
             }
-            .padding(.top, 64)
+            .padding(.top, 110)
             .padding(.bottom, 20)
         }
+        .scrollPosition($scrollPosition)
         .scrollDismissesKeyboard(.interactively)
         .scrollIndicators(.hidden)
     }
 
-    private func sectionHeader(_ title: LocalizedStringKey) -> some View {
-        Text(title)
-            .font(.footnote.weight(.semibold))
-            .textCase(.uppercase)
-            .foregroundStyle(theme.list.secondaryText)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
-    }
-
-    private func compactRow(_ entry: StickerCatalog.Entry, showsTopSeparator: Bool) -> some View {
-        let rowStatus = status(for: entry)
-        let firstPreview = previewsByEntry[entry.id]?.first
-        return VStack(spacing: 0) {
-            if showsTopSeparator {
-                Rectangle()
-                    .fill(theme.list.separator)
-                    .frame(height: 1 / displayScale)
-                    .padding(.horizontal, 16)
-            }
-            HStack(alignment: .center, spacing: 12) {
-                Group {
-                    if let firstPreview {
-                        switch firstPreview.content {
-                        case .image(let image):
-                            Image(uiImage: image).resizable().scaledToFit()
-                        case .lottie(let data):
-                            LottieStickerView(path: "\(cachePrefix)\(entry.id)/\(firstPreview.id)", motion: .grid, packed: data)
-                        }
-                    } else {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(theme.list.secondaryText.opacity(0.08))
-                    }
-                }
-                .frame(width: 52, height: 52)
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(entry.title)
-                        .font(DiguesTypography.stickerCatalogTitle)
+    @ViewBuilder private var shelfHeader: some View {
+        if let shelf = currentCatalog.shelf, shelfTitle(shelf) != nil || shelf.total != nil {
+            VStack(alignment: .leading, spacing: 2) {
+                if let title = shelfTitle(shelf) {
+                    Text(title)
+                        .font(DiguesTypography.stageTitle)
                         .foregroundStyle(theme.list.primaryText)
-                        .lineLimit(1)
-                    Text("\(entry.count) stickers")
+                        .lineLimit(2)
+                }
+                if let from = shelf.from, let to = shelf.to, let total = shelf.total {
+                    Text("\(from)–\(to) of \(total)")
                         .font(DiguesTypography.chatListPreview)
                         .foregroundStyle(theme.list.secondaryText)
                         .lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                actionPill(for: entry, status: rowStatus)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.leading, 14)
             .padding(.trailing, 16)
-            .padding(.vertical, 8)
-            .contentShape(Rectangle())
-            .onTapGesture { openRow(entry) }
+            .padding(.bottom, 4)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
         }
+    }
+
+    private func shelfTitle(_ shelf: StickerCatalog.Shelf) -> LocalizedStringKey? {
+        switch shelf.kind {
+        case .top: "Top Stickers"
+        case .lucky: "Lucky Stickers"
+        case .search: shelf.query.map { "Results for “\($0)”" }
+        case nil: nil
+        }
+    }
+
+    private func separator(_ shows: Bool) -> some View {
+        Rectangle()
+            .fill(shows ? theme.list.separator : .clear)
+            .frame(height: shows ? 1 / displayScale : 0)
+            .padding(.horizontal, 16)
     }
 
     private func row(_ entry: StickerCatalog.Entry, showsTopSeparator: Bool) -> some View {
         let rowStatus = status(for: entry)
         let rowPreviews = previewsByEntry[entry.id]
         return VStack(spacing: 0) {
-            if showsTopSeparator {
-                Rectangle()
-                    .fill(theme.list.separator)
-                    .frame(height: 1 / displayScale)
-                    .padding(.horizontal, 16)
-            }
+            separator(showsTopSeparator)
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .center, spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -339,6 +310,48 @@ struct StickerCatalogSheet: View {
         }
     }
 
+    /// Same geometry as `row`, so the list keeps its height while the next shelf is on its way.
+    private func placeholderRow(showsTopSeparator: Bool) -> some View {
+        VStack(spacing: 0) {
+            separator(showsTopSeparator)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: "Sticker pack title")
+                            .font(DiguesTypography.stickerCatalogTitle)
+                        Text(verbatim: "00 stickers")
+                            .font(DiguesTypography.chatListPreview)
+                    }
+                    .lineLimit(1)
+                    .redacted(reason: .placeholder)
+                    Spacer(minLength: 0)
+                    Capsule()
+                        .fill(theme.list.secondaryText.opacity(0.08))
+                        .frame(width: 64, height: 28)
+                }
+                .padding(.leading, 14)
+                .padding(.trailing, 16)
+
+                HStack(spacing: 4) {
+                    ForEach(0..<StickerCatalogStore.maxPreviewsPerEntry, id: \.self) { _ in
+                        Color.clear
+                            .aspectRatio(1, contentMode: .fit)
+                            .frame(maxWidth: 75, maxHeight: 75)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .fill(theme.list.secondaryText.opacity(0.08))
+                                    .padding(6)
+                            }
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .padding(.vertical, 12)
+        }
+        .accessibilityHidden(true)
+    }
+
     private func actionPill(for entry: StickerCatalog.Entry, status: RowStatus) -> some View {
         Button {
             tapAction(entry)
@@ -359,14 +372,13 @@ struct StickerCatalogSheet: View {
             .background(pillBackground(for: status), in: .capsule)
         }
         .buttonStyle(.pressDim)
-        .disabled(replaced || status == .adding || status == .tryLater)
+        .disabled(status == .adding || status == .tryLater)
         .accessibilityLabel(pillAccessibilityLabel(for: entry, status: status))
     }
 
     private func pillTitle(for status: RowStatus) -> LocalizedStringKey {
         switch status {
         case .add: "ADD"
-        case .update: "UPDATE"
         case .adding: "ADD"
         case .added: "ADDED"
         case .tryLater: "TRY LATER"
@@ -375,7 +387,7 @@ struct StickerCatalogSheet: View {
 
     private func pillForeground(for status: RowStatus) -> Color {
         switch status {
-        case .add, .update: .white
+        case .add: .white
         case .added, .adding: theme.accent
         case .tryLater: theme.list.secondaryText
         }
@@ -383,7 +395,7 @@ struct StickerCatalogSheet: View {
 
     private func pillBackground(for status: RowStatus) -> Color {
         switch status {
-        case .add, .update: theme.accent
+        case .add: theme.accent
         case .added, .adding: theme.accent.opacity(0.16)
         case .tryLater: theme.list.secondaryText.opacity(0.16)
         }
@@ -392,7 +404,6 @@ struct StickerCatalogSheet: View {
     private func pillAccessibilityLabel(for entry: StickerCatalog.Entry, status: RowStatus) -> String {
         switch status {
         case .add: String(localized: "Add \(entry.title)")
-        case .update: String(localized: "Update \(entry.title)")
         case .adding: String(localized: "Adding \(entry.title)")
         case .added: String(localized: "\(entry.title) added")
         case .tryLater: String(localized: "Try \(entry.title) later")
@@ -441,21 +452,18 @@ struct StickerCatalogSheet: View {
     private func status(for entry: StickerCatalog.Entry) -> RowStatus {
         if addingIds.contains(entry.id) { return .adding }
         if tryLaterIds.contains(entry.id) { return .tryLater }
-        let owned = library.packs.contains { $0.name == entry.packTitle }
-        if owned, let haveRev = botHave[entry.id] {
-            if haveRev < entry.rev { return .update }
-            return .added
-        }
-        if !entry.isSplitPart, owned { return .added }
+        if library.packs.contains(where: { $0.name == entry.packTitle }) { return .added }
         return .add
     }
 
     private func preloadInitialRows() async {
         guard let file = currentMessage.file else { return }
-        let initial = Array(currentCatalog.entries.prefix(8))
+        let initial = Array(currentCatalog.entries.prefix(Self.preloadRows))
         guard !initial.isEmpty else { return }
         for entry in initial { loadingEntries.insert(entry.id) }
         let loaded = await StickerCatalogStore.loadPreviews(for: initial, file: file)
+        // Another shelf took over meanwhile: its own loads own `loadingEntries` now.
+        guard currentMessage.file == file else { return }
         for entry in initial { loadingEntries.remove(entry.id) }
         guard !Task.isCancelled else { return }
         for (id, items) in loaded { previewsByEntry[id] = items }
@@ -465,19 +473,11 @@ struct StickerCatalogSheet: View {
         guard previewsByEntry[entry.id] == nil, let file = currentMessage.file, loadingEntries.insert(entry.id).inserted else {
             return
         }
-        defer { loadingEntries.remove(entry.id) }
         let items = await StickerCatalogStore.loadPreviews(for: entry, file: file)
+        guard currentMessage.file == file else { return }
+        loadingEntries.remove(entry.id)
         guard !Task.isCancelled else { return }
         previewsByEntry[entry.id] = items
-    }
-
-    private func checkForNewerCatalog() async {
-        guard !checkedForUpdate, !replaced else { return }
-        checkedForUpdate = true
-        let payload = StickerCatalogStore.checkUpdateJSON()
-        _ = try? await session.client.request(
-            "send_webxdc_status_update", [actions.accountId, currentMessage.id, payload, nil as String?],
-            as: CoreNull.self)
     }
 
     private func pullUpdates() async {
@@ -491,21 +491,15 @@ struct StickerCatalogSheet: View {
         for update in updates {
             if update.serial > lastSerial { lastSerial = update.serial }
             guard let payload = update.payload else { continue }
-            if let have = payload.have {
-                for (id, rev) in have { botHave[id] = rev }
-            }
-            if let rank = payload.rank, !rank.isEmpty {
-                popularRank = rank
-            }
             if let queued = payload.queued {
-                for id in queued where addingIds.contains(id) {
+                for id in queued where fetchingIds.contains(id) {
                     timeoutTasks[id]?.cancel()
                     timeoutTasks[id] = nil
                 }
             }
             if let later = payload.later {
-                for id in later where addingIds.contains(id) {
-                    addingIds.remove(id)
+                for id in later where fetchingIds.contains(id) {
+                    requestEnded(id)
                     tryLaterIds.insert(id)
                     notice =
                         payload.reason == "paused"
@@ -514,19 +508,114 @@ struct StickerCatalogSheet: View {
                     scheduleTryLaterClear(for: id)
                 }
             }
-            if let sent = payload.sent {
-                for id in sent {
-                    if let entry = currentCatalog.entries.first(where: { $0.id == id }) {
-                        botHave[id] = max(botHave[id] ?? 0, entry.rev)
-                    }
-                }
-            }
             if let failed = payload.failed {
-                for id in failed { clearAdding(id) }
+                for id in failed where fetchingIds.contains(id) { requestEnded(id) }
             }
-            if payload.replaced == true { replaced = true }
+            if let text = payload.notice?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+                shelfRequests.noticeArrived()
+            {
+                // The bot found no shelf for the pending command: the current one stays, with the bot's reason.
+                shelfTimeout?.cancel()
+                notice = text
+            }
         }
     }
+
+    // MARK: Shelf commands
+
+    private func send(_ command: StickerShelfCommand) {
+        guard !shelfRequests.isPending, let payload = StickerCatalogStore.updateJSON(for: command),
+            let generation = shelfRequests.send()
+        else { return }
+        searchFocused = false
+        notice = nil
+        withAnimation(DiguesMotion.standardSpring) { scrollPosition.scrollTo(edge: .top) }
+        shelfTimeout?.cancel()
+        shelfTimeout = Task {
+            do { try await Task.sleep(for: .seconds(Self.shelfTimeoutSeconds)) } catch { return }
+            guard shelfRequests.giveUp(generation) else { return }
+            notice = String(localized: "No answer. Close this and send /top in the chat.")
+        }
+        let messageId = currentMessage.id
+        Task {
+            do {
+                _ = try await session.client.request(
+                    "send_webxdc_status_update", [actions.accountId, messageId, payload, nil as String?],
+                    as: CoreNull.self)
+            } catch {
+                // The command never reached the bot: back to the shelf on screen, with the reason.
+                guard shelfRequests.giveUp(generation) else { return }
+                shelfTimeout?.cancel()
+                notice = error.localizedDescription
+                DiguesHaptics.error()
+            }
+        }
+    }
+
+    /// Shows a newer shelf with its first rows' previews already loaded, so placeholders turn straight into stickers.
+    private func swap(to message: ChatMessage, catalog: StickerCatalog, previews: [String: [StickerPackInstall.Preview]]) {
+        guard message.id > currentMessage.id else { return }
+        let previousPrefix = cachePrefix
+        currentMessage = message
+        currentCatalog = catalog
+        query = catalog.searchText
+        notice = nil
+        lastSerial = 0
+        previewsByEntry = previews
+        loadingEntries.removeAll()
+        LottieSticker.dropFrames(keysStartingWith: previousPrefix)
+        scrollPosition.scrollTo(edge: .top)
+        Task { await pullUpdates() }
+    }
+
+    private func inspectIncomingMessage(messageId: Int) async {
+        guard let incoming = try? await session.client.getMessage(accountId: actions.accountId, messageId: messageId),
+            !incoming.isOutgoing, (incoming.downloadState ?? "Done") == "Done"
+        else { return }
+        guard !Task.isCancelled else { return }
+
+        // Chat text from the bot never answers the sheet: a request with no shelf gets a `{notice}` instead.
+        guard let file = incoming.file else { return }
+
+        if messageId > currentMessage.id, StickerCatalogStore.isCandidate(fileName: incoming.fileName),
+            let newer = await StickerCatalogStore.catalog(file: file)
+        {
+            let previews = await StickerCatalogStore.loadPreviews(
+                for: Array(newer.entries.prefix(Self.preloadRows)), file: file)
+            guard !Task.isCancelled, incoming.id > currentMessage.id, shelfRequests.shelfArrived(messageId: incoming.id)
+            else { return }
+            shelfTimeout?.cancel()
+            swap(to: incoming, catalog: newer, previews: previews)
+            return
+        }
+
+        // A pack whose loading sheet was closed still clears its `{get}` when it arrives.
+        let waiting =
+            Array(requestedEntries.values) + (fetchedPack.map { [$0.entry] } ?? [])
+            + currentCatalog.entries.filter { fetchingIds.contains($0.id) }
+        guard !waiting.isEmpty, StickerPackInstall.isPack(incoming.fileName),
+            let pack = try? await StickerPackInstall.pack(file: file)
+        else { return }
+        guard !Task.isCancelled, let entry = waiting.first(where: { $0.matches(pack) }) else { return }
+        fetchingIds.remove(entry.id)
+        // A split pack shows the part that arrives first; the sheet reads one pack message.
+        if fetchedPack?.id == entry.id, fetchedPack?.message == nil {
+            await StickerPackInstall.shared.load(
+                accountId: actions.accountId, chatId: incoming.chatId, messageId: incoming.id, file: incoming.file,
+                library: library)
+            guard !Task.isCancelled else { return }
+            if fetchedPack?.id == entry.id, fetchedPack?.message == nil,
+                StickerPackInstall.shared.state(accountId: actions.accountId, messageId: incoming.id)?.pack != nil
+            {
+                fetchedPack?.message = incoming
+            }
+        }
+        // Every part of a split pack arrives as its own message; each one is added, but only after an Add.
+        guard requestedEntries[entry.id] != nil else { return }
+        await installPackMessage(incoming, matching: entry)
+    }
+
+    // MARK: Packs
 
     private func tapAction(_ entry: StickerCatalog.Entry) {
         let current = status(for: entry)
@@ -534,28 +623,38 @@ struct StickerCatalogSheet: View {
             openRow(entry)
             return
         }
-        guard !replaced, current == .add || current == .update else { return }
+        guard current == .add else { return }
         notice = nil
         tryLaterIds.remove(entry.id)
         addingIds.insert(entry.id)
+        requestedEntries[entry.id] = entry
         Task { await requestOrInstall(entry) }
     }
 
     private func requestOrInstall(_ entry: StickerCatalog.Entry) async {
-        // Install straight from chat history if this chat already holds the pack at the current revision.
-        let ref = StickerPackRef(pack: entry.id, part: entry.id, number: nil, botInvite: nil)
+        // Install straight from chat history if this chat already holds the whole pack at the current revision.
         if let local = await StickerPackInstall.findPackMessage(
-            accountId: actions.accountId, chatId: currentMessage.chatId, ref: ref, packTitle: entry.packTitle,
+            accountId: actions.accountId, chatId: currentMessage.chatId, ref: entry.ref, packTitle: entry.packTitle,
             client: session.client),
             let file = local.file,
             let pack = try? await StickerPackInstall.pack(file: file),
-            pack.revision >= max(1, entry.rev)
+            pack.revision >= max(1, entry.rev), pack.stickers.count >= entry.count
         {
             await installPackMessage(local, matching: entry)
             return
         }
-        guard !Task.isCancelled, let payload = StickerCatalogStore.getUpdateJSON(packId: entry.id) else {
+        guard !Task.isCancelled else {
             clearAdding(entry.id)
+            return
+        }
+        await requestPack(entry)
+    }
+
+    /// Sends `{get}` unless one is already on its way; its arrival is matched in `inspectIncomingMessage`.
+    private func requestPack(_ entry: StickerCatalog.Entry) async {
+        guard fetchingIds.insert(entry.id).inserted else { return }
+        guard let payload = StickerCatalogStore.getUpdateJSON(packId: entry.id) else {
+            requestEnded(entry.id)
             return
         }
         do {
@@ -564,47 +663,10 @@ struct StickerCatalogSheet: View {
                 as: CoreNull.self)
             scheduleTimeout(for: entry.id)
         } catch {
-            // The bot request could not be queued; return the button to its idle state.
-            clearAdding(entry.id)
+            // The bot request could not be queued; the button goes back to idle and a waiting sheet closes.
+            requestEnded(entry.id)
             DiguesHaptics.error()
         }
-    }
-
-    private func inspectIncomingMessage(messageId: Int) async {
-        guard let incoming = try? await session.client.getMessage(accountId: actions.accountId, messageId: messageId),
-            (incoming.downloadState ?? "Done") == "Done",
-            let file = incoming.file
-        else { return }
-        guard !Task.isCancelled else { return }
-
-        if messageId > currentMessage.id, StickerCatalogStore.isCandidate(fileName: incoming.fileName),
-            let newer = await StickerCatalogStore.catalog(file: file)
-        {
-            guard !Task.isCancelled, incoming.id > currentMessage.id else { return }
-            let previousPrefix = cachePrefix
-            currentMessage = incoming
-            currentCatalog = newer
-            replaced = false
-            notice = nil
-            lastSerial = 0
-            previewsByEntry.removeAll()
-            loadingEntries.removeAll()
-            LottieSticker.dropFrames(keysStartingWith: previousPrefix)
-            await preloadInitialRows()
-            await pullUpdates()
-            return
-        }
-
-        guard !addingIds.isEmpty, StickerPackInstall.isPack(incoming.fileName),
-            let pack = try? await StickerPackInstall.pack(file: file)
-        else { return }
-        guard !Task.isCancelled else { return }
-        guard
-            let entry = currentCatalog.entries.first(where: {
-                addingIds.contains($0.id) && (pack.id == $0.id || (!$0.isSplitPart && pack.name == $0.packTitle))
-            })
-        else { return }
-        await installPackMessage(incoming, matching: entry)
     }
 
     private func installPackMessage(_ packMessage: ChatMessage, matching entry: StickerCatalog.Entry) async {
@@ -620,21 +682,17 @@ struct StickerCatalogSheet: View {
             guard !Task.isCancelled else { return }
             clearAdding(entry.id)
             switch outcome {
-            case .added, .updated:
-                botHave[entry.id] = max(botHave[entry.id] ?? 0, entry.rev)
-                DiguesHaptics.success()
-            case .failed:
-                DiguesHaptics.error()
+            case .added, .updated: DiguesHaptics.success()
+            case .failed: DiguesHaptics.error()
             }
         } else {
             clearAdding(entry.id)
-            botHave[entry.id] = max(botHave[entry.id] ?? 0, entry.rev)
             DiguesHaptics.success()
         }
     }
 
     private func openRow(_ entry: StickerCatalog.Entry) {
-        guard openingRowId == nil else { return }
+        guard openingRowId == nil, fetchedPack == nil else { return }
         if let owned = library.packs.first(where: { $0.name == entry.packTitle }) {
             ownedSheet = owned
             return
@@ -642,9 +700,8 @@ struct StickerCatalogSheet: View {
         openingRowId = entry.id
         Task {
             defer { if openingRowId == entry.id { openingRowId = nil } }
-            let ref = StickerPackRef(pack: entry.id, part: entry.id, number: nil, botInvite: nil)
             if let found = await StickerPackInstall.findPackMessage(
-                accountId: actions.accountId, chatId: currentMessage.chatId, ref: ref, packTitle: entry.packTitle,
+                accountId: actions.accountId, chatId: currentMessage.chatId, ref: entry.ref, packTitle: entry.packTitle,
                 client: session.client)
             {
                 await StickerPackInstall.shared.load(
@@ -657,10 +714,21 @@ struct StickerCatalogSheet: View {
                 }
             }
             guard !Task.isCancelled else { return }
-            await ensurePreviews(for: entry)
-            guard !Task.isCancelled else { return }
-            previewSheet = entry
+            if tryLaterIds.contains(entry.id) {
+                notice = String(localized: "Too many requests right now. Try again later.")
+                return
+            }
+            // Shown right away with reserved cells; the pack message replaces it in place when the bot sends it.
+            fetchedPack = FetchedPack(entry: entry)
+            await requestPack(entry)
         }
+    }
+
+    /// The `{get}` ended without a pack: idle button, and a sheet still waiting for it closes.
+    private func requestEnded(_ id: String) {
+        fetchingIds.remove(id)
+        clearAdding(id)
+        if fetchedPack?.id == id, fetchedPack?.message == nil { fetchedPack = nil }
     }
 
     private func clearAdding(_ id: String) {
@@ -673,10 +741,9 @@ struct StickerCatalogSheet: View {
         timeoutTasks[id]?.cancel()
         timeoutTasks[id] = Task {
             do { try await Task.sleep(for: .seconds(60)) } catch { return }
-            guard addingIds.contains(id) else { return }
-            addingIds.remove(id)
-            timeoutTasks[id] = nil
-            notice = String(localized: "No answer. Close this and send /stickers in the chat.")
+            guard fetchingIds.contains(id) else { return }
+            requestEnded(id)
+            notice = String(localized: "No answer. Close this and send /top in the chat.")
         }
     }
 
@@ -690,15 +757,15 @@ struct StickerCatalogSheet: View {
     }
 }
 
-/// Preview sheet for a catalog pack not yet received in this chat: shows its 5 preview stickers and the Add button.
-private struct CatalogEntryPreviewSheet: View {
+private struct FetchedPack: Identifiable {
     let entry: StickerCatalog.Entry
-    let previews: [StickerPackInstall.Preview]
-    let cachePrefix: String
-    let status: StickerCatalogSheet.RowStatus
-    let replaced: Bool
-    let onAction: () -> Void
-    @Environment(\.dismiss) private var dismiss
+    var message: ChatMessage?
+    var id: String { entry.id }
+}
+
+/// `StickerPackSheet` while the bot sends the pack: same header, grid and button, with a cell reserved per sticker.
+private struct StickerPackLoadingSheet: View {
+    let entry: StickerCatalog.Entry
 
     var body: some View {
         VStack(spacing: 0) {
@@ -715,55 +782,25 @@ private struct CatalogEntryPreviewSheet: View {
 
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
-                    ForEach(previews) { item in
-                        Color.clear.aspectRatio(1, contentMode: .fit)
-                            .overlay {
-                                switch item.content {
-                                case .lottie(let packed):
-                                    LottieStickerView(path: "\(cachePrefix)\(item.id)", motion: .grid, packed: packed)
-                                        .padding(4)
-                                case .image(let image):
-                                    Image(uiImage: image).resizable().scaledToFit().padding(4)
-                                }
-                            }
+                    ForEach(0..<max(entry.count, 1), id: \.self) { _ in
+                        Color.clear.aspectRatio(1, contentMode: .fit).overlay { StickerSkeletonView().padding(4) }
                     }
                 }
                 .padding(.horizontal, 8)
-                .padding(.top, 8)
-
-                if entry.count > previews.count {
-                    Text("\(previews.count) of \(entry.count) stickers. Add the pack to see them all.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 20)
-                        .padding(.top, 12)
-                }
             }
             .scrollIndicators(.hidden)
+            .accessibilityHidden(true)
         }
         .safeAreaInset(edge: .bottom) {
             Button {
-                onAction()
-                dismiss()
             } label: {
-                Text(buttonLabel)
+                Text("Loading Pack…")
             }
             .buttonStyle(.primary)
-            .disabled(replaced || status == .adding || status == .tryLater)
+            .disabled(true)
             .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-    }
-
-    private var buttonLabel: LocalizedStringKey {
-        switch status {
-        case .add: "Add \(entry.count) Stickers"
-        case .update: "Update \(entry.count) Stickers"
-        case .adding: "Adding…"
-        case .added: "Added"
-        case .tryLater: "Try Later"
-        }
     }
 }

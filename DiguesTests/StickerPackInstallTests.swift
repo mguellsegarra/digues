@@ -504,7 +504,7 @@ struct StickerPackInstallTests {
     }
 
     /// A zip with no CRCs, which the reader doesn't check.
-    private static func zip(_ files: [File], method: Int? = nil) -> Data {
+    nonisolated static func zip(_ files: [File], method: Int? = nil) -> Data {
         var body = Data()
         var directory = Data()
         func le(_ value: Int, _ bytes: Int, into data: inout Data) {
@@ -538,7 +538,7 @@ struct StickerPackInstallTests {
         return body + directory + end
     }
 
-    private static func deflate(_ data: Data) -> Data {
+    private nonisolated static func deflate(_ data: Data) -> Data {
         var output = [UInt8](repeating: 0, count: data.count + 1024)
         let written = data.withUnsafeBytes { source in
             compression_encode_buffer(

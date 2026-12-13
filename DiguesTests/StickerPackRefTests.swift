@@ -11,7 +11,7 @@ struct StickerPackRefTests {
         let json = try JSONSerialization.data(withJSONObject: [
             "v": "5.7.4",
             "meta": [
-                "digues": [
+                "stickerPack": [
                     "v": 1,
                     "pack": "animated-emoji",
                     "part": "animated-emoji-2-4",
@@ -28,6 +28,13 @@ struct StickerPackRefTests {
         #expect(ref.botInvite?.fingerprint == fpr)
         #expect(ref.botInvite?.address == "stickers@nine.testrun.org")
         #expect(ref.botInvite?.qr == invite)
+    }
+
+    @Test func ignoresTheRetiredMetaKey() throws {
+        let json = try JSONSerialization.data(withJSONObject: [
+            "meta": ["digues": ["v": 1, "pack": "duck", "part": "duck"]]
+        ])
+        #expect(StickerPackRef.parse(json: json) == nil)
     }
 
     @Test func normalizesDiguesHostAndOpenPGP4FPRInvites() throws {
@@ -75,7 +82,7 @@ struct StickerPackRefTests {
     ])
     func rejectsUnsafeSlugs(_ pack: String, _ part: String) throws {
         let json = try JSONSerialization.data(withJSONObject: [
-            "meta": ["digues": ["v": 1, "pack": pack, "part": part]]
+            "meta": ["stickerPack": ["v": 1, "pack": pack, "part": part]]
         ])
         #expect(StickerPackRef.parse(json: json) == nil)
     }

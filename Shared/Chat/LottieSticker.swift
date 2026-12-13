@@ -107,7 +107,7 @@ enum LottieSticker {
         return animation
     }
 
-    /// Reads `meta.digues` from a `.tgs` file without building the Lottie animation; nil when absent or invalid.
+    /// Reads `meta.stickerPack` from a `.tgs` file without building the Lottie animation; nil when absent or invalid.
     @concurrent nonisolated static func packRef(in path: String) async -> StickerPackRef? {
         guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe),
             data.count <= maxFileBytes,

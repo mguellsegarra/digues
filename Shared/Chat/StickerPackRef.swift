@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pack and bot reference embedded in a `.tgs` Lottie JSON under `meta.digues`.
+/// Pack and bot reference embedded in a `.tgs` Lottie JSON under `meta.stickerPack`.
 struct StickerPackRef: Equatable, Sendable {
     let pack: String
     let part: String
@@ -22,23 +22,23 @@ struct StickerPackRef: Equatable, Sendable {
         return "/pack \(part)"
     }
 
-    /// Parses `meta.digues` from unpacked Lottie JSON bytes; nil when absent or invalid.
+    /// Parses `meta.stickerPack` from unpacked Lottie JSON bytes; nil when absent or invalid.
     nonisolated static func parse(json: Data) -> StickerPackRef? {
         guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
             let meta = root["meta"] as? [String: Any],
-            let digues = meta["digues"] as? [String: Any],
-            (digues["v"] as? Int) == 1,
-            let pack = digues["pack"] as? String, isValidSlug(pack),
-            let part = digues["part"] as? String, isValidSlug(part)
+            let entry = meta["stickerPack"] as? [String: Any],
+            (entry["v"] as? Int) == 1,
+            let pack = entry["pack"] as? String, isValidSlug(pack),
+            let part = entry["part"] as? String, isValidSlug(part)
         else { return nil }
         let number: String?
-        if let raw = digues["n"] as? String {
+        if let raw = entry["n"] as? String {
             guard isValidNumber(raw) else { return nil }
             number = raw
         } else {
             number = nil
         }
-        let botInvite = (digues["bot"] as? String).flatMap(parseBotInvite)
+        let botInvite = (entry["bot"] as? String).flatMap(parseBotInvite)
         return StickerPackRef(pack: pack, part: part, number: number, botInvite: botInvite)
     }
 
