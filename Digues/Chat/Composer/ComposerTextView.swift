@@ -28,6 +28,12 @@ struct ComposerTextView: UIViewRepresentable {
     /// Members whose `@name` is drawn in the accent colour while typed.
     var mentions = MentionRoster()
     var inputPaused = false
+    /// How much taller than the keyboard the panel is: the composer's lift up to the status bar.
+    var panelLift: CGFloat = 0
+    /// The panel slides to a new lift; off under Reduce Motion. The composer's host slides with it (`ComposerLift`).
+    var panelSlides = true
+    /// The panel has its final height and the keyboard knows it; called after the update.
+    var onPanelRest: (CGFloat) -> Void = { _ in }
     var stickerPanel: StickerPanel
     /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
     var onPasteMedia: (([NSItemProvider]) -> Void)?
@@ -75,6 +81,8 @@ struct ComposerTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
+        // Under the status bar with the panel expanded, the bar's edge blur would fog the field's own text.
+        view.topEdgeEffect.isHidden = true
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
         view.accessibilityLabel = String(localized: "Message")
@@ -110,8 +118,15 @@ struct ComposerTextView: UIViewRepresentable {
         panelContent.onInsert = { [weak view] in view?.insertText($0) }
         panelContent.onDelete = { [weak view] in view?.deleteBackward() }
         context.coordinator.panel.rootView = panelContent
+        panelContent.part = .bar
+        context.coordinator.bar.rootView = panelContent
         let panel = keyboard == .panel ? context.coordinator.panelView(width: view.window?.bounds.width ?? 0) : nil
         panel?.isUserInteractionEnabled = !inputPaused
+        if let panel, focused {
+            context.coordinator.resize(panel, lift: panelLift, field: view, animated: panelSlides)
+        } else {
+            context.coordinator.reset()
+        }
         if view.inputView !== panel {
             view.inputView = panel
             if view.isFirstResponder { view.reloadInputViews() }
@@ -133,6 +148,8 @@ struct ComposerTextView: UIViewRepresentable {
         }
     }
 
+    static func dismantleUIView(_ view: InputView, coordinator: Coordinator) { coordinator.reset() }
+
     func sizeThatFits(_ proposal: ProposedViewSize, uiView view: InputView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
@@ -145,22 +162,37 @@ struct ComposerTextView: UIViewRepresentable {
     @MainActor final class Coordinator: NSObject, UITextViewDelegate {
         var parent: ComposerTextView
         let panel: UIHostingController<StickerPanel>
+        let bar: UIHostingController<StickerPanel>
         /// The system keyboard's last height, so the sticker panel takes exactly its room; until one has shown, a
         /// typical portrait height.
         private var keyboardHeight: CGFloat = 336
+        private var hostHeight: NSLayoutConstraint?
+        /// The height the panel is on its way to; it is taller than that until a shrink ends.
+        private var targetHeight: CGFloat?
+        /// Tells a finished shrink from one a later resize replaced.
+        private var generation = 0
+        /// The system layer the panel slides; it can leave the window before the slide ends.
+        private weak var sliding: CALayer?
         var appliedInsert: UUID?
         private var observer: NSObjectProtocol?
 
         init(_ parent: ComposerTextView) {
             self.parent = parent
             panel = UIHostingController(rootView: parent.stickerPanel)
+            bar = UIHostingController(rootView: parent.stickerPanel)
             super.init()
             observer = NotificationCenter.default.addObserver(
                 forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
             ) { [weak self] note in
                 guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, end.height > 100
                 else { return }
-                MainActor.assumeIsolated { self?.keyboardHeight = end.height }
+                let screen = note.object as? UIScreen
+                MainActor.assumeIsolated {
+                    let screenHeight = screen?.bounds.height ?? .infinity
+                    // Only a system keyboard on screen: frames while the panel shows or leaves are the panel's own.
+                    guard let self, end.minY < screenHeight, self.panel.view.window == nil else { return }
+                    self.keyboardHeight = end.height
+                }
             }
         }
 
@@ -171,16 +203,110 @@ struct ComposerTextView: UIViewRepresentable {
         /// The panel in a keyboard-styled input view of the keyboard's height. Built at the window's width: the paged
         /// panel lays out its saved page in the first pass, and a zero width there would land on the first page.
         func panelView(width: CGFloat) -> UIInputView {
-            if let host = panel.view.superview as? UIInputView {
-                if host.frame.height != keyboardHeight { host.frame.size.height = keyboardHeight }
-                return host
-            }
+            if let host = panel.view.superview as? UIInputView { return host }
             let host = UIInputView(frame: CGRect(x: 0, y: 0, width: width, height: keyboardHeight), inputViewStyle: .keyboard)
             panel.view.backgroundColor = .clear
-            panel.view.frame = host.bounds
-            panel.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            panel.view.translatesAutoresizingMaskIntoConstraints = false
             host.addSubview(panel.view)
+            NSLayoutConstraint.activate([
+                panel.view.topAnchor.constraint(equalTo: host.topAnchor),
+                panel.view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+                panel.view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                panel.view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            ])
+            bar.view.backgroundColor = .clear
+            bar.sizingOptions = .intrinsicContentSize
+            bar.view.translatesAutoresizingMaskIntoConstraints = false
+            host.addSubview(bar.view)
+            NSLayoutConstraint.activate([
+                bar.view.bottomAnchor.constraint(equalTo: host.bottomAnchor),
+                bar.view.leadingAnchor.constraint(equalTo: host.leadingAnchor),
+                bar.view.trailingAnchor.constraint(equalTo: host.trailingAnchor),
+            ])
+            // A shown input view follows its constraints, not its frame, when it changes height.
+            host.allowsSelfSizing = true
+            host.translatesAutoresizingMaskIntoConstraints = false
+            hostHeight = host.heightAnchor.constraint(equalToConstant: keyboardHeight)
+            hostHeight?.isActive = true
             return host
+        }
+
+        /// The keyboard's height plus `lift`. The input view changes height only at the taller end, before a growth and
+        /// after a shrink; in between it slides on `DiguesMotion.panelExpansion` on the render server, like the
+        /// composer's offset on the same curve, and the tab bar slides the other way so it stays put.
+        func resize(_ host: UIInputView, lift: CGFloat, field: UITextView, animated: Bool) {
+            let height = keyboardHeight + lift
+            guard let hostHeight, (targetHeight ?? hostHeight.constant) != height else { return }
+            targetHeight = height
+            generation += 1
+            let slider = Self.slider(of: host)
+            sliding = slider
+            let from = (slider.presentation() ?? slider).value(forKeyPath: "transform.translation.y") as? CGFloat ?? 0
+            let grown = max(hostHeight.constant, height) - hostHeight.constant
+            if grown > 0 { setHeight(hostHeight.constant + grown, field: field, tellsKeyboard: false) }
+            let slide = hostHeight.constant - height
+            guard animated, host.window != nil else {
+                settle(host, field: field)
+                return
+            }
+            let generation = generation
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak self, weak host, weak field] in
+                guard let self, let host, let field, generation == self.generation else { return }
+                settle(host, field: field)
+            }
+            for (layer, sign) in [(slider, 1.0), (bar.view.layer, -1.0)] {
+                let move = CABasicAnimation(keyPath: "transform.translation.y")
+                move.fromValue = (from + grown) * sign
+                move.toValue = slide * sign
+                DiguesMotion.panelExpansionTiming(move)
+                move.fillMode = .forwards
+                move.isRemovedOnCompletion = false
+                layer.add(move, forKey: "panelExpansion")
+            }
+            CATransaction.commit()
+        }
+
+        /// At rest: the input view takes the target height and drops its slide.
+        private func settle(_ host: UIInputView, field: UITextView) {
+            guard let targetHeight else { return }
+            stopSliding()
+            setHeight(targetHeight, field: field, tellsKeyboard: true)
+            if targetHeight == keyboardHeight { self.targetHeight = nil }
+            let lift = targetHeight - keyboardHeight, rest = parent.onPanelRest
+            DispatchQueue.main.async { rest(lift) }
+        }
+
+        /// Back to the keyboard's height at once, when the panel goes away mid-slide or expanded.
+        func reset() {
+            guard targetHeight != nil || hostHeight.map({ $0.constant != keyboardHeight }) == true else { return }
+            generation += 1
+            stopSliding()
+            hostHeight?.constant = keyboardHeight
+            targetHeight = nil
+        }
+
+        /// The slide is on the system's keyboard host, which later keyboards reuse.
+        private func stopSliding() {
+            sliding?.removeAnimation(forKey: "panelExpansion")
+            bar.view.layer.removeAnimation(forKey: "panelExpansion")
+        }
+
+        /// The system's host of the input view: it also holds the keyboard backdrop, which has to slide with the panel.
+        private static func slider(of host: UIInputView) -> CALayer { (host.superview ?? host).layer }
+
+        private func setHeight(_ height: CGFloat, field: UITextView, tellsKeyboard: Bool) {
+            hostHeight?.constant = height
+            // The keyboard learns its new frame at rest; the chat holds its room meanwhile.
+            if tellsKeyboard, field.isFirstResponder { field.reloadInputViews() }
+            panel.view.window?.layoutIfNeeded()
+            // shortcut: the paged TabView keeps its pages' old height when it shrinks and centres them (cut at the
+            // top); a fresh layout at the new height fixes it. Drop this once SwiftUI resizes its pages itself.
+            for pages in Self.collectionViews(in: panel.view) { pages.collectionViewLayout.invalidateLayout() }
+        }
+
+        private static func collectionViews(in view: UIView) -> [UICollectionView] {
+            (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(collectionViews)
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {

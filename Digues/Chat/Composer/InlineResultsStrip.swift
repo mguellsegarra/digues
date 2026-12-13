@@ -212,6 +212,7 @@ struct InlineSuggestionPanel: View {
                 if !items.isEmpty {
                     InlineSuggestionList(items: items, onPick: onPick)
                         .frame(height: height)
+                        .composerTouchArea()
                         .offset(y: -height)
                         .transition(rise)
                 }

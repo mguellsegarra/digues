@@ -184,6 +184,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
         collectionView.keyboardDismissMode = .interactive
+        // A short chat must still take a drag down, or it can't close the keyboard or the sticker panel.
+        collectionView.alwaysBounceVertical = true
         collectionView.contentInsetAdjustmentBehavior = .never
         // setInsets already counts the bars; the system would add the safe area on top and float the indicator.
         collectionView.automaticallyAdjustsScrollIndicatorInsets = false

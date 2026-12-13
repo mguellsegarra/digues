@@ -23,6 +23,8 @@ private struct ChatScreenContent: View {
     let seed: ChatListItem?
     private let store: ChatStore
     @State private var composerMode: ComposerMode?
+    /// How far the expanded sticker panel lifts the composer; the chat fades under it but doesn't move.
+    @State private var panelLift: CGFloat = 0
     /// On screen in the navigation stack; it marks messages seen only while the app is also active.
     @State private var appeared = false
     /// The composer's text when attachments opened; it is their caption and leaves the composer once sent.
@@ -113,6 +115,9 @@ private struct ChatScreenContent: View {
                 mentions: mentions, saveLinks: store.saveLinks
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
+            // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
+            // transparent history drops out as the bar's scroll view, and the bar puts its opaque background in.
+            .fadedForPanel(panelLift > 0, to: 0.02, animation: panelFade)
             .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
             .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: listPhase.inFront)
             .accessibilityHidden(listPhase.inFront)
@@ -147,9 +152,8 @@ private struct ChatScreenContent: View {
                 }
             }
         }
-        .background { NavigationBarPassthrough(isActive: search != nil) }
-        .background { ChatWallpaperView().ignoresSafeArea() }
-        .safeAreaInset(edge: .top, spacing: 0) { if search == nil { topBars } }
+        .background { NavigationBarPassthrough(isActive: search != nil || panelLift > 0) }
+        .safeAreaInset(edge: .top, spacing: 0) { if search == nil { topBars.fadedForPanel(panelLift > 0, animation: panelFade) } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
                 bottomBar.animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
@@ -169,16 +173,18 @@ private struct ChatScreenContent: View {
         }
         .safeAreaPadding(.bottom, keyboardHold.held ?? 0)
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
+        // Outside the held room: a panel taller than the keyboard would otherwise cut the wallpaper's top off.
+        .background { ChatWallpaperView().ignoresSafeArea() }
         .navigationTitle(search == nil ? store.chat?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(search != nil)
+        .navigationBarBackButtonHidden(search != nil || panelLift > 0)
         .toolbar {
             if search == nil {
                 // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-                ToolbarItem(placement: .principal) { header }
+                ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, animation: panelFade) }
                     .sharedBackgroundVisibility(.hidden)
                 // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-                ToolbarItem(placement: .topBarTrailing) { headerAvatar }
+                ToolbarItem(placement: .topBarTrailing) { headerAvatar.fadedForPanel(panelLift > 0, animation: panelFade) }
                     .sharedBackgroundVisibility(.hidden)
             }
         }
@@ -329,6 +335,11 @@ private struct ChatScreenContent: View {
     private var presentsList: Bool {
         guard let search, search.showsList, !search.filter.isEmpty else { return false }
         return search.listReady || listPhase.inFront
+    }
+
+    /// The chat's bars and history fade on the sticker panel's curve while it slides.
+    private var panelFade: Animation? {
+        reduceMotion || !PowerSaving.shared.allows(.interfaceEffects) ? nil : DiguesMotion.panelExpansion
     }
 
     private var searchSideInset: CGFloat { horizontalSizeClass == .compact && !keyboardHold.isPresented ? 26 : 8 }
@@ -1085,71 +1096,76 @@ private struct ChatScreenContent: View {
                 name: store.chat?.name ?? "", aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
                 accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
         case .composer:
-            ComposerBar(
-                mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
-                keyboardPresented: keyboardHold.isPresented,
-                onSendText: { text, mode, hidesLinkPreview, linkPreview in
-                    let sent = await store.send(
-                        text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
-                    if sent, case .edit = mode {
-                    } else if sent {
-                        let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
-                        MentionUsage.noteMentions(
-                            in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
+            // Its own layer, so the expanded sticker panel and the composer slide together.
+            ComposerLift(lift: panelLift) {
+                ComposerBar(
+                    mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
+                    keyboardPresented: keyboardHold.isPresented,
+                    onSendText: { text, mode, hidesLinkPreview, linkPreview in
+                        let sent = await store.send(
+                            text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
+                        if sent, case .edit = mode {
+                        } else if sent {
+                            let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
+                            MentionUsage.noteMentions(
+                                in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
+                                store.linkPreviewDefaults)
+                        }
+                        return sent
+                    },
+                    onAttach: {
+                        attachmentCaption = $0; openAttachments()
+                    },
+                    onSendVoice: { url in
+                        let quoting = replyTarget
+                        return await store.send(
+                            [
+                                OutgoingAttachment(
+                                    url: url, viewtype: "Voice",
+                                    filename: url.lastPathComponent)
+                            ],
+                            caption: nil, quoting: quoting
+                        ).isEmpty
+                    },
+                    onSendSticker: { file, name in
+                        await store.send(
+                            [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
+                            caption: nil, quoting: replyTarget
+                        ).isEmpty
+                    },
+                    onSendInline: { result, kind in
+                        let quoting = replyTarget
+                        let file: URL
+                        do { file = try await InlineSearch.download(result) } catch { return false }
+                        defer { try? FileManager.default.removeItem(at: file) }
+                        let sent = await store.send(
+                            [
+                                OutgoingAttachment(
+                                    url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
+                            ],
+                            caption: nil, quoting: quoting
+                        ).isEmpty
+                        if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
+                        return sent
+                    },
+                    onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
+                    captionSent: $captionSent, panelLift: $panelLift,
+                    holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0) },
+                    loadChatStickers: { await store.stickersInChats() },
+                    newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                    mentions: mentions,
+                    rankSuggestions: { items in
+                        MentionUsage.rank(
+                            items, accountId: store.accountId,
+                            history: MentionUsage.history(in: store.messages, roster: mentions),
                             store.linkPreviewDefaults)
-                    }
-                    return sent
-                },
-                onAttach: {
-                    attachmentCaption = $0; openAttachments()
-                },
-                onSendVoice: { url in
-                    let quoting = replyTarget
-                    return await store.send(
-                        [
-                            OutgoingAttachment(
-                                url: url, viewtype: "Voice",
-                                filename: url.lastPathComponent)
-                        ],
-                        caption: nil, quoting: quoting
-                    ).isEmpty
-                },
-                onSendSticker: { file, name in
-                    await store.send(
-                        [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
-                        caption: nil, quoting: replyTarget
-                    ).isEmpty
-                },
-                onSendInline: { result, kind in
-                    let quoting = replyTarget
-                    let file: URL
-                    do { file = try await InlineSearch.download(result) } catch { return false }
-                    defer { try? FileManager.default.removeItem(at: file) }
-                    let sent = await store.send(
-                        [
-                            OutgoingAttachment(
-                                url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
-                        ],
-                        caption: nil, quoting: quoting
-                    ).isEmpty
-                    if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
-                    return sent
-                },
-                onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                captionSent: $captionSent,
-                loadChatStickers: { await store.stickersInChats() },
-                newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                mentions: mentions,
-                rankSuggestions: { items in
-                    MentionUsage.rank(
-                        items, accountId: store.accountId,
-                        history: MentionUsage.history(in: store.messages, roster: mentions),
-                        store.linkPreviewDefaults)
-                },
-                onLeave: { [store] text, mode in
-                    let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
-                    Task { await store.saveDraft(text, replyingTo: reply) }
-                })
+                    },
+                    onLeave: { [store] text, mode in
+                        let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
+                        Task { await store.saveDraft(text, replyingTo: reply) }
+                    })
+            }
+            .offset(y: -panelLift)
         case .draftError:
             HStack {
                 Text(store.draftReadError ?? "")
@@ -1302,5 +1318,12 @@ private struct PastedMedia: Identifiable {
     func cancel() {
         task?.cancel()
         task = nil
+    }
+}
+
+extension View {
+    /// Fades the view out while the expanded sticker panel covers the chat.
+    fileprivate func fadedForPanel(_ hidden: Bool, to opacity: Double = 0, animation: Animation?) -> some View {
+        self.opacity(hidden ? opacity : 1).animation(animation, value: hidden)
     }
 }
