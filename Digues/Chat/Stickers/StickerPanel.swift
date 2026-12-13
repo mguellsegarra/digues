@@ -14,6 +14,8 @@ enum ComposerPanelTab: String, CaseIterable, Identifiable {
     }
 
     static let storageKey = "composerPanelTab"
+    /// The page the panel opens on: the last one picked.
+    static var saved: Self { UserDefaults.standard.string(forKey: storageKey).flatMap(Self.init) ?? .stickers }
 }
 
 /// The panel that takes the keyboard's place: GIFs, stickers and emoji side by side, swiped or picked in the glass tab
@@ -31,8 +33,10 @@ struct StickerPanel: View {
     /// Set by the text view: an emoji goes in at the caret, and delete removes what is before it.
     var onInsert: (String) -> Void = { _ in }
     var onDelete: () -> Void = {}
-    /// The pages, or the tab bar over them: hosted apart so the bar stays put while the panel grows or shrinks.
-    var part = Part.pages
+    /// One page, or the tab bar over them: hosted apart so the bar stays put while the panel grows or shrinks.
+    var part = Part.bar
+    /// A tab picked in the bar, for the pager to scroll to.
+    var onTab: (ComposerPanelTab) -> Void = { _ in }
     /// Shared by the two parts through the saved choice.
     @AppStorage(ComposerPanelTab.storageKey) private var tab = ComposerPanelTab.stickers
     @Namespace private var selection
@@ -52,24 +56,14 @@ struct StickerPanel: View {
         self.onKeyboard = onKeyboard
     }
 
-    enum Part { case pages, bar }
+    enum Part { case page(ComposerPanelTab), bar }
 
     private var current: ComposerPanelTab { emojiOnly ? .emoji : tab }
 
     var body: some View {
         Group {
             switch part {
-            case .pages:
-                if emojiOnly {
-                    EmojiPage(onInsert: onInsert)
-                } else {
-                    TabView(selection: $tab) {
-                        ForEach(ComposerPanelTab.allCases) { page in
-                            content(page).tag(page)
-                        }
-                    }
-                    .tabViewStyle(.page(indexDisplayMode: .never))
-                }
+            case .page(let page): content(page)
             case .bar: bottomBar
             }
         }
@@ -112,6 +106,7 @@ struct StickerPanel: View {
                 ForEach(ComposerPanelTab.allCases) { page in
                     Button {
                         withAnimation(.snappy(duration: 0.3)) { tab = page }
+                        onTab(page)
                     } label: {
                         Text(page.title)
                             .font(DiguesTypography.panelTab)
