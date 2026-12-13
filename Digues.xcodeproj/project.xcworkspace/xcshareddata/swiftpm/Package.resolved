@@ -1,5 +1,5 @@
 {
-  "originHash" : "cea182cf53f16668a0956a43ddc0b6c25af40836b2888061b7f167cbf9534214",
+  "originHash" : "e69042bb6121764e9a8942cb322504a688f9321978eb224723177ecabc7a0774",
   "pins" : [
     {
       "identity" : "chatmail-swift",
@@ -7,15 +7,6 @@
       "location" : "https://github.com/mguellsegarra/chatmail-swift",
       "state" : {
         "revision" : "ea269bdc634db548d3a8d5314a513cfba994a27e"
-      }
-    },
-    {
-      "identity" : "lottie-spm",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/airbnb/lottie-spm",
-      "state" : {
-        "revision" : "0aff16288f8dc1e3dab35cbf5cf45979673fd3df",
-        "version" : "4.6.1"
       }
     },
     {

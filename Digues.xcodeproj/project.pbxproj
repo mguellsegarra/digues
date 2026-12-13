@@ -11,7 +11,7 @@
 		A10000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* WebRTC */; };
 		A20000000000000000000013 /* WebRTC in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000014 /* WebRTC */; };
 		BD0000000000000000000013 /* PhotoCrop in Frameworks */ = {isa = PBXBuildFile; productRef = BD0000000000000000000014 /* PhotoCrop */; };
-		F10000000000000000000010 /* Lottie in Frameworks */ = {isa = PBXBuildFile; productRef = F10000000000000000000011 /* Lottie */; };
+		F10000000000000000000010 /* ThorVGSwift in Frameworks */ = {isa = PBXBuildFile; productRef = F10000000000000000000011 /* ThorVGSwift */; };
 		A20000000000000000000010 /* Chatmail in Frameworks */ = {isa = PBXBuildFile; productRef = A20000000000000000000011 /* Chatmail */; };
 		E10000000000000000000010 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = E10000000000000000000011 /* Sparkle */; };
 		A20000000000000000000111 /* FakeChatCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000121 /* FakeChatCore.swift */; };
@@ -101,7 +101,7 @@
 				A10000000000000000000010 /* Chatmail in Frameworks */,
 				A10000000000000000000013 /* WebRTC in Frameworks */,
 				BD0000000000000000000013 /* PhotoCrop in Frameworks */,
-				F10000000000000000000010 /* Lottie in Frameworks */,
+				F10000000000000000000010 /* ThorVGSwift in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,7 +204,7 @@
 				A10000000000000000000011 /* Chatmail */,
 				A10000000000000000000014 /* WebRTC */,
 				BD0000000000000000000014 /* PhotoCrop */,
-				F10000000000000000000011 /* Lottie */,
+				F10000000000000000000011 /* ThorVGSwift */,
 			);
 			productName = Digues;
 			productReference = A10000000000000000000020 /* Digues.app */;
@@ -415,7 +415,7 @@
 				A10000000000000000000015 /* XCRemoteSwiftPackageReference "WebRTC" */,
 				E10000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				BD0000000000000000000015 /* XCLocalSwiftPackageReference "PhotoCrop" */,
-				F10000000000000000000012 /* XCRemoteSwiftPackageReference "lottie-spm" */,
+				F10000000000000000000012 /* XCLocalSwiftPackageReference "ThorVG" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = A10000000000000000000051 /* Products */;
@@ -1014,13 +1014,9 @@
 				version = 2.10.1;
 			};
 		};
-		F10000000000000000000012 /* XCRemoteSwiftPackageReference "lottie-spm" */ = {
-			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/airbnb/lottie-spm";
-			requirement = {
-				kind = exactVersion;
-				version = 4.6.1;
-			};
+		F10000000000000000000012 /* XCLocalSwiftPackageReference "ThorVG" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/ThorVG;
 		};
 		BD0000000000000000000015 /* XCLocalSwiftPackageReference "PhotoCrop" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -1069,10 +1065,10 @@
 			package = E10000000000000000000012 /* XCRemoteSwiftPackageReference "Sparkle" */;
 			productName = Sparkle;
 		};
-		F10000000000000000000011 /* Lottie */ = {
+		F10000000000000000000011 /* ThorVGSwift */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = F10000000000000000000012 /* XCRemoteSwiftPackageReference "lottie-spm" */;
-			productName = Lottie;
+			package = F10000000000000000000012 /* XCLocalSwiftPackageReference "ThorVG" */;
+			productName = ThorVGSwift;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
