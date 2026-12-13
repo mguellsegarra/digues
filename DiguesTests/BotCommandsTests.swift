@@ -82,4 +82,19 @@ extension BotCommandsTests {
         let unlinked = MessageTextStyle.measure(inline, base: 17, linksCommands: false)
         #expect(unlinked.attribute(.font, at: 4, effectiveRange: nil) as? UIFont == MessageTextStyle.uiFont([], base: 17))
     }
+
+    @Test @MainActor func linksCommandsOnBotAndOutgoingMessagesInBotChats() throws {
+        func row(_ msg: ChatMessage) -> HistoryItem {
+            .message(
+                msg, position: .standalone, showsName: false, showsAvatar: false, groupColumn: false, key: msg.id)
+        }
+        let botMsg = row(try message(id: 1, from: 5, text: "/stickers"))
+        let outgoing = row(try message(id: 2, from: 1, text: "/stickers"))
+        let peer = row(try message(id: 3, from: 7, text: "/stickers"))
+
+        #expect(ChatHistoryViewController.linksCommands(for: botMsg, botSenderIds: [5]))
+        #expect(ChatHistoryViewController.linksCommands(for: outgoing, botSenderIds: [5]))
+        #expect(!ChatHistoryViewController.linksCommands(for: peer, botSenderIds: [5]))
+        #expect(!ChatHistoryViewController.linksCommands(for: outgoing, botSenderIds: []))
+    }
 }
