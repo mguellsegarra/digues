@@ -260,7 +260,10 @@ private struct ChatScreenContent: View {
 
     var body: some View {
         chatContent
-            .addingSticker($addingSticker, session: session, actions: actions)
+            .addingSticker(
+                $addingSticker, previewingPack: $previewingStickerPack, browsingCatalog: $browsingStickerCatalog,
+                session: session, actions: actions
+            )
             .sheet(isPresented: $showsAttachments) {
                 AttachmentSheet(
                     library: attachmentLibrary, caption: attachmentCaption,
@@ -330,10 +333,6 @@ private struct ChatScreenContent: View {
                 }
             }
             .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
-            .sheet(item: $previewingStickerPack) { StickerPackSheet(message: $0, actions: actions) }
-            .sheet(item: $browsingStickerCatalog) { target in
-                StickerCatalogSheet(message: target.message, catalog: target.catalog, session: session, actions: actions)
-            }
             .quickLookPreview($quickLookURL)
             .onChange(of: theme, initial: true) { bindActions() }
             .onChange(of: model.screens.webxdcDock.presented == nil, initial: true) { _, closed in

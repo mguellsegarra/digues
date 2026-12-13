@@ -2,14 +2,26 @@ import Chatmail
 import SwiftUI
 
 extension View {
-    /// Keeps a received sticker: opens its local or history pack, requests it from its bot, or picks/names a pack.
-    func addingSticker(_ message: Binding<ChatMessage?>, session: CoreSession, actions: ChatActions) -> some View {
-        modifier(StickerAdding(message: message, session: session, actions: actions))
+    /// Keeps a received sticker: opens its local or history pack, requests it from its bot, or picks/names a pack,
+    /// and hosts the chat's sticker pack and catalog sheets outside `ChatScreenContent.body`.
+    func addingSticker(
+        _ message: Binding<ChatMessage?>,
+        previewingPack: Binding<ChatMessage?> = .constant(nil),
+        browsingCatalog: Binding<StickerCatalogTarget?> = .constant(nil),
+        session: CoreSession,
+        actions: ChatActions
+    ) -> some View {
+        modifier(
+            StickerAdding(
+                message: message, previewingPack: previewingPack, browsingCatalog: browsingCatalog, session: session,
+                actions: actions))
     }
 }
 
 private struct StickerAdding: ViewModifier {
     @Binding var message: ChatMessage?
+    @Binding var previewingPack: ChatMessage?
+    @Binding var browsingCatalog: StickerCatalogTarget?
     let session: CoreSession
     let actions: ChatActions
     @State private var choosingPack: ChatMessage?
@@ -87,6 +99,10 @@ private struct StickerAdding: ViewModifier {
             .onDisappear { lookup?.cancel() }
             .sheet(item: $ownedPack) { OwnedStickerPackSheet(pack: $0, actions: actions) }
             .sheet(item: $historyPack) { StickerPackSheet(message: $0, actions: actions) }
+            .sheet(item: $previewingPack) { StickerPackSheet(message: $0, actions: actions) }
+            .sheet(item: $browsingCatalog) { target in
+                StickerCatalogSheet(message: target.message, catalog: target.catalog, session: session, actions: actions)
+            }
             .sheet(item: $remotePack) { target in
                 RemoteStickerPackSheet(target: target, session: session, actions: actions) {
                     add(target.message, to: target.packTitle)
