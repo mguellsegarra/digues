@@ -181,10 +181,12 @@ import WebKit
         return name.flatMap { $0 }.flatMap { $0.isEmpty ? nil : $0 } ?? "Unnamed"
     }
 
-    /// Everything but the app's own scheme is blocked.
+    /// Everything but the app's own scheme is blocked, except local `blob:` and `data:`: WebKit reads blobs through them.
     private static let blockRules = """
         [{"trigger": {"url-filter": ".*"}, "action": {"type": "block"}},
-         {"trigger": {"url-filter": "^\(scheme)://"}, "action": {"type": "ignore-previous-rules"}}]
+         {"trigger": {"url-filter": "^\(scheme)://"}, "action": {"type": "ignore-previous-rules"}},
+         {"trigger": {"url-filter": "^blob:"}, "action": {"type": "ignore-previous-rules"}},
+         {"trigger": {"url-filter": "^data:"}, "action": {"type": "ignore-previous-rules"}}]
         """
 
     // MARK: Files
@@ -314,9 +316,9 @@ extension WebxdcPage: WKNavigationDelegate, WKUIDelegate {
         case Self.scheme:
             decisionHandler(url.host == archiveHost ? .allow : .cancel)
         case "about", "blob", "data":
-            // A data: page in the main frame would run without the app's Content-Security-Policy.
+            // A data: or blob: page in the main frame would run without the app's Content-Security-Policy.
             let mainFrame = navigationAction.targetFrame?.isMainFrame == true
-            decisionHandler(mainFrame && url.scheme?.lowercased() == "data" ? .cancel : .allow)
+            decisionHandler(mainFrame && url.scheme?.lowercased() != "about" ? .cancel : .allow)
         case "http", "https":
             decisionHandler(.cancel)
             // Only a tapped link may ask; a script setting `location` would raise the sheet with no click.

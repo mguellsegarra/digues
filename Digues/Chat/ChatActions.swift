@@ -58,6 +58,13 @@ import SwiftUI
     var resend: (ChatMessage) -> Void = { _ in }
     /// Keeps a received sticker in a local pack.
     var addSticker: (ChatMessage) -> Void = { _ in }
+    /// Reads a `.stickers.xdc` manifest for its count (StickerPackInstall).
+    var loadStickerPack: (ChatMessage) async -> Void = { _ in }
+    var addStickerPack: (ChatMessage) -> Void = { _ in }
+    /// Shows a checked pack's stickers before they are added.
+    var previewStickerPack: (ChatMessage) -> Void = { _ in }
+    /// Sends a sticker file under its library name; false when it wasn't sent.
+    var sendSticker: (URL, String) async -> Bool = { _, _ in false }
     /// The message was sent with its link preview removed.
     var hidesLinkPreview: (ChatMessage) -> Bool = { _ in false }
     /// How a call message's call went, once loaded.
@@ -72,6 +79,8 @@ import SwiftUI
     var openLocation: (ChatMessage) -> Void = { _ in }
     /// Opens the chat with a contact a message mentions.
     var openContact: (Int) -> Void = { _ in }
+    /// Sends a tapped `/command` from a bot's message to the chat.
+    var sendCommand: (String) -> Void = { _ in }
     /// Parsed vCard payload for a contact-card message, once loaded.
     var vcard: (ChatMessage) -> VCardMessageData? = { _ in nil }
     /// Imports a received single-contact vCard without leaving the chat.

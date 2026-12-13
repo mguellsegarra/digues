@@ -35,14 +35,17 @@ struct WebxdcSharePayload: Decodable, Sendable {
     func send(client: any CoreClient, accountId: Int, chatId: Int) async throws {
         let file = try await prepareFile()
         defer { if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) } }
+        // An animated sticker an app hands over (a pack's gallery) arrives as a sticker, not as a file.
+        // shortcut: any app's .webp goes as a sticker too; receivers still check it, so the worst is a file bubble there.
+        let viewtype = ["tgs", "webp"].contains(file?.pathExtension.lowercased()) ? "Sticker" : "File"
         var clean: URL?
-        if let file { clean = try await ImageMetadata.cleanCopy(of: file, viewtype: "File") }
+        if let file { clean = try await ImageMetadata.cleanCopy(of: file, viewtype: viewtype) }
         defer { if let clean { ImageMetadata.discard(clean) } }
         try Task.checkCancellation()
         _ = try await client.sendMsg(
             accountId: accountId, chatId: chatId,
             data: MessageData(
-                text: text, viewtype: file == nil ? nil : "File", file: (clean ?? file)?.path,
+                text: text, viewtype: file == nil ? nil : viewtype, file: (clean ?? file)?.path,
                 filename: file?.lastPathComponent))
     }
 }

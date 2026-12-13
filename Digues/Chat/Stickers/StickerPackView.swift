@@ -74,6 +74,8 @@ struct StickerPackView: View {
         else { return }
         Task {
             await library.rename(pack, to: clean)
+            // Its bubbles no longer hold the old name.
+            StickerPackInstall.shared.removed(packNamed: pack.name)
             name = clean
         }
     }

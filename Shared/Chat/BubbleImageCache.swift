@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreGraphics
 import Foundation
+import Synchronization
 
 /// Decoded pictures and video first frames, cached by file path.
 enum BubbleImageCache {
@@ -14,7 +15,21 @@ enum BubbleImageCache {
     nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
     private final class Box { let entry: Entry; init(_ entry: Entry) { self.entry = entry } }
 
+    /// The cached paths, so files rewritten in place can be dropped; NSCache can't list them.
+    // shortcut: paths NSCache evicted stay listed (a few bytes each), prune them if a session ever holds many thousands.
+    private static let paths = Mutex<Set<String>>([])
+
     static func cached(_ path: String) -> Entry? { cache.object(forKey: path as NSString)?.entry }
+
+    /// Drops pictures of files whose bytes were replaced (a sticker pack update).
+    static func forget(pathsStartingWith prefix: String) {
+        let dropped = paths.withLock { paths in
+            let dropped = paths.filter { $0.hasPrefix(prefix) }
+            paths.subtract(dropped)
+            return dropped
+        }
+        for path in dropped { cache.removeObject(forKey: path as NSString) }
+    }
 
     /// `held` while it still shows `file`, else whatever is warm for `file`: never another file's picture.
     static func entry(_ held: Entry?, for file: String?) -> Entry? {
@@ -40,6 +55,7 @@ enum BubbleImageCache {
         }
         let entry = Entry(file: path, image: wrap(pixels, for: path), durationSeconds: duration)
         cache.setObject(Box(entry), forKey: path as NSString, cost: pixels.bytesPerRow * pixels.height)
+        paths.withLock { _ = $0.insert(path) }
         return entry
     }
 

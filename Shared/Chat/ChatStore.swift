@@ -135,6 +135,8 @@ final class ChatStore {
     }
     /// The loaded page stops short of the newest message: the reader jumped back.
     private(set) var hasNewer = false
+    /// The chat's newest message id, loaded or not; a jump page doesn't change it.
+    private(set) var newestId: Int?
     /// Incremented when a new outgoing message is sent so the history returns to the newest end.
     private(set) var scrollToNewestRevision = 0
     /// `call_info` of the loaded call messages, by message id.
@@ -543,6 +545,12 @@ final class ChatStore {
             includedId = last
             reload()
         }
+    }
+
+    /// Scrolls to the newest message, loading its page first when the history stops short of it.
+    func scrollToNewest() {
+        scrollToNewestRevision += 1
+        showNewest()
     }
 
     /// Drops a jump and loads the newest page.
@@ -971,6 +979,7 @@ final class ChatStore {
             self.vcards = vcards
             self.saveLinks = fetchedSaveLinks.filter { loadedIds.contains($0.key) }
             hasNewer = range.upperBound < ids.count
+            newestId = ids.last
             hasOlder = range.lowerBound > 0
             pageIds = page
             fallbackRows = fallbacks

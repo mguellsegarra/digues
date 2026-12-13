@@ -127,7 +127,12 @@ struct StickerSettingsView: View {
         ) { packs in
             Button("Delete", role: .destructive) {
                 selection = []
-                Task { for pack in packs { await library.remove(pack) } }
+                Task {
+                    for pack in packs {
+                        await library.remove(pack)
+                        StickerPackInstall.shared.removed(packNamed: pack.name)
+                    }
+                }
             }
         } message: { _ in
             Text("The selected packs and their stickers are removed from this iPhone.")

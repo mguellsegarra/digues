@@ -1,15 +1,17 @@
 import Foundation
 
 /// Internal links the history handles itself: copying a code span, asking before a link whose text hides its
-/// address, and opening a mentioned contact.
+/// address, opening a mentioned contact and sending a bot command.
 enum MessageTextAction {
     private static let copyScheme = "digues-copy"
     private static let confirmScheme = "digues-confirm"
     private static let mentionScheme = "digues-mention"
+    private static let commandScheme = "digues-command"
 
     case copy(String)
     case confirm(URL)
     case mention(contactId: Int)
+    case command(String)
 
     init?(_ url: URL) {
         guard let scheme = url.scheme,
@@ -23,6 +25,7 @@ enum MessageTextAction {
         case Self.mentionScheme:
             guard let id = Int(value) else { return nil }
             self = .mention(contactId: id)
+        case Self.commandScheme: self = .command(value)
         default: return nil
         }
     }
@@ -30,6 +33,7 @@ enum MessageTextAction {
     static func url(copying text: String) -> URL? { wrap(copyScheme, text) }
     static func url(confirming url: URL) -> URL? { wrap(confirmScheme, url.absoluteString) }
     static func url(mentioning contactId: Int) -> URL? { wrap(mentionScheme, String(contactId)) }
+    static func url(sending command: String) -> URL? { wrap(commandScheme, command) }
 
     private static func wrap(_ scheme: String, _ value: String) -> URL? {
         var components = URLComponents()

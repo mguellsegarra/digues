@@ -59,6 +59,9 @@ private struct ChatScreenContent: View {
     @State private var forwarding: ChatMessage?
     @State private var showingOriginal: ChatMessage?
     @State private var addingSticker: ChatMessage?
+    @State private var previewingStickerPack: ChatMessage?
+    /// The newest message when an app opened, so closing it shows what arrived meanwhile (a pack the app asked for).
+    @State private var newestAtAppOpen: Int?
     @State private var headerShown = false
     @State private var actions = ChatActions()
     @State private var navigationTask = CancellableTask()
@@ -113,7 +116,7 @@ private struct ChatScreenContent: View {
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
-                mentions: mentions, saveLinks: store.saveLinks
+                mentions: mentions, botCommands: store.peer?.isBot == true, saveLinks: store.saveLinks
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
@@ -190,7 +193,7 @@ private struct ChatScreenContent: View {
 
     var body: some View {
         chatContent
-            .addingSticker($addingSticker)
+            .addingSticker($addingSticker, actions: actions)
             .sheet(isPresented: $showsAttachments) {
                 AttachmentSheet(
                     library: attachmentLibrary, caption: attachmentCaption,
@@ -259,8 +262,16 @@ private struct ChatScreenContent: View {
                 }
             }
             .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
+            .sheet(item: $previewingStickerPack) { StickerPackSheet(message: $0, actions: actions) }
             .quickLookPreview($quickLookURL)
             .onChange(of: theme, initial: true) { bindActions() }
+            .onChange(of: model.screens.webxdcDock.presented == nil, initial: true) { _, closed in
+                if !closed {
+                    newestAtAppOpen = store.newestId
+                } else if let opened = newestAtAppOpen, store.newestId != opened {
+                    store.scrollToNewest()
+                }
+            }
             .onChange(of: presentsList) { _, visible in animateResultList(visible) }
             .onChange(of: search?.filter) { dateTarget = nil }
             .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
@@ -542,6 +553,7 @@ private struct ChatScreenContent: View {
             UIApplication.shared.dismissKeyboard()
             map.wrappedValue = LocationMapFocus(message: message)
         }
+        actions.sendCommand = { [store] command in Task { _ = await store.send(command) } }
         actions.openContact = { [session, model, accountId = store.accountId] contactId in
             guard contactId != 1 else { return }
             Task {
@@ -676,6 +688,19 @@ private struct ChatScreenContent: View {
         actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
         actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
         actions.addSticker = { addingSticker.wrappedValue = $0 }
+        actions.loadStickerPack = { [accountId = store.accountId, chatId = store.chatId] message in
+            await StickerPackInstall.shared.load(
+                accountId: accountId, chatId: chatId, messageId: message.id, file: message.file, library: .shared)
+        }
+        actions.addStickerPack = { [accountId = store.accountId, chatId = store.chatId] message in
+            StickerPackInstall.shared.install(
+                accountId: accountId, chatId: chatId, messageId: message.id, file: message.file, into: .shared)
+        }
+        let previewingStickerPack = $previewingStickerPack
+        actions.previewStickerPack = { previewingStickerPack.wrappedValue = $0 }
+        actions.sendSticker = { [weak store] file, name in
+            await store?.send([OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)], caption: nil).isEmpty == true
+        }
         actions.hidesLinkPreview = { [weak store] message in
             guard let store else { return false }
             return LinkPreviewStore.isHidden(accountId: store.accountId, messageId: message.id, in: store.linkPreviewDefaults)

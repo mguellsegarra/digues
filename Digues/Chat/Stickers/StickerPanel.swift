@@ -419,7 +419,8 @@ struct StickerPage: View {
             StickerFlight.launch(id: sticker.id, path: library.path(sticker))
             library.noteSent(sticker)
         }
-        onSend(URL(fileURLWithPath: library.path(sticker)), sticker.displayName)
+        // The library name carries the pack, so a receiver without it can add the sticker to a pack of that name.
+        onSend(URL(fileURLWithPath: library.path(sticker)), sticker.fileName)
     }
 }
 
@@ -593,8 +594,14 @@ private struct GifPage: View {
     /// Drops a take-off and a copy in the air: their chat is going away.
     static func cancel() {
         origin = nil
-        window?.isHidden = true
+        hide(window)
         window = nil
+    }
+
+    /// Emptied as well as hidden, so a copy's display link stops at once.
+    private static func hide(_ window: UIWindow?) {
+        for view in window?.subviews ?? [] { view.removeFromSuperview() }
+        window?.isHidden = true
     }
 
     /// Flies the sticker sent within the last two seconds onto `target` (screen coordinates); false when there is none,
@@ -602,33 +609,57 @@ private struct GifPage: View {
     static func fly(to target: CGRect, over view: UIView, arrived: @escaping () -> Void) -> Bool {
         defer { origin = nil }
         guard let origin, ContinuousClock.now - origin.at < .seconds(2), let scene = view.window?.windowScene,
-            let image = BubbleImageCache.cached(origin.path)?.image
+            let copy = copy(of: origin.path)
         else { return false }
-        window?.isHidden = true
+        hide(window)
         let overlay = UIWindow(windowScene: scene)
         // Just above the keyboard's window level.
         overlay.windowLevel = UIWindow.Level(rawValue: 10_000_001)
         overlay.isUserInteractionEnabled = false
-        let copy = UIImageView(image: image)
         copy.contentMode = .scaleAspectFit
-        copy.frame = origin.frame
+        copy.frame = target
         overlay.addSubview(copy)
         overlay.isHidden = false
         window = overlay
+        // The copy sits in its slot and moves from the panel cell on the send curves: vertical and horizontal apart,
+        // the size with the horizontal one.
         let duration = DiguesHistoryMotion.sendDuration
-        UIView.animate(withDuration: duration, delay: 0, options: .curveEaseInOut) { copy.frame = target }
-        // A timer, not the animation's completion, lands it: completions can be dropped.
+        copy.layer.add(
+            DiguesHistoryMotion.curve(
+                keyPath: "position.x", from: origin.frame.midX - target.midX, duration: duration,
+                timing: DiguesHistoryMotion.sendHorizontal), forKey: "flight.x")
+        copy.layer.add(
+            DiguesHistoryMotion.curve(
+                keyPath: "position.y", from: origin.frame.midY - target.midY, duration: duration,
+                timing: DiguesHistoryMotion.sendVertical), forKey: "flight.y")
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = target.height > 0 ? origin.frame.height / target.height : 1
+        scale.toValue = 1
+        scale.duration = duration
+        scale.timingFunction = DiguesHistoryMotion.sendHorizontal
+        copy.layer.add(scale, forKey: "flight.scale")
+        // A timer, not the animation's completion, lands it: completions can be dropped. The row under it shows the
+        // same sticker in the same place, so the copy goes at once.
         Task {
             do { try await Task.sleep(for: .seconds(duration)) } catch { return }
             arrived()
-            UIView.animate(withDuration: 0.14) { copy.alpha = 0 }
-            do { try await Task.sleep(for: .seconds(0.14)) } catch { return }
             if window === overlay {
-                overlay.isHidden = true
+                hide(overlay)
                 window = nil
             }
         }
         return true
+    }
+
+    /// The sticker as the row will draw it: an animation plays from its start, as the row's does.
+    private static func copy(of path: String) -> UIView? {
+        if let animation = LottieSticker.cached(path) {
+            let view = LottieFramesPlayer()
+            // The row plays once too, looping or not, so they match on landing.
+            view.show(animation, key: path, playback: .once)
+            return view
+        }
+        return BubbleImageCache.cached(path).map { UIImageView(image: $0.image) }
     }
 }
 

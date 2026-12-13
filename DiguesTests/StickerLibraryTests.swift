@@ -69,6 +69,24 @@ struct StickerLibraryTests {
         #expect(library.packs.map(\.name) == ["Dogs"])
     }
 
+    @Test func findsThePackHoldingTheSameBytes() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let kept = root.appending(path: "a.webp")
+        let sameSize = root.appending(path: "b.webp")
+        let other = root.appending(path: "c.webp")
+        try Data([1, 2, 3]).write(to: kept)
+        try Data([1, 2, 4]).write(to: sameSize)
+        try Data([9]).write(to: other)
+        let library = StickerLibrary(directory: root.appending(path: "Stickers"), defaults: try Self.defaults())
+        _ = try await library.add(file: other.path, to: "Dogs")
+        _ = try await library.add(file: kept.path, to: "Cats")
+
+        #expect(await library.pack(holding: kept.path)?.name == "Cats")
+        #expect(await library.pack(holding: sameSize.path) == nil)
+    }
+
     @Test func importsParlaNamesAndLooseFilesThenRenamesAndSetsEmoji() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: root) }
@@ -95,6 +113,37 @@ struct StickerLibraryTests {
 
         await library.setEmoji("🐱", for: sticker)
         #expect(library.packs.first?.stickers.contains { $0.fileName == "Imported__🐱__a.gif" } == true)
+    }
+
+    @Test func eachPartOfAPackKeepsItsOwnRevisionUntilThePackGoes() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        let suite = "StickerLibraryTests-\(UUID().uuidString)"
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        for name in ["Cats__😺__a.webp", "Cats____z.webp", "Dogs____a.webp"] {
+            try Data([1]).write(to: root.appending(path: name))
+        }
+        let library = StickerLibrary(directory: root, defaults: try #require(UserDefaults(suiteName: suite)))
+        await library.reload().value
+        let first = try #require(StickerLibrary.partKey(firstSticker: "Cats__😺__a.webp"))
+        let second = try #require(StickerLibrary.partKey(firstSticker: "Cats____z.webp"))
+        let dogs = try #require(StickerLibrary.partKey(firstSticker: "Dogs____a.webp"))
+        // The emoji isn't part of the key.
+        #expect(StickerLibrary.partKey(firstSticker: "Cats____a.webp") == first)
+        library.setSource(.init(revision: 2, accountId: 1, chatId: 5), ofPart: first)
+        library.setSource(.init(revision: 4, accountId: 1, chatId: 5), ofPart: second)
+        library.setSource(.init(revision: 1, accountId: 1, chatId: 5), ofPart: dogs)
+        #expect(library.source(ofPart: first)?.revision == 2)
+        #expect(library.source(ofPart: second)?.revision == 4)
+
+        await library.rename(try #require(library.packs.first { $0.name == "Dogs" }), to: "Pups")
+        #expect(library.source(ofPart: dogs) == nil)
+        await library.remove(try #require(library.packs.first { $0.name == "Cats" }))
+        #expect(library.source(ofPart: first) == nil)
+        #expect(library.source(ofPart: second) == nil)
     }
 
     /// A fresh store per test, so hosted tests never read or write the app's own pack order and recents.

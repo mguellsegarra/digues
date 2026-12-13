@@ -59,6 +59,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     static let seededPacksKey = "stickerSeededPacks"
     /// Bundled sticker file names already copied into `directory`, so pack updates add new stickers without restoring deleted ones.
     static let seededFilesKey = "stickerSeededFiles"
+    /// Per pack part (`partKey`): the revision installed and the chat it was added from, so only that chat offers updates.
+    static let revisionsKey = "stickerPackRevisions"
     /// Where the selected profile's recents are stored; the bare key until a profile is selected.
     @ObservationIgnored private var recentKey = StickerLibrary.recentKey
     static let recentLimit = 20
@@ -178,13 +180,31 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return added
     }
 
+    /// The pack that holds a copy of this file, compared by size and then bytes; nil when none does.
+    func pack(holding file: String) async -> StickerPack? {
+        let candidates = packs.flatMap(\.stickers).map { (pack: $0.pack, path: path($0)) }
+        guard let name = await Self.pack(holding: file, among: candidates) else { return nil }
+        return packs.first { $0.name == name }
+    }
+
+    @concurrent private static func pack(holding file: String, among candidates: [(pack: String, path: String)]) async
+        -> String?
+    {
+        let manager = FileManager.default
+        func size(_ path: String) -> Int? { (try? manager.attributesOfItem(atPath: path))?[.size] as? Int }
+        guard let wanted = size(file) else { return nil }
+        return candidates.first { size($0.path) == wanted && manager.contentsEqual(atPath: file, andPath: $0.path) }?.pack
+    }
+
     func remove(_ sticker: Sticker) async {
         await Self.delete(directory.appending(path: sticker.fileName))
         await reload().value
+        if !packs.contains(where: { $0.name == sticker.pack }) { forgetSources(ofPack: sticker.pack) }
     }
 
     /// Deletes every sticker of a pack, which removes the pack.
     func remove(_ pack: StickerPack) async {
+        forgetSources(ofPack: pack.name)
         for sticker in pack.stickers { await Self.delete(directory.appending(path: sticker.fileName)) }
         await reload().value
     }
@@ -198,7 +218,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         for sticker in pack.stickers {
             await Self.move(sticker, to: [name, sticker.emoji, sticker.displayName], in: directory)
         }
+        // After the moves: a pack whose move failed keeps its name and can still be updated.
         await reload().value
+        if !packs.contains(where: { $0.name == pack.name }) { forgetSources(ofPack: pack.name) }
     }
 
     /// The emoji the sticker stands for; empty clears it.
@@ -213,6 +235,97 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         let added = await Self.importFiles(urls, into: pack, directory: directory)
         await reload().value
         return added
+    }
+
+    /// Writes stickers named `<pack>__<emoji>__<name>`; one the pack already holds under its name is kept as it is, or
+    /// with `replacing`, gets the new bytes under its existing file name. Returns how many are in the library now,
+    /// counting those it already held.
+    func install(_ files: [(name: String, data: Data)], replacing: Bool = false) async -> Int {
+        let present = await Self.install(files, replacing: replacing, directory: directory)
+        await reload().value
+        return present
+    }
+
+    /// Whether any of these `<pack>__<emoji>__<name>` stickers is here, matched as `install` matches them.
+    func holdsAny(of names: [String]) async -> Bool { await Self.holdsAny(of: names, directory: directory) }
+
+    @concurrent private static func holdsAny(of names: [String], directory: URL) async -> Bool {
+        let existing = keys(in: directory)
+        return names.contains { Sticker(fileName: $0).map { existing[key($0)] != nil } ?? false }
+    }
+
+    /// Each sticker's key and the file name it has here.
+    private nonisolated static func keys(in directory: URL) -> [String: String] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return Dictionary(
+            names.compactMap(Sticker.init(fileName:)).map { (key($0), $0.fileName) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// The emoji is left out: the same sticker filed under another emoji is the same sticker.
+    private nonisolated static func key(_ sticker: Sticker) -> String { "\(sticker.pack)/\(sticker.displayName)" }
+
+    /// A pack part's identity: its pack and its first sticker's name, so the parts of a split pack stay apart.
+    nonisolated static func partKey(firstSticker fileName: String) -> String? { Sticker(fileName: fileName).map(key) }
+
+    struct PackSource: Equatable, Sendable {
+        let revision: Int
+        let accountId: Int
+        let chatId: Int
+    }
+
+    private var sources: [String: [String: Int]] {
+        // One malformed entry is dropped, not every record with it.
+        (defaults.dictionary(forKey: Self.revisionsKey) ?? [:]).compactMapValues { $0 as? [String: Int] }
+    }
+
+    /// The revision of a pack part and where it was added from; nil for a part added before revisions were kept.
+    func source(ofPart part: String) -> PackSource? {
+        guard let entry = sources[part], let revision = entry["rev"], let accountId = entry["account"],
+            let chatId = entry["chat"]
+        else { return nil }
+        return PackSource(revision: revision, accountId: accountId, chatId: chatId)
+    }
+
+    func setSource(_ source: PackSource, ofPart part: String) {
+        var all = sources
+        all[part] = ["rev": source.revision, "account": source.accountId, "chat": source.chatId]
+        defaults.set(all, forKey: Self.revisionsKey)
+    }
+
+    /// Pack names hold no `/`, so the prefix matches only this pack's parts.
+    private func forgetSources(ofPack name: String) {
+        let all = sources
+        let kept = all.filter { !$0.key.hasPrefix("\(name)/") }
+        if kept.count != all.count { defaults.set(kept, forKey: Self.revisionsKey) }
+    }
+
+    @concurrent private static func install(_ files: [(name: String, data: Data)], replacing: Bool, directory: URL) async
+        -> Int
+    {
+        let manager = FileManager.default
+        var existing = keys(in: directory)
+        var present = 0
+        for file in files {
+            guard let sticker = Sticker(fileName: file.name) else { continue }
+            if let name = existing[key(sticker)] {
+                // The file name stays, so recents still point at it.
+                // shortcut: an update keeps the installed emoji, rename when emoji fixes matter
+                if replacing {
+                    do { try file.data.write(to: directory.appending(path: name), options: .atomic) } catch { continue }
+                }
+                present += 1
+                continue
+            }
+            do {
+                try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+                try file.data.write(to: directory.appending(path: file.name), options: .withoutOverwriting)
+                existing[key(sticker)] = file.name
+                present += 1
+            } catch {
+                // Skip this sticker; the rest still install.
+            }
+        }
+        return present
     }
 
     nonisolated static let lottieExtension = "tgs"

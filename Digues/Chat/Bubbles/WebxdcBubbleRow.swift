@@ -14,14 +14,42 @@ struct WebxdcBubbleRow<Meta: View>: View {
     private var needsDownload: Bool { state == "Available" || state == "Failure" }
     private var info: WebxdcInfo? { WebxdcStore.shared.info(accountId: actions.accountId, messageId: message.id) }
 
-    /// The file name stands in until core answers, so the title keeps its line.
-    private var title: String { info?.title ?? ((message.fileName ?? "") as NSString).deletingPathExtension }
-    private var subtitle: String { info?.summary ?? String(localized: "App") }
+    /// The file name stands in until core answers, so the title keeps its line. A sticker pack shows its app name,
+    /// which names the part of a split pack ("Animated Emoji 2 of 4") like its file name does.
+    private var title: String {
+        if isStickerPack { return info?.title ?? String((message.fileName ?? "").dropLast(".stickers.xdc".count)) }
+        return info?.title ?? ((message.fileName ?? "") as NSString).deletingPathExtension
+    }
+    private var subtitle: String {
+        if isStickerPack {
+            return stickerPack?.pack.map { String(localized: "\($0.stickers.count) Stickers") }
+                ?? String(localized: "Sticker Pack")
+        }
+        return info?.summary ?? String(localized: "App")
+    }
     private var buttonTitle: LocalizedStringKey { state == "InProgress" ? "Downloading…" : needsDownload ? "Download" : "Open" }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
     /// White controls (Day outgoing) carry the bubble colour inside, as cut-out glyphs.
     private var glyph: Color { control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : .white }
+
+    /// The file name is known on the first frame; a pack's one button keeps its place through the download and the check.
+    private var isStickerPack: Bool { StickerPackInstall.isPack(message.fileName) }
+    /// The pack is checked once its file is here.
+    private var stickerPackKey: StickerPackInstall.Key? {
+        isStickerPack && !needsDownload && state != "InProgress"
+            ? StickerPackInstall.Key(accountId: actions.accountId, messageId: message.id) : nil
+    }
+    private var stickerPack: StickerPackInstall.State? {
+        StickerPackInstall.shared.state(accountId: actions.accountId, messageId: message.id)
+    }
+
+    /// Faded until the pack is checked.
+    private var stickerPackTitle: LocalizedStringKey { StickerPackInstall.title(for: stickerPack) }
+    /// A downloaded pack that passed the checks opens its preview.
+    private var previewsStickerPack: Bool { stickerPackKey != nil && stickerPack?.pack != nil }
+
+    private var canAddStickerPack: Bool { stickerPack?.canAdd == true }
 
     private var isDiguesPoll: Bool { PollSchema.isDiguesPoll(info) }
     private var pollState: PollState? {
@@ -43,13 +71,21 @@ struct WebxdcBubbleRow<Meta: View>: View {
                 await PollStore.shared.load(accountId: actions.accountId, messageId: message.id)
             }
         }
+        .task(id: stickerPackKey) {
+            if stickerPackKey != nil { await actions.loadStickerPack(message) }
+        }
     }
 
     private var genericBubble: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                WebxdcIcon(
-                    image: WebxdcStore.shared.icon(accountId: actions.accountId, messageId: message.id), name: title, size: 56)
+                if isStickerPack {
+                    stickerPackIcon.frame(width: 56, height: 56).accessibilityHidden(true)
+                } else {
+                    WebxdcIcon(
+                        image: WebxdcStore.shared.icon(accountId: actions.accountId, messageId: message.id), name: title, size: 56
+                    )
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline)
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
@@ -60,20 +96,56 @@ struct WebxdcBubbleRow<Meta: View>: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            Text(buttonTitle)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(glyph)
-                .frame(maxWidth: .infinity, minHeight: 36)
-                .background(control, in: .capsule)
-                .padding(.top, 12)
+            // A checked pack opens its preview, where it is added; its gallery app is in the message menu.
+            capsule(Text(buttonTitle)).padding(.top, 12)
             if showsMeta {
                 meta.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 4)
             }
         }
         .frame(minWidth: 232)
         .contentShape(Rectangle())
-        .onTapGesture { needsDownload ? actions.download(message) : actions.openWebxdc(message) }
+        .onTapGesture(perform: openOrPreview)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        // The pack's state (Adding…, Stickers Added) is read here; the bubble shows it only in the preview.
+        .accessibilityValue(isStickerPack && stickerPackKey != nil ? Text(stickerPackTitle) : Text(verbatim: ""))
+        .accessibilityAction { openOrPreview() }
+        .accessibilityActions {
+            if canAddStickerPack {
+                Button(stickerPackTitle) { actions.addStickerPack(message) }
+            }
+        }
     }
+
+    /// A pack still being checked waits for its preview rather than opening the gallery app for a moment.
+    private func openOrPreview() {
+        if stickerPackKey != nil, stickerPack == nil { return }
+        previewsStickerPack ? actions.previewStickerPack(message) : open()
+    }
+
+    /// The pack's cover, animated once it is checked and cached; until then its icon, which is the cover's first frame
+    /// drawn the same way, so the swap shows no jump.
+    @ViewBuilder private var stickerPackIcon: some View {
+        let cover = StickerPackInstall.coverKey(accountId: actions.accountId, messageId: message.id)
+        if stickerPack?.pack?.cover != nil, LottieSticker.cached(cover) != nil {
+            LottieStickerView(path: cover, motion: .grid)
+        } else if let icon = WebxdcStore.shared.icon(accountId: actions.accountId, messageId: message.id) {
+            Image(uiImage: icon).resizable().scaledToFit()
+        } else {
+            Color.clear
+        }
+    }
+
+    private func capsule(_ text: Text) -> some View {
+        text
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(glyph)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, minHeight: 36)
+            .background(control, in: .capsule)
+    }
+
+    private func open() { needsDownload ? actions.download(message) : actions.openWebxdc(message) }
 }

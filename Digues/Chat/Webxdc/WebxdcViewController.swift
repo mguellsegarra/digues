@@ -212,6 +212,10 @@ import WebKit
 
     private func share(_ payload: WebxdcSharePayload) {
         guard presentedViewController == nil else { return }
+        if payload.name != nil {
+            confirmSend(payload)
+            return
+        }
         // The app wrote the text, so the user reads it before it goes out in their name.
         let sheet = UIAlertController(title: payload.name, message: payload.text, preferredStyle: .actionSheet)
         sheet.addAction(UIAlertAction(title: String(localized: "Forward to…"), style: .default) { _ in self.pickChat(payload) })
@@ -222,6 +226,57 @@ import WebKit
         sheet.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         sheet.popoverPresentationController?.sourceView = view
         present(sheet, animated: true)
+    }
+
+    /// A file the app hands over goes to this app's chat after one tap on Send; the file shows first, as the user sends
+    /// it in their name.
+    private func confirmSend(_ payload: WebxdcSharePayload) {
+        Task {
+            let file: URL?
+            do { file = try await payload.prepareFile() } catch {
+                show(error)
+                return
+            }
+            guard presentedViewController == nil, viewIfLoaded?.window != nil, !isBeingDismissed else {
+                if let file { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+                return
+            }
+            let sheet = UIHostingController(
+                rootView: WebxdcSendSheet(
+                    chatName: model.chatName, file: file, name: payload.name, text: payload.text,
+                    send: { self.sendHere(payload) },
+                    forward: { self.dismiss(animated: true) { self.pickChat(payload) } },
+                    share: { self.dismiss(animated: true) { self.deliver(payload, chatId: nil) } }
+                )
+                .environment(\.diguesTheme, theme))
+            if let presentation = sheet.sheetPresentationController {
+                presentation.detents = [.medium(), .large()]
+                presentation.prefersGrabberVisible = true
+            }
+            present(sheet, animated: true)
+        }
+    }
+
+    private func sendHere(_ payload: WebxdcSharePayload) {
+        dismiss(animated: true)
+        Task {
+            do {
+                let chatId = try await client.getMessage(accountId: accountId, messageId: messageId).chatId
+                try await payload.send(client: client, accountId: accountId, chatId: chatId)
+            } catch {
+                show(error)
+            }
+        }
+    }
+
+    private func show(_ error: any Error) {
+        let alert = UIAlertController(title: nil, message: error.localizedDescription, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
+        if let transition = presentedViewController?.transitionCoordinator {
+            transition.animate(alongsideTransition: nil) { _ in self.present(alert, animated: true) }
+        } else {
+            present(alert, animated: true)
+        }
     }
 
     private func pickChat(_ payload: WebxdcSharePayload) {
@@ -247,13 +302,7 @@ import WebKit
                     present(sheet, animated: true)
                 }
             } catch {
-                let alert = UIAlertController(title: nil, message: error.localizedDescription, preferredStyle: .alert)
-                alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .default))
-                if let transition = presentedViewController?.transitionCoordinator {
-                    transition.animate(alongsideTransition: nil) { _ in self.present(alert, animated: true) }
-                } else {
-                    present(alert, animated: true)
-                }
+                show(error)
             }
         }
     }
@@ -407,5 +456,51 @@ import WebKit
         runner.configureSheet()
         presented = runner
         presenter.present(runner, animated: true)
+    }
+}
+
+/// What an app asks to send, shown before it goes to the chat.
+private struct WebxdcSendSheet: View {
+    let chatName: String
+    /// The prepared copy; removed when the sheet goes away.
+    let file: URL?
+    /// Shown as given: the user sends both in their name.
+    let name: String?
+    let text: String?
+    let send: () -> Void
+    let forward: () -> Void
+    let share: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Send to \(chatName)").font(DiguesTypography.navTitle).lineLimit(2).multilineTextAlignment(.center)
+            preview.frame(width: 160, height: 160)
+            if let name {
+                Text(verbatim: (name as NSString).lastPathComponent).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+            if let text, !text.isEmpty { Text(verbatim: text).font(.subheadline).lineLimit(4).multilineTextAlignment(.center) }
+            Button("Send", action: send).buttonStyle(.primary)
+            HStack(spacing: 24) {
+                Button("Send to Another Chat…", action: forward)
+                Button("Share", action: share)
+            }
+            .font(.subheadline)
+        }
+        .padding(EdgeInsets(top: 28, leading: 30, bottom: 16, trailing: 30))
+        .onDisappear {
+            guard let file else { return }
+            LottieSticker.dropFrames(keysStartingWith: file.path)
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        }
+    }
+
+    @ViewBuilder private var preview: some View {
+        if let file, file.pathExtension.lowercased() == StickerLibrary.lottieExtension {
+            LottieStickerView(path: file.path)
+        } else if let file, let image = UIImage.downsampled(contentsOfFile: file.path, maxPixelSize: 480) {
+            Image(uiImage: image).resizable().scaledToFit()
+        } else {
+            Image(systemName: "doc").font(.system(size: 56)).foregroundStyle(.secondary)
+        }
     }
 }
