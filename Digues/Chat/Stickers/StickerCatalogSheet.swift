@@ -727,6 +727,8 @@ struct StickerCatalogSheet: View {
     /// The `{get}` ended without a pack: idle button, and a sheet still waiting for it closes.
     private func requestEnded(_ id: String) {
         fetchingIds.remove(id)
+        // An Add whose request failed or timed out no longer installs a pack that turns up later.
+        requestedEntries[id] = nil
         clearAdding(id)
         if fetchedPack?.id == id, fetchedPack?.message == nil { fetchedPack = nil }
     }
