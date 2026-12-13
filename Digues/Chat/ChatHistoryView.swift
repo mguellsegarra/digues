@@ -237,6 +237,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.item = item
             SendFlight.configure(cell, id: id)
             MediaFlight.configure(cell, id: id)
+            StickerFlight.configure(cell, id: id)
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
             cell.contentConfiguration = UIHostingConfiguration {
@@ -736,11 +737,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard let id = cell.item?.id else { continue }
             let layer = cell.layer
             if inserted.contains(id), sentSticker, let frame = cell.bubbleFrame,
-                StickerFlight.fly(
-                    to: cell.contentView.convert(frame, to: nil), over: view, arrived: { [weak cell] in cell?.alpha = 1 })
+                StickerFlight.fly(to: cell.contentView.convert(frame, to: nil), id: id, row: cell, over: view)
             {
                 // The copy flying above the keyboard stands in for the row until it lands.
-                cell.alpha = 0
             } else if inserted.contains(id), sent, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
             } else if inserted.contains(id), sent, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
@@ -802,6 +801,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         else { return }
         SendFlight.glide(by: shift, remaining: remaining)
         MediaFlight.glide(by: shift, remaining: remaining)
+        StickerFlight.glide(by: shift, remaining: remaining)
         motionCount += 1
         for cell in cells {
             cell.layer.add(

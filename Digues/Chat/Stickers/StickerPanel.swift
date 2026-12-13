@@ -599,6 +599,9 @@ private struct GifPage: View {
     static var frames: [String: CGRect] = [:]
     private static var origin: (frame: CGRect, path: String, at: ContinuousClock.Instant)?
     private static var window: UIWindow?
+    /// The row the copy stands in for, hidden until it lands.
+    private static var row: (id: String, cell: UIView)?
+    private static let hiddenKey = "sticker.hidden"
 
     /// `id` names the cell whose frame the flight starts from.
     static func launch(id: String, path: String) {
@@ -608,6 +611,44 @@ private struct GifPage: View {
     /// Drops a take-off and a copy in the air: their chat is going away.
     static func cancel() {
         origin = nil
+        land()
+    }
+
+    /// Keeps the flying row hidden in whichever cell draws it now, and shows any other row.
+    static func configure(_ cell: UIView, id: String) {
+        if row?.id == id {
+            hideRow(cell)
+            row?.cell = cell
+        } else {
+            cell.layer.removeAnimation(forKey: hiddenKey)
+        }
+    }
+
+    /// The rows moved under the flight (the reply bar closed, the panel shrank): the copy lands in the moved slot.
+    static func glide(by shift: CGFloat, remaining: CFTimeInterval) {
+        for copy in window?.subviews ?? [] {
+            copy.center.y -= shift
+            copy.layer.add(
+                DiguesHistoryMotion.curve(
+                    keyPath: "position.y", from: shift, duration: remaining, timing: DiguesHistoryMotion.sendVertical),
+                forKey: "glide.\(CACurrentMediaTime())")
+        }
+    }
+
+    /// A held animation, not alpha: layout passes and reconfigures set the cell's alpha back mid-flight.
+    private static func hideRow(_ cell: UIView) {
+        guard cell.layer.animation(forKey: hiddenKey) == nil else { return }
+        let hidden = CABasicAnimation(keyPath: "opacity")
+        hidden.fromValue = 0
+        hidden.toValue = 0
+        hidden.duration = DiguesHistoryMotion.sendDuration + 1
+        cell.layer.add(hidden, forKey: hiddenKey)
+    }
+
+    /// Shows the row and drops the copy; safe to call when nothing flies.
+    private static func land() {
+        row?.cell.layer.removeAnimation(forKey: hiddenKey)
+        row = nil
         hide(window)
         window = nil
     }
@@ -620,12 +661,14 @@ private struct GifPage: View {
 
     /// Flies the sticker sent within the last two seconds onto `target` (screen coordinates); false when there is none,
     /// and the row then shows as usual. Each take-off is used once.
-    static func fly(to target: CGRect, over view: UIView, arrived: @escaping () -> Void) -> Bool {
+    static func fly(to target: CGRect, id: String, row cell: UIView, over view: UIView) -> Bool {
         defer { origin = nil }
         guard let origin, ContinuousClock.now - origin.at < .seconds(2), let scene = view.window?.windowScene,
             let copy = copy(of: origin.path)
         else { return false }
-        hide(window)
+        land()
+        hideRow(cell)
+        row = (id, cell)
         let overlay = UIWindow(windowScene: scene)
         // Just above the keyboard's window level.
         overlay.windowLevel = UIWindow.Level(rawValue: 10_000_001)
@@ -656,11 +699,7 @@ private struct GifPage: View {
         // same sticker in the same place, so the copy goes at once.
         Task {
             do { try await Task.sleep(for: .seconds(duration)) } catch { return }
-            arrived()
-            if window === overlay {
-                hide(overlay)
-                window = nil
-            }
+            if window === overlay { land() }
         }
         return true
     }
