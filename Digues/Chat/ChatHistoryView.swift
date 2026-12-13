@@ -1009,8 +1009,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func configureNewestButton() {
         var config = UIButton.Configuration.glass()
-        config.image = UIImage(
-            systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+        config.image = ComposerExpandButton.chevronImage(down: true)
         config.baseForegroundColor = .label
         config.contentInsets = .zero
         newest.configuration = config

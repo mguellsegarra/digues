@@ -23,6 +23,7 @@ enum ComposerPanelTab: String, CaseIterable, Identifiable {
 struct StickerPanel: View {
     let theme: DiguesTheme
     /// While editing only emoji can go in, so there is one page and no tabs.
+    let stickerFlight: StickerFlight?
     let emojiOnly: Bool
     let chatStickers: [String]
     let onSend: (URL, String) -> Void
@@ -39,14 +40,17 @@ struct StickerPanel: View {
     var onTab: (ComposerPanelTab) -> Void = { _ in }
     /// Shared by the two parts through the saved choice.
     @AppStorage(ComposerPanelTab.storageKey) private var tab = ComposerPanelTab.stickers
+    @Environment(\.colorScheme) private var colorScheme
     @Namespace private var selection
 
     init(
-        theme: DiguesTheme, emojiOnly: Bool, chatStickers: [String], onSend: @escaping (URL, String) -> Void,
+        theme: DiguesTheme, stickerFlight: StickerFlight? = nil, emojiOnly: Bool, chatStickers: [String],
+        onSend: @escaping (URL, String) -> Void,
         onSendGif: @escaping (InlineResult) -> Void, onSearchGifs: @escaping () -> Void,
         onSettings: @escaping () -> Void, onKeyboard: @escaping () -> Void
     ) {
         self.theme = theme
+        self.stickerFlight = stickerFlight
         self.emojiOnly = emojiOnly
         self.chatStickers = chatStickers
         self.onSend = onSend
@@ -77,7 +81,7 @@ struct StickerPanel: View {
     @ViewBuilder private func content(_ page: ComposerPanelTab) -> some View {
         switch page {
         case .gifs: GifPage(onSend: onSendGif, onSearch: onSearchGifs)
-        case .stickers: StickerPage(chatStickers: chatStickers, onSend: onSend)
+        case .stickers: StickerPage(flight: stickerFlight, chatStickers: chatStickers, onSend: onSend)
         case .emoji: EmojiPage(onInsert: onInsert)
         }
     }
@@ -98,10 +102,24 @@ struct StickerPanel: View {
             .animation(.easeInOut(duration: 0.2), value: current)
             .padding(.horizontal, PanelMetrics.barInset)
             .padding(.bottom, PanelMetrics.homeIndicator)
+            .background(alignment: .bottom) {
+                let tint = PanelPalette(colorScheme).edgeTint
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: tint.opacity(0.3), location: 0.625),
+                        .init(color: tint.opacity(0.3), location: 1),
+                    ],
+                    startPoint: .top, endPoint: .bottom
+                )
+                .frame(height: 80)
+                .allowsHitTesting(false)
+            }
     }
 
     @ViewBuilder private var tabs: some View {
         if !emojiOnly {
+            let palette = PanelPalette(colorScheme)
             HStack(spacing: 0) {
                 ForEach(ComposerPanelTab.allCases) { page in
                     Button {
@@ -111,11 +129,11 @@ struct StickerPanel: View {
                         Text(page.title)
                             .font(DiguesTypography.panelTab)
                             .foregroundStyle(Color.primary)
-                            .padding(.horizontal, 10)
+                            .padding(.horizontal, 9)
                             .frame(height: 34)
                             .background {
                                 if page == current {
-                                    Capsule().fill(Color.black.opacity(0.3))
+                                    Capsule().fill(palette.selectedTabFill)
                                         .matchedGeometryEffect(id: "selection", in: selection)
                                 }
                             }
@@ -133,7 +151,7 @@ struct StickerPanel: View {
     private func roundButton(_ symbol: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 21))
+                .font(.system(size: 23))
                 .foregroundStyle(Color.primary)
                 .frame(width: 40, height: 40)
                 .diguesGlassCircle(interactive: true)
@@ -141,6 +159,31 @@ struct StickerPanel: View {
         .buttonStyle(.pressDim)
         .accessibilityLabel(label)
         .transition(.opacity)
+    }
+}
+
+private struct PanelPalette {
+    let isDark: Bool
+    init(_ scheme: ColorScheme) { isDark = scheme == .dark }
+
+    var edgeTint: Color { isDark ? Color(white: 0.14) : .white }
+    var selectedTabFill: Color { Color.black.opacity(isDark ? 0.5 : 0.075) }
+    var selectionFill: Color {
+        isDark
+            ? Color(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.25)
+            : Color(red: 0.522, green: 0.557, blue: 0.6, opacity: 0.2)
+    }
+    var stripIcon: Color {
+        isDark ? Color(white: 0.573) : Color(red: 0.522, green: 0.557, blue: 0.6)
+    }
+    var stripIconSelected: Color {
+        isDark ? Color(white: 0.627) : Color(red: 0.302, green: 0.333, blue: 0.38)
+    }
+    var searchSecondary: Color {
+        isDark ? Color(white: 0.502) : Color(red: 0.557, green: 0.557, blue: 0.576)
+    }
+    var headerText: Color {
+        isDark ? Color(white: 0.553) : Color(red: 0.565, green: 0.6, blue: 0.635)
     }
 }
 
@@ -158,50 +201,57 @@ struct StickerPanel: View {
 struct PanelSearchRow: View {
     @Binding var mood: EmojiCatalog.Mood?
     var onSearch: (() -> Void)?
-    @Environment(\.diguesTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let palette = PanelPalette(colorScheme)
         ScrollView(.horizontal) {
-            HStack(spacing: 4) {
+            HStack(spacing: 11) {
                 Button {
                     if let onSearch { onSearch() } else { withAnimation(.easeInOut(duration: 0.2)) { mood = nil } }
                 } label: {
                     Label("Search", systemImage: "magnifyingglass")
                         .labelStyle(PanelSearchLabelStyle())
-                        .padding(.trailing, 8)
+                        .padding(.trailing, 4)
                         .frame(height: 36)
                         .contentShape(Rectangle())
                 }
                 ForEach(EmojiCatalog.moods) { item in
+                    let selected = mood == item
                     Button {
-                        withAnimation(.easeInOut(duration: 0.2)) { mood = mood == item ? nil : item }
+                        withAnimation(.easeInOut(duration: 0.2)) { mood = selected ? nil : item }
                     } label: {
                         Image(systemName: item.symbol)
-                            .foregroundStyle(mood == item ? theme.accent : .secondary)
-                            .frame(width: 32, height: 36)
-                            .contentShape(Rectangle())
+                            .font(.system(size: 18))
+                            .foregroundStyle(selected ? palette.stripIconSelected : palette.searchSecondary)
+                            .frame(width: 24, height: 36)
+                            .background {
+                                if selected { Circle().fill(palette.selectionFill).frame(width: 28, height: 28) }
+                            }
+                            .contentShape(Rectangle().inset(by: -5.5))
                     }
                     .accessibilityLabel(Text(item.name))
-                    .accessibilityAddTraits(mood == item ? .isSelected : [])
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }
-            .padding(.horizontal, 10)
+            .padding(.leading, 12)
+            .padding(.trailing, 8)
         }
         .scrollIndicators(.hidden)
         .buttonStyle(.pressDim)
         .font(.system(size: 17))
-        .foregroundStyle(.secondary)
+        .foregroundStyle(palette.searchSecondary)
         .background(Color.primary.opacity(0.08))
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 }
 
 private struct PanelSearchLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 6) {
-            configuration.icon
+            configuration.icon.frame(width: 24)
             configuration.title
         }
     }
@@ -211,12 +261,14 @@ private struct PanelSearchLabelStyle: LabelStyle {
 struct PanelSectionHeader: View {
     let title: Text
     var onClear: (() -> Void)?
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let color = PanelPalette(colorScheme).headerText
         title
             .textCase(.uppercase)
             .font(DiguesTypography.panelSectionHeader)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(color)
             .lineLimit(1)
             .padding(.horizontal, 40)
             .frame(maxWidth: .infinity)
@@ -226,7 +278,7 @@ struct PanelSectionHeader: View {
                     Button(action: onClear) {
                         Image(systemName: "xmark")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(color)
                             .frame(width: 40, height: 30)
                             .contentShape(Rectangle())
                     }
@@ -242,36 +294,60 @@ struct PanelSectionHeader: View {
 struct PanelSectionStrip<Icon: View>: View {
     let ids: [String]
     let selected: String?
+    var roundSelection: (String) -> Bool = { _ in false }
     let onSelect: (String) -> Void
     @ViewBuilder let icon: (String) -> Icon
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                ForEach(ids, id: \.self) { id in
-                    Button {
-                        onSelect(id)
-                    } label: {
-                        icon(id)
-                            .frame(width: 30, height: 30)
-                            .padding(3)
-                            .background(
-                                RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                    .fill(Color.primary.opacity(id == selected ? 0.1 : 0)))
+        let selectionFill = PanelPalette(colorScheme).selectionFill
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 8) {
+                    ForEach(ids, id: \.self) { id in
+                        let isSelected = id == selected
+                        let isRound = roundSelection(id)
+                        Button {
+                            onSelect(id)
+                        } label: {
+                            icon(id)
+                                .frame(width: 26, height: 26)
+                                .frame(width: 28, height: 28)
+                                .background {
+                                    if isSelected {
+                                        if isRound {
+                                            Circle().fill(selectionFill)
+                                        } else {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selectionFill)
+                                        }
+                                    }
+                                }
+                                .contentShape(Rectangle().inset(by: -4))
+                        }
+                        .buttonStyle(.pressDim)
+                        .id(id)
                     }
-                    .buttonStyle(.pressDim)
+                }
+                .frame(height: 28)
+                .padding(.horizontal, 12)
+                .padding(.top, 11)
+            }
+            .scrollIndicators(.hidden)
+            .frame(height: 48, alignment: .top)
+            .onChange(of: selected) { _, next in
+                guard let next else { return }
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    proxy.scrollTo(next, anchor: .center)
                 }
             }
-            .padding(.horizontal, 12)
         }
-        .scrollIndicators(.hidden)
-        .frame(height: 46)
     }
 }
 
 /// Recently used stickers, each pack in Settings' order, then the stickers seen in chats, five a row. A tap sends; a
 /// long press previews with Send, and Remove for kept ones.
 struct StickerPage: View {
+    var flight: StickerFlight?
     var addingToPhoto = false
     let chatStickers: [String]
     let onSend: (URL, String) -> Void
@@ -279,6 +355,7 @@ struct StickerPage: View {
     @State private var section: String?
     @State private var mood: EmojiCatalog.Mood?
     @State private var openings = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let recentID = "recent"
     private static let chatsID = "chats"
@@ -290,46 +367,59 @@ struct StickerPage: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if !ids.isEmpty {
-                PanelSectionStrip(ids: ids, selected: section ?? ids.first, onSelect: select) { id in
-                    if id == Self.recentID || id == Self.chatsID {
-                        Image(systemName: id == Self.recentID ? "clock" : "bubble.left.and.bubble.right")
-                            .font(.system(size: 18))
-                            .foregroundStyle(.secondary)
-                    } else {
-                        let pack = library.packs.first { Self.packID($0.name) == id }
-                        StickerThumbnail(path: pack?.stickers.first.map(library.path)).accessibilityLabel(pack?.name ?? "")
-                    }
-                }
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    PanelSearchRow(mood: $mood)
-                    if let mood {
-                        let matches = library.packs.flatMap(\.stickers).filter { EmojiCatalog.matches($0.emoji, mood) }
-                        grid(matches)
-                    } else {
-                        // One ForEach over the strip's ids: a lazy stack only finds unbuilt rows by ForEach identity.
-                        ForEach(ids, id: \.self) { id in
-                            section(id)
+        let palette = PanelPalette(colorScheme)
+        let activeID = section ?? ids.first
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                if !ids.isEmpty {
+                    PanelSectionStrip(
+                        ids: ids, selected: activeID, roundSelection: { $0 == Self.recentID || $0 == Self.chatsID }
+                    ) { id in
+                        select(id, proxy: proxy)
+                    } icon: { id in
+                        if id == Self.recentID || id == Self.chatsID {
+                            Image(systemName: id == Self.recentID ? "clock" : "bubble.left.and.bubble.right")
+                                .font(.system(size: 20))
+                                .foregroundStyle(id == activeID ? palette.stripIconSelected : palette.stripIcon)
+                                .accessibilityLabel(id == Self.recentID ? Text("Recently Used") : Text("From Chats"))
+                        } else {
+                            let pack = library.packs.first { Self.packID($0.name) == id }
+                            StickerThumbnail(path: pack?.stickers.first.map(library.path), motion: .strip)
+                                .accessibilityLabel(pack?.name ?? "")
                         }
                     }
-                    if library.packs.isEmpty, chatStickers.isEmpty {
-                        Text("To keep a sticker, touch and hold it in a chat and choose Add to Stickers.")
-                            .font(DiguesTypography.listSectionFooter)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .padding(32)
-                    }
                 }
-                .scrollTargetLayout()
-                .padding(.bottom, bottomBarClearance)
+                GeometryReader { geometry in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            PanelSearchRow(mood: $mood)
+                            if let mood {
+                                let matches = library.packs.flatMap(\.stickers).filter { EmojiCatalog.matches($0.emoji, mood) }
+                                grid(matches, width: geometry.size.width)
+                            } else {
+                                // Explicit ids and exact grid heights let ScrollViewReader jump cleanly past unbuilt packs.
+                                ForEach(ids, id: \.self) { id in
+                                    section(id, width: geometry.size.width)
+                                        .id(id)
+                                }
+                            }
+                            if library.packs.isEmpty, chatStickers.isEmpty {
+                                Text("To keep a sticker, touch and hold it in a chat and choose Add to Stickers.")
+                                    .font(DiguesTypography.listSectionFooter)
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                                    .padding(32)
+                            }
+                        }
+                        .scrollTargetLayout()
+                        .padding(.bottom, bottomBarClearance)
+                    }
+                    .scrollPosition(id: $section, anchor: .top)
+                    .scrollIndicators(.hidden)
+                    // The composer reuses one panel, so a new ScrollView per opening starts it at the top every time.
+                    .id(openings)
+                }
             }
-            .scrollPosition(id: $section, anchor: .top)
-            .scrollIndicators(.hidden)
-            // The composer reuses one panel, so a new ScrollView per opening starts it at the top every time.
-            .id(openings)
         }
         .onAppear { library.applyStoredOrder() }
         .onDisappear {
@@ -338,92 +428,77 @@ struct StickerPage: View {
         }
     }
 
-    private func section(_ id: String) -> some View {
+    private func section(_ id: String, width: CGFloat) -> some View {
         VStack(spacing: 0) {
             if id == Self.recentID {
                 PanelSectionHeader(title: Text("Recently Used")) { library.clearRecent() }
-                grid(library.recentStickers)
+                grid(library.recentStickers, width: width)
             } else if id == Self.chatsID {
                 PanelSectionHeader(title: Text("From Chats"))
-                chatGrid
+                chatGrid(width: width)
             } else if let pack = library.packs.first(where: { Self.packID($0.name) == id }) {
                 PanelSectionHeader(title: Text(verbatim: pack.name))
-                grid(pack.stickers)
+                grid(pack.stickers, width: width)
             }
         }
     }
 
-    private func select(_ id: String) {
+    private func select(_ id: String, proxy: ScrollViewProxy) {
+        let hadMood = mood != nil
         mood = nil
-        withAnimation(.easeInOut(duration: 0.25)) { section = id }
+        if hadMood {
+            Task { @MainActor in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    section = id
+                    proxy.scrollTo(id, anchor: .top)
+                }
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                section = id
+                proxy.scrollTo(id, anchor: .top)
+            }
+        }
     }
 
-    private func grid(_ stickers: [Sticker]) -> some View {
+    private static func gridHeight(count: Int, width: CGFloat) -> CGFloat {
+        guard count > 0, width > 12 else { return 0 }
+        let rows = (count + 4) / 5
+        return CGFloat(rows) * ((width - 12) / 5)
+    }
+
+    private func grid(_ stickers: [Sticker], width: CGFloat) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
             ForEach(stickers) { sticker in
                 cell(sticker)
             }
         }
         .padding(.horizontal, 6)
+        .frame(minHeight: Self.gridHeight(count: stickers.count, width: width), alignment: .top)
     }
 
-    private var chatGrid: some View {
+    private func chatGrid(width: CGFloat) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
             ForEach(chatStickers, id: \.self) { path in
-                Button {
-                    StickerFlight.launch(id: path, path: path)
-                    onSend(URL(fileURLWithPath: path), URL(fileURLWithPath: path).lastPathComponent)
-                } label: {
-                    thumbnail(id: path, path: path)
+                StickerButton(path: path, flight: flight) {
+                    let file = URL(fileURLWithPath: path)
+                    onSend(file, file.lastPathComponent)
                 }
-                .buttonStyle(.pressDim)
                 .accessibilityLabel("Sticker")
             }
         }
         .padding(.horizontal, 6)
-    }
-
-    private func thumbnail(id: String, path: String) -> some View {
-        StickerThumbnail(path: path)
-            .aspectRatio(1, contentMode: .fit)
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .global)
-            } action: {
-                StickerFlight.frames[id] = $0
-            }
-            .padding(6)
-            .contentShape(Rectangle())
+        .frame(minHeight: Self.gridHeight(count: chatStickers.count, width: width), alignment: .top)
     }
 
     private func cell(_ sticker: Sticker) -> some View {
-        Button {
+        StickerButton(path: library.path(sticker), flight: flight, sticker: sticker, addingToPhoto: addingToPhoto) {
             send(sticker)
-        } label: {
-            thumbnail(id: sticker.id, path: library.path(sticker))
-        }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
-        .contextMenu {
-            if addingToPhoto {
-                Button("Add", systemImage: "plus") { send(sticker) }
-            } else {
-                Button("Send", systemImage: "paperplane") { send(sticker) }
-            }
-            Button("Remove from Stickers", systemImage: "trash", role: .destructive) {
-                Task { await library.remove(sticker) }
-            }
-        } preview: {
-            VStack(spacing: 18) {
-                if !sticker.emoji.isEmpty { Text(sticker.emoji).font(.system(size: 32)) }
-                StickerThumbnail(path: library.path(sticker)).frame(width: 180, height: 180)
-            }
-            .padding(12)
         }
     }
 
     private func send(_ sticker: Sticker) {
         if !addingToPhoto {
-            StickerFlight.launch(id: sticker.id, path: library.path(sticker))
             library.noteSent(sticker)
         }
         // The library name carries the pack, so a receiver without it can add the sticker to a pack of that name.
@@ -438,51 +513,58 @@ struct EmojiPage: View {
     @State private var section: String?
     @State private var mood: EmojiCatalog.Mood?
     @State private var openings = 0
+    @Environment(\.colorScheme) private var colorScheme
 
     private static let recentID = "recent"
     private var ids: [String] { (recent.isEmpty ? [] : [Self.recentID]) + EmojiCatalog.categories.map(\.id) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PanelSectionStrip(ids: ids, selected: section ?? ids.first, onSelect: select) { id in
-                let category = EmojiCatalog.categories.first { $0.id == id }
-                Image(systemName: category?.symbol ?? "clock")
-                    .font(.system(size: 20))
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(category.map { Text($0.title) } ?? Text("Recently Used"))
-            }
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    PanelSearchRow(mood: $mood)
-                    if let mood {
-                        grid(EmojiCatalog.categories.flatMap(\.emoji).filter { EmojiCatalog.matches($0, mood) })
-                    } else {
-                        if !recent.isEmpty {
-                            VStack(spacing: 0) {
-                                PanelSectionHeader(title: Text("Recently Used")) {
-                                    EmojiCatalog.clearRecent()
-                                    recent = []
+        let palette = PanelPalette(colorScheme)
+        let activeID = section ?? ids.first
+        ScrollViewReader { proxy in
+            VStack(spacing: 0) {
+                PanelSectionStrip(ids: ids, selected: activeID, roundSelection: { _ in true }) { id in
+                    select(id, proxy: proxy)
+                } icon: { id in
+                    let category = EmojiCatalog.categories.first { $0.id == id }
+                    Image(systemName: category?.symbol ?? "clock")
+                        .font(.system(size: 20))
+                        .foregroundStyle(id == activeID ? palette.stripIconSelected : palette.stripIcon)
+                        .accessibilityLabel(category.map { Text($0.title) } ?? Text("Recently Used"))
+                }
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        PanelSearchRow(mood: $mood)
+                        if let mood {
+                            grid(EmojiCatalog.categories.flatMap(\.emoji).filter { EmojiCatalog.matches($0, mood) })
+                        } else {
+                            if !recent.isEmpty {
+                                VStack(spacing: 0) {
+                                    PanelSectionHeader(title: Text("Recently Used")) {
+                                        EmojiCatalog.clearRecent()
+                                        recent = []
+                                    }
+                                    grid(recent)
                                 }
-                                grid(recent)
+                                .id(Self.recentID)
                             }
-                            .id(Self.recentID)
-                        }
-                        ForEach(EmojiCatalog.categories) { category in
-                            VStack(spacing: 0) {
-                                PanelSectionHeader(title: Text(category.title))
-                                grid(category.emoji)
+                            ForEach(EmojiCatalog.categories) { category in
+                                VStack(spacing: 0) {
+                                    PanelSectionHeader(title: Text(category.title))
+                                    grid(category.emoji)
+                                }
+                                .id(category.id)
                             }
-                            .id(category.id)
                         }
                     }
+                    .scrollTargetLayout()
+                    .padding(.bottom, bottomBarClearance)
                 }
-                .scrollTargetLayout()
-                .padding(.bottom, bottomBarClearance)
+                .scrollPosition(id: $section, anchor: .top)
+                .scrollIndicators(.hidden)
+                // Like the sticker page: a new ScrollView per opening starts at the top.
+                .id(openings)
             }
-            .scrollPosition(id: $section, anchor: .top)
-            .scrollIndicators(.hidden)
-            // Like the sticker page: a new ScrollView per opening starts at the top.
-            .id(openings)
         }
         // Read when the panel opens, so a tap never reshuffles the grid under the finger.
         .onAppear { recent = EmojiCatalog.recent() }
@@ -492,9 +574,22 @@ struct EmojiPage: View {
         }
     }
 
-    private func select(_ id: String) {
+    private func select(_ id: String, proxy: ScrollViewProxy) {
+        let hadMood = mood != nil
         mood = nil
-        withAnimation(.easeInOut(duration: 0.25)) { section = id }
+        if hadMood {
+            Task { @MainActor in
+                withAnimation(.easeInOut(duration: 0.25)) {
+                    section = id
+                    proxy.scrollTo(id, anchor: .top)
+                }
+            }
+        } else {
+            withAnimation(.easeInOut(duration: 0.25)) {
+                section = id
+                proxy.scrollTo(id, anchor: .top)
+            }
+        }
     }
 
     private func grid(_ emoji: [String]) -> some View {
@@ -592,146 +687,201 @@ private struct GifPage: View {
     }
 }
 
-/// A sticker sent from the panel flies from its cell to its row. The keyboard window sits above the app, so the copy
-/// flies in a window of its own above the keyboard, and the row shows when it lands.
-@MainActor enum StickerFlight {
-    /// Screen frames of the panel's cells, by cell id; not observed, so scrolling updates no view.
-    static var frames: [String: CGRect] = [:]
-    private static var origin: (frame: CGRect, path: String, at: ContinuousClock.Instant)?
-    private static var window: UIWindow?
-    /// The row the copy stands in for, hidden until it lands.
-    private static var row: (id: String, cell: UIView)?
-    private static let hiddenKey = "sticker.hidden"
+/// Each occurrence has its own anchor, including duplicates in Recents and the original pack.
+private struct StickerButton: View {
+    let path: String
+    let flight: StickerFlight?
+    var sticker: Sticker?
+    var addingToPhoto = false
+    let send: () -> Void
+    @State private var anchor = Anchor()
 
-    /// `id` names the cell whose frame the flight starts from.
-    static func launch(id: String, path: String) {
-        origin = frames[id].map { ($0, path, .now) }
+    private final class Anchor {
+        weak var view: UIView?
     }
 
-    /// Drops a take-off and a copy in the air: their chat is going away.
-    static func cancel() {
-        origin = nil
-        land()
-    }
-
-    /// Keeps the flying row hidden in whichever cell draws it now, and shows any other row.
-    static func configure(_ cell: UIView, id: String) {
-        if row?.id == id {
-            hideRow(cell)
-            row?.cell = cell
-        } else {
-            cell.layer.removeAnimation(forKey: hiddenKey)
-        }
-    }
-
-    /// The rows moved under the flight (the reply bar closed, the panel shrank): the copy lands in the moved slot.
-    static func glide(by shift: CGFloat, remaining: CFTimeInterval) {
-        for copy in window?.subviews ?? [] {
-            copy.center.y -= shift
-            copy.layer.add(
-                DiguesHistoryMotion.curve(
-                    keyPath: "position.y", from: shift, duration: remaining, timing: DiguesHistoryMotion.sendVertical),
-                forKey: "glide.\(CACurrentMediaTime())")
-        }
-    }
-
-    /// A held animation, not alpha: layout passes and reconfigures set the cell's alpha back mid-flight.
-    private static func hideRow(_ cell: UIView) {
-        guard cell.layer.animation(forKey: hiddenKey) == nil else { return }
-        let hidden = CABasicAnimation(keyPath: "opacity")
-        hidden.fromValue = 0
-        hidden.toValue = 0
-        hidden.duration = DiguesHistoryMotion.sendDuration + 1
-        cell.layer.add(hidden, forKey: hiddenKey)
-    }
-
-    /// Shows the row and drops the copy; safe to call when nothing flies.
-    private static func land() {
-        row?.cell.layer.removeAnimation(forKey: hiddenKey)
-        row = nil
-        hide(window)
-        window = nil
-    }
-
-    /// Emptied as well as hidden, so a copy's display link stops at once.
-    private static func hide(_ window: UIWindow?) {
-        for view in window?.subviews ?? [] { view.removeFromSuperview() }
-        window?.isHidden = true
-    }
-
-    /// Flies the sticker sent within the last two seconds onto `target` (screen coordinates); false when there is none,
-    /// and the row then shows as usual. Each take-off is used once.
-    static func fly(to target: CGRect, id: String, row cell: UIView, over view: UIView) -> Bool {
-        defer { origin = nil }
-        guard let origin, ContinuousClock.now - origin.at < .seconds(2), let scene = view.window?.windowScene,
-            let copy = copy(of: origin.path)
-        else { return false }
-        land()
-        hideRow(cell)
-        row = (id, cell)
-        let overlay = UIWindow(windowScene: scene)
-        // Just above the keyboard's window level.
-        overlay.windowLevel = UIWindow.Level(rawValue: 10_000_001)
-        overlay.isUserInteractionEnabled = false
-        copy.contentMode = .scaleAspectFit
-        copy.frame = target
-        overlay.addSubview(copy)
-        overlay.isHidden = false
-        window = overlay
-        // The copy sits in its slot and moves from the panel cell on the send curves: vertical and horizontal apart,
-        // the size with the horizontal one.
-        let duration = DiguesHistoryMotion.sendDuration
-        copy.layer.add(
-            DiguesHistoryMotion.curve(
-                keyPath: "position.x", from: origin.frame.midX - target.midX, duration: duration,
-                timing: DiguesHistoryMotion.sendHorizontal), forKey: "flight.x")
-        copy.layer.add(
-            DiguesHistoryMotion.curve(
-                keyPath: "position.y", from: origin.frame.midY - target.midY, duration: duration,
-                timing: DiguesHistoryMotion.sendVertical), forKey: "flight.y")
-        let scale = CABasicAnimation(keyPath: "transform.scale")
-        scale.fromValue = target.height > 0 ? origin.frame.height / target.height : 1
-        scale.toValue = 1
-        scale.duration = duration
-        scale.timingFunction = DiguesHistoryMotion.sendHorizontal
-        copy.layer.add(scale, forKey: "flight.scale")
-        // A timer, not the animation's completion, lands it: completions can be dropped. The row under it shows the
-        // same sticker in the same place, so the copy goes at once.
-        Task {
-            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
-            if window === overlay { land() }
-        }
-        return true
-    }
-
-    /// The sticker as the row will draw it: an animation plays from its start, as the row's does.
-    private static func copy(of path: String) -> UIView? {
-        if let animation = LottieSticker.cached(path) {
-            let view = LottieFramesPlayer()
-            // The row plays once too, looping or not, so they match on landing.
-            view.show(animation, key: path, playback: .once)
+    private struct Marker: UIViewRepresentable {
+        let anchor: Anchor
+        func makeUIView(context: Context) -> UIView {
+            let view = UIView()
+            view.isUserInteractionEnabled = false
+            anchor.view = view
             return view
         }
-        return BubbleImageCache.cached(path).map { UIImageView(image: $0.image) }
+        func updateUIView(_ view: UIView, context: Context) {}
+    }
+
+    var body: some View {
+        if let sticker {
+            button
+                .accessibilityLabel(sticker.emoji.isEmpty ? String(localized: "Sticker") : sticker.emoji)
+                .contextMenu {
+                    if addingToPhoto {
+                        Button("Add", systemImage: "plus") { activate() }
+                    } else {
+                        Button("Send", systemImage: "paperplane") { activate() }
+                    }
+                    Button("Remove from Stickers", systemImage: "trash", role: .destructive) {
+                        Task { await StickerLibrary.shared.remove(sticker) }
+                    }
+                } preview: {
+                    VStack(spacing: 18) {
+                        if !sticker.emoji.isEmpty { Text(sticker.emoji).font(.system(size: 32)) }
+                        StickerThumbnail(path: path).frame(width: 180, height: 180)
+                    }
+                    .padding(12)
+                }
+        } else {
+            button
+        }
+    }
+
+    private func activate() {
+        if !addingToPhoto, let view = anchor.view, let window = view.window {
+            flight?.launch(path: path, frame: view.convert(view.bounds, to: window))
+        }
+        send()
+    }
+
+    private var button: some View {
+        Button(action: activate) {
+            StickerThumbnail(path: path)
+                .aspectRatio(1, contentMode: .fit)
+                .background { Marker(anchor: anchor) }
+                .padding(6)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressDim)
+    }
+}
+
+/// The history row owns the animation. A short-lived thumbnail covers the part behind the panel.
+@MainActor final class StickerFlight {
+    private struct Origin {
+        let frame: CGRect
+        let path: String
+        let id = UUID()
+        let at = ContinuousClock.now
+    }
+    private var origins: [Origin] = []
+    private let thumbnails = NSHashTable<UIView>.weakObjects()
+
+    func latestLaunch(for path: String) -> UUID? {
+        origins.last(where: { $0.path == path })?.id
+    }
+
+    func cancel(_ id: UUID) {
+        origins.removeAll { $0.id == id }
+    }
+
+    func glide(by shift: CGFloat, remaining: CFTimeInterval) {
+        for thumb in thumbnails.allObjects {
+            thumb.center.y -= shift
+            thumb.layer.add(
+                DiguesHistoryMotion.curve(
+                    keyPath: "position.y", from: shift, duration: remaining,
+                    timing: DiguesHistoryMotion.sendVertical), forKey: "glide.\(CACurrentMediaTime())")
+        }
+    }
+
+    func launch(path: String, frame: CGRect) {
+        guard !frame.isEmpty else { return }
+        origins.removeAll { .now - $0.at >= .seconds(2) }
+        origins.append(Origin(frame: frame, path: path))
+    }
+
+    func takeOrigin(named name: String) -> (frame: CGRect, path: String)? {
+        origins.removeAll { .now - $0.at >= .seconds(2) }
+        guard let index = origins.firstIndex(where: { URL(fileURLWithPath: $0.path).lastPathComponent == name }) else {
+            return nil
+        }
+        let origin = origins.remove(at: index)
+        return (origin.frame, origin.path)
+    }
+
+    func fly(cell: HistoryMessageCell, frame: CGRect, key: String) -> Bool {
+        guard let window = cell.window, let message = cell.message, message.isOutgoing,
+            BubbleContentKind(message) == .sticker, let name = message.fileName,
+            !frame.isEmpty, !UIAccessibility.isReduceMotionEnabled, let origin = takeOrigin(named: name)
+        else { return false }
+        let target = cell.contentView.convert(frame, to: window)
+        let scale = min(origin.frame.width / target.width, origin.frame.height / target.height)
+        let duration = DiguesHistoryMotion.sendDuration
+        let horizontal = DiguesHistoryMotion.sendHorizontal
+        let vertical = DiguesHistoryMotion.sendVertical
+        let dx = origin.frame.midX - target.midX
+        let dy = origin.frame.midY - target.midY
+        // The list is inverted. Scale around the sticker centre, not the middle of the full-width cell.
+        let local = cell.contentView.convert(frame, to: cell)
+        let grow = CABasicAnimation(keyPath: "transform")
+        grow.fromValue = CATransform3DMakeAffineTransform(
+            CGAffineTransform(
+                a: scale, b: 0, c: 0, d: scale,
+                tx: (local.midX - cell.bounds.midX) * (1 - scale),
+                ty: (local.midY - cell.bounds.midY) * (1 - scale)))
+        grow.toValue = CATransform3DIdentity
+        grow.duration = duration
+        grow.timingFunction = horizontal
+        cell.layer.add(grow, forKey: key + ".scale")
+        cell.layer.add(
+            DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal), forKey: key + ".x"
+        )
+        cell.layer.add(
+            DiguesHistoryMotion.curve(keyPath: "position.y", from: -dy, duration: duration, timing: vertical), forKey: key + ".y")
+
+        if let image = LottieSticker.poster(origin.path) ?? BubbleImageCache.cached(origin.path)?.image {
+            let thumb = UIImageView(image: image)
+            thumb.contentMode = .scaleAspectFit
+            thumb.frame = target
+            thumbnails.add(thumb)
+            window.addSubview(thumb)
+            CATransaction.begin()
+            CATransaction.setCompletionBlock { [weak thumb] in MainActor.assumeIsolated { thumb?.removeFromSuperview() } }
+            let zoom = CABasicAnimation(keyPath: "transform.scale")
+            zoom.fromValue = scale
+            zoom.toValue = 1
+            zoom.duration = duration
+            zoom.timingFunction = horizontal
+            thumb.layer.add(zoom, forKey: "scale")
+            thumb.layer.add(
+                DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal), forKey: "x")
+            thumb.layer.add(
+                DiguesHistoryMotion.curve(keyPath: "position.y", from: dy, duration: duration, timing: vertical), forKey: "y")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.toValue = 0
+            fade.duration = 0.08
+            fade.beginTime = CACurrentMediaTime() + 0.08
+            fade.fillMode = .backwards
+            thumb.alpha = 0
+            thumb.layer.add(fade, forKey: "fade")
+            CATransaction.commit()
+        }
+        return true
     }
 }
 
 /// A sticker's first frame, fitted; warm entries show in the first frame.
 struct StickerThumbnail: View {
     let path: String?
+    var motion = LottieStickerView.Motion.grid
     @State private var entry: BubbleImageCache.Entry?
 
-    init(path: String?) {
+    init(path: String?, motion: LottieStickerView.Motion = .grid) {
         self.path = path
+        self.motion = motion
         _entry = State(initialValue: path.flatMap(BubbleImageCache.cached))
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if let path, path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") {
-                LottieStickerView(path: path, motion: .grid)
+                LottieStickerView(path: path, motion: motion)
             } else if let image = BubbleImageCache.entry(entry, for: path)?.image {
                 Image(uiImage: image).resizable().scaledToFit()
+            } else if path != nil {
+                StickerSkeletonView()
+                    .transition(.opacity)
             } else {
                 Color.clear
             }
@@ -741,7 +891,9 @@ struct StickerThumbnail: View {
                 return
             }
             let loaded = await BubbleImageCache.load(path, isVideo: false)
-            if !Task.isCancelled { entry = loaded }
+            if !Task.isCancelled {
+                withAnimation(.easeOut(duration: 0.2)) { entry = loaded }
+            }
         }
     }
 }

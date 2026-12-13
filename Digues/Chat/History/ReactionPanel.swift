@@ -75,8 +75,8 @@ struct ReactionPanel: View {
         }
         .buttonStyle(.pressDim)
         .font(.system(size: 17))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private func grid(_ emoji: [String]) -> some View {

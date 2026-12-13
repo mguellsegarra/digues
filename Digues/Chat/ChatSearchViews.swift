@@ -407,21 +407,21 @@ struct ChatSearchArrows: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            arrow("chevron.up", label: "Older result", index: search.index + 1)
-            arrow("chevron.down", label: "Newer result", index: search.index - 1)
+            arrow(down: false, label: "Older result", index: search.index + 1)
+            arrow(down: true, label: "Newer result", index: search.index - 1)
         }
         .padding(.trailing, sideInset - 2)
         .padding(.bottom, 10)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: sideInset)
     }
 
-    private func arrow(_ icon: String, label: LocalizedStringKey, index: Int) -> some View {
+    private func arrow(down: Bool, label: LocalizedStringKey, index: Int) -> some View {
         let enabled = search.isCurrent && search.ids.indices.contains(index)
         return Button {
             select(index)
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 19, weight: .regular))
+            Image(uiImage: ComposerExpandButton.chevronImage(down: down))
+                .renderingMode(.template)
                 .foregroundStyle(.primary.opacity(enabled ? 1 : 0.5))
                 .frame(width: 40, height: 40)
                 .diguesGlassCircle(.panel, interactive: enabled)

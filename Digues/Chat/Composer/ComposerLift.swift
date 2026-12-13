@@ -118,7 +118,9 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         private var slideKeys: [String] = []
         private var pages: StickerPages?
         private var bar: UIHostingController<StickerPanel>?
-        private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
+        private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
+        private let topRim = CALayer()
+        private let topRimMask = CALayer()
         /// A drag on the history pulls the open panel down, like the keyboard it stands in for.
         private lazy var drag: UIPanGestureRecognizer = {
             let drag = UIPanGestureRecognizer(target: self, action: #selector(follow))
@@ -174,6 +176,9 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             view.addSubview(host.view)
             host.didMove(toParent: self)
             view.addGestureRecognizer(pull)
+            registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+                self.updateTopRimColor()
+            }
         }
 
         override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -201,6 +206,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift, -pulled))
             // Bounds and centre, not the frame: the sink's transform moves them.
             for part in [backdrop, pages.view] { Self.place(part, panel) }
+            updateTopRim(width: full)
             let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
             Self.place(bar.view, CGRect(x: edge, y: view.bounds.height - barHeight, width: full, height: barHeight))
         }
@@ -232,6 +238,24 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             // The bar keeps the home indicator's room itself.
             bar.safeAreaRegions = []
             for part in [pages, bar] { addChild(part) }
+            backdrop.contentView.backgroundColor = UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(white: 0.135, alpha: 0.256) : UIColor(white: 1, alpha: 0.7)
+            }
+            topRim.borderWidth = 0.66
+            topRim.cornerCurve = .continuous
+            topRim.cornerRadius = 30
+            topRim.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            topRimMask.backgroundColor = UIColor.black.cgColor
+            topRim.mask = topRimMask
+            updateTopRimColor()
+            backdrop.contentView.layer.addSublayer(topRim)
+            for surface in [backdrop, pages.view].compactMap({ $0 }) {
+                surface.clipsToBounds = true
+                surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                surface.layer.cornerCurve = .continuous
+                surface.layer.cornerRadius = 30
+            }
             view.addSubview(backdrop)
             view.addSubview(pages.view)
             view.addSubview(bar.view)
@@ -241,6 +265,24 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             self.bar = bar
             applySink()
             view.setNeedsLayout()
+        }
+
+        private func updateTopRimColor() {
+            let isDark = traitCollection.userInterfaceStyle == .dark
+            topRim.borderColor = isDark ? UIColor(white: 1, alpha: 0.09).cgColor : UIColor(white: 0, alpha: 0.06).cgColor
+        }
+
+        private func updateTopRim(width: CGFloat) {
+            guard width >= 60 else {
+                topRim.isHidden = true
+                return
+            }
+            topRim.isHidden = false
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            topRim.frame = CGRect(x: 0, y: 0, width: width, height: 60)
+            topRimMask.frame = CGRect(x: 0, y: 0, width: width, height: 30)
+            CATransaction.commit()
         }
 
         private func applySink() {

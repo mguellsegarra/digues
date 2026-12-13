@@ -65,8 +65,9 @@ class ComposerRowControl: UIControl {
         func snap(_ value: CGFloat) -> CGFloat { (value * scale).rounded() / scale }
         for case let icon as UIImageView in content.subviews {
             let size = icon.image?.size ?? .zero
-            icon.frame = CGRect(
-                origin: CGPoint(x: snap(area.midX - size.width / 2), y: snap(area.midY - size.height / 2)), size: size)
+            let x = snap(area.midX - size.width / 2), y = snap(area.midY - size.height / 2)
+            icon.bounds.size = size
+            icon.center = CGPoint(x: x + size.width * icon.layer.anchorPoint.x, y: y + size.height * icon.layer.anchorPoint.y)
         }
     }
 }
@@ -177,8 +178,34 @@ struct ComposerExpandButton: UIViewRepresentable {
 
     static let size = CGSize(width: 40, height: 40)
 
+    /// Wide 20.5 x 9.2pt chevron at 1.8pt stroke, shared across the chat's 40pt glass circle arrows.
+    static func chevronImage(down: Bool = false) -> UIImage {
+        down ? chevronDownImage : chevronUpImage
+    }
+
+    private static let chevronUpImage: UIImage = renderChevron(down: false)
+    private static let chevronDownImage: UIImage = renderChevron(down: true)
+
+    private static func renderChevron(down: Bool) -> UIImage {
+        let size = CGSize(width: 22, height: 11)
+        let image = UIGraphicsImageRenderer(size: size).image { _ in
+            let path = UIBezierPath()
+            let midX = size.width / 2, midY = size.height / 2
+            let dy: CGFloat = down ? -3.7 : 3.7
+            path.move(to: CGPoint(x: midX - 9.35, y: midY + dy))
+            path.addLine(to: CGPoint(x: midX, y: midY - dy))
+            path.addLine(to: CGPoint(x: midX + 9.35, y: midY + dy))
+            path.lineWidth = 1.8
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+            UIColor.black.setStroke()
+            path.stroke()
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+
     final class Box: ComposerGlassCircle {
-        let chevron = UIImageView()
+        let chevron = UIImageView(image: ComposerExpandButton.chevronImage())
         var expanded: Bool?
 
         init() {
@@ -194,20 +221,16 @@ struct ComposerExpandButton: UIViewRepresentable {
         box.chevron.tintColor = UIColor(color)
         box.setGlass(tint: glassTint)
         box.control.accessibilityLabel = expanded ? String(localized: "Collapse") : String(localized: "Expand")
-        guard box.expanded != expanded,
-            let image = UIImage(
-                systemName: expanded ? "chevron.down" : "chevron.up",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .medium))
-        else {
-            return
-        }
+        guard box.expanded != expanded else { return }
+        let target = expanded ? CGAffineTransform(scaleX: 1, y: -1) : .identity
         if box.expanded == nil || reduceMotion {
-            box.chevron.image = image
+            box.chevron.transform = target
         } else {
-            box.chevron.setSymbolImage(image, contentTransition: .replace)
+            UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
+                box.chevron.transform = target
+            }
         }
         box.expanded = expanded
-        box.control.setNeedsLayout()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
@@ -228,7 +251,7 @@ struct ComposerAttachButton: UIViewRepresentable {
 
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
-        static let symbol = UIImage.SymbolConfiguration(pointSize: 21)
+        static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
         let paperclip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
@@ -458,6 +481,78 @@ struct ComposerDictationToggle: UIViewRepresentable {
         control.onTap = action
         control.tintColor = UIColor(color)
         control.circle.backgroundColor = UIColor(color.opacity(0.14))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }
+}
+
+/// The composer card's glass, `diguesGlassCard(cornerRadius: 20)` drawn by UIKit behind the SwiftUI content.
+struct ComposerCardGlass: UIViewRepresentable {
+    let tint: Color?
+
+    final class Glass: UIVisualEffectView {
+        /// The tint the glass was built with; a new effect on every update would restart its material.
+        var tint: Color??
+    }
+
+    func makeUIView(context: Context) -> Glass {
+        let glass = Glass(effect: nil)
+        glass.cornerConfiguration = .corners(radius: .fixed(20))
+        glass.isUserInteractionEnabled = false
+        return glass
+    }
+
+    func updateUIView(_ glass: Glass, context: Context) {
+        guard glass.tint != .some(tint) else { return }
+        glass.tint = .some(tint)
+        let effect = UIGlassEffect(style: .regular)
+        effect.tintColor = tint.map(UIColor.init)
+        glass.effect = effect
+    }
+}
+
+/// Sends the dictation once it is transcribed: the paper plane on a filled circle in the microphone's slot, a spinner
+/// while the transcription it started runs.
+struct ComposerDictationSendButton: UIViewRepresentable {
+    let phase: VoiceDictation.Phase
+    let sending: Bool
+    let color: Color
+    let background: Color
+    let action: () -> Void
+
+    static let size = CGSize(width: 40, height: 40)
+
+    final class Control: ComposerRowControl {
+        let circle = UIView(frame: CGRect(origin: .zero, size: ComposerDictationSendButton.size))
+        let icon = UIImageView(
+            image: UIImage(systemName: "paperplane.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18)))
+        let spinner = UIActivityIndicatorView(style: .medium)
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            disabledAlpha = 0.4
+            circle.layer.cornerRadius = 20
+            spinner.center = CGPoint(x: 20, y: 20)
+            spinner.hidesWhenStopped = true
+            for view in [circle, icon, spinner] { content.addSubview(view) }
+        }
+    }
+
+    func makeUIView(context: Context) -> Control { Control(frame: CGRect(origin: .zero, size: Self.size)) }
+
+    func updateUIView(_ control: Control, context: Context) {
+        control.onTap = action
+        control.icon.tintColor = UIColor(color)
+        control.spinner.color = UIColor(color)
+        control.circle.backgroundColor = UIColor(background)
+        control.icon.isHidden = sending
+        if sending { control.spinner.startAnimating() } else { control.spinner.stopAnimating() }
+        // Disabled until it records. While sending it only stops taking touches, so the press fades back over the spinner.
+        control.isEnabled = phase == .recording || sending
+        control.isUserInteractionEnabled = phase == .recording
+        control.accessibilityLabel =
+            sending ? String(localized: "Sending dictated message") : String(localized: "Send dictated message")
+        control.accessibilityTraits = phase == .recording ? .button : [.button, .notEnabled]
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }
