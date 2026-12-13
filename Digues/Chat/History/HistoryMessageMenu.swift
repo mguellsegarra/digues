@@ -227,7 +227,8 @@ final class HistoryMessageMenu: UIViewController {
             }
         }
         addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
-        addRow(String(localized: "Select"), icon: "checkmark.circle", topSeparator: true, immediate: true) {
+        addSectionSeparator()
+        addRow(String(localized: "Select"), icon: "checkmark.circle", immediate: true) {
             [actions, message] in actions.select(message)
         }
         view.addSubview(imageView)
@@ -286,10 +287,27 @@ final class HistoryMessageMenu: UIViewController {
         ])
     }
 
+    private func addSectionSeparator() {
+        let container = UIView()
+        container.isUserInteractionEnabled = false
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(line)
+        NSLayoutConstraint.activate([
+            container.heightAnchor.constraint(equalToConstant: 17),
+            line.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
+            line.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
+            line.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            line.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        rows.addArrangedSubview(container)
+    }
+
     @discardableResult
     private func addRow(
         _ title: String, icon: String, secondary: Bool = false, red: Bool = false, destructive: Bool = false,
-        topSeparator: Bool = false, immediate: Bool = false, action: @escaping () -> Void
+        immediate: Bool = false, action: @escaping () -> Void
     ) -> UIButton {
         let button = UIButton(type: .system)
         Self.takesTouches(button)
@@ -321,27 +339,10 @@ final class HistoryMessageMenu: UIViewController {
             symbol.centerXAnchor.constraint(equalTo: button.leadingAnchor, constant: 36),
             secondary
                 ? button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44)
-                : button.heightAnchor.constraint(equalToConstant: topSeparator ? 51 : 44),
+                : button.heightAnchor.constraint(equalToConstant: 44),
         ])
-        if topSeparator {
-            for child in [label, symbol] {
-                child.transform = CGAffineTransform(translationX: 0, y: 3.5)
-            }
-        }
         if secondary {
             label.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 8).isActive = true
-        }
-        if topSeparator {
-            let separator = UIView()
-            separator.backgroundColor = UIColor.separator.withAlphaComponent(0.32)
-            separator.translatesAutoresizingMaskIntoConstraints = false
-            button.addSubview(separator)
-            NSLayoutConstraint.activate([
-                separator.leadingAnchor.constraint(equalTo: button.leadingAnchor),
-                separator.trailingAnchor.constraint(equalTo: button.trailingAnchor),
-                separator.topAnchor.constraint(equalTo: button.topAnchor),
-                separator.heightAnchor.constraint(equalToConstant: 7),
-            ])
         }
         let highlight = UIView()
         highlight.backgroundColor = UIColor.label.withAlphaComponent(0.1)
@@ -354,7 +355,7 @@ final class HistoryMessageMenu: UIViewController {
         NSLayoutConstraint.activate([
             highlight.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
             highlight.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
-            highlight.topAnchor.constraint(equalTo: button.topAnchor, constant: topSeparator ? 9 : 2),
+            highlight.topAnchor.constraint(equalTo: button.topAnchor, constant: 2),
             highlight.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -2),
         ])
         rowHighlights[ObjectIdentifier(button)] = highlight
