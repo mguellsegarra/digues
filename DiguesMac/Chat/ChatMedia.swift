@@ -16,6 +16,8 @@ extension BubbleImageCache {
     }
 
     static func still(_ path: String) -> CGImage? {
+        // An animated sticker's thumbnail is its first frame.
+        if path.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") { return LottieSticker.still(path, side: 320) }
         let url = URL(fileURLWithPath: path)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {
             return nil

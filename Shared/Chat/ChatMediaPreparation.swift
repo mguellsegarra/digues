@@ -28,13 +28,11 @@ extension ChatStore {
                     running -= 1
                 }
                 switch BubbleContentKind(message) {
-                #if os(iOS)
-                    case .sticker where message.isLottieSticker:
-                        if LottieSticker.cached(file) == nil {
-                            group.addTask { _ = await LottieSticker.animation(file) }
-                            running += 1
-                        }
-                #endif
+                case .sticker where message.isLottieSticker:
+                    if LottieSticker.cached(file) == nil {
+                        group.addTask { _ = await LottieSticker.animation(file) }
+                        running += 1
+                    }
                 case .media, .sticker:
                     let isVideo = message.viewType == "Video"
                     if BubbleImageCache.cached(file) == nil {

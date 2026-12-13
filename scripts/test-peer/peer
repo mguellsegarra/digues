@@ -339,6 +339,8 @@ def run(account, args):
             name, viewtype = MEDIA[args.kind]
             path = str(HERE / "fixtures" / name)
             wait_delivered([chat.send_message(text=args.text, file=path, viewtype=viewtype)])
+    elif args.cmd == "send-path":
+        wait_delivered([chat.send_message(text=args.text, file=str(Path(args.path).resolve()), viewtype=args.viewtype)])
     elif args.cmd == "reply":
         quoted = latest(chat, mine=False)
         wait_delivered([chat.send_message(text=args.text, quoted_msg=quoted.id)])
@@ -375,6 +377,10 @@ def main():
     send = command("send", "send a text or a bundled fixture")
     send.add_argument("kind", choices=["text", *MEDIA])
     send.add_argument("text", nargs="?", help="message text, or caption for media")
+    send_path = command("send-path", "send any file, such as a .tgs sticker or a .stickers.xdc pack")
+    send_path.add_argument("path")
+    send_path.add_argument("text", nargs="?", help="caption")
+    send_path.add_argument("--viewtype", default="File", help="Sticker, Webxdc, File, ...")
     command("reply", "quote the app user's latest message").add_argument("text")
     command("react", "react to the app user's latest message").add_argument("emoji")
     command("burst", "send N quick texts").add_argument("count", type=int)

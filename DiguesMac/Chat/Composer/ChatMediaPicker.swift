@@ -24,7 +24,8 @@ final class ChatMediaPicker: NSViewController, NSSearchFieldDelegate {
         super.init(nibName: nil, bundle: nil)
         tabs.target = self
         tabs.action = #selector(changeTab)
-        tabs.selectedSegment = 0
+        // The panel opens on the tab it was left on.
+        tabs.selectedSegment = emojiOnly ? 0 : min(2, max(0, UserDefaults.standard.integer(forKey: Self.tabKey)))
         search.placeholderString = String(localized: "GIF Search")
         search.setAccessibilityLabel(String(localized: "GIF Search"))
         search.delegate = self
@@ -52,8 +53,11 @@ final class ChatMediaPicker: NSViewController, NSSearchFieldDelegate {
         gifs.update(nil)
     }
 
+    private static let tabKey = "mediaPickerTab"
+
     @objc private func changeTab() {
         let tab = tabs.selectedSegment
+        if !emojiOnly { UserDefaults.standard.set(tab, forKey: Self.tabKey) }
         let width: CGFloat = 340
         let top: CGFloat = emojiOnly ? 8 : 44
         let height: CGFloat = tab == 2 ? 208 : 324
@@ -89,170 +93,109 @@ final class ChatMediaPicker: NSViewController, NSSearchFieldDelegate {
 }
 
 @MainActor
-private final class ChatStickerGrid: NSView, NSCollectionViewDataSource, NSCollectionViewDelegate {
-    private struct Group {
-        let title: String
-        let items: [OutgoingAttachment]
-    }
+private final class ChatStickerGrid: NSView {
     private let store: ChatStore
     private let send: (OutgoingAttachment) -> Void
-    private let packs = NSPopUpButton()
-    private let scroll = NSScrollView()
-    private let grid = NSCollectionView()
+    private let strip = StickerPackStrip()
+    private let grid = StickerGridView(columns: 5, inset: 2)
     private let empty = NSTextField(labelWithString: String(localized: "No Results"))
-    private var groups: [Group] = []
-    private var waiting: [StickerTile] = []
-    private var thumbnails: Task<Void, Never>?
     private var loading: Task<Void, Never>?
-    private var items: [OutgoingAttachment] {
-        groups.indices.contains(packs.indexOfSelectedItem) ? groups[packs.indexOfSelectedItem].items : []
-    }
+    private let library = StickerLibrary.shared
     override var isFlipped: Bool { true }
 
     init(store: ChatStore, send: @escaping (OutgoingAttachment) -> Void) {
         self.store = store
         self.send = send
         super.init(frame: .zero)
-        packs.target = self
-        packs.action = #selector(changePack)
-        packs.setAccessibilityLabel(String(localized: "Stickers"))
-        let flow = NSCollectionViewFlowLayout()
-        flow.itemSize = NSSize(width: 56, height: 56)
-        flow.minimumInteritemSpacing = 4
-        flow.minimumLineSpacing = 4
-        grid.collectionViewLayout = flow
-        grid.backgroundColors = [.clear]
-        grid.dataSource = self
-        grid.delegate = self
-        grid.register(StickerTile.self, forItemWithIdentifier: StickerTile.id)
-        scroll.documentView = grid
-        scroll.hasVerticalScroller = true
-        scroll.drawsBackground = false
+        grid.onPick = { [weak self] item in self?.pick(item) }
+        grid.onTopSection = { [weak self] section in self?.strip.select(section) }
+        strip.onSelect = { [weak self] section in self?.grid.scrollTo(section: section) }
         empty.alignment = .center
         empty.textColor = .secondaryLabelColor
         empty.isHidden = true
-        for child in [packs, scroll, empty] as [NSView] { addSubview(child) }
+        for child in [strip, grid, empty] as [NSView] { addSubview(child) }
     }
 
     required init?(coder: NSCoder) { nil }
 
+    isolated deinit { loading?.cancel() }
+
     func loadStickers() {
         guard loading == nil else { return }
-        let library = StickerLibrary.shared
-        func groupsForPacks() -> [Group] {
-            library.packs.map { pack in
-                Group(
-                    title: pack.name,
-                    items: pack.stickers.map {
-                        OutgoingAttachment(
-                            url: URL(fileURLWithPath: library.path($0)), viewtype: "Sticker", filename: $0.displayName)
-                    })
-            }
-        }
-        let warm = groupsForPacks()
+        // What was sent last time shows now, never under the pointer while choosing.
+        library.applyStoredOrder()
+        let warm = sections(chatFiles: [])
         if !warm.isEmpty { show(warm) }
-        loading = Task { [weak self, store] in
+        loading = Task { [weak self, store, library] in
             async let files = store.stickersInChats(chatId: store.chatId)
             await library.reload().value
+            library.applyStoredOrder()
             let paths = await files
             guard !Task.isCancelled, let self else { return }
-            var sections = groupsForPacks()
-            if !paths.isEmpty {
-                sections.append(
-                    Group(
-                        title: String(localized: "From Chats"),
-                        items: paths.map {
-                            let url = URL(fileURLWithPath: $0)
-                            return OutgoingAttachment(url: url, viewtype: "Sticker", filename: url.lastPathComponent)
-                        }))
-            }
-            show(sections)
+            show(sections(chatFiles: paths))
         }
     }
 
-    private func show(_ sections: [Group]) {
-        let index = max(0, packs.indexOfSelectedItem)
-        groups = sections
-        packs.removeAllItems()
-        for section in sections { packs.menu?.addItem(withTitle: section.title, action: nil, keyEquivalent: "") }
-        if !sections.isEmpty { packs.selectItem(at: min(index, sections.count - 1)) }
-        packs.isHidden = sections.isEmpty
-        empty.isHidden = !sections.isEmpty
-        changePack()
+    private func sections(chatFiles: [String]) -> [StickerGridSection] {
+        func item(_ sticker: Sticker, in section: String) -> StickerGridItem {
+            StickerGridItem(id: "\(section)/\(sticker.fileName)", content: .file(library.path(sticker)), emoji: sticker.emoji)
+        }
+        var sections: [StickerGridSection] = []
+        let recent = library.recentStickers
+        if !recent.isEmpty {
+            sections.append(
+                StickerGridSection(
+                    id: "recent", title: String(localized: "Recently Used"), items: recent.map { item($0, in: "recent") }))
+        }
+        for pack in library.packs {
+            sections.append(
+                StickerGridSection(
+                    id: "pack/\(pack.name)", title: pack.name, items: pack.stickers.map { item($0, in: "pack") }))
+        }
+        if !chatFiles.isEmpty {
+            sections.append(
+                StickerGridSection(
+                    id: "chats", title: String(localized: "From Chats"),
+                    items: chatFiles.map { StickerGridItem(id: "chats/\($0)", content: .file($0), emoji: "") }))
+        }
+        return sections
     }
 
-    @objc private func changePack() {
-        grid.reloadData()
-        scroll.contentView.scroll(to: .zero)
+    private func show(_ sections: [StickerGridSection]) {
+        let same =
+            sections.map(\.id) == grid.sections.map(\.id) && sections.map(\.items.count) == grid.sections.map(\.items.count)
+        if !same {
+            grid.show(sections)
+            strip.show(
+                sections.map { section in
+                    switch section.id {
+                    case "recent": .symbol("clock", section.title ?? "")
+                    case "chats": .symbol("bubble.left.and.bubble.right", section.title ?? "")
+                    default: section.items.first.map { .sticker($0, section.title ?? "") } ?? .symbol("square", "")
+                    }
+                })
+        }
+        empty.isHidden = !sections.isEmpty
+        strip.isHidden = sections.isEmpty
+    }
+
+    private func pick(_ item: StickerGridItem) {
+        guard case .file(let path) = item.content else { return }
+        let url = URL(fileURLWithPath: path)
+        // Library stickers go under their library name, which carries the pack to whoever keeps them.
+        let inLibrary = url.deletingLastPathComponent().standardizedFileURL.path == library.directory.standardizedFileURL.path
+        if let sticker = Sticker(fileName: url.lastPathComponent), inLibrary {
+            library.noteSent(sticker)
+            send(OutgoingAttachment(url: url, viewtype: "Sticker", filename: sticker.fileName))
+        } else {
+            send(OutgoingAttachment(url: url, viewtype: "Sticker", filename: url.lastPathComponent))
+        }
     }
 
     override func layout() {
         super.layout()
-        packs.frame = CGRect(x: 4, y: 2, width: bounds.width - 8, height: 26)
-        scroll.frame = CGRect(x: 8, y: 36, width: bounds.width - 16, height: max(0, bounds.height - 40))
+        strip.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 34)
+        grid.frame = CGRect(x: 0, y: 38, width: bounds.width, height: max(0, bounds.height - 38))
         empty.frame = CGRect(x: 0, y: bounds.midY - 10, width: bounds.width, height: 20)
     }
-
-    func collectionView(_ collectionView: NSCollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
-
-    func collectionView(_ collectionView: NSCollectionView, itemForRepresentedObjectAt path: IndexPath) -> NSCollectionViewItem {
-        collectionView.makeItem(withIdentifier: StickerTile.id, for: path)
-    }
-
-    func collectionView(
-        _ collectionView: NSCollectionView, willDisplay item: NSCollectionViewItem, forRepresentedObjectAt path: IndexPath
-    ) {
-        guard let cell = item as? StickerTile, cell.show(items[path.item], send: send) else { return }
-        waiting.append(cell)
-        guard thumbnails == nil else { return }
-        thumbnails = Task { [weak self] in
-            while !Task.isCancelled, let cell = self?.waiting.popLast() { await cell.loadThumbnail() }
-            self?.thumbnails = nil
-        }
-    }
-
-    func collectionView(
-        _ collectionView: NSCollectionView, didEndDisplaying item: NSCollectionViewItem, forRepresentedObjectAt path: IndexPath
-    ) {
-        waiting.removeAll { $0 === item }
-        item.representedObject = nil
-    }
-
-    isolated deinit { loading?.cancel(); thumbnails?.cancel() }
-}
-
-@MainActor
-private final class StickerTile: NSCollectionViewItem {
-    static let id = NSUserInterfaceItemIdentifier("stickerTile")
-    private let button = NSButton()
-    private var pick: (() -> Void)?
-
-    override func loadView() {
-        button.isBordered = false
-        button.title = ""
-        button.imagePosition = .imageOnly
-        button.imageScaling = .scaleProportionallyUpOrDown
-        button.target = self
-        button.action = #selector(choose)
-        view = button
-    }
-
-    func show(_ item: OutgoingAttachment, send: @escaping (OutgoingAttachment) -> Void) -> Bool {
-        let path = item.url.path
-        representedObject = path
-        pick = { send(item) }
-        button.setAccessibilityLabel(String(localized: "Sticker"))
-        button.setAccessibilityValue(item.filename)
-        button.image = ChatThumbnails.cached(path).map { NSImage(cgImage: $0, size: .zero) }
-        return button.image == nil
-    }
-
-    func loadThumbnail() async {
-        guard let path = representedObject as? String else { return }
-        let pixels = await ChatThumbnails.load(path, video: false)
-        guard !Task.isCancelled, representedObject as? String == path else { return }
-        button.image = pixels.map { NSImage(cgImage: $0, size: .zero) }
-    }
-
-    @objc private func choose() { pick?() }
 }

@@ -173,6 +173,7 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
         loop = ObservationLoop { [weak self] in self?.update() }
         playbackLoop = ObservationLoop { [weak self] in
             _ = PowerSaving.shared.allows(.autoplayGifs)
+            _ = PowerSaving.shared.allows(.stickerAnimations)
             self?.updatePlayback()
         }
     }
@@ -459,7 +460,9 @@ final class ChatHistoryView: NSView, NSTableViewDataSource, NSTableViewDelegate 
             var options = ChatRowOptions()
             if let message = entry.message {
                 if message.viewType == "Webxdc" {
-                    options.webxdc = WebxdcBubble(accountId: store.accountId, messageId: message.id)
+                    options.webxdc = WebxdcBubble(
+                        accountId: store.accountId, messageId: message.id,
+                        isPack: StickerPackInstall.isPack(message.fileName))
                 }
                 if message.viewType == "Voice", let file = message.file {
                     options.voice = ChatBubbleVoice.Options(file: file, id: message.id, speed: player.speed)

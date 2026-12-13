@@ -9,7 +9,7 @@ final class ProfileScreens {
 
     func prepare(_ accountId: Int, client: any CoreClient) async {}
     func leave() { WebxdcWindow.closeAll() }
-    func select(accountId: Int) {}
+    func select(accountId: Int) { StickerLibrary.shared.select(accountId: accountId) }
 
     /// Drops what the Mac kept about a removed profile.
     func forget(accountId: Int, files: URL?, in defaults: UserDefaults) {
@@ -19,5 +19,6 @@ final class ProfileScreens {
         LocationSharing.shared.forget(accountId: accountId)
         appearance.settings.forget(accountId: accountId)
         defaults.removeObject(forKey: ArchiveMode.key(accountId))
+        defaults.removeObject(forKey: StickerLibrary.recentKey(accountId))
     }
 }

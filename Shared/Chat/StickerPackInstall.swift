@@ -71,7 +71,7 @@ import UniformTypeIdentifiers
     struct Preview: Identifiable, Sendable {
         enum Content: Sendable {
             case lottie(Data)
-            case image(UIImage)
+            case image(PlatformImage)
         }
         /// The library file name, unique in the pack.
         let id: String
@@ -384,7 +384,12 @@ import UniformTypeIdentifiers
                         kCGImageSourceThumbnailMaxPixelSize: previewPixelSize,
                     ] as CFDictionary)
             else { continue }
-            previews.append(Preview(id: item.fileName, emoji: emoji, content: .image(UIImage(cgImage: image))))
+            #if os(iOS)
+                let picture = UIImage(cgImage: image)
+            #else
+                let picture = NSImage(cgImage: image, size: .zero)
+            #endif
+            previews.append(Preview(id: item.fileName, emoji: emoji, content: .image(picture)))
         }
         return previews
     }

@@ -17,7 +17,8 @@ let package = Package(
         .target(
             name: "ThorVGSwift",
             dependencies: ["ThorVG"],
-            path: "Sources/ThorVGSwift"
+            path: "Sources/ThorVGSwift",
+            linkerSettings: [.linkedLibrary("c++")]
         ),
         .binaryTarget(
             name: "ThorVG",

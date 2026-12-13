@@ -12,6 +12,28 @@
 	<string>Digues uses your location when you send it or share it live in a chat.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Digues uses your location when you send it or share it live in a chat.</string>
+	<key>UTImportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeDescription</key>
+			<string>Lottie</string>
+			<key>UTTypeIdentifier</key>
+			<string>dev.ondori.digues.lottie-sticker</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>tgs</string>
+				</array>
+				<key>public.mime-type</key>
+				<string>application/x-tgsticker</string>
+			</dict>
+		</dict>
+	</array>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

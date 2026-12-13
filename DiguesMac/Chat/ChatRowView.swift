@@ -45,6 +45,10 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
     private var inlineTask: Task<Void, Never>?
     private var animatedFrame: CGImage?
     private var movies: [Int: ChatInlineMovie] = [:]
+    /// The animated sticker's player, kept hidden while the reused row shows something else.
+    private var sticker: LottieFramesPlayer?
+    /// The time pill redrawn above the sticker's layer, which would otherwise cover it.
+    private var stickerPill: ChatRowOverlay?
     private var previewImage: CGImage?
     private var envelope: VoiceEnvelope?
     private weak var voiceControl: ChatRowElement?
@@ -75,7 +79,15 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         if webxdcKey != row.webxdcKey {
             webxdcKey = row.webxdcKey
             if let key = webxdcKey {
-                Task { await WebxdcStore.shared.load(accountId: key.accountId, messageId: key.messageId) }
+                let pack = row.stickerPackFile
+                Task {
+                    await WebxdcStore.shared.load(accountId: key.accountId, messageId: key.messageId)
+                    if let pack {
+                        await StickerPackInstall.shared.load(
+                            accountId: key.accountId, chatId: pack.chatId, messageId: key.messageId, file: pack.file,
+                            library: .shared)
+                    }
+                }
             }
         }
         let previous = self.row
@@ -127,7 +139,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             locationCard = nil
         }
         window?.invalidateCursorRects(for: self)
-        loadPictures(row.mediaTiles)
+        loadPictures(row.mediaTiles.filter { $0.message.id != row.lottieTile?.message.id })
+        updateSticker(row)
         let file = row.entry.message?.file
         let page = row.linkCard?.preview
         if file != previous?.entry.message?.file || row.previewURL != previous?.previewURL || row.entry.id != previous?.entry.id
@@ -183,6 +196,51 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         needsDisplay = true
     }
 
+    private func updateSticker(_ row: ChatRowLayout) {
+        guard let file = row.lottieTile?.message.file ?? row.packCover?.key else {
+            sticker?.clear()
+            sticker?.isHidden = true
+            stickerPill?.isHidden = true
+            return
+        }
+        let player =
+            sticker
+            ?? {
+                let player = LottieFramesPlayer()
+                // A file that turns out not to be a playable sticker is laid out again, as a file.
+                player.onFailure = { [weak self] in self?.onPictureSize?() }
+                addSubview(player, positioned: .below, relativeTo: stickerPill)
+                sticker = player
+                return player
+            }()
+        player.isHidden = false
+        // A cover is drawn from the cache at once; its icon showed the same frame before.
+        player.showsSkeleton = row.packCover == nil
+        if player.path != file { player.show(path: file, playback: stickerPlayback, tier: row.packCover == nil ? .chat : .grid) }
+        if row.timePill != nil, row.lottieTile != nil {
+            let pill =
+                stickerPill
+                ?? {
+                    let overlay = ChatRowOverlay()
+                    overlay.drawContent = { [weak self] context in self?.drawTimePill(in: context) }
+                    addSubview(overlay)
+                    stickerPill = overlay
+                    return overlay
+                }()
+            pill.isHidden = false
+            pill.needsDisplay = true
+        } else {
+            stickerPill?.isHidden = true
+        }
+    }
+
+    /// Loops while sticker animations are on, plays once otherwise, as on the iPhone; a pack's cover then holds still.
+    private var stickerPlayback: LottieFramesPlayer.Playback {
+        PowerSaving.shared.allows(.stickerAnimations) ? .loop : row?.packCover == nil ? .once : .still
+    }
+
+    private var drawsPillAboveSticker: Bool { stickerPill?.isHidden == false && row?.lottieTile != nil }
+
     private func loadPictures(_ tiles: [ChatRowLayout.MediaTile]) {
         let files = tiles.compactMap { tile in
             tile.message.file.map { PictureFile(path: $0, isVideo: tile.message.viewType == "Video") }
@@ -229,6 +287,9 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             }
         }
 
+        if let sticker, !sticker.isHidden {
+            if visible { sticker.play(stickerPlayback) } else { sticker.stop() }
+        }
         let message = row?.entry.message
         let feature: PowerFeature? =
             switch message?.viewType {
@@ -236,7 +297,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case "Sticker": .stickerAnimations
             default: nil
             }
-        let file = visible && feature.map(PowerSaving.shared.allows) == true ? message?.file : nil
+        let file =
+            visible && feature.map(PowerSaving.shared.allows) == true && row?.lottieTile == nil ? message?.file : nil
         guard file != inlineFile else { return }
         inlineFile = file
         inlineTask?.cancel()
@@ -271,6 +333,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case "Video": String(localized: "Video")
             case "Sticker": String(localized: "Sticker")
             case "Voice": String(localized: "Voice message")
+            case _ where BubbleContentKind(message) == .sticker: String(localized: "Sticker")
             default: message.fileName ?? String(localized: "File")
             }
         }
@@ -284,7 +347,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case .media:
                 role = row.mediaTiles.isEmpty ? .button : .image
                 label = mediaLabel
-            case .webxdc: role = .button; label = String(localized: "Start")
+            case .webxdc: role = .button; label = row.webxdcButton ?? String(localized: "Start")
             case .location:
                 role = .button
                 label = message.isLiveLocationStart ? String(localized: "Live Location") : String(localized: "Location")
@@ -343,6 +406,13 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         if let row, let rect = row.locationCard?.rect {
             let origin = row.origin(in: bounds.width)
             locationCard?.frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+        }
+        if let row, let rect = row.lottieTile?.rect ?? row.packCover?.rect, let sticker {
+            let origin = row.origin(in: bounds.width)
+            sticker.frame = rect.offsetBy(dx: origin.x, dy: origin.y)
+            if let pill = row.timePill?.rect {
+                stickerPill?.frame = pill.offsetBy(dx: origin.x, dy: origin.y)
+            }
         }
         if let row, !movies.isEmpty {
             let origin = row.origin(in: bounds.width)
@@ -453,7 +523,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
         if let (box, pixels) = row.webxdcIcon, let image = pixels {
             draw(image, in: box, clip: CGPath(roundedRect: box, cornerWidth: 10, cornerHeight: 10, transform: nil))
         }
-        for tile in row.mediaTiles {
+        for tile in row.mediaTiles where tile.message.id != row.lottieTile?.message.id {
             let box = tile.rect
             let clip = row.mediaClip(in: box, edges: tile.edges)
             let file = tile.message.file
@@ -477,7 +547,8 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
                 drawSymbol(symbol, in: rect, color: .white)
             }
         }
-        if let pill = row.timePill {
+        let pillAbove = drawsPillAboveSticker
+        if let pill = row.timePill, !pillAbove {
             pill.color.setFill()
             NSBezierPath(roundedRect: pill.rect, xRadius: pill.rect.height / 2, yRadius: pill.rect.height / 2).fill()
         }
@@ -512,12 +583,12 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             mark.draw(at: CGPoint(x: marker.rect.midX - size.width / 2, y: marker.rect.midY - size.height / 2))
         }
         if row.isBar { context.translateBy(x: floor((rect.width - row.size.width) / 2), y: 0) }
-        for (index, part) in row.parts.enumerated() {
+        for (index, part) in row.parts.enumerated() where !(pillAbove && index == row.timePillPart) {
             part.layout.draw(
                 at: part.origin, in: context, selected: index == row.bodyPart ? selection : nil,
                 selectionColor: row.selectionColor)
         }
-        if let receipt = row.receipt {
+        if let receipt = row.receipt, !pillAbove {
             ReceiptGlyph.draw(
                 receipt.status, context: .bubble, size: MacTypography.bubbleTime.pointSize, in: receipt.rect,
                 color: receipt.check, clockColor: receipt.clock, failedColor: receipt.failed, in: context)
@@ -533,6 +604,22 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             context.setStrokeColor(color.cgColor)
             context.setLineWidth(2)
             context.strokePath()
+        }
+    }
+
+    /// The time pill, its time and receipt, in the pill's own coordinates.
+    private func drawTimePill(in context: CGContext) {
+        guard let row, let pill = row.timePill else { return }
+        context.translateBy(x: -pill.rect.minX, y: -pill.rect.minY)
+        pill.color.setFill()
+        NSBezierPath(roundedRect: pill.rect, xRadius: pill.rect.height / 2, yRadius: pill.rect.height / 2).fill()
+        if let index = row.timePillPart, row.parts.indices.contains(index) {
+            row.parts[index].layout.draw(at: row.parts[index].origin, in: context, selected: nil, selectionColor: nil)
+        }
+        if let receipt = row.receipt {
+            ReceiptGlyph.draw(
+                receipt.status, context: .bubble, size: MacTypography.bubbleTime.pointSize, in: receipt.rect,
+                color: receipt.check, clockColor: receipt.clock, failedColor: receipt.failed, in: context)
         }
     }
 
@@ -974,4 +1061,26 @@ private final class ChatRowElement: NSAccessibilityElement {
 
     override func accessibilityFrame() -> NSRect { MainActor.assumeIsolated(frameOnScreen) }
     override func accessibilityPerformPress() -> Bool { MainActor.assumeIsolated(perform) }
+}
+
+/// A flipped, click-through view that draws part of its row above a subview, such as the time over a sticker.
+@MainActor
+final class ChatRowOverlay: NSView {
+    var drawContent: ((CGContext) -> Void)?
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        setAccessibilityElement(false)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        drawContent?(context)
+    }
 }

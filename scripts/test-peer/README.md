@@ -52,6 +52,7 @@ $peer send video                  # 640x360 H.264 + AAC, 5 s
 $peer send file                   # PDF
 $peer send audio                  # MP3, 8 s
 $peer send voice                  # AAC .m4a, ~7 s of speech, viewtype Voice
+$peer send-path a.tgs --viewtype Sticker  # any file; File unless --viewtype says otherwise
 $peer reply "quoting you"         # quotes the app user's latest message
 $peer react 👍                    # on the app user's latest message
 $peer burst 5                     # 5 quick texts; core rate-limits large bursts

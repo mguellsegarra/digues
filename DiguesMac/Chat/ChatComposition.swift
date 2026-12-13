@@ -229,12 +229,13 @@ final class ChatComposition {
     }
 
     /// `clearsText`: the sticker stands for the typed emoji, which goes once it is sent and still unchanged.
-    func sendSticker(_ item: OutgoingAttachment, clearsText: Bool = false) {
-        guard canSend, edit == nil, attachments.isEmpty else { return }
+    /// Returns the send, so a caller can drop a temporary file once it is done; nil when nothing was sent.
+    @discardableResult func sendSticker(_ item: OutgoingAttachment, clearsText: Bool = false) -> Task<Void, Never>? {
+        guard canSend, edit == nil, attachments.isEmpty else { return nil }
         let destination = store, quote = reply, fragment = replyFragment, version = revision
         sending = true
         error = nil
-        _ = enqueue { [self] in
+        return enqueue { [self] in
             let remaining = await destination.send([item], caption: nil, quoting: quote, fragment: fragment)
             if !remaining.isEmpty {
                 error = String(localized: "Couldn't send")

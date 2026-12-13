@@ -160,7 +160,8 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
             guard let self, let buffer, canStage, editor.isEditable, buffer.attachments.isEmpty else { return }
             let file = URL(fileURLWithPath: StickerLibrary.shared.path(sticker))
             buffer.sendSticker(
-                OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.displayName), clearsText: true)
+                OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.fileName), clearsText: true)
+            StickerLibrary.shared.noteSent(sticker)
             onSend?()
             focus()
             update()
@@ -791,6 +792,15 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         picker.onResize = { [weak popover] size in popover?.contentSize = size }
         popover.contentViewController = picker
         popover.show(relativeTo: emoji.bounds, of: emoji, preferredEdge: .minY)
+    }
+
+    /// Sends a sticker picked outside the composer, such as in a pack sheet; nil when the composer can't send now.
+    func sendSticker(_ url: URL, fileName: String) -> Task<Void, Never>? {
+        guard let buffer, canStage, buffer.attachments.isEmpty,
+            let sent = buffer.sendSticker(OutgoingAttachment(url: url, viewtype: "Sticker", filename: fileName))
+        else { return nil }
+        onSend?()
+        return sent
     }
 
     func popoverDidClose(_ notification: Notification) {

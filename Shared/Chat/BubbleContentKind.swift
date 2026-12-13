@@ -15,15 +15,13 @@ enum BubbleContentKind: Equatable {
         switch message.viewType {
         case "Image", "Gif", "Video": self = .media
         case "Sticker": self = message.file == nil ? .text : .sticker
-        #if os(iOS)
-            // Core files a received Lottie sticker as a plain file. One with a caption stays a file so the text shows, and
-            // so does one too large to open or that failed to open.
-            case "File"
-            where message.isLottieSticker && message.text.isEmpty
-                && (1...LottieSticker.maxFileBytes).contains(Int(message.fileBytes ?? 0))
-                && !LottieSticker.isRefused(message.file ?? ""):
-                self = .sticker
-        #endif
+        // Core files a received Lottie sticker as a plain file. One with a caption stays a file so the text shows, and
+        // so does one too large to open or that failed to open.
+        case "File"
+        where message.isLottieSticker && message.text.isEmpty
+            && (1...LottieSticker.maxFileBytes).contains(Int(message.fileBytes ?? 0))
+            && !LottieSticker.isRefused(message.file ?? ""):
+            self = .sticker
         case "Voice": self = .voice
         case "Call": self = .call
         case "File", "Audio", "Webxdc", "Vcard": self = .file

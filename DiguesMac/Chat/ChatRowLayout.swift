@@ -461,6 +461,7 @@ enum ChatHistoryEntry: Equatable {
     var hasInlinePlayback: Bool {
         guard case .item(.message(let message, _, _, _, _, _, let album)) = self else { return false }
         return ["Gif", "Video", "Sticker"].contains(message.viewType) || album.contains { $0.viewType == "Video" }
+            || BubbleContentKind(message) == .sticker || StickerPackInstall.isPack(message.fileName)
     }
     var quote: MessageQuote? {
         guard case .item(.message(let message, _, _, _, _, _, let album)) = self else { return nil }
@@ -593,6 +594,12 @@ struct ChatRowLayout {
     nonisolated static let failedColumn: CGFloat = 24
     var webxdcKey: WebxdcStore.Key?
     var webxdcIcon: (rect: CGRect, image: CGImage?)?
+    /// The app card's button title, for accessibility.
+    var webxdcButton: String?
+    /// A sticker pack's file, checked once the row shows.
+    var stickerPackFile: (chatId: Int, file: String)?
+    /// A sticker pack's animated cover, in place of its icon.
+    var packCover: (rect: CGRect, key: String)?
     var voice: ChatBubbleVoice?
     var voiceRect: CGRect? { voice?.wave }
     var symbol: (name: String, rect: CGRect, color: NSColor)?
@@ -614,6 +621,12 @@ struct ChatRowLayout {
     var thoughtDots: [CGRect] = []
     /// The time pill over captionless media and stickers, or under a large emoji; drawn above the pictures.
     var timePill: (rect: CGRect, color: NSColor)?
+    /// The time inside `timePill`, among `parts`.
+    var timePillPart: Int?
+    /// The animated sticker, played by a layer of its own over the bubble.
+    var lottieTile: MediaTile? {
+        mediaTiles.count == 1 && mediaTiles[0].ready && mediaTiles[0].message.isLottieSticker ? mediaTiles[0] : nil
+    }
     nonisolated static let timePillHeight: CGFloat = 17
     nonisolated static let timePillInset: CGFloat = 7
     var isDark = false
@@ -939,6 +952,7 @@ struct ChatRowLayout {
                     timePill = (box, style.mediaPill)
                     let metaOrigin = CGPoint(
                         x: box.minX + Self.timePillInset, y: box.minY + floor((pill.height - meta.size.height) / 2))
+                    timePillPart = parts.count
                     parts.append(TextPart(layout: meta, origin: metaOrigin))
                     if let status {
                         receipt = (

@@ -32,6 +32,9 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     let history: ChatHistoryView
     let confirmation = ChatConfirmationView()
     var onDeleted: ((Int) -> Void)?
+    /// Opens another chat of this profile, such as a sticker bot's.
+    var onOpenChat: ((Int) -> Void)?
+    private var stickerLookup: Task<Void, Never>?
     let composer: ChatComposerView
     private let search: ChatSearchBar
     var onCall: ((Bool) -> Void)? { didSet { header.onCall = onCall } }
@@ -86,6 +89,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         eventToken = nil
         membersTask?.cancel()
         mentionsTask?.cancel()
+        stickerLookup?.cancel()
         memberIds = nil
     }
 
@@ -326,7 +330,28 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
         case .quote(let id): history.jump(to: id)
         case .download: Task { await store.download(message) }
         case .webxdc:
-            WebxdcWindow.open(session: session, accountId: store.accountId, message: message)
+            guard StickerPackInstall.isPack(message.fileName) else {
+                WebxdcWindow.open(session: session, accountId: store.accountId, message: message)
+                return
+            }
+            // A pack still being checked waits for its preview rather than opening the gallery app for a moment.
+            switch StickerPackInstall.shared.state(accountId: store.accountId, messageId: message.id) {
+            case nil:
+                // Not read yet, or the last read failed: read it now, and open the app if it still can't be read.
+                stickerLookup?.cancel()
+                stickerLookup = Task { [weak self, session, accountId = store.accountId] in
+                    let install = StickerPackInstall.shared
+                    await install.load(
+                        accountId: accountId, chatId: message.chatId, messageId: message.id, file: message.file, library: .shared)
+                    guard !Task.isCancelled, let self else { return }
+                    switch install.state(accountId: accountId, messageId: message.id) {
+                    case nil, .failed: WebxdcWindow.open(session: session, accountId: accountId, message: message)
+                    default: presentStickerPack(.packMessage(message))
+                    }
+                }
+            case .failed: WebxdcWindow.open(session: session, accountId: store.accountId, message: message)
+            default: presentStickerPack(.packMessage(message))
+            }
         case .voice:
             if !composer.hasVoiceSession, let path = message.file { history.player.toggle(path, messageID: message.id) }
         case .voiceSpeed: history.player.cycleSpeed()
@@ -336,7 +361,8 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
             }
         case .call: onCall?(store.calls[message.id]?.hasVideo ?? false)
         case .location: presentAsSheet(ChatLocationMapController(locations: locations, focus: message, store: store))
-        case .media: preview(message)
+        case .media:
+            if BubbleContentKind(message) == .sticker { openStickerPack(message) } else { preview(message) }
         case .url(let url):
             switch MessageTextAction(url) {
             case .copy(let text): SystemActions.copy(text)
@@ -356,6 +382,72 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
                 if MessageLinks.isAllowedExternal(url) { SystemActions.open(url) }
             }
         }
+    }
+
+    /// Opens a sticker's pack: the one holding it, its pack message, its bot, or a pack to keep it in.
+    func openStickerPack(_ message: ChatMessage) {
+        guard message.file != nil else { return }
+        stickerLookup?.cancel()
+        stickerLookup = Task { [weak self, session, accountId = store.accountId] in
+            let origin = await StickerOrigin.resolve(
+                message, accountId: accountId, client: session.client, library: .shared)
+            guard !Task.isCancelled, let self, self.view.window != nil else { return }
+            let content: StickerPackSheetController.Content
+            switch origin {
+            case .owned(let pack): content = .owned(pack)
+            case .packMessage(let found): content = .packMessage(found)
+            case .bot(let ref, let invite, let packTitle, let chat):
+                content = .bot(.init(message: message, ref: ref, invite: invite, packTitle: packTitle, chat: chat))
+            case .named(let pack): content = .named(message, pack: pack)
+            case .unknown: return self.chooseStickerPack(for: message)
+            }
+            self.presentStickerPack(content)
+        }
+    }
+
+    private func presentStickerPack(_ content: StickerPackSheetController.Content) {
+        guard presentedViewControllers?.isEmpty != false else { return }
+        presentAsSheet(
+            StickerPackSheetController(
+                session: session, accountId: store.accountId, content: content,
+                send: { [weak self] url, name in self?.composer.sendSticker(url, fileName: name) },
+                openChat: { [weak self] chatId in self?.onOpenChat?(chatId) }))
+    }
+
+    /// Keeps a sticker that names no pack in one the user picks or names.
+    private func chooseStickerPack(for message: ChatMessage) {
+        guard let file = message.file, let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Add to Stickers")
+        let field = NSComboBox(frame: NSRect(x: 0, y: 0, width: 240, height: 26))
+        field.placeholderString = String(localized: "Pack name")
+        field.addItems(withObjectValues: StickerLibrary.shared.packs.map(\.name))
+        field.completes = true
+        if let first = StickerLibrary.shared.packs.first?.name { field.stringValue = first }
+        alert.accessoryView = field
+        alert.addButton(withTitle: String(localized: "Add"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.window.initialFirstResponder = field
+        alert.beginSheetModal(for: window) { [weak self] answer in
+            guard answer == .alertFirstButtonReturn, let pack = Sticker.sanitizedPack(field.stringValue) else { return }
+            Task { [weak self] in
+                do {
+                    if try await StickerLibrary.shared.add(file: file, to: pack) == false {
+                        self?.showStickerError(String(localized: "This sticker is already in \(pack)."))
+                    }
+                } catch {
+                    self?.showStickerError(error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    private func showStickerError(_ text: String) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Stickers")
+        alert.informativeText = text
+        alert.beginSheetModal(for: window)
     }
 
     private func preview(_ message: ChatMessage) {
@@ -504,6 +596,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     isolated deinit {
         membersTask?.cancel()
         mentionsTask?.cancel()
+        stickerLookup?.cancel()
         if let eventToken { session.macEvents.unregister(eventToken) }
         loop?.cancel()
         NotificationCenter.default.removeObserver(self)

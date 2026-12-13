@@ -75,13 +75,16 @@ extension ChatViewController {
             Task { await store.setPinned(message, !pinned) }
         }
         if let file = message.file, message.downloadState ?? "Done" == "Done" {
-            if message.viewType == "Sticker" {
+            // A pack's bubble opens its preview; its own gallery app stays reachable here.
+            if message.viewType == "Webxdc", StickerPackInstall.isPack(message.fileName) {
+                add(String(localized: "Open as App"), "app") { [weak self] in
+                    guard let self else { return }
+                    WebxdcWindow.open(session: session, accountId: store.accountId, message: message)
+                }
+            }
+            if BubbleContentKind(message) == .sticker {
                 add(String(localized: "Add to Stickers"), "plus.square.on.square") { [weak self] in
-                    Task {
-                        do { _ = try await StickerLibrary.shared.add(file: file, to: String(localized: "My Stickers")) } catch {
-                            self?.showError(error)
-                        }
-                    }
+                    self?.openStickerPack(message)
                 }
             }
             let url = URL(fileURLWithPath: file)
