@@ -166,9 +166,11 @@ struct WebxdcMinimizedBar: View {
                 .fill(theme.chrome.navBarBackground)
                 .ignoresSafeArea(edges: .bottom)
         }
-        .confirmationDialog(String(localized: "Close"), isPresented: $confirmsClose) {
-            Button("Close", role: .destructive) { dock.reset() }
-            Button("Cancel", role: .cancel) {}
+        .diguesAlert(isPresented: $confirmsClose) {
+            [
+                .cancel(),
+                DiguesAlertAction("Close", style: .defaultDestructive) { dock.reset() },
+            ]
         }
         .padding(.top, 6)
         .background(Color.black.ignoresSafeArea(edges: .bottom))

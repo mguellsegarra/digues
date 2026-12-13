@@ -95,14 +95,18 @@ private struct StickerAdding: ViewModifier {
             .sheet(item: $namedSticker) { named in
                 NamedStickerSheet(sticker: named) { add(named.message, to: named.pack) }
             }
-            .confirmationDialog(
-                "Add to Stickers", isPresented: Binding(get: { choosingPack != nil }, set: { if !$0 { choosingPack = nil } }),
-                titleVisibility: .visible, presenting: choosingPack
-            ) { message in
-                ForEach(library.packs) { pack in
-                    Button(pack.name) { add(message, to: pack.name) }
+            .diguesAlert(item: $choosingPack) { message in
+                var actions = library.packs.map { pack in
+                    DiguesAlertAction(verbatim: pack.name, id: "pack-\(pack.name)") { add(message, to: pack.name) }
                 }
-                Button("New Pack…") { name(message) }
+                actions.append(DiguesAlertAction("New Pack…", style: .default) { name(message) })
+                actions.append(.cancel())
+                return DiguesAlertModel(
+                    title: String(localized: "Add to Stickers"),
+                    message: nil,
+                    layout: .vertical,
+                    actions: actions
+                )
             }
             .alert(
                 "New Pack", isPresented: Binding(get: { namingPack != nil }, set: { if !$0 { namingPack = nil } }),

@@ -49,8 +49,11 @@ struct PhotoCropScreen: View {
                 Image(systemName: "xmark").frame(width: 44, height: 44)
             }
             .glassEffect().accessibilityLabel("Cancel")
-            .confirmationDialog("Discard", isPresented: $discard) {
-                Button("Discard", role: .destructive) { dismiss() }
+            .diguesAlert(isPresented: $discard) {
+                [
+                    .cancel(),
+                    DiguesAlertAction("Discard", style: .defaultDestructive) { dismiss() },
+                ]
             }
             Spacer()
             stack {

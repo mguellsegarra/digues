@@ -86,10 +86,15 @@ struct ChatBackgroundView: View {
             setEditing(false)
             confirmingReset = false
         }
-        .confirmationDialog("Reset Wallpaper?", isPresented: $confirmingReset, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { reset() }
-        } message: {
-            Text("The custom wallpapers saved here will be removed.")
+        .diguesAlert(
+            "Reset Wallpaper?",
+            message: "The custom wallpapers saved here will be removed.",
+            isPresented: $confirmingReset
+        ) {
+            [
+                .cancel(),
+                DiguesAlertAction("Reset", style: .defaultDestructive) { reset() },
+            ]
         }
         .sheet(item: $previewing, onDismiss: discardDraft) { draft in
             ChatBackgroundPreview(preset: draft.preset, chat: chat, draft: draft.background) { applied in

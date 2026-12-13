@@ -36445,100 +36445,6 @@
         }
       }
     },
-    "Delete Sticker Packs?" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vols eliminar els paquets d'adhesius?"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stickerpakete löschen?"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "¿Eliminar los paquetes de stickers?"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eranskailu-paketeak ezabatu?"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supprimer les packs d’autocollants ?"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar os paquetes de adhesivos?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminare i pacchetti di sticker?"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ステッカーパックを削除しますか？"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "스티커 팩을 삭제할까요?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar es paquets d'adesius?"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apagar os pacotes de autocolantes?"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ștergi pachetele de stickere?"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Удалить наборы стикеров?"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Видалити набори стікерів?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "删除贴纸包？"
-          }
-        }
-      }
-    },
     "Delete Theme?" : {
       "localizations" : {
         "ca" : {
@@ -112953,100 +112859,6 @@
         }
       }
     },
-    "The selected packs and their stickers are removed from this iPhone." : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'eliminaran d'aquest iPhone els paquets seleccionats i els adhesius que contenen."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die ausgewählten Pakete und die enthaltenen Sticker werden von diesem iPhone gelöscht."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se eliminarán de este iPhone los paquetes seleccionados y sus stickers."
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hautatutako paketeak eta haietako eranskailuak iPhone honetatik ezabatuko dira."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les packs sélectionnés et leurs autocollants seront supprimés de cet iPhone."
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminaranse deste iPhone os paquetes seleccionados e os seus adhesivos."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "I pacchetti selezionati e i relativi sticker verranno eliminati da questo iPhone."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選択したパックとパック内のステッカーがこのiPhoneから削除されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "선택한 팩과 그 안의 스티커가 이 iPhone에서 삭제됩니다."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "S'eliminaràn d'aguest iPhone es paquets seleccionadi e es sòns adesius."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Os pacotes selecionados e os respetivos autocolantes serão apagados deste iPhone."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pachetele selectate și stickerele din ele vor fi șterse de pe acest iPhone."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выбранные наборы и стикеры из них будут удалены с этого iPhone."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вибрані набори та стікери з них буде видалено з цього iPhone."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "所选贴纸包及其中的贴纸将从此 iPhone 上删除。"
-          }
-        }
-      }
-    },
     "The transcription server rejected your API key." : {
       "localizations" : {
         "ca" : {
@@ -140549,6 +140361,12 @@
             "value" : "Afegeix aquest adhesiu"
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Sticker hinzufügen"
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -140561,22 +140379,16 @@
             "value" : "Gehitu eranskailu hau"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Engadir este adhesivo"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apondre aqueste pegasson"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter cet autocollant"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engadir este adhesivo"
           }
         },
         "it" : {
@@ -140585,10 +140397,22 @@
             "value" : "Aggiungi questo adesivo"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Adaugă acest sticker"
+            "value" : "このスタンプを追加"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 스티커 추가"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apondre aqueste pegasson"
           }
         },
         "pt" : {
@@ -140597,28 +140421,10 @@
             "value" : "Adicionar esta figurinha"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Diesen Sticker hinzufügen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "添加此贴纸"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このスタンプを追加"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Додати цей стікер"
+            "value" : "Adaugă acest sticker"
           }
         },
         "ru" : {
@@ -140627,10 +140433,16 @@
             "value" : "Добавить этот стикер"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 스티커 추가"
+            "value" : "Додати цей стікер"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加此贴纸"
           }
         }
       }
@@ -140641,6 +140453,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "No s’ha pogut connectar amb el bot d’adhesius."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung zum Sticker-Bot fehlgeschlagen."
           }
         },
         "es" : {
@@ -140655,22 +140473,16 @@
             "value" : "Ezin izan da eranskailuen botarekin konektatu."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non se puido conectar co bot de adhesivos."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Impossible de se connectar al bòt de pegassons."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de se connecter au bot d’autocollants."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puido conectar co bot de adhesivos."
           }
         },
         "it" : {
@@ -140679,10 +140491,22 @@
             "value" : "Impossibile connettersi al bot degli adesivi."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nu s-a putut conecta la botul de stickere."
+            "value" : "スタンプボットに接続できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 봇에 연결할 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de se connectar al bòt de pegassons."
           }
         },
         "pt" : {
@@ -140691,28 +140515,10 @@
             "value" : "Não foi possível conectar ao bot de figurinhas."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Verbindung zum Sticker-Bot fehlgeschlagen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "无法连接到贴纸机器人。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "スタンプボットに接続できませんでした。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Не вдалося підключитися до бота стікерів."
+            "value" : "Nu s-a putut conecta la botul de stickere."
           }
         },
         "ru" : {
@@ -140721,10 +140527,16 @@
             "value" : "Не удалось подключиться к боту стикеров."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "스티커 봇에 연결할 수 없습니다."
+            "value" : "Не вдалося підключитися до бота стікерів."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法连接到贴纸机器人。"
           }
         }
       }
@@ -140735,6 +140547,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Obtén el paquet sencer"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ganzes Paket laden"
           }
         },
         "es" : {
@@ -140749,22 +140567,16 @@
             "value" : "Eskuratu sorta osoa"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obter o paquete completo"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Obténer lo paquet complet"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Obtenir le pack complet"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obter o paquete completo"
           }
         },
         "it" : {
@@ -140773,10 +140585,22 @@
             "value" : "Ottieni il pacchetto completo"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Obține pachetul complet"
+            "value" : "パック全体を取得"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 팩 받기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obténer lo paquet complet"
           }
         },
         "pt" : {
@@ -140785,28 +140609,10 @@
             "value" : "Obter pacote completo"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ganzes Paket laden"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "获取完整贴纸包"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パック全体を取得"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Отримати весь набір"
+            "value" : "Obține pachetul complet"
           }
         },
         "ru" : {
@@ -140815,10 +140621,16 @@
             "value" : "Получить весь набор"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "전체 팩 받기"
+            "value" : "Отримати весь набір"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "获取完整贴纸包"
           }
         }
       }
@@ -140829,6 +140641,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "S’està carregant el paquet…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paket wird geladen…"
           }
         },
         "es" : {
@@ -140843,22 +140661,16 @@
             "value" : "Sorta kargatzen…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cargando paquete…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cargament del paquet…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chargement du pack…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando paquete…"
           }
         },
         "it" : {
@@ -140867,10 +140679,22 @@
             "value" : "Caricamento pacchetto…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se încarcă pachetul…"
+            "value" : "パックを読み込み中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "팩 불러오는 중…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargament del paquet…"
           }
         },
         "pt" : {
@@ -140879,28 +140703,10 @@
             "value" : "Carregando pacote…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paket wird geladen…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在加载贴纸包…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パックを読み込み中…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Завантаження набору…"
+            "value" : "Se încarcă pachetul…"
           }
         },
         "ru" : {
@@ -140909,10 +140715,16 @@
             "value" : "Загрузка набора…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "팩 불러오는 중…"
+            "value" : "Завантаження набору…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在加载贴纸包…"
           }
         }
       }
@@ -140923,6 +140735,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Obre el xat del bot"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bot-Chat öffnen"
           }
         },
         "es" : {
@@ -140937,22 +140755,16 @@
             "value" : "Ireki botaren txata"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abrir chat do bot"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dobrir lo chat del bòt"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir la discussion du bot"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abrir chat do bot"
           }
         },
         "it" : {
@@ -140961,10 +140773,22 @@
             "value" : "Apri la chat del bot"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deschide chatul botului"
+            "value" : "ボットのチャットを開く"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "봇 채팅 열기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dobrir lo chat del bòt"
           }
         },
         "pt" : {
@@ -140973,28 +140797,10 @@
             "value" : "Abrir conversa do bot"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bot-Chat öffnen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "打开机器人聊天"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ボットのチャットを開く"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відкрити чат із ботом"
+            "value" : "Deschide chatul botului"
           }
         },
         "ru" : {
@@ -141003,10 +140809,16 @@
             "value" : "Открыть чат с ботом"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "봇 채팅 열기"
+            "value" : "Відкрити чат із ботом"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开机器人聊天"
           }
         }
       }
@@ -141017,6 +140829,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Està trigant una mica. El paquet arribarà al teu xat amb %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das dauert etwas länger. Das Paket kommt in deinem Chat mit %@ an."
           }
         },
         "es" : {
@@ -141031,22 +140849,16 @@
             "value" : "Denbora pixka bat hartzen ari da. Sorta %@(r)ekin duzun txatera iritsiko da."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Isto está tardando un pouco. O paquete chegará ao teu chat con %@."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aquò pren un pauc de temps. Lo paquet arribarà dins vòstre chat amb %@."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cela prend un peu de temps. Le pack arrivera dans votre discussion avec %@."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Isto está tardando un pouco. O paquete chegará ao teu chat con %@."
           }
         },
         "it" : {
@@ -141055,10 +140867,22 @@
             "value" : "Ci sta mettendo un po’. Il pacchetto arriverà nella tua chat con %@."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Durează puțin mai mult. Pachetul va ajunge în chatul tău cu %@."
+            "value" : "少し時間がかかっています。パックは %@ とのチャットに届きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "시간이 조금 걸리고 있습니다. 팩은 %@님과의 채팅으로 도착합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquò pren un pauc de temps. Lo paquet arribarà dins vòstre chat amb %@."
           }
         },
         "pt" : {
@@ -141067,28 +140891,10 @@
             "value" : "Isso está demorando um pouco. O pacote chegará na sua conversa com %@."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das dauert etwas länger. Das Paket kommt in deinem Chat mit %@ an."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "加载时间较长。贴纸包将发送到你与 %@ 的聊天中。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "少し時間がかかっています。パックは %@ とのチャットに届きます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Це займає трохи більше часу. Набір надійде у ваш чат із %@."
+            "value" : "Durează puțin mai mult. Pachetul va ajunge în chatul tău cu %@."
           }
         },
         "ru" : {
@@ -141097,10 +140903,16 @@
             "value" : "Это занимает немного больше времени. Набор придёт в ваш чат с %@."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "시간이 조금 걸리고 있습니다. 팩은 %@님과의 채팅으로 도착합니다."
+            "value" : "Це займає трохи більше часу. Набір надійде у ваш чат із %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "加载时间较长。贴纸包将发送到你与 %@ 的聊天中。"
           }
         }
       }
@@ -141111,6 +140923,12 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Per carregar el paquet sencer, Digues es connectarà a %@."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Um das ganze Paket zu laden, verbindet sich Digues mit %@."
           }
         },
         "es" : {
@@ -141125,22 +140943,16 @@
             "value" : "Sorta osoa kargatzeko, Digues %@(r)ekin konektatuko da."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Para cargar o paquete completo, Digues conectarase a %@."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per cargar lo paquet complet, Digues se connectarà a %@."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pour charger le pack complet, Digues va se connecter à %@."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para cargar o paquete completo, Digues conectarase a %@."
           }
         },
         "it" : {
@@ -141149,10 +140961,22 @@
             "value" : "Per caricare il pacchetto completo, Digues si connetterà a %@."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pentru a încărca pachetul complet, Digues se va conecta la %@."
+            "value" : "パック全体を読み込むため、Digues は %@ に接続します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 팩을 불러오기 위해 Digues가 %@에 연결합니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Per cargar lo paquet complet, Digues se connectarà a %@."
           }
         },
         "pt" : {
@@ -141161,28 +140985,10 @@
             "value" : "Para carregar o pacote completo, o Digues vai se conectar a %@."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Um das ganze Paket zu laden, verbindet sich Digues mit %@."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "要加载完整贴纸包，Digues 将连接到 %@。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "パック全体を読み込むため、Digues は %@ に接続します。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Щоб завантажити весь набір, Digues підключиться до %@."
+            "value" : "Pentru a încărca pachetul complet, Digues se va conecta la %@."
           }
         },
         "ru" : {
@@ -141191,10 +140997,16 @@
             "value" : "Чтобы загрузить весь набор, Digues подключится к %@."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "전체 팩을 불러오기 위해 Digues가 %@에 연결합니다."
+            "value" : "Щоб завантажити весь набір, Digues підключиться до %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "要加载完整贴纸包，Digues 将连接到 %@。"
           }
         }
       }
@@ -141395,6 +141207,382 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新"
+          }
+        }
+      }
+    },
+    "Delete Sticker Pack?" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols suprimir el paquet d'adhesius?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sticker-Paket löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar paquete de stickers?"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezabatu pegatina sorta?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le pack d'autocollants ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar o paquete de adhesivos?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare il pacchetto di sticker?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "スタンプパックを削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 팩을 삭제할까요?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir lo paquet d'adesius?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar o pacote de stickers?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ștergi pachetul de stickere?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить набор стикеров?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити набір наліпок?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除贴纸包？"
+          }
+        }
+      }
+    },
+    "These packs and their stickers will be removed from this iPhone." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquests paquets i els seus adhesius se suprimiran d'aquest iPhone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Pakete und ihre Sticker werden von diesem iPhone entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estos paquetes y sus stickers se eliminarán de este iPhone."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorta hauek eta haien pegatinak iPhone honetatik kenduko dira."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ces packs et leurs autocollants seront supprimés de cet iPhone."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes paquetes e os seus adhesivos eliminaranse deste iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questi pacchetti e i loro sticker verranno rimossi da questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "これらのパックと含まれるスタンプはこのiPhoneから削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 팩들과 포함된 스티커가 이 iPhone에서 제거됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquestes paquets e lors adesius seràn suprimits d'aqueste iPhone."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estes pacotes e os respetivos stickers serão removidos deste iPhone."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aceste pachete și stickerele lor vor fi eliminate de pe acest iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Эти наборы и их стикеры будут удалены с этого iPhone."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ці набори та їхні наліпки буде видалено з цього iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这些贴纸包及其贴纸将从此 iPhone 上移除。"
+          }
+        }
+      }
+    },
+    "This pack and its stickers will be removed from this iPhone." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquest paquet i els seus adhesius se suprimiran d'aquest iPhone."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Paket und seine Sticker werden von diesem iPhone entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este paquete y sus stickers se eliminarán de este iPhone."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sorta hau eta bere pegatinak iPhone honetatik kenduko dira."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce pack et ses autocollants seront supprimés de cet iPhone."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este paquete e os seus adhesivos eliminaranse deste iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo pacchetto e i suoi sticker verranno rimossi da questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このパックと含まれるスタンプはこのiPhoneから削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 팩과 포함된 스티커가 이 iPhone에서 제거됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aqueste paquet e sos adesius seràn suprimits d'aqueste iPhone."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este pacote e os respetivos stickers serão removidos deste iPhone."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acest pachet și stickerele sale vor fi eliminate de pe acest iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Этот набор и его стикеры будут удалены с этого iPhone."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Цей набір і його наліпки буде видалено з цього iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此贴纸包及其贴纸将从此 iPhone 上移除。"
+          }
+        }
+      }
+    },
+    "Delete %lld Sticker Packs?" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vols suprimir %lld paquets d'adhesius?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Sticker-Pakete löschen?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "¿Eliminar %lld paquetes de stickers?"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezabatu %lld pegatina sorta?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer %lld packs d'autocollants ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar %lld paquetes de adhesivos?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminare %lld pacchetti di sticker?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld個のスタンプパックを削除しますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "스티커 팩 %lld개를 삭제할까요?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir %lld paquets d'adesius?"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar %lld pacotes de stickers?"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ștergi %lld pachete de stickere?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить %lld набора стикеров?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити %lld набори наліпок?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除 %lld 个贴纸包？"
           }
         }
       }

@@ -11,8 +11,6 @@ struct ContactsView: View {
     @State private var editMode = EditMode.inactive
     @State private var selection: Set<Int> = []
     @State private var deleting: [PeerContact] = []
-    /// Kept after the dialog closes, so its title doesn't lose the name while it animates away.
-    @State private var deletingSingleName = ""
     @State private var deleteError: String?
 
     private var isEditing: Bool { editMode.isEditing }
@@ -68,29 +66,27 @@ struct ContactsView: View {
             }
         }
         .rootTabBarHidden(isEditing || searching)
-        .confirmationDialog(
-            deleting.count > 1 ? Text("Delete \(deleting.count) Contacts?") : Text("Delete \(deletingSingleName)?"),
-            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
-            titleVisibility: .visible
+        .diguesAlert(
+            verbatimTitle: deleting.count > 1
+                ? String(localized: "Delete \(deleting.count) Contacts?")
+                : String(localized: "Delete \(deleting.first?.displayName ?? "")?"),
+            message: deleting.count > 1
+                ? "This removes these contacts from your list. Existing chats and messages are kept."
+                : "This removes the contact from your list. Existing chats and messages are kept.",
+            isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } })
         ) {
-            Button(
-                deleting.count > 1
-                    ? String(localized: "Delete \(deleting.count) Contacts")
-                    : String(localized: "Delete Contact"),
-                role: .destructive
-            ) {
-                let targets = deleting
-                deleting = []
-                delete(targets)
-            }
-        } message: {
-            Text(
-                deleting.count > 1
-                    ? "This removes these contacts from your list. Existing chats and messages are kept."
-                    : "This removes the contact from your list. Existing chats and messages are kept.")
-        }
-        .onChange(of: deleting) { _, contacts in
-            if contacts.count == 1, let first = contacts.first { deletingSingleName = first.displayName }
+            let targets = deleting
+            let actionTitle =
+                targets.count > 1
+                ? String(localized: "Delete \(targets.count) Contacts")
+                : String(localized: "Delete Contact")
+            return [
+                .cancel(),
+                DiguesAlertAction(verbatim: actionTitle, style: .defaultDestructive) {
+                    deleting = []
+                    delete(targets)
+                },
+            ]
         }
         .onChange(of: store.contacts) { _, contacts in
             let valid = Set(contacts.filter { $0.id > 9 }.map(\.id))

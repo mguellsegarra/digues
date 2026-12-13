@@ -171,14 +171,18 @@ struct PeerInfoScreen: View {
                 GroupEditSheet(store: store, chat: chat, onSave: chatStore.reload)
             }
         }
-        .confirmationDialog(photoButtonTitle, isPresented: $choosingPhoto) {
-            Button("Choose from Library") { pickingPhoto = true }
+        .diguesAlert(photoDialogTitle, isPresented: $choosingPhoto, layout: .vertical) {
+            var actions: [DiguesAlertAction] = [
+                DiguesAlertAction("Choose from Library") { pickingPhoto = true }
+            ]
             if CameraPicker.isAvailable {
-                Button("Take Photo") { takingPhoto = true }
+                actions.append(DiguesAlertAction("Take Photo") { takingPhoto = true })
             }
             if chat?.profileImage != nil {
-                Button("Remove Photo", role: .destructive) { confirmingPhotoRemoval = true }
+                actions.append(DiguesAlertAction("Remove Photo", style: .destructive) { confirmingPhotoRemoval = true })
             }
+            actions.append(.cancel())
+            return actions
         }
         .alert("Remove photo?", isPresented: $confirmingPhotoRemoval) {
             Button("Cancel", role: .cancel) {}
@@ -219,11 +223,16 @@ struct PeerInfoScreen: View {
         .fullScreenCover(item: $viewerMessage) { message in
             MediaViewer(messages: (store.media[.media] ?? []).reversed(), initialId: message.id)
         }
-        .confirmationDialog(
-            confirmationTitle, isPresented: Binding(get: { confirmation != nil }, set: { if !$0 { confirmation = nil } }),
-            titleVisibility: .visible, presenting: confirmation
-        ) { kind in
-            Button(confirmationAction(kind), role: .destructive) { perform(kind) }
+        .diguesAlert(item: $confirmation) { kind in
+            DiguesAlertModel(
+                title: confirmationTitle,
+                message: nil,
+                layout: .automatic,
+                actions: [
+                    .cancel(),
+                    DiguesAlertAction(verbatim: confirmationAction(kind), style: .defaultDestructive) { perform(kind) },
+                ]
+            )
         }
         .sheet(isPresented: $addingMembers) {
             AddMembersSheet(session: session, accountId: chatStore.accountId, members: Set(store.members.map(\.id))) {
@@ -534,6 +543,10 @@ struct PeerInfoScreen: View {
     }
 
     // MARK: - Group photo
+
+    private var photoDialogTitle: LocalizedStringResource {
+        (store.photoChange.map { $0.image != nil } ?? (chat?.profileImage != nil)) ? "Change Photo" : "Set Photo"
+    }
 
     private var photoButtonTitle: LocalizedStringKey {
         (store.photoChange.map { $0.image != nil } ?? (chat?.profileImage != nil)) ? "Change Photo" : "Set Photo"

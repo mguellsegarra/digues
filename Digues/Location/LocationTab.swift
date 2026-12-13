@@ -40,12 +40,18 @@ struct LocationTab: View {
             rows
         }
         .task { await followUser() }
-        .confirmationDialog("Share your live location for", isPresented: $asksDuration, titleVisibility: .visible) {
-            Button("15 minutes") { startLive(minutes: 15) }
-            Button("1 hour") { startLive(minutes: 60) }
-            Button("8 hours") { startLive(minutes: 480) }
-        } message: {
-            Text("Chat members see where you are until the time runs out or you stop.")
+        .diguesAlert(
+            "Share your live location for",
+            message: "Chat members see where you are until the time runs out or you stop.",
+            isPresented: $asksDuration,
+            layout: .vertical
+        ) {
+            [
+                DiguesAlertAction("15 minutes") { startLive(minutes: 15) },
+                DiguesAlertAction("1 hour") { startLive(minutes: 60) },
+                DiguesAlertAction("8 hours") { startLive(minutes: 480) },
+                .cancel(),
+            ]
         }
         .alert("Couldn't share location", isPresented: $failed) {
             Button("OK", role: .cancel) {}

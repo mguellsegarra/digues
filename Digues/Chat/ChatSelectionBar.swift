@@ -80,13 +80,23 @@ struct ChatSelectionBar: View {
                 enabled: canDelete,
                 action: { confirmsDelete = true }
             )
-            // Attached to the button itself so iOS 26 morphs the confirmation popover from the Delete glass circle.
-            .confirmationDialog(deleteTitle, isPresented: $confirmsDelete, titleVisibility: .visible) {
-                Button("Delete for me", role: .destructive, action: onDeleteForMe)
+            .diguesAlert(
+                verbatimTitle: deleteTitle,
+                isPresented: $confirmsDelete,
+                layout: canDeleteForAll ? .vertical : .automatic
+            ) {
                 if canDeleteForAll {
-                    Button("Delete for everyone", role: .destructive, action: onDeleteForAll)
+                    [
+                        DiguesAlertAction("Delete for everyone", style: .defaultDestructive, action: onDeleteForAll),
+                        DiguesAlertAction("Delete for me", style: .destructive, action: onDeleteForMe),
+                        .cancel(),
+                    ]
+                } else {
+                    [
+                        .cancel(),
+                        DiguesAlertAction("Delete for me", style: .defaultDestructive, action: onDeleteForMe),
+                    ]
                 }
-                Button("Cancel", role: .cancel) {}
             }
             Spacer()
             circleButton(
