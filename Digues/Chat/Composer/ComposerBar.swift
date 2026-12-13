@@ -152,24 +152,12 @@ struct ComposerBar: View {
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible && !dictationActive {
-                Button {
+                ComposerAttachButton(
+                    enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
+                    discardedAt: discardedAt, reduceMotion: reduceMotion
+                ) {
                     onAttach(isEditing ? "" : text)
-                } label: {
-                    Group {
-                        if let discardedAt, !reduceMotion {
-                            RecordingDiscardGlyph(started: discardedAt)
-                        } else {
-                            Image(systemName: "paperclip")
-                        }
-                    }
-                    .font(.system(size: 21))
-                    .foregroundStyle(theme.composer.inputText)
-                    .frame(width: 40, height: 40)
-                    .diguesGlassCircle(.panel, interactive: true)
                 }
-                .buttonStyle(.pressDim)
-                .disabled(isEditing)
-                .accessibilityLabel("Attach")
             }
             VStack(spacing: 0) {
                 if let mode {
@@ -451,19 +439,7 @@ struct ComposerBar: View {
     }
 
     private var dictationToggle: some View {
-        Button {
-            dictation.start()
-        } label: {
-            Image(systemName: "waveform")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(width: 28, height: 28)
-                .background(theme.accent.opacity(0.14), in: Circle())
-                .frame(width: 32, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel("Dictate message")
+        ComposerDictationToggle(color: theme.accent) { dictation.start() }
     }
 
     private func finishDictation(_ destination: VoiceDictation.Destination) {
@@ -520,20 +496,15 @@ struct ComposerBar: View {
     }
 
     private var sendButton: some View {
-        Button {
+        ComposerSendButton(
+            editing: isEditing, enabled: !(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty)),
+            label: voicePreview
+                ? String(localized: "Send voice message")
+                : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
+            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground
+        ) {
             if voicePreview { sendVoice() } else { sendText() }
-        } label: {
-            Image(systemName: isEditing ? "checkmark" : "paperplane.fill")
-                .font(.system(size: isEditing ? 19 : 18, weight: isEditing ? .bold : .regular))
-                .foregroundStyle(theme.composer.sendButtonIcon)
-                .frame(width: 40, height: 34)
-                .background(theme.composer.sendButtonBackground, in: Capsule())
-                .padding(3)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(voicePreview ? "Send voice message" : isEditing ? "Save edit" : "Send")
-        .disabled(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty))
     }
 
     /// While a link is typed by hand the panel keeps the previous one until typing pauses, so it doesn't flicker.
@@ -679,18 +650,12 @@ struct ComposerBar: View {
 
     /// Clears an `@gif …` query; it takes the send button's place while one is typed.
     private var clearButton: some View {
-        Button {
+        ComposerIconButton(
+            systemName: "xmark.circle.fill", pointSize: 19, color: theme.composer.placeholderText,
+            label: String(localized: "Clear")
+        ) {
             withTransaction(Transaction(animation: nil)) { text = "" }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 19))
-                .foregroundStyle(theme.composer.placeholderText)
-                .frame(width: 40, height: 34)
-                .padding(3)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel("Clear")
     }
 
     private func sendVoice() {
