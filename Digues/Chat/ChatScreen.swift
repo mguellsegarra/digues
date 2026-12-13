@@ -32,6 +32,7 @@ private struct ChatScreenContent: View {
     /// The composer's text when attachments opened; it is their caption and leaves the composer once sent.
     @State private var attachmentCaption = ""
     @State private var captionSent: String?
+    @State private var insertedCommand: String?
     @State private var showsAttachments = false
     @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
@@ -79,6 +80,8 @@ private struct ChatScreenContent: View {
     /// The chat's bots and the commands from their status, for `/` suggestions; empty when no member is a bot.
     @State private var bots: [PeerContact] = []
     @State private var botCommands: [BotCommand] = []
+    @State private var botsGeneration = 0
+    @State private var botsReloadTask: Task<Void, Never>?
     @State private var locations: ChatLocations
     /// The map sheet: a message's place or session, or nil for everyone live in the chat.
     @State private var mapFocus: LocationMapFocus?
@@ -128,7 +131,7 @@ private struct ChatScreenContent: View {
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
-                mentions: mentions, linksCommands: !bots.isEmpty, keyboardRoom: keyboardHold.held ?? 0,
+                mentions: mentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
                 saveLinks: store.saveLinks,
                 selectedIds: selectedMessageIds,
                 onToggleSelection: { ids in
@@ -362,7 +365,8 @@ private struct ChatScreenContent: View {
                 search?.handle(event, accountId: store.accountId, chatId: store.chatId)
                 // A bot's status carries its commands and can change at any message.
                 if event.contextId == store.accountId, event.kind == .unknown("ContactsChanged"), !bots.isEmpty {
-                    Task { await loadBots() }
+                    botsReloadTask?.cancel()
+                    botsReloadTask = Task { await loadBots() }
                 }
             }
             // The notification extension may have fetched into this chat from its own process, without events here.
@@ -407,6 +411,8 @@ private struct ChatScreenContent: View {
                 stickerToast = nil
                 for entry in stickerInstallTasks.values { entry.task.cancel() }
                 stickerInstallTasks.removeAll()
+                botsReloadTask?.cancel()
+                botsReloadTask = nil
             }
     }
 
@@ -521,8 +527,10 @@ private struct ChatScreenContent: View {
 
     /// A failed read keeps the bots already loaded.
     private func loadBots() async {
+        botsGeneration += 1
+        let generation = botsGeneration
         guard let contacts = try? await session.client.chatMembers(accountId: store.accountId, chatId: store.chatId),
-            !Task.isCancelled
+            !Task.isCancelled, generation == botsGeneration
         else { return }
         bots = contacts.filter(\.isBot)
         updateBotCommands()
@@ -677,8 +685,13 @@ private struct ChatScreenContent: View {
             UIApplication.shared.dismissKeyboard()
             map.wrappedValue = LocationMapFocus(message: message)
         }
+        let commandBinding = $insertedCommand
         actions.sendCommand = { [weak store] command in
-            Task { _ = await store?.send(command) }
+            if store?.chat?.chatType == "Single" {
+                Task { _ = await store?.send(command) }
+            } else {
+                commandBinding.wrappedValue = command
+            }
         }
         actions.openContact = { [session, model, accountId = store.accountId] contactId in
             guard contactId != 1 else { return }
@@ -1391,7 +1404,7 @@ private struct ChatScreenContent: View {
                             return sent
                         },
                         onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                        captionSent: $captionSent, panelLift: $panelLift,
+                        captionSent: $captionSent, insertedCommand: $insertedCommand, panelLift: $panelLift,
                         holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
                         loadChatStickers: { await store.stickersInChats() },
                         newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,

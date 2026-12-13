@@ -69,12 +69,12 @@ private struct StickerAdding: ViewModifier {
                     }
 
                     if let file, let ref, let botInvite = ref.botInvite {
-                        let knownBot = await Self.existingBotChat(
+                        let knownBotName = await Self.existingBotName(
                             accountId: actions.accountId, address: botInvite.address, client: session.client)
                         guard !Task.isCancelled else { return }
                         remotePack = RemotePackTarget(
                             message: message, file: file, packTitle: packTitle ?? ref.pack, ref: ref, botInvite: botInvite,
-                            knownBotChatId: knownBot?.chatId, knownBotName: knownBot?.name)
+                            knownBotName: knownBotName)
                     } else if let file, let packTitle {
                         namedSticker = NamedSticker(message: message, file: file, pack: packTitle)
                     } else if library.packs.isEmpty {
@@ -143,17 +143,15 @@ private struct StickerAdding: ViewModifier {
         }
     }
 
-    /// Returns an existing non-blocked 1:1 chat with `address` in `accountId`, or nil when the user hasn't met this bot.
-    private static func existingBotChat(
+    /// Returns the display name of an existing non-blocked bot contact for `address`, or nil when not yet known.
+    private static func existingBotName(
         accountId: Int, address: String, client: any CoreClient
-    ) async -> (chatId: Int, name: String)? {
+    ) async -> String? {
         guard let contactId = try? await client.request("lookup_contact_id_by_addr", [accountId, address], as: Int?.self),
             let contact = try? await client.request("get_contact", [accountId, contactId], as: PeerContact.self),
-            !contact.isBlocked, contact.isBot,
-            let chatId = try? await client.request("get_chat_id_by_contact_id", [accountId, contactId], as: Int?.self),
-            chatId > DeepLink.lastSpecialChatId
+            !contact.isBlocked, contact.isBot
         else { return nil }
-        return (chatId, contact.displayName.isEmpty ? address : contact.displayName)
+        return contact.displayName.isEmpty ? address : contact.displayName
     }
 }
 
@@ -230,13 +228,11 @@ private struct RemotePackTarget: Identifiable {
     let packTitle: String
     let ref: StickerPackRef
     let botInvite: StickerPackRef.BotInvite
-    let knownBotChatId: Int?
     let knownBotName: String?
     var id: Int { message.id }
 }
 
-/// Fetches a sticker pack from the bot named in the `.tgs` metadata: immediately with a shimmer grid when the bot is
-/// already a contact, or after one explicit confirmation naming the bot's address on first contact.
+/// Fetches a sticker pack from the bot named in the `.tgs` metadata after one explicit confirmation naming the bot's address.
 private struct RemoteStickerPackSheet: View {
     enum Phase {
         case confirmBot
@@ -269,11 +265,7 @@ private struct RemoteStickerPackSheet: View {
         self.session = session
         self.actions = actions
         self.addSingle = addSingle
-        if let chatId = target.knownBotChatId {
-            _phase = State(initialValue: .fetching(botChatId: chatId))
-        } else {
-            _phase = State(initialValue: .confirmBot)
-        }
+        _phase = State(initialValue: .confirmBot)
         _botName = State(initialValue: target.knownBotName ?? target.botInvite.address)
     }
 
@@ -290,11 +282,6 @@ private struct RemoteStickerPackSheet: View {
         }
         .coreEvents(session.events) { event in
             handleEvent(event)
-        }
-        .task {
-            if case .fetching(let chatId) = phase {
-                requestFromBot(chatId: chatId)
-            }
         }
         .onDisappear {
             requestTask?.cancel()
@@ -431,12 +418,7 @@ private struct RemoteStickerPackSheet: View {
                     .buttonStyle(.primary)
                 case .failed:
                     Button {
-                        if let chatId = target.knownBotChatId {
-                            phase = .fetching(botChatId: chatId)
-                            requestFromBot(chatId: chatId)
-                        } else {
-                            connectAndRequest()
-                        }
+                        connectAndRequest()
                     } label: {
                         Text("Try Again")
                     }
@@ -470,20 +452,28 @@ private struct RemoteStickerPackSheet: View {
                     phase = .failed(String(localized: "Couldn’t connect to the sticker bot."))
                     return
                 }
-                if let contactId = scan.contactId,
-                    let contact = try? await session.client.request("get_contact", [accountId, contactId], as: PeerContact.self),
-                    contact.isBlocked
-                {
-                    phase = .failed(String(localized: "Couldn’t connect to the sticker bot."))
-                    return
+                if let contactId = scan.contactId {
+                    let contact = try await session.client.request(
+                        "get_contact", [accountId, contactId], as: PeerContact.self)
+                    guard !Task.isCancelled else { return }
+                    let addressMatches =
+                        contact.address.isEmpty
+                        || contact.address.caseInsensitiveCompare(target.botInvite.address) == .orderedSame
+                    guard !contact.isBlocked, addressMatches else {
+                        phase = .failed(String(localized: "Couldn’t connect to the sticker bot."))
+                        return
+                    }
                 }
+                guard !Task.isCancelled else { return }
                 let chatId = try await session.client.request("secure_join", [accountId, target.botInvite.qr], as: Int.self)
                 guard !Task.isCancelled else { return }
                 if let chat = try? await session.client.getBasicChatInfo(accountId: accountId, chatId: chatId),
                     !chat.name.isEmpty
                 {
+                    guard !Task.isCancelled else { return }
                     botName = chat.name
                 }
+                guard !Task.isCancelled else { return }
                 phase = .fetching(botChatId: chatId)
                 await sendCommandAndWait(chatId: chatId)
             } catch {
@@ -493,14 +483,8 @@ private struct RemoteStickerPackSheet: View {
         }
     }
 
-    private func requestFromBot(chatId: Int) {
-        requestTask?.cancel()
-        requestTask = Task {
-            await sendCommandAndWait(chatId: chatId)
-        }
-    }
-
     private func sendCommandAndWait(chatId: Int) async {
+        guard !Task.isCancelled else { return }
         let accountId = actions.accountId
         do {
             _ = try await session.client.sendMsg(

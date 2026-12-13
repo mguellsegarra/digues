@@ -356,4 +356,3 @@ private struct LottieFramesView: UIViewRepresentable {
         }
     }
 }
-

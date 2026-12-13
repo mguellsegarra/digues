@@ -148,7 +148,7 @@ import UniformTypeIdentifiers
         let key = Key(accountId: accountId, messageId: messageId)
         // A pack removed from the library since it was added can be added again.
         if let state = states[key], Self.isHeld(state), let pack = state.pack,
-            !(await library.holdsAny(of: pack.stickers.map(\.fileName))), states[key] == state
+            !(await library.holdsAll(of: pack.stickers.map(\.fileName))), states[key] == state
         {
             states[key] = .ready(pack)
         }
@@ -162,7 +162,7 @@ import UniformTypeIdentifiers
             // A record written while this read was in flight counts as held too.
             let held =
                 if let pack {
-                    await library.holdsAny(of: pack.stickers.map(\.fileName))
+                    await library.holdsAll(of: pack.stickers.map(\.fileName))
                         || pack.partKey.flatMap(library.source(ofPart:)) != nil
                 } else { false }
             guard states[key] == nil else { return }
@@ -228,7 +228,7 @@ import UniformTypeIdentifiers
             }
             // An add that found the part already recorded wrote nothing new, so the record stays.
             let recorded = pack.partKey.flatMap(library.source(ofPart:)) != nil
-            // shortcut: a pack removed while its update runs comes back in part and is recorded; check holdsAny if seen.
+            // shortcut: a pack removed while its update runs comes back in part and is recorded; check holdsAll if seen.
             if complete, replacing || !recorded, let part = pack.partKey {
                 library.setSource(.init(revision: pack.revision, accountId: accountId, chatId: chatId), ofPart: part)
                 // Other bubbles of this part: held now, and an update where this chat sent a newer revision.

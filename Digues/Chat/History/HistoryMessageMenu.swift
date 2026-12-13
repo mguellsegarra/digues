@@ -26,12 +26,7 @@ final class HistoryMessageMenu: UIViewController {
     private let rows = UIStackView()
     private let actionScroll = UIScrollView()
     private let viewport = UILayoutGuide()
-    /// The app window's safe area while the menu sits in the keyboard's window, whose own insets don't match.
-    private var keyboardHostInsets: UIEdgeInsets?
-    /// The conversation's top controller while the menu is open. Not always `parent`: UIKit throws when a child's view
-    /// goes into another window, so in the keyboard's window the menu stands alone.
     private(set) weak var host: UIViewController?
-    private weak var forwarder: TouchForwarder?
     var isShown: Bool { host != nil }
     private var buttons: [UIButton] = []
     private var actionRows: [UIButton] = []
@@ -83,7 +78,6 @@ final class HistoryMessageMenu: UIViewController {
         emojiStack.distribution = .fillEqually
         for emoji in reactions.quick {
             let button = UIButton(type: .system)
-            Self.takesTouches(button)
             button.setTitle(emoji, for: .normal)
             button.titleLabel?.font = .systemFont(ofSize: 30)
             button.accessibilityLabel = emoji
@@ -98,7 +92,6 @@ final class HistoryMessageMenu: UIViewController {
             emojiStack.addArrangedSubview(button)
         }
         let more = UIButton(type: .system)
-        Self.takesTouches(more)
         more.setImage(
             UIImage(systemName: "chevron.down.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 25)),
             for: .normal)
@@ -117,7 +110,6 @@ final class HistoryMessageMenu: UIViewController {
         rows.axis = .vertical
         actionScroll.contentInsetAdjustmentBehavior = .never
         actionScroll.delaysContentTouches = false
-        Self.takesTouches(actionScroll)
         card.contentView.addSubview(actionScroll)
         actionScroll.addSubview(rows)
         // Sliding across the rows after the finger was lifted; a scrollable card keeps scrolling instead.
@@ -303,7 +295,6 @@ final class HistoryMessageMenu: UIViewController {
         immediate: Bool = false, action: @escaping () -> Void
     ) -> UIButton {
         let button = UIButton(type: .system)
-        Self.takesTouches(button)
         button.accessibilityLabel = title
         let color: UIColor = destructive || red ? .systemRed : secondary ? .secondaryLabel : .label
         let label = UILabel()
@@ -383,7 +374,7 @@ final class HistoryMessageMenu: UIViewController {
         backdrop.frame = view.bounds
         // Panels animate by transform, so they are placed by bounds and center, never by frame.
         guard !closing else { return }
-        let area = keyboardHostInsets.map { view.bounds.inset(by: $0) } ?? viewport.layoutFrame
+        let area = viewport.layoutFrame
         let safe = area.insetBy(dx: 12, dy: 8)
         guard safe.width > 0, safe.height > 0 else { return }
         let source = view.convert(originalFrame(), from: view.window)
@@ -407,7 +398,7 @@ final class HistoryMessageMenu: UIViewController {
         let y = min(max(safe.minY + stripHeight + 18, source.minY), safe.maxY - cardHeight - 8 - size.height)
         let bubble = CGRect(origin: CGPoint(x: alignedX(size.width), y: y), size: size)
         place(imageView, bubble)
-        let screen = view.bounds.inset(by: keyboardHostInsets ?? view.safeAreaInsets)
+        let screen = view.bounds.inset(by: view.safeAreaInsets)
         let sideInset: CGFloat = 17
         let stripWidth = min(356, screen.width - 2 * sideInset)
         let incoming = bubble.minX - screen.minX < screen.maxX - bubble.maxX
@@ -452,29 +443,14 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.isReduceMotionEnabled || !PowerSaving.shared.allows(.interfaceEffects)
     }
 
-    /// Containment keeps the composer's first responder and keyboard in place while the menu is open. With the keyboard
-    /// on screen the view goes into the keyboard's own window (`visibleKeyboardWindow`), the only one drawn above it.
-    func show(over conversation: UIViewController, keyboardWindow: UIWindow? = nil) {
+    /// Containment keeps the composer's first responder and keyboard in place while the menu is open, laid out inside
+    /// `viewport` (bounded by the public `keyboardLayoutGuide`).
+    func show(over conversation: UIViewController) {
         var host = conversation
         while let parent = host.parent { host = parent }
         self.host = host
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        // Both windows fill the screen, so app window coordinates hold in the keyboard's; converting between the two
-        // fails on iOS 27 (they sit on different UIScreen objects).
-        if let keyboardWindow {
-            keyboardHostInsets = host.view.window?.safeAreaInsets
-            view.frame = keyboardWindow.bounds
-            view.layer.zPosition = 1000
-            keyboardWindow.addSubview(view)
-            let forwarderParent: UIView = host.view.window ?? host.view
-            let forwarder = TouchForwarder(frame: forwarderParent.bounds)
-            forwarder.menu = self
-            forwarder.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            forwarderParent.addSubview(forwarder)
-            self.forwarder = forwarder
-        } else {
-            contain(in: host)
-        }
+        contain(in: host)
         view.layoutIfNeeded()
         let reduceMotion = Self.reducesMotion
         UIView.performWithoutAnimation {
@@ -510,53 +486,6 @@ final class HistoryMessageMenu: UIViewController {
             self.imageView.alpha = 1
         }
         UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
-    }
-
-    /// The keyboard's window while a keyboard shows; nil without one or when the keyboard runs out of process.
-    /// shortcut: private UIKit keys (keyboardSceneDelegate, keyboardWindow); app windows are capped below the keyboard's
-    /// level on iOS 26+, so this is the only way over it. Revisit if a public API appears.
-    static func visibleKeyboardWindow(in scene: UIWindowScene) -> UIWindow? {
-        let delegateKey = NSSelectorFromString("keyboardSceneDelegate")
-        let windowKey = NSSelectorFromString("keyboardWindow")
-        guard scene.responds(to: delegateKey), let delegate = scene.perform(delegateKey)?.takeUnretainedValue() as? NSObject,
-            delegate.responds(to: windowKey), let window = delegate.perform(windowKey)?.takeUnretainedValue() as? UIWindow,
-            !window.isHidden
-        else { return nil }
-        func named(_ view: UIView, _ suffix: String) -> Bool {
-            let name = NSStringFromClass(type(of: view))
-            return name.hasPrefix("UI") && name.hasSuffix(suffix)
-        }
-        let keyboard = window.subviews.filter { named($0, "InputSetContainerView") }.flatMap(\.subviews)
-            .first { named($0, "InputSetHostView") }
-        guard let keyboard, !keyboard.isHidden, keyboard.alpha > 0, keyboard.frame.height > 0,
-            window.bounds.intersects(keyboard.convert(keyboard.bounds, to: window))
-        else { return nil }
-        return window
-    }
-
-    /// The keyboard's window only takes touches on the keys; a layer that draws nothing gets no real touches over there
-    /// either, so transparent controls get empty contents.
-    private static func takesTouches(_ view: UIView) {
-        view.layer.contents = clearPixel
-    }
-
-    private static let clearPixel = UIGraphicsImageRenderer(size: CGSize(width: 1, height: 1)).image { _ in }.cgImage
-
-    /// Back into the app's window and the keyboard down, so an alert presented from the conversation shows.
-    private func leaveKeyboardWindow() {
-        guard keyboardHostInsets != nil, let host else { return }
-        keyboardHostInsets = nil
-        let oldForwarder = forwarder
-        forwarder = nil
-        UIView.performWithoutAnimation {
-            view.layer.zPosition = 0
-            view.removeFromSuperview()
-            contain(in: host)
-            view.layoutIfNeeded()
-        }
-        oldForwarder?.menu = nil
-        oldForwarder?.removeFromSuperview()
-        UIApplication.shared.dismissKeyboard()
     }
 
     private func contain(in host: UIViewController) {
@@ -611,14 +540,9 @@ final class HistoryMessageMenu: UIViewController {
         guard isShown else { return }
         closing = true
         host = nil
-        let oldForwarder = forwarder
-        forwarder = nil
-        oldForwarder?.menu = nil
-        oldForwarder?.removeFromSuperview()
         let contained = parent != nil
         if contained { willMove(toParent: nil) }
         UIView.performWithoutAnimation {
-            view.layer.zPosition = 0
             setExtracted(false)
             view.removeFromSuperview()
         }
@@ -640,7 +564,6 @@ final class HistoryMessageMenu: UIViewController {
                 onSelect: { [weak self] in self?.choose($0) }))
         panel.safeAreaRegions = []
         panel.view.backgroundColor = .clear
-        Self.takesTouches(panel.view)
         panel.view.alpha = 0
         addChild(panel)
         panel.view.frame = strip.bounds
@@ -683,7 +606,6 @@ final class HistoryMessageMenu: UIViewController {
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last
-        leaveKeyboardWindow()
         host?.present(alert, animated: true)
     }
 
@@ -716,17 +638,5 @@ final class HistoryMessageMenu: UIViewController {
         } else if let highlight = rowHighlights[ObjectIdentifier(button)] {
             UIView.animate(withDuration: 0.3) { highlight.alpha = 0 }
         }
-    }
-}
-
-/// Over the app's window while the menu sits in the keyboard's: retains the uncontained menu and hands touches
-/// that fall through the keyboard's window above the keys to the menu.
-private final class TouchForwarder: UIView {
-    var menu: HistoryMessageMenu?
-
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        guard let target = menu?.view, target.window != nil else { return nil }
-        let windowPoint = convert(point, to: window)
-        return target.hitTest(windowPoint, with: event)
     }
 }

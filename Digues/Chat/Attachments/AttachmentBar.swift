@@ -72,7 +72,7 @@ import UIKit
         return UIImage.downsampled(contentsOfFile: path, maxPixelSize: 216)
     }
 
-    enum AddError: Error { case full, duplicate }
+    enum AddError: Error { case full, duplicate, missingTarget }
 
     /// Stores the app's file and icon, then lists it, at the end or in the place of `replacing`; nothing changes if a
     /// write fails. Returns the new entry's id.
@@ -103,13 +103,17 @@ import UIKit
     }
 
     private func check(appId: String, replacing: UUID?) throws {
-        let isReplacing = replacing.map { id in entries.contains { $0.id == id } } ?? false
-        guard isReplacing || entries.count < Self.maxEntries else { throw AddError.full }
+        if let replacing {
+            guard entries.contains(where: { $0.id == replacing }) else { throw AddError.missingTarget }
+        } else {
+            guard entries.count < Self.maxEntries else { throw AddError.full }
+        }
         guard !entries.contains(where: { $0.appId == appId && $0.id != replacing }) else { throw AddError.duplicate }
     }
 
     private func place(_ entry: Entry, replacing: UUID?) {
-        if let index = replacing.flatMap({ id in entries.firstIndex { $0.id == id } }) {
+        if let replacing {
+            guard let index = entries.firstIndex(where: { $0.id == replacing }) else { return }
             let old = entries[index]
             entries[index] = entry
             deleteFolders(of: [old])

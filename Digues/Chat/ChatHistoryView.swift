@@ -37,7 +37,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
-    var linksCommands = false
+    var botSenderIds: Set<Int> = []
     /// Room held under the composer beyond the home indicator: the sticker panel's, which the keyboard guide misses.
     var keyboardRoom: CGFloat = 0
     var saveLinks: [Int: MessageSaveLink] = [:]
@@ -61,7 +61,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
-        controller.linksCommands = linksCommands
+        controller.botSenderIds = botSenderIds
         controller.keyboardRoom = keyboardRoom
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
@@ -154,8 +154,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }
     }
-    var linksCommands = false {
-        didSet { if linksCommands != oldValue { refreshPresentation = true } }
+    var botSenderIds: Set<Int> = [] {
+        didSet { if botSenderIds != oldValue { refreshPresentation = true } }
     }
     var keyboardRoom: CGFloat = 0
     private var refreshPresentation = false
@@ -262,6 +262,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             MediaFlight.configure(cell, id: id)
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
+            let rowLinksCommands = Self.linksCommands(for: item, botSenderIds: botSenderIds)
             cell.contentConfiguration = UIHostingConfiguration {
                 HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
                     .fixedSize(horizontal: false, vertical: true)
@@ -270,7 +271,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     }
                     .environment(\.historySearchQuery, query)
                     .environment(\.historyMentions, mentions)
-                    .environment(\.historyLinksCommands, linksCommands)
+                    .environment(\.historyLinksCommands, rowLinksCommands)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(cell.entrance)
@@ -291,6 +292,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: id)
         }
+    }
+
+    private static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
+        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _) = item else { return false }
+        return botSenderIds.contains(message.fromId)
     }
 
     func setHistoryHidden(_ hidden: Bool) {
@@ -1348,7 +1354,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     menu.track(.zero, state: .cancelled)
                 }
             }
-            menu.show(over: self, keyboardWindow: window.windowScene.flatMap(HistoryMessageMenu.visibleKeyboardWindow))
+            menu.show(over: self)
         }
         DiguesHaptics.impact(.light)
         menuRequest += 1

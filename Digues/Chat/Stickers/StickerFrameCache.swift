@@ -1,7 +1,58 @@
+import Accelerate
 import Compression
 import CoreGraphics
+import CryptoKit
 import Foundation
 import Synchronization
+
+/// The color space sticker frames are stored and shown in. Frames tagged with the window's own space are put on screen
+/// as they are; any other space makes Core Animation convert every frame on the main thread during its commit.
+final class StickerColorTarget: @unchecked Sendable {
+    static let sRGB = StickerColorTarget(colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB())
+
+    private static let active = Mutex(StickerColorTarget.sRGB)
+    static var current: StickerColorTarget { active.withLock { $0 } }
+
+    let colorSpace: CGColorSpace
+    /// Names the space in cache keys and file names; empty for sRGB, which frames are rasterized in.
+    let tag: String
+    /// sRGB to `colorSpace`, premultiplied BGRA both ways; nil for sRGB itself.
+    let converter: vImageConverter?
+
+    private init(colorSpace: CGColorSpace) {
+        self.colorSpace = colorSpace
+        tag = ""
+        converter = nil
+    }
+
+    private init?(display: CGColorSpace) {
+        guard display.model == .rgb, let icc = display.copyICCData() as Data? else { return nil }
+        let info = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        var source = vImage_CGImageFormat(
+            bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(Self.sRGB.colorSpace),
+            bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
+        var destination = vImage_CGImageFormat(
+            bitsPerComponent: 8, bitsPerPixel: 32, colorSpace: Unmanaged.passUnretained(display),
+            bitmapInfo: info, version: 0, decode: nil, renderingIntent: .defaultIntent)
+        var error = vImage_Error(kvImageNoError)
+        guard
+            let converter = vImageConverter_CreateWithCGImageFormat(
+                &source, &destination, nil, vImage_Flags(kvImageNoFlags), &error)?.takeRetainedValue(),
+            error == kvImageNoError
+        else { return nil }
+        colorSpace = display
+        tag = SHA256.hash(data: icc).prefix(6).map { String(format: "%02x", $0) }.joined()
+        self.converter = converter
+    }
+
+    /// Frames drawn from now on are stored in `display`, the color space of the window they show in.
+    static func adopt(_ display: CGColorSpace?) {
+        guard let display else { return }
+        if CFEqual(current.colorSpace, display) { return }
+        let next = CFEqual(display, sRGB.colorSpace) ? sRGB : StickerColorTarget(display: display) ?? sRGB
+        active.withLock { $0 = next }
+    }
+}
 
 /// Cancellation token shared between the main thread and a background sticker decode job.
 final class StickerCancelToken: Sendable {
@@ -24,6 +75,8 @@ final class StickerRenderPool: Sendable {
         private var encodeScratch: UnsafeMutablePointer<UInt8>?
         private var encodeBuffer: UnsafeMutablePointer<UInt8>?
         private var encodeBufferCapacity = 0
+        private var convertBuffer: UnsafeMutablePointer<UInt8>?
+        private var convertBufferCapacity = 0
 
         init(label: String, qos: DispatchQoS) {
             queue = DispatchQueue(label: label, qos: qos)
@@ -33,6 +86,7 @@ final class StickerRenderPool: Sendable {
             decodeScratch?.deallocate()
             encodeScratch?.deallocate()
             encodeBuffer?.deallocate()
+            convertBuffer?.deallocate()
         }
 
         func lz4DecodeScratch() -> UnsafeMutablePointer<UInt8> {
@@ -65,7 +119,9 @@ final class StickerRenderPool: Sendable {
             return Data(bytes: dstBase, count: written)
         }
 
-        func decompressLZ4Image(from compressed: Data, side: Int, rowBytes: Int) -> CGImage? {
+        func decompressLZ4Image(
+            from compressed: Data, side: Int, rowBytes: Int, colorSpace: CGColorSpace = StickerColorTarget.sRGB.colorSpace
+        ) -> CGImage? {
             let expected = rowBytes * side
             guard let raw = malloc(expected) else { return nil }
             let dst = raw.assumingMemoryBound(to: UInt8.self)
@@ -77,19 +133,42 @@ final class StickerRenderPool: Sendable {
                 free(raw)
                 return nil
             }
-            return Self.makeImage(owning: raw, byteCount: expected, side: side, rowBytes: rowBytes)
+            return Self.makeImage(owning: raw, byteCount: expected, side: side, rowBytes: rowBytes, colorSpace: colorSpace)
         }
 
-        func makeCopiedImage(from source: UnsafeRawPointer, side: Int, rowBytes: Int) -> CGImage? {
+        func makeCopiedImage(
+            from source: UnsafeRawPointer, side: Int, rowBytes: Int,
+            colorSpace: CGColorSpace = StickerColorTarget.sRGB.colorSpace
+        ) -> CGImage? {
             let byteCount = rowBytes * side
             guard let raw = malloc(byteCount) else { return nil }
             memcpy(raw, source, byteCount)
-            return Self.makeImage(owning: raw, byteCount: byteCount, side: side, rowBytes: rowBytes)
+            return Self.makeImage(owning: raw, byteCount: byteCount, side: side, rowBytes: rowBytes, colorSpace: colorSpace)
         }
 
-        private static let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+        /// The sRGB pixels converted into `target`'s space, in a buffer reused for the next frame; the source when
+        /// there is nothing to convert, nil when the conversion fails.
+        func converted(_ source: UnsafeRawPointer, side: Int, rowBytes: Int, to target: StickerColorTarget) -> UnsafeRawPointer? {
+            guard let converter = target.converter else { return source }
+            let byteCount = rowBytes * side
+            if convertBufferCapacity < byteCount {
+                convertBuffer?.deallocate()
+                convertBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: byteCount)
+                convertBufferCapacity = byteCount
+            }
+            guard let destination = convertBuffer else { return nil }
+            var input = vImage_Buffer(
+                data: UnsafeMutableRawPointer(mutating: source), height: vImagePixelCount(side), width: vImagePixelCount(side),
+                rowBytes: rowBytes)
+            var output = vImage_Buffer(
+                data: destination, height: vImagePixelCount(side), width: vImagePixelCount(side), rowBytes: rowBytes)
+            let error = vImageConvert_AnyToAny(converter, &input, &output, nil, vImage_Flags(kvImageNoFlags))
+            return error == kvImageNoError ? UnsafeRawPointer(destination) : nil
+        }
 
-        private static func makeImage(owning raw: UnsafeMutableRawPointer, byteCount: Int, side: Int, rowBytes: Int) -> CGImage? {
+        private static func makeImage(
+            owning raw: UnsafeMutableRawPointer, byteCount: Int, side: Int, rowBytes: Int, colorSpace: CGColorSpace
+        ) -> CGImage? {
             guard
                 let provider = CGDataProvider(
                     dataInfo: nil, data: raw, size: byteCount,
@@ -144,8 +223,9 @@ final class StickerDiskCache: Sendable {
         }
     }
 
-    func fileURL(contentHash: String, side: Int, fps: Int) -> URL {
-        directory.appending(path: "\(contentHash)_\(side)_\(fps).lz4frames")
+    /// `tag` names the color space the frames are in; sRGB has none, so files written before it still load.
+    func fileURL(contentHash: String, side: Int, fps: Int, tag: String = "") -> URL {
+        directory.appending(path: "\(contentHash)_\(side)_\(fps)\(tag.isEmpty ? "" : "_" + tag).lz4frames")
     }
 
     struct MappedFrames: Sendable {
@@ -172,8 +252,10 @@ final class StickerDiskCache: Sendable {
         }
     }
 
-    func load(contentHash: String, side: Int, fps: Int, expectedCount: Int, expectedRowBytes: Int) -> MappedFrames? {
-        let url = fileURL(contentHash: contentHash, side: side, fps: fps)
+    func load(
+        contentHash: String, side: Int, fps: Int, tag: String = "", expectedCount: Int, expectedRowBytes: Int
+    ) -> MappedFrames? {
+        let url = fileURL(contentHash: contentHash, side: side, fps: fps, tag: tag)
         guard let data = try? Data(contentsOf: url, options: .mappedIfSafe),
             data.count >= Self.headerBytes
         else { return nil }
@@ -208,16 +290,16 @@ final class StickerDiskCache: Sendable {
         }
     }
 
-    func storeAsync(contentHash: String, side: Int, rowBytes: Int, fps: Int, frames: [Data]) {
+    func storeAsync(contentHash: String, side: Int, rowBytes: Int, fps: Int, tag: String = "", frames: [Data]) {
         ioQueue.async { [self] in
-            storeSync(contentHash: contentHash, side: side, rowBytes: rowBytes, fps: fps, frames: frames)
+            storeSync(contentHash: contentHash, side: side, rowBytes: rowBytes, fps: fps, tag: tag, frames: frames)
             pruneIfNeeded()
         }
     }
 
-    func storeSync(contentHash: String, side: Int, rowBytes: Int, fps: Int, frames: [Data]) {
+    func storeSync(contentHash: String, side: Int, rowBytes: Int, fps: Int, tag: String = "", frames: [Data]) {
         guard !frames.isEmpty else { return }
-        let url = fileURL(contentHash: contentHash, side: side, fps: fps)
+        let url = fileURL(contentHash: contentHash, side: side, fps: fps, tag: tag)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
         let count = frames.count

@@ -219,11 +219,24 @@ struct LottieStickerTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let cache = StickerDiskCache(directory: dir)
         let frames = [Data([1, 2, 3, 4]), Data([5, 6, 7, 8, 9])]
-        cache.storeSync(contentHash: "abc123", side: 64, rowBytes: 256, fps: 30, frames: frames)
+        cache.storeSync(contentHash: "abc123", side: 64, rowBytes: 256, fps: 30, tag: "", frames: frames)
         let mapped = try #require(
-            cache.load(contentHash: "abc123", side: 64, fps: 30, expectedCount: 2, expectedRowBytes: 256))
+            cache.load(contentHash: "abc123", side: 64, fps: 30, tag: "", expectedCount: 2, expectedRowBytes: 256))
         #expect(mapped.compressedFrame(at: 0).map { Data($0) } == frames[0])
         #expect(mapped.compressedFrame(at: 1).map { Data($0) } == frames[1])
         #expect(mapped.compressedFrame(at: 2) == nil)
+    }
+
+    @Test func rejectsLottieExpressionsAndCanonicalizesDuplicateKeys() throws {
+        let withExpression = Data(
+            #"{"v":"5.5.2","fr":60,"ip":0,"op":60,"w":512,"h":512,"layers":[{"ks":{"o":{"a":0,"k":100,"x":"while(1){}"}}}]}"#.utf8
+        )
+        #expect(LottieSticker.parseJSON(withExpression) == nil)
+
+        let duplicateAssets = Data(
+            #"{"v":"5.5.2","fr":60,"ip":0,"op":60,"w":512,"h":512,"assets":[],"layers":[],"assets":[{"id":"img","p":"evil.png"}]}"#
+                .utf8)
+        let parsed = try #require(LottieSticker.parseJSON(duplicateAssets))
+        #expect(!parsed.json.contains("evil.png"))
     }
 }

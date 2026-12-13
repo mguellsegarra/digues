@@ -122,6 +122,22 @@ struct AttachmentBarTests {
         #expect(AttachmentBar.thumbnail(Data("png".utf8)) == nil)
     }
 
+    @Test func replacingAMissingEntryThrowsWithoutAppending() async throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "AttachmentBarTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let suite = "AttachmentBarTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let bar = AttachmentBar(directory: dir, defaults: defaults)
+        let initialCount = bar.entries.count
+        await #expect(throws: AttachmentBar.AddError.missingTarget) {
+            try await bar.add(
+                appId: "test-app", name: "Test", summary: "", fileName: "test.xdc",
+                file: Data("zip".utf8), icon: nil, replacing: UUID())
+        }
+        #expect(bar.entries.count == initialCount)
+    }
+
     @Test(arguments: [(4, false, 320), (5, false, 340), (6, false, 348), (7, true, 444), (8, true, 506)])
     func tabBarScrollsFromSevenTabs(_ count: Int, _ scrolls: Bool, _ width: CGFloat) {
         #expect(AttachmentTabBarLayout.scrolls(count: count) == scrolls)
