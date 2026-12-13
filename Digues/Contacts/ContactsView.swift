@@ -7,7 +7,9 @@ struct ContactsView: View {
     @Bindable var store: ContactsStore
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var searching = false
+    @State private var searchOffset: CGFloat = 0
     @State private var editMode = EditMode.inactive
     @State private var selection: Set<Int> = []
     @State private var deleting: [PeerContact] = []
@@ -31,10 +33,26 @@ struct ContactsView: View {
             }
         }
         .environment(\.editMode, $editMode)
-        .searchable(
-            text: $store.query, isPresented: $searching,
-            placement: .navigationBarDrawer(displayMode: .always), prompt: "Search"
-        )
+        .onScrollGeometryChange(for: CGFloat.self) { geometry in
+            min(max(geometry.contentOffset.y + geometry.contentInsets.top, 0), SearchPillScroll.contactBandHeight)
+        } action: { _, offset in
+            searchOffset = offset
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            // Keep the list inset stable while the field folds under the navigation bar.
+            let pinned = searching || voiceOver
+            let layout = SearchPillScroll.contactLayout(offset: searchOffset, pinned: pinned)
+            SearchPill(
+                query: $store.query, isActive: $searching,
+                visibleHeight: layout.height,
+                isEnabled: !isEditing
+            )
+            .padding(.top, layout.top)
+            .frame(height: SearchPillScroll.contactBandHeight, alignment: .top)
+            .background { if pinned { theme.chatList.background } }
+            .allowsHitTesting(layout.height > 0)
+            .accessibilityHidden(layout.height == 0)
+        }
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
@@ -46,7 +64,7 @@ struct ContactsView: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
             }
-            if !isEditing {
+            if !isEditing, !searching {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(action: addContact) {
                         Image(systemName: "plus")

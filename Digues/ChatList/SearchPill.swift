@@ -155,6 +155,14 @@ struct SearchPill: View {
 /// Where the idle search pill sits for a list scrolled by `offset` (0 = top): it rides the content, then pins under
 /// the bar and shrinks from the top until it is gone. Returns the pill's top inside the band and its visible height.
 enum SearchPillScroll {
+    static let contactBandHeight = SearchPill.fieldHeight + 16
+
+    static func contactLayout(offset: CGFloat, pinned: Bool) -> (top: CGFloat, height: CGFloat) {
+        let visible = pinned ? contactBandHeight : min(max(contactBandHeight - offset, 0), contactBandHeight)
+        let height = visible * SearchPill.fieldHeight / contactBandHeight
+        return ((visible - height) / 2, height)
+    }
+
     static func layout(offset: CGFloat) -> (top: CGFloat, height: CGFloat) {
         let top = max(SearchPill.topInset - offset, 0)
         let bottom = SearchPill.topInset + SearchPill.idleHeight - offset
