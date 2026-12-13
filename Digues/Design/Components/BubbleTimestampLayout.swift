@@ -1,4 +1,3 @@
-import CoreText
 import SwiftUI
 import UIKit
 
@@ -73,7 +72,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
         fileprivate var measure: BubbleTextMeasure?
         fileprivate var blocksAbove = false
         fileprivate var endsWithBlock = false
-        fileprivate var framesetter: CTFramesetter?
+        fileprivate var text: NSAttributedString?
         fileprivate var singleLineHeight: CGFloat = 0
         fileprivate var endsWithNewline: Bool = false
     }
@@ -93,7 +92,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache.endsWithBlock = measure.last == nil
             cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
-            cache.framesetter = measure.last.map { CTFramesetterCreateWithAttributedString($0) }
+            cache.text = measure.last
             return
         }
         cache.measure = nil
@@ -117,13 +116,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             let uiFont = UIFont.systemFont(ofSize: descriptor.fontSize, weight: .regular)
             cache.endsWithNewline = trimmed.hasSuffix("\n")
             cache.singleLineHeight = uiFont.lineHeight
-            let attributes: [NSAttributedString.Key: Any] = [.font: uiFont]
-            let attributed = NSAttributedString(string: trimmed, attributes: attributes)
-            cache.framesetter = CTFramesetterCreateWithAttributedString(attributed)
+            cache.text = NSAttributedString(string: trimmed, attributes: [.font: uiFont])
         } else {
             cache.endsWithNewline = false
             cache.singleLineHeight = 0
-            cache.framesetter = nil
+            cache.text = nil
         }
     }
 
@@ -224,7 +221,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             return PlacementDecision(fitsInline: false, isMultiLine: true, lastLineWidth: 0)
         }
 
-        if let framesetter = cache.framesetter,
+        if let text = cache.text,
             cache.singleLineHeight > 0,
             cache.blocksAbove || textSize.height >= cache.singleLineHeight * 1.4
         {
@@ -237,14 +234,10 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             }
 
             let measureWidth = max(1, max(maxWidth, ceil(textSize.width) + 1))
-            let path = CGPath(rect: CGRect(x: 0, y: 0, width: measureWidth, height: 100_000), transform: nil)
-            let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: 0), path, nil)
-            let lines = CTFrameGetLines(frame) as? [CTLine] ?? []
+            let wrapped = Self.lastLine(of: text, width: measureWidth)
 
-            if lines.count > 1 || cache.blocksAbove, let lastLine = lines.last {
-                let rawWidth = CGFloat(CTLineGetTypographicBounds(lastLine, nil, nil, nil))
-                let trailingWhitespace = CGFloat(CTLineGetTrailingWhitespaceWidth(lastLine))
-                let lastWidth = min(textSize.width, max(0, rawWidth - trailingWhitespace))
+            if wrapped.count > 1 || cache.blocksAbove, wrapped.count > 0 {
+                let lastWidth = min(textSize.width, wrapped.width)
                 let fits = lastWidth + inlineGap + metaSize.width <= available
                 return PlacementDecision(fitsInline: fits, isMultiLine: true, lastLineWidth: lastWidth)
             }
@@ -252,6 +245,38 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 
         let fits = textSize.width + inlineGap + metaSize.width <= available
         return PlacementDecision(fitsInline: fits, isMultiLine: false, lastLineWidth: textSize.width)
+    }
+}
+
+extension BubbleTimestampLayout {
+    /// Line count and last-line width (without trailing spaces) as SwiftUI wraps `text`. TextKit with the standard
+    /// strategy keeps a lone word off the last line like SwiftUI does; CoreText doesn't, and the date overlapped it.
+    static func lastLine(of text: NSAttributedString, width: CGFloat) -> (count: Int, width: CGFloat) {
+        let styled = NSMutableAttributedString(attributedString: text)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakStrategy = .standard
+        styled.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: styled.length))
+        let storage = NSTextStorage(attributedString: styled)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: width, height: 100_000))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        var count = 0
+        var last = NSRange()
+        layout.enumerateLineFragments(forGlyphRange: layout.glyphRange(for: container)) { _, _, _, glyphs, _ in
+            count += 1
+            last = glyphs
+        }
+        guard count > 0 else { return (0, 0) }
+        let characters = layout.characterRange(forGlyphRange: last, actualGlyphRange: nil)
+        let line = (storage.string as NSString).substring(with: characters)
+        let trailing = String(line.reversed().prefix { $0.isWhitespace }).utf16.count
+        let visible = layout.glyphRange(
+            forCharacterRange: NSRange(location: characters.location, length: characters.length - trailing),
+            actualCharacterRange: nil)
+        guard visible.length > 0 else { return (count, 0) }
+        return (count, layout.boundingRect(forGlyphRange: visible, in: container).width)
     }
 }
 

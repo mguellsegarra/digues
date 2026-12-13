@@ -16,6 +16,16 @@ struct BubbleLayoutTests {
         }
     }
 
+    /// SwiftUI carries a word down rather than leave one alone on the last line; the inline date must measure that line.
+    @Test func lastLineMatchesSwiftUIWrapping() {
+        let font = UIFont.systemFont(ofSize: 26)
+        func width(_ text: String) -> CGFloat { NSAttributedString(string: text, attributes: [.font: font]).size().width }
+        let text = NSAttributedString(string: "Groceries for Saturday", attributes: [.font: font])
+        let wrapped = BubbleTimestampLayout.lastLine(of: text, width: width("Groceries for ") + 10)
+        #expect(wrapped.count == 2)
+        #expect(abs(wrapped.width - width("for Saturday")) < 1)
+    }
+
     @MainActor @Test func outgoingReceiptAdvancesThirteenPointsAfterTheTime() {
         func width(_ view: some View) -> CGFloat {
             UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 180, height: 60)).width

@@ -14,4 +14,9 @@ struct TypographyTests {
         #expect(body.pointSize(for: .xSmall) < 17)
         #expect(body.pointSize(for: .accessibility2) > body.pointSize(for: .xxxLarge))
     }
+
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
+    func accessibilitySizesStopAtTheLargestStep(size: DynamicTypeSize) {
+        #expect(DiguesTypography.messageBody().pointSize(for: size) == DiguesFontScale.extraLargeX2.pointSize)
+    }
 }

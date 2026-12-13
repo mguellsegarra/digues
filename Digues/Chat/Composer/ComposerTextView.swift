@@ -48,6 +48,11 @@ struct ComposerTextView: UIViewRepresentable {
         (20 * font.pointSize / DiguesTypography.defaultBaseSize).rounded()
     }
 
+    /// The empty field's height: one line and its insets, never under the 40pt row.
+    static func singleLineHeight(_ font: UIFont) -> CGFloat {
+        max(DiguesMetrics.Composer.rowHeight, lineHeight(font) + insets.top + insets.bottom)
+    }
+
     /// The field's height at `maxLines`; longer text scrolls inside it.
     static func maxHeight(_ font: UIFont) -> CGFloat {
         (lineHeight(font) + 1) * CGFloat(maxLines) + insets.top + insets.bottom

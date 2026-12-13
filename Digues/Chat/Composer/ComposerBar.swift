@@ -40,6 +40,7 @@ struct ComposerBar: View {
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var focused = false
     /// The bar's top in the window, without the panel's lift.
     @State private var top: CGFloat = 0
@@ -198,6 +199,7 @@ struct ComposerBar: View {
                                 emojiToggle
                             }
                             .opacity(SendFlight.capture.hidesControls ? 0 : 1)
+                            .padding(.bottom, rowLift)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
                         .padding(.leading, dictationActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
@@ -401,6 +403,10 @@ struct ComposerBar: View {
         }
     }
 
+    /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
+    private var fieldRow: CGFloat { ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize)) }
+    private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
+
     /// The sticker toggle (32 + 4), optional dictation toggle (32), and, when shown, the send or clear button (40 + 2 × 3).
     /// A dictation keeps the widths it started with, so the hidden field doesn't rewrap.
     private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + (typedSend ? 46 : 0) }
@@ -525,7 +531,7 @@ struct ComposerBar: View {
             Image(systemName: isEditing ? "checkmark" : "paperplane.fill")
                 .font(.system(size: isEditing ? 19 : 18, weight: isEditing ? .bold : .regular))
                 .foregroundStyle(theme.composer.sendButtonIcon)
-                .frame(width: 40, height: 34)
+                .frame(width: 40, height: fieldRow - 6)
                 .background(theme.composer.sendButtonBackground, in: Capsule())
                 .padding(3)
                 .contentShape(Rectangle())
@@ -684,7 +690,7 @@ struct ComposerBar: View {
             Image(systemName: "xmark.circle.fill")
                 .font(.system(size: 19))
                 .foregroundStyle(theme.composer.placeholderText)
-                .frame(width: 40, height: 34)
+                .frame(width: 40, height: fieldRow - 6)
                 .padding(3)
                 .contentShape(Rectangle())
         }
