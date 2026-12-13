@@ -22,12 +22,12 @@ final class VoiceRecording {
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
 
-    func press(accessible: Bool = false) {
+    func press(accessible: Bool = false, skipArmingDelay: Bool = false) {
         guard phase == .idle else { return }
         locksOnActivation = accessible
         phase = .arming
         activation = Task {
-            if !accessible {
+            if !accessible && !skipArmingDelay {
                 do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
             }
             guard !Task.isCancelled else { return }

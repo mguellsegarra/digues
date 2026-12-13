@@ -144318,6 +144318,476 @@
           }
         }
       }
+    },
+    "Double tap to start a locked recording. Use actions to switch to dictation." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fes doble toc per iniciar una gravació bloquejada. Fes servir les accions per canviar a dictat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltippen, um eine gesperrte Aufnahme zu starten. Über Aktionen zum Diktieren wechseln."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca dos veces para iniciar una grabación bloqueada. Usa las acciones para cambiar a dictado."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sakatu bi aldiz blokeatutako grabazioa hasteko. Erabili ekintzak diktaketara aldatzeko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois pour démarrer un enregistrement verrouillé. Utilisez les actions pour passer à la dictée."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca dúas veces para iniciar unha gravación bloqueada. Usa as accións para cambiar a ditado."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca due volte per avviare una registrazione bloccata. Usa le azioni per passare alla dettatura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダブルタップでロック録音を開始します。アクションで音声入力に切り替えられます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두 번 탭하여 잠금 녹음을 시작합니다. 동작을 사용해 받아쓰기로 전환할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tòca dos còps per aviar un enregistrament blocat. Utiliza las accions per passar al dictat."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque duas vezes para iniciar uma gravação bloqueada. Use as ações para mudar para ditado."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atinge de două ori pentru a începe o înregistrare blocată. Folosește acțiunile pentru a comuta la dictare."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите дважды, чтобы начать заблокированную запись. Используйте действия, чтобы переключиться на диктовку."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Торкніться двічі, щоб почати заблокований запис. Скористайтеся діями, щоб перейти до диктування."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点两下开始锁定录音。使用操作切换到听写。"
+          }
+        }
+      }
+    },
+    "Double tap to start dictation. Use actions to switch to voice messages." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fes doble toc per iniciar el dictat. Fes servir les accions per canviar a missatges de veu."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Doppeltippen, um das Diktieren zu starten. Über Aktionen zu Sprachnachrichten wechseln."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca dos veces para iniciar el dictado. Usa las acciones para cambiar a mensajes de voz."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sakatu bi aldiz diktaketa hasteko. Erabili ekintzak ahots-mezuetara aldatzeko."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez deux fois pour démarrer la dictée. Utilisez les actions pour passer aux messages vocaux."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca dúas veces para iniciar o ditado. Usa as accións para cambiar a mensaxes de voz."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca due volte per avviare la dettatura. Usa le azioni per passare ai messaggi vocali."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ダブルタップで音声入力を開始します。アクションでボイスメッセージに切り替えられます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "두 번 탭하여 받아쓰기를 시작합니다. 동작을 사용해 음성 메시지로 전환할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tòca dos còps per aviar lo dictat. Utiliza las accions per passar als messatges vocals."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque duas vezes para iniciar o ditado. Use as ações para mudar para mensagens de voz."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atinge de două ori pentru a începe dictarea. Folosește acțiunile pentru a comuta la mesaje vocale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите дважды, чтобы начать диктовку. Используйте действия, чтобы переключиться на голосовые сообщения."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Торкніться двічі, щоб почати диктування. Скористайтеся діями, щоб перейти до голосових повідомлень."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点两下开始听写。使用操作切换到语音消息。"
+          }
+        }
+      }
+    },
+    "Switch to dictation" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canvia a dictat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zum Diktieren wechseln"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a dictado"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldatu diktaketara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer à la dictée"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a ditado"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passa alla dettatura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "音声入力に切り替え"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "받아쓰기로 전환"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passar al dictat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mudar para ditado"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comută la dictare"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключить на диктовку"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемкнути на диктування"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到听写"
+          }
+        }
+      }
+    },
+    "Switch to voice messages" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Canvia a missatges de veu"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu Sprachnachrichten wechseln"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a mensajes de voz"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aldatu ahots-mezuetara"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passer aux messages vocaux"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cambiar a mensaxes de voz"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passa ai messaggi vocali"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ボイスメッセージに切り替え"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "음성 메시지로 전환"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passar als messatges vocals"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mudar para mensagens de voz"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comută la mesaje vocale"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Переключить на голосовые сообщения"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перемкнути на голосові повідомлення"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "切换到语音消息"
+          }
+        }
+      }
+    },
+    "Tap the microphone button to switch between voice messages and dictation. Hold it to record or dictate. Your choice is saved for all chats." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el botó del micròfon per canviar entre missatges de veu i dictat. Mantén-lo premut per gravar o dictar. La teva tria es desa per a tots els xats."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca el botón del micrófono para cambiar entre mensajes de voz y dictado. Mantenlo pulsado para grabar o dictar. Tu elección se guarda para todos los chats."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sakatu mikrofonoaren botoia ahots-mezuen eta diktaketaren artean aldatzeko. Eutsi sakatuta grabatzeko edo diktatzeko. Zure aukera txat guztietarako gordetzen da."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toca o botón do micrófono para cambiar entre mensaxes de voz e ditado. Manteno premido para gravar ou ditar. A túa escolla gárdase para todas as conversas."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tòca eth boton deth microfòn entà cambiar entre messatges de votz e dictat. Manten-lo quichat entà enregistrar o dictar. Era tua causida se sauve entà totes es convèrses."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Touchez le bouton du micro pour basculer entre messages vocaux et dictée. Maintenez-le appuyé pour enregistrer ou dicter. Votre choix est conservé pour toutes les discussions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tocca il pulsante del microfono per alternare tra messaggi vocali e dettatura. Tienilo premuto per registrare o dettare. La tua scelta viene salvata per tutte le chat."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Atinge butonul microfonului pentru a comuta între mesaje vocale și dictare. Ține-l apăsat pentru a înregistra sau a dicta. Alegerea ta se păstrează pentru toate conversațiile."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toque no botão do microfone para alternar entre mensagens de voz e ditado. Mantenha-o premido para gravar ou ditar. A sua escolha fica guardada para todas as conversas."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tippe auf die Mikrofontaste, um zwischen Sprachnachrichten und Diktat zu wechseln. Halte sie gedrückt, um aufzunehmen oder zu diktieren. Deine Wahl gilt für alle Chats."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点麦克风按钮可在语音消息和听写之间切换。按住即可录音或听写。你的选择会应用于所有聊天。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "マイクボタンをタップすると、ボイスメッセージと音声入力を切り替えられます。長押しで録音または音声入力します。選択はすべてのチャットで保持されます。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Торкніться кнопки мікрофона, щоб перемикатися між голосовими повідомленнями та диктуванням. Утримуйте її, щоб записувати чи диктувати. Ваш вибір зберігається для всіх чатів."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Нажмите кнопку микрофона, чтобы переключаться между голосовыми сообщениями и диктовкой. Удерживайте её, чтобы записать или продиктовать. Ваш выбор сохраняется для всех чатов."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마이크 버튼을 탭하면 음성 메시지와 받아쓰기 사이를 전환할 수 있습니다. 길게 누르면 녹음하거나 받아쓰기를 합니다. 선택한 설정은 모든 채팅에 적용됩니다."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

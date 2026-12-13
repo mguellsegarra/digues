@@ -122,10 +122,6 @@ struct ComposerBar: View {
     /// While the panel is up, the expand button takes the microphone's place.
     private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
     private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
-    /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
-    private var showDictationButton: Bool {
-        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
-    }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
         sendsLinkPreviews && !isEditing && !MessageLinks.isBotCommand(text) ? MessageLinks.firstWebURL(in: text) : nil
@@ -188,11 +184,8 @@ struct ComposerBar: View {
                         // Keep the text view's keyboard and the microphone at their touch-down height.
                         HStack(alignment: .bottom, spacing: 0) {
                             field
-                            Group {
-                                if showDictationButton { dictationToggle }
-                                emojiToggle
-                            }
-                            .padding(.bottom, rowLift)
+                            emojiToggle
+                                .padding(.bottom, rowLift)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
                         .padding(.leading, dictationActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
@@ -238,12 +231,19 @@ struct ComposerBar: View {
             .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
         }
         .overlay(alignment: .bottomTrailing) {
-            RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
-                .offset(x: showSend ? 56 : 0)
-                .scaleEffect(dictationActive ? 0.6 : 1)
-                .opacity(hideOuterMic ? 0 : 1)
-                .allowsHitTesting(!hideOuterMic)
-                .accessibilityHidden(hideOuterMic)
+            RecordingMicrophone(
+                recording: recording, keyboardPresented: keyboardPresented,
+                mode: TranscriptionSettings.shared.activeComposerVoiceMode,
+                canToggleMode: TranscriptionSettings.shared.dictationEnabled,
+                toggleMode: toggleVoiceMode,
+                startDictation: { dictation.start() },
+                send: sendVoice
+            )
+            .offset(x: showSend ? 56 : 0)
+            .scaleEffect(dictationActive ? 0.6 : 1)
+            .opacity(hideOuterMic ? 0 : 1)
+            .allowsHitTesting(!hideOuterMic)
+            .accessibilityHidden(hideOuterMic)
         }
         .overlay(alignment: .bottomTrailing) {
             if panelShown, !showSend, !dictationActive { expandButton.transition(.opacity) }
@@ -421,9 +421,9 @@ struct ComposerBar: View {
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
-    /// The sticker toggle (32 + 4), optional dictation toggle (32), and, when shown, the send or clear button (40 + 2 × 3).
+    /// The sticker toggle (32 + 4) and, when shown, the send or clear button (40 + 2 × 3).
     /// A dictation keeps the widths it started with, so the hidden field doesn't rewrap.
-    private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + (typedSend ? 46 : 0) }
+    private var trailingButtonsWidth: CGFloat { 36 + (typedSend ? 46 : 0) }
 
     private var field: some View {
         ComposerTextView(
@@ -471,8 +471,9 @@ struct ComposerBar: View {
         }
     }
 
-    private var dictationToggle: some View {
-        ComposerDictationToggle(color: theme.accent) { dictation.start() }
+    private func toggleVoiceMode() {
+        DiguesHaptics.impact(.light)
+        TranscriptionSettings.shared.toggleComposerVoiceMode()
     }
 
     private func finishDictation(_ destination: VoiceDictation.Destination) {

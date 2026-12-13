@@ -96,6 +96,10 @@ private struct RecordingStatusLayout: Layout {
 struct RecordingMicrophone: View {
     let recording: VoiceRecording
     let keyboardPresented: Bool
+    let mode: TranscriptionSettings.ComposerVoiceMode
+    let canToggleMode: Bool
+    let toggleMode: () -> Void
+    let startDictation: () -> Void
     let send: () -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
@@ -139,8 +143,11 @@ struct RecordingMicrophone: View {
                     .offset(y: keyboardClearance)
                     .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
             } else {
-                ComposerMicrophoneGlyph(color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint)
-                    .accessibilityHidden(true)
+                ComposerMicrophoneGlyph(
+                    mode: mode, color: theme.composer.inputText,
+                    glassTint: theme.chrome.glassPanelTint, reduceMotion: reduceMotion
+                )
+                .accessibilityHidden(true)
             }
 
             if locked {
@@ -151,9 +158,12 @@ struct RecordingMicrophone: View {
                 .offset(y: lift)
             } else {
                 MicrophoneTouch(
-                    began: { recording.press() }, moved: recording.move,
+                    mode: mode, canToggleMode: canToggleMode,
+                    began: { recording.press(skipArmingDelay: true) }, moved: recording.move,
                     ended: { if recording.lift(distance: $0, velocity: $1) { send() } },
                     cancelled: recording.cancelTouch,
+                    tapped: toggleMode,
+                    startDictation: startDictation,
                     accessibleStart: { recording.press(accessible: true) }
                 )
                 .frame(width: 44, height: 44)

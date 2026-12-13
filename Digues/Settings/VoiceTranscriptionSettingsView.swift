@@ -36,8 +36,12 @@ struct VoiceTranscriptionSettingsView: View {
                         .foregroundStyle(theme.list.primaryText)
                 }
                 .tint(theme.list.switchOn)
+
+                VoiceDictationGuideRow(enabled: settings.dictationEnabled)
+                    .opacity(settings.dictationEnabled ? 1 : 0.45)
+                    .listRowInsets(EdgeInsets())
             } footer: {
-                Text("Adds a dictation button to the message bar.")
+                Text(VoiceDictationGuideRow.explanation)
             }
 
             Section {
@@ -310,6 +314,216 @@ struct VoiceTranscriptionSettingsView: View {
                 testState = .failed(error.localizedDescription)
             }
         }
+    }
+}
+
+/// A still picture of a phone playing the gesture: it can't be tapped, so it never reads as a live composer.
+private struct VoiceDictationGuideRow: View {
+    let enabled: Bool
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
+    @State private var mode: TranscriptionSettings.ComposerVoiceMode = .voice
+    @State private var touching = false
+    @State private var holding = false
+    @State private var holdProgress: CGFloat = 0
+    @State private var typedWords = 0
+    @State private var textVisible = true
+
+    private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
+    private var words: [String] {
+        String(localized: "Hi Marc, I'm on my way. See you at 8.").split(separator: " ").map(String.init)
+    }
+
+    var body: some View {
+        phone
+            .frame(width: 224, height: 250)
+            .dynamicTypeSize(.large)
+            .accessibilityHidden(true)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, maxHeight: 212, alignment: .bottom)
+            .clipped()
+            .mask {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 84)
+                    Color.black
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(Self.explanation))
+            .accessibilityAddTraits(.isImage)
+            .task(id: "\(enabled)-\(reduceMotion)") { await run() }
+    }
+
+    static let explanation: LocalizedStringKey =
+        "Tap the microphone button to switch between voice messages and dictation. Hold it to record or dictate. Your choice is saved for all chats."
+
+    private var phone: some View {
+        ZStack(alignment: .bottom) {
+            UnevenRoundedRectangle(bottomLeadingRadius: 42, bottomTrailingRadius: 42, style: .continuous)
+                .fill(theme.list.secondaryText.opacity(0.32))
+            screen
+                .clipShape(UnevenRoundedRectangle(bottomLeadingRadius: 35, bottomTrailingRadius: 35, style: .continuous))
+                .padding([.horizontal, .bottom], 7)
+        }
+    }
+
+    private var screen: some View {
+        let wall = theme.wallpaper.meshColors.isEmpty ? [theme.wallpaper.baseBackground] : theme.wallpaper.meshColors
+        return VStack(alignment: .leading, spacing: 10) {
+            Spacer(minLength: 0)
+            bubble(incoming: true, lines: [96, 64])
+            bubble(incoming: false, lines: [68]).frame(maxWidth: .infinity, alignment: .trailing)
+            bubble(incoming: true, lines: [50])
+            Text(mode == .voice ? "Voice Message" : "Voice Dictation")
+                .font(DiguesFont(size: 11, weight: .semibold))
+                .foregroundStyle(theme.accent)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 8)
+                .frame(height: 20)
+                .background(theme.list.blockCardBackground.opacity(0.88), in: Capsule())
+                .contentTransition(.opacity)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            composer
+            Capsule()
+                .fill(theme.composer.inputText.opacity(0.5))
+                .frame(width: 72, height: 3.5)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 7)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: wall, startPoint: .topLeading, endPoint: .bottomTrailing))
+    }
+
+    private func bubble(incoming: Bool, lines: [CGFloat]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            ForEach(lines.indices, id: \.self) { index in
+                Capsule()
+                    .fill((incoming ? theme.bubbles.incomingText : theme.bubbles.outgoingText).opacity(incoming ? 0.2 : 0.3))
+                    .frame(width: lines[index], height: 5)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(
+                    incoming
+                        ? AnyShapeStyle(theme.bubbles.incomingFill)
+                        : AnyShapeStyle(
+                            LinearGradient(colors: theme.bubbles.outgoingFillColors, startPoint: .top, endPoint: .bottom))
+                )
+        }
+    }
+
+    /// Drawn at full size and scaled to the phone, so the glass and glyph match the chat exactly.
+    private var composer: some View {
+        let typed = words.prefix(typedWords).joined(separator: " ")
+        return HStack(spacing: 8) {
+            ZStack(alignment: .leading) {
+                Text("Message")
+                    .foregroundStyle(theme.composer.placeholderText)
+                    .opacity(typedWords == 0 || !textVisible ? 1 : 0)
+                Text(verbatim: typed)
+                    .foregroundStyle(theme.composer.inputText)
+                    .truncationMode(.head)
+                    .opacity(typedWords > 0 && textVisible ? 1 : 0)
+            }
+            .font(DiguesFont(size: 16))
+            .lineLimit(1)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint, radius: 20) }
+
+            ZStack {
+                ComposerMicrophoneGlyph(
+                    mode: mode, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
+                    reduceMotion: reduceMotion)
+                Circle().fill(theme.accent).opacity(holding ? 1 : 0)
+                Image(systemName: "waveform")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .opacity(holding ? 1 : 0)
+                Circle()
+                    .trim(from: 0, to: holdProgress)
+                    .stroke(theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: 52, height: 52)
+                    .opacity(holding ? 1 : 0)
+                Circle()
+                    .fill(.white.opacity(0.35))
+                    .overlay { Circle().stroke(.white.opacity(0.55), lineWidth: 2) }
+                    .scaleEffect(touching ? 0.85 : 1.15)
+                    .opacity(touching ? 1 : 0)
+            }
+            .frame(width: 40, height: 40)
+        }
+        .frame(width: 250, height: 40)
+        .scaleEffect(0.75)
+        .frame(width: 188, height: 30)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func run() async {
+        mode = .voice
+        touching = false
+        holding = false
+        holdProgress = 0
+        typedWords = 0
+        textVisible = true
+        guard enabled else { return }
+        if reduceMotion {
+            while await pause(3) {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    mode = mode == .voice ? .dictation : .voice
+                    typedWords = mode == .dictation ? words.count : 0
+                }
+            }
+            return
+        }
+        while await playOnce() {}
+    }
+
+    /// One 8.4 s loop: wait, tap to switch, hold to dictate, release, tap back.
+    private func playOnce() async -> Bool {
+        guard await pause(2.0), await tap(to: .dictation), await pause(1.7) else { return false }
+        withAnimation(.easeOut(duration: 0.15)) {
+            touching = true
+            holding = true
+        }
+        withAnimation(.linear(duration: 2.8)) { holdProgress = 1 }
+        let step = min(0.25, 2.8 / Double(max(words.count, 1)))
+        for count in words.indices {
+            guard await pause(step) else { return false }
+            typedWords = count + 1
+        }
+        guard await pause(2.8 - step * Double(words.count)) else { return false }
+        withAnimation(.easeOut(duration: 0.2)) {
+            touching = false
+            holding = false
+        }
+        guard await pause(1.0) else { return false }
+        holdProgress = 0
+        withAnimation(.easeOut(duration: 0.3)) { textVisible = false }
+        guard await pause(0.3), await tap(to: .voice) else { return false }
+        typedWords = 0
+        textVisible = true
+        return true
+    }
+
+    private func tap(to next: TranscriptionSettings.ComposerVoiceMode) async -> Bool {
+        withAnimation(.easeOut(duration: 0.12)) { touching = true }
+        guard await pause(0.3) else { return false }
+        withAnimation(.easeInOut(duration: 0.15)) { mode = next }
+        withAnimation(.easeIn(duration: 0.2)) { touching = false }
+        return true
+    }
+
+    private func pause(_ seconds: Double) async -> Bool {
+        do { try await Task.sleep(for: .seconds(seconds)) } catch { return false }
+        return true
     }
 }
 

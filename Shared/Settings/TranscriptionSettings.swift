@@ -18,6 +18,11 @@ final class TranscriptionSettings {
         case casual
     }
 
+    enum ComposerVoiceMode: String, CaseIterable, Sendable {
+        case voice
+        case dictation
+    }
+
     struct Snapshot: Sendable, Equatable {
         let engine: Engine
         let serverURL: String
@@ -101,6 +106,7 @@ final class TranscriptionSettings {
     private static let languageKey = "transcriptionLanguage"
     private static let ttsOnServerKey = "transcriptionTTSOnServer"
     private static let dictationStyleKey = "transcriptionDictationStyle"
+    private static let composerVoiceModeKey = "transcriptionComposerVoiceMode"
     private static let apiKeyAccount = "transcriptionServerAPIKey"
 
     static var languages: [(code: String, name: String)] { AppLanguage.all }
@@ -109,7 +115,12 @@ final class TranscriptionSettings {
     @ObservationIgnored private let keychainService: String
 
     var dictationEnabled: Bool {
-        didSet { defaults.set(dictationEnabled, forKey: Self.dictationEnabledKey) }
+        didSet {
+            defaults.set(dictationEnabled, forKey: Self.dictationEnabledKey)
+            if !oldValue && dictationEnabled {
+                composerVoiceMode = .dictation
+            }
+        }
     }
 
     var engine: Engine {
@@ -137,6 +148,20 @@ final class TranscriptionSettings {
         didSet { defaults.set(dictationStyle.rawValue, forKey: Self.dictationStyleKey) }
     }
 
+    var composerVoiceMode: ComposerVoiceMode {
+        didSet { defaults.set(composerVoiceMode.rawValue, forKey: Self.composerVoiceModeKey) }
+    }
+
+    /// The mode currently shown on the composer microphone button across chats.
+    var activeComposerVoiceMode: ComposerVoiceMode {
+        dictationEnabled ? composerVoiceMode : .voice
+    }
+
+    func toggleComposerVoiceMode() {
+        guard dictationEnabled else { return }
+        composerVoiceMode = composerVoiceMode == .voice ? .dictation : .voice
+    }
+
     private(set) var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
@@ -150,6 +175,8 @@ final class TranscriptionSettings {
         self.ttsOnServer = defaults.bool(forKey: Self.ttsOnServerKey)
         self.dictationStyle =
             defaults.string(forKey: Self.dictationStyleKey).flatMap(DictationStyle.init(rawValue:)) ?? .original
+        self.composerVoiceMode =
+            defaults.string(forKey: Self.composerVoiceModeKey).flatMap(ComposerVoiceMode.init(rawValue:)) ?? .voice
         self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
     }
 

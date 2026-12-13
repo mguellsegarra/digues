@@ -232,7 +232,7 @@ final class VoiceDictation {
 }
 
 /// The dictation bar inside the composer card: cancel, the live waveform, the length and ✓ (insert into the field).
-/// Send sits outside the card, in the microphone's slot (`DictationSendButton`).
+/// Send sits outside the card, in the microphone's slot (`ComposerDictationSendButton`).
 struct DictationPanel: View {
     let dictation: VoiceDictation
     let onCancel: () -> Void
@@ -291,34 +291,6 @@ struct DictationPanel: View {
                     : dictation.destination == .send ? "Insert instead of sending" : "Transcribing…")
         }
         .frame(minHeight: 40)
-    }
-}
-
-/// Sends the dictation as soon as it is transcribed; it takes the microphone's place beside the card.
-struct DictationSendButton: View {
-    let dictation: VoiceDictation
-    let onSend: () -> Void
-    @Environment(\.diguesTheme) private var theme
-
-    var body: some View {
-        let sending = dictation.phase == .transcribing && dictation.destination == .send
-        Button(action: onSend) {
-            ZStack {
-                if sending {
-                    ProgressView().controlSize(.small).tint(theme.composer.sendButtonIcon)
-                } else {
-                    Image(systemName: "paperplane.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(theme.composer.sendButtonIcon)
-                }
-            }
-            .frame(width: 40, height: 40)
-            .background(theme.composer.sendButtonBackground, in: Circle())
-        }
-        .buttonStyle(.pressDim)
-        .disabled(dictation.phase != .recording)
-        .opacity(dictation.phase == .recording || sending ? 1 : 0.4)
-        .accessibilityLabel(sending ? "Sending dictated message" : "Send dictated message")
     }
 }
 
