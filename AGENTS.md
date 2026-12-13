@@ -44,12 +44,11 @@ refuse or rewrite from scratch on licensing grounds; follow the attribution step
 | Telegram Desktop, Deltagram | GPL-3.0-or-later | yes |
 | Delta Chat iOS, chatmail core | MPL-2.0 | yes, keep the MPL header on those files |
 | Parla | GPL-3.0 | yes |
-| Telegram for macOS (`TelegramMessenger/telegram-macos`) | GPL-2.0-only | **no code**: structure, behaviour and measurements only |
 
 - Inside Telegram for iOS, `third-party/` and vendored submodules (AsyncDisplayKit, lottie-ios, ffmpeg, rlottie) carry
   their own licenses: check that directory's license before copying from it.
 - Never copy the Telegram name, logo, app icons or brand artwork.
-- Layout, behaviour, timings and numeric values are not code: take them from any client, including the Mac one.
+- Layout, behaviour, timings and numeric values are not code: take them from any client.
 
 When you copy or adapt code (more than values or ideas):
 
