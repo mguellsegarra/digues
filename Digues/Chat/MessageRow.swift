@@ -19,6 +19,7 @@ struct MessageRow: View {
     @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.chatActions) private var actions
     @Environment(\.historyMentions) private var mentions
+    @Environment(\.historyLinksCommands) private var linksCommands
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
@@ -480,7 +481,7 @@ struct MessageRow: View {
             if let text {
                 BubbleTimestampLayout(
                     measure: FormattedMessageText.timestampMeasure(
-                        MessageMarkup.format(text), base: bodySize, mentions: mentions),
+                        MessageMarkup.format(text), base: bodySize, mentions: mentions, linksCommands: linksCommands),
                     baselineOffset: 1 - hairline, fillsWidth: fillsWidth
                 ) {
                     textView(text)

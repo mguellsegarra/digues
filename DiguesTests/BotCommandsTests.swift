@@ -1,6 +1,7 @@
 import Chatmail
 import Foundation
 import Testing
+import UIKit
 
 @testable import Digues
 
@@ -65,5 +66,20 @@ extension BotCommandsTests {
         let url = try #require(MessageTextAction.url(command: "/stickers"))
         guard case .command(let command) = MessageTextAction(url) else { Issue.record("not a command"); return }
         #expect(command == "/stickers")
+    }
+
+    @Test @MainActor func plainCommandMeasuresSemiboldWithoutAddingLinkWhenEnabled() {
+        let inline = MessageMarkup.inline("Try /stickers or **/help**")
+        let linked = MessageTextStyle.measure(inline, base: 17, linksCommands: true)
+        let plainFont = linked.attribute(.font, at: 0, effectiveRange: nil) as? UIFont
+        let commandFont = linked.attribute(.font, at: 4, effectiveRange: nil) as? UIFont
+        let boldFont = linked.attribute(.font, at: 17, effectiveRange: nil) as? UIFont
+        #expect(plainFont == MessageTextStyle.uiFont([], base: 17))
+        #expect(commandFont == MessageTextStyle.mentionUIFont(base: 17))
+        #expect(boldFont == MessageTextStyle.uiFont(.bold, base: 17))
+        #expect(linked.attribute(.link, at: 4, effectiveRange: nil) == nil)
+
+        let unlinked = MessageTextStyle.measure(inline, base: 17, linksCommands: false)
+        #expect(unlinked.attribute(.font, at: 4, effectiveRange: nil) as? UIFont == MessageTextStyle.uiFont([], base: 17))
     }
 }

@@ -67,7 +67,8 @@ enum MessageTextStyle {
 
     /// The same text and fonts as the drawn Text, for BubbleTimestampLayout and the long-press link lookup.
     static func measure(
-        _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster()
+        _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster(),
+        linksCommands: Bool = false
     ) -> NSAttributedString {
         let result = NSMutableAttributedString(string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell)])
         for run in inline.runs {
@@ -78,6 +79,10 @@ enum MessageTextStyle {
         }
         for mention in mentions.spans(in: inline.text) where isPlain(mention.range, in: inline) {
             result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell), range: mention.range)
+        }
+        for span in linksCommands && cell == nil ? BotCommands.spans(in: inline.text) : []
+        where isPlain(span.range, in: inline) {
+            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell), range: span.range)
         }
         return result
     }
@@ -142,11 +147,13 @@ struct FormattedMessageText: View {
     static func timestampMeasure(
         _ formatted: MessageMarkup.Formatted,
         base: CGFloat = DiguesTypography.defaultBaseSize,
-        mentions: MentionRoster = MentionRoster()
+        mentions: MentionRoster = MentionRoster(),
+        linksCommands: Bool = false
     ) -> BubbleTextMeasure {
         guard case .paragraph(let last) = formatted.blocks.last else { return BubbleTextMeasure(last: nil, blocksAbove: true) }
         return BubbleTextMeasure(
-            last: MessageTextStyle.measure(last, base: base, mentions: mentions), blocksAbove: formatted.blocks.count > 1)
+            last: MessageTextStyle.measure(last, base: base, mentions: mentions, linksCommands: linksCommands),
+            blocksAbove: formatted.blocks.count > 1)
     }
 }
 
@@ -179,7 +186,8 @@ struct InlineMarkupText: View {
         .background {
             if cell == nil {
                 HistoryTextMarker(
-                    measure: MessageTextStyle.measure(inline, base: base, mentions: mentions),
+                    measure: MessageTextStyle.measure(
+                        inline, base: base, mentions: mentions, linksCommands: linksCommands),
                     lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
             }
         }
@@ -222,12 +230,13 @@ struct InlineMarkupText: View {
                     styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
                 }
             }
-            // Only colour and link: the measured layout stays the same, and a long press keeps the message menu.
+            // No link in `measure`, so a long press keeps the message menu; `measure` still gets the semibold font.
             for span in linksCommands && cell == nil ? BotCommands.spans(in: inline.text) : []
             where MessageTextStyle.isPlain(span.range, in: inline) {
                 guard let range = Range(span.range, in: styled) else { continue }
                 styled[range].link = MessageTextAction.url(command: span.command)
                 styled[range].foregroundColor = linkColor
+                styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
             }
             return styled.markingSearch(query)
         }
