@@ -36,6 +36,7 @@ struct StickerCatalogTests {
     @Test func encodesGetUpdateAndDecodesBotStatusUpdates() throws {
         let encoded = try #require(StickerCatalogStore.getUpdateJSON(packId: "duck"))
         #expect(encoded.contains("\"get\":\"duck\""))
+        #expect(StickerCatalogStore.checkUpdateJSON() == #"{"payload":{"check":true}}"#)
 
         let json = """
             [

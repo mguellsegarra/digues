@@ -212,6 +212,11 @@ struct StickerCatalogUpdate: Decodable, Sendable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Encodes `{"payload":{"check":true}}` to ask the bot for a newer catalog on open (silent when current).
+    nonisolated static func checkUpdateJSON() -> String {
+        #"{"payload":{"check":true}}"#
+    }
+
     /// Decodes the JSON array returned by `get_webxdc_status_updates`.
     nonisolated static func decodeUpdates(_ json: String) -> [StickerCatalogUpdate] {
         guard let data = json.data(using: .utf8),

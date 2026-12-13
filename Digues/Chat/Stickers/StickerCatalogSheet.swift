@@ -18,11 +18,12 @@ struct StickerCatalogSheet: View {
         case tryLater
     }
 
-    let message: ChatMessage
-    let catalog: StickerCatalog
     let session: CoreSession
     let actions: ChatActions
 
+    @State private var currentMessage: ChatMessage
+    @State private var currentCatalog: StickerCatalog
+    @State private var checkedForUpdate = false
     @State private var query = ""
     @State private var previewsByEntry: [String: [StickerPackInstall.Preview]] = [:]
     @State private var loadingEntries: Set<String> = []
@@ -44,10 +45,17 @@ struct StickerCatalogSheet: View {
     @Environment(\.displayScale) private var displayScale
     private let library = StickerLibrary.shared
 
+    init(message: ChatMessage, catalog: StickerCatalog, session: CoreSession, actions: ChatActions) {
+        self.session = session
+        self.actions = actions
+        _currentMessage = State(initialValue: message)
+        _currentCatalog = State(initialValue: catalog)
+    }
+
     private var filteredEntries: [StickerCatalog.Entry] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return catalog.entries }
-        return catalog.entries.filter { $0.matches(query: trimmed) }
+        guard !trimmed.isEmpty else { return currentCatalog.entries }
+        return currentCatalog.entries.filter { $0.matches(query: trimmed) }
     }
 
     private var bannerText: String? {
@@ -82,15 +90,16 @@ struct StickerCatalogSheet: View {
             guard !Task.isCancelled else { return }
             await preloadInitialRows()
             await pullUpdates()
+            await checkForNewerCatalog()
         }
         .coreEvents(session.events) { event in
             guard event.contextId == actions.accountId else { return }
-            if event.kind == .unknown("WebxdcStatusUpdate"), event.msgId == nil || event.msgId == message.id {
+            if event.kind == .unknown("WebxdcStatusUpdate"), event.msgId == nil || event.msgId == currentMessage.id {
                 Task { await pullUpdates() }
             } else if event.kind == .incomingMsg || event.kind == .msgsChanged,
-                event.chatId == message.chatId, let msgId = event.msgId, msgId > 0, !addingIds.isEmpty
+                event.chatId == currentMessage.chatId, let msgId = event.msgId, msgId > 0
             {
-                Task { await inspectIncomingPack(messageId: msgId) }
+                Task { await inspectIncomingMessage(messageId: msgId) }
             }
         }
         .onDisappear {
@@ -115,7 +124,7 @@ struct StickerCatalogSheet: View {
         .presentationDragIndicator(.hidden)
     }
 
-    private var cachePrefix: String { "catalog/\(actions.accountId)/\(message.id)/" }
+    private var cachePrefix: String { "catalog/\(actions.accountId)/\(currentMessage.id)/" }
 
     private var topHeader: some View {
         HStack(spacing: 8) {
@@ -352,8 +361,8 @@ struct StickerCatalogSheet: View {
     }
 
     private func preloadInitialRows() async {
-        guard let file = message.file else { return }
-        let initial = Array(catalog.entries.prefix(8))
+        guard let file = currentMessage.file else { return }
+        let initial = Array(currentCatalog.entries.prefix(8))
         guard !initial.isEmpty else { return }
         for entry in initial { loadingEntries.insert(entry.id) }
         let loaded = await StickerCatalogStore.loadPreviews(for: initial, file: file)
@@ -363,7 +372,7 @@ struct StickerCatalogSheet: View {
     }
 
     private func ensurePreviews(for entry: StickerCatalog.Entry) async {
-        guard previewsByEntry[entry.id] == nil, let file = message.file, loadingEntries.insert(entry.id).inserted else {
+        guard previewsByEntry[entry.id] == nil, let file = currentMessage.file, loadingEntries.insert(entry.id).inserted else {
             return
         }
         defer { loadingEntries.remove(entry.id) }
@@ -372,12 +381,22 @@ struct StickerCatalogSheet: View {
         previewsByEntry[entry.id] = items
     }
 
+    private func checkForNewerCatalog() async {
+        guard !checkedForUpdate, !replaced else { return }
+        checkedForUpdate = true
+        let payload = StickerCatalogStore.checkUpdateJSON()
+        _ = try? await session.client.request(
+            "send_webxdc_status_update", [actions.accountId, currentMessage.id, payload, nil as String?],
+            as: CoreNull.self)
+    }
+
     private func pullUpdates() async {
+        let messageId = currentMessage.id
         guard
             let json = try? await session.client.request(
-                "get_webxdc_status_updates", [actions.accountId, message.id, lastSerial], as: String.self)
+                "get_webxdc_status_updates", [actions.accountId, messageId, lastSerial], as: String.self)
         else { return }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, currentMessage.id == messageId else { return }
         let updates = StickerCatalogStore.decodeUpdates(json)
         for update in updates {
             if update.serial > lastSerial { lastSerial = update.serial }
@@ -404,7 +423,7 @@ struct StickerCatalogSheet: View {
             }
             if let sent = payload.sent {
                 for id in sent {
-                    if let entry = catalog.entries.first(where: { $0.id == id }) {
+                    if let entry = currentCatalog.entries.first(where: { $0.id == id }) {
                         botHave[id] = max(botHave[id] ?? 0, entry.rev)
                     }
                 }
@@ -433,7 +452,7 @@ struct StickerCatalogSheet: View {
         // Install straight from chat history if this chat already holds the pack at the current revision.
         let ref = StickerPackRef(pack: entry.id, part: entry.id, number: nil, botInvite: nil)
         if let local = await StickerPackInstall.findPackMessage(
-            accountId: actions.accountId, chatId: message.chatId, ref: ref, packTitle: entry.packTitle,
+            accountId: actions.accountId, chatId: currentMessage.chatId, ref: ref, packTitle: entry.packTitle,
             client: session.client),
             let file = local.file,
             let pack = try? await StickerPackInstall.pack(file: file),
@@ -448,7 +467,8 @@ struct StickerCatalogSheet: View {
         }
         do {
             _ = try await session.client.request(
-                "send_webxdc_status_update", [actions.accountId, message.id, payload, nil as String?], as: CoreNull.self)
+                "send_webxdc_status_update", [actions.accountId, currentMessage.id, payload, nil as String?],
+                as: CoreNull.self)
             scheduleTimeout(for: entry.id)
         } catch {
             // The bot request could not be queued; return the button to its idle state.
@@ -457,16 +477,37 @@ struct StickerCatalogSheet: View {
         }
     }
 
-    private func inspectIncomingPack(messageId: Int) async {
+    private func inspectIncomingMessage(messageId: Int) async {
         guard let incoming = try? await session.client.getMessage(accountId: actions.accountId, messageId: messageId),
-            StickerPackInstall.isPack(incoming.fileName),
             (incoming.downloadState ?? "Done") == "Done",
-            let file = incoming.file,
+            let file = incoming.file
+        else { return }
+        guard !Task.isCancelled else { return }
+
+        if messageId > currentMessage.id, StickerCatalogStore.isCandidate(fileName: incoming.fileName),
+            let newer = await StickerCatalogStore.catalog(file: file)
+        {
+            guard !Task.isCancelled, incoming.id > currentMessage.id else { return }
+            let previousPrefix = cachePrefix
+            currentMessage = incoming
+            currentCatalog = newer
+            replaced = false
+            notice = nil
+            lastSerial = 0
+            previewsByEntry.removeAll()
+            loadingEntries.removeAll()
+            LottieSticker.dropFrames(keysStartingWith: previousPrefix)
+            await preloadInitialRows()
+            await pullUpdates()
+            return
+        }
+
+        guard !addingIds.isEmpty, StickerPackInstall.isPack(incoming.fileName),
             let pack = try? await StickerPackInstall.pack(file: file)
         else { return }
         guard !Task.isCancelled else { return }
         guard
-            let entry = catalog.entries.first(where: {
+            let entry = currentCatalog.entries.first(where: {
                 addingIds.contains($0.id) && (pack.id == $0.id || (!$0.isSplitPart && pack.name == $0.packTitle))
             })
         else { return }
@@ -510,7 +551,7 @@ struct StickerCatalogSheet: View {
             defer { if openingRowId == entry.id { openingRowId = nil } }
             let ref = StickerPackRef(pack: entry.id, part: entry.id, number: nil, botInvite: nil)
             if let found = await StickerPackInstall.findPackMessage(
-                accountId: actions.accountId, chatId: message.chatId, ref: ref, packTitle: entry.packTitle,
+                accountId: actions.accountId, chatId: currentMessage.chatId, ref: ref, packTitle: entry.packTitle,
                 client: session.client)
             {
                 await StickerPackInstall.shared.load(
