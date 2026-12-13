@@ -12,6 +12,7 @@ struct ComposerBar: View {
     let onAttach: (String) -> Void
     let onSendVoice: (URL) async -> Bool
     /// The sticker's file and the name it is sent under.
+    let stickerFlight: StickerFlight?
     let onSendSticker: (URL, String) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onPasteMedia: ([NSItemProvider], String) -> Void
@@ -71,6 +72,7 @@ struct ComposerBar: View {
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping (String) -> Void, onSendVoice: @escaping (URL) async -> Bool,
+        stickerFlight: StickerFlight? = nil,
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
@@ -91,6 +93,7 @@ struct ComposerBar: View {
         self.onSendText = onSendText
         self.onAttach = onAttach
         self.onSendVoice = onSendVoice
+        self.stickerFlight = stickerFlight
         self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
         self.onPasteMedia = onPasteMedia
@@ -185,7 +188,6 @@ struct ComposerBar: View {
                                 if showDictationButton { dictationToggle }
                                 emojiToggle
                             }
-                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
                         .padding(.leading, dictationActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
@@ -206,12 +208,12 @@ struct ComposerBar: View {
                         clearButton.transition(.opacity)
                     } else if showSend {
                         sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
-                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
             }
-            .diguesGlassCard(cornerRadius: 20)
+            .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint) }
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
             .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick, onFill: fill) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
@@ -241,9 +243,12 @@ struct ComposerBar: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if dictationActive {
-                DictationSendButton(dictation: dictation) { finishDictation(.send) }
-                    // After a typed draft it takes over from the send button in place, so it only fades.
-                    .transition(reduceMotion || typedSend ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                ComposerDictationSendButton(
+                    phase: dictation.phase, sending: dictation.phase == .transcribing && dictation.destination == .send,
+                    color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground
+                ) { finishDictation(.send) }
+                // After a typed draft it takes over from the send button in place, so it only fades.
+                .transition(reduceMotion || typedSend ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hideOuterMic)
@@ -401,7 +406,8 @@ struct ComposerBar: View {
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
             inlineSearch: !isEditing && !recordingVisible, mentions: mentions, inputPaused: recordingVisible || dictationActive,
             stickerPanel: StickerPanel(
-                theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
+                theme: theme, stickerFlight: stickerFlight, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker,
+                onSendGif: sendGif,
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
             onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
@@ -586,7 +592,14 @@ struct ComposerBar: View {
     private func sendSticker(_ file: URL, name: String) {
         let context = mode
         expandPanel(false)
-        Task { if await onSendSticker(file, name), case .reply = context, mode == context { mode = nil } }
+        let launch = stickerFlight?.latestLaunch(for: file.path)
+        Task {
+            guard await onSendSticker(file, name) else {
+                if let launch { stickerFlight?.cancel(launch) }
+                return
+            }
+            if case .reply = context, mode == context { mode = nil }
+        }
     }
 
     /// A GIF from the panel goes as it is; the typed text stays in the field.

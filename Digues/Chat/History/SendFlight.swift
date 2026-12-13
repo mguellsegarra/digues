@@ -11,6 +11,45 @@ import UIKit
     /// The composer card's corner radius (`ComposerBar`).
     private static let composerRadius: CGFloat = 20
 
+    /// Pure flight geometry, computed from window rects so unit tests can verify every case.
+    struct Geometry: Equatable, Sendable {
+        let start: CGPoint
+        let fieldStart: CGRect
+        let bubbleOneLine: Bool
+        let crossfadeInput: Bool
+        let textOffset: CGPoint
+    }
+
+    nonisolated static func geometry(
+        bubble: CGRect, text: CGRect, lineHeight: CGFloat, field: CGRect, typed: CGPoint, typedBottom: CGFloat,
+        inputOneLine: Bool
+    ) -> Geometry {
+        let start = CGPoint(x: field.minX - bubble.minX, y: field.maxY - bubble.maxY)
+        let fieldStart = CGRect(x: 0, y: bubble.height - field.height, width: field.width, height: field.height)
+        let bubbleOneLine = text.height < lineHeight * 1.5
+        let crossfadeInput = inputOneLine && bubbleOneLine
+        let typedAt = CGPoint(
+            x: typed.x - start.x,
+            y: (bubbleOneLine ? typed.y : typedBottom - text.height) - start.y)
+        let textOffset = CGPoint(x: typedAt.x - text.minX, y: typedAt.y - text.minY)
+        return Geometry(
+            start: start, fieldStart: fieldStart, bubbleOneLine: bubbleOneLine, crossfadeInput: crossfadeInput,
+            textOffset: textOffset)
+    }
+
+    /// Safe 9-slice render size and cap insets so the stretchable centre is always at least 2pt in both axes.
+    nonisolated static func backgroundSlice(
+        size: CGSize, radius: CGFloat
+    ) -> (renderSize: CGSize, capInsets: UIEdgeInsets) {
+        let cap = radius + 1
+        let tail = DiguesMetrics.Bubble.tailProtrusion
+        let renderSize = CGSize(
+            width: max(size.width, 2 * cap + tail + 2),
+            height: max(size.height, 2 * cap + 2))
+        let insets = UIEdgeInsets(top: cap, left: cap, bottom: cap, right: cap + tail)
+        return (renderSize, insets)
+    }
+
     /// A piece of the composer, as drawn, with its frame in window coordinates.
     private struct Piece {
         let view: UIView
@@ -20,9 +59,9 @@ import UIKit
     /// The composer as it looked when send was tapped: it may clear before the row arrives.
     private struct Source {
         let field: CGRect
-        let fieldCopy: UIView
         let input: CGRect
-        let inputCopy: UIView
+        let inputCopy: UIImageView
+        let inputOneLine: Bool
         /// Top-leading corner of the first line's glyphs, and the bottom of the last line, in window coordinates.
         let typed: CGPoint
         let typedBottom: CGFloat
@@ -33,30 +72,17 @@ import UIKit
     /// Takes the composer's picture for the next sent text's flight; call it before the field changes.
     static func prepare() {
         guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects) else { return }
-        // A copy still flying over the composer stays out of the new picture.
-        let flying = (flight?.copies ?? []).filter { !$0.isHidden }
-        for copy in flying { copy.isHidden = true }
+        land()
         source = UIApplication.shared.activeWindow.flatMap(picture)
-        for copy in flying { copy.isHidden = false }
     }
-
-    /// While true the composer draws without its buttons, for the field's and the reply panel's pictures.
-    @MainActor @Observable final class Capture {
-        var hidesControls = false
-    }
-
-    static let capture = Capture()
 
     private static func picture(in window: UIWindow) -> Source? {
         guard let field = marker(.field, in: window), let input = inputView(in: window) else { return nil }
         let fieldRect = field.convert(field.bounds, to: window)
+        guard !fieldRect.isEmpty, let inputCopy = renderInput(input, scale: window.screen.scale) else { return nil }
         let replyRects = [SendSourceMarker.Kind.reply, .replyLine, .replyTitle, .replyText].map { kind in
             marker(kind, in: window).map { $0.convert($0.bounds, to: window) }
         }
-        guard let inputCopy = input.snapshotView(afterScreenUpdates: false) else { return nil }
-        // The field's background and the panel's text only: the typed text flies on its own, the buttons stay.
-        setControlsHidden(true, input: input, in: window)
-        let fieldCopy = window.resizableSnapshotView(from: fieldRect, afterScreenUpdates: true, withCapInsets: .zero)
         let replyPieces = replyRects.dropFirst().map { rect in
             rect.flatMap { rect in
                 window.resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero).map {
@@ -64,18 +90,47 @@ import UIKit
                 }
             }
         }
-        setControlsHidden(false, input: input, in: window)
-        guard let fieldCopy else { return nil }
         let inputFrame = input.convert(input.bounds, to: window)
         let insets = input.textContainerInset
+        let lineHeight = ComposerTextView.lineHeight(input.baseFont)
+        let contentHeight = input.contentSize.height - insets.top - insets.bottom
+        let inputOneLine = contentHeight < lineHeight * 1.5
         return Source(
-            field: fieldRect, fieldCopy: fieldCopy, input: inputFrame, inputCopy: inputCopy,
+            field: fieldRect, input: inputFrame, inputCopy: inputCopy, inputOneLine: inputOneLine,
             typed: CGPoint(
                 x: inputFrame.minX + insets.left + input.textContainer.lineFragmentPadding,
                 y: inputFrame.minY + insets.top - input.contentOffset.y),
             typedBottom: inputFrame.maxY - insets.bottom,
             reply: replyRects[0].flatMap { panel in replyPieces[0].map { (panel, $0, replyPieces[1], replyPieces[2]) } },
             taken: CACurrentMediaTime())
+    }
+
+    /// Draws the typed text off-screen without the blinking insertion caret or touching the live text view.
+    private static func renderInput(_ input: ComposerTextView.InputView, scale: CGFloat) -> UIImageView? {
+        let size = input.bounds.size
+        guard size.width > 0, size.height > 0, let attributed = input.attributedText, attributed.length > 0 else { return nil }
+        let insets = input.textContainerInset
+        let pad = input.textContainer.lineFragmentPadding
+        let textWidth = max(1, size.width - insets.left - insets.right - 2 * pad)
+        let storage = NSTextStorage(attributedString: attributed)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: textWidth, height: .greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            input.traitCollection.performAsCurrent {
+                let visible = CGRect(x: 0, y: max(0, input.contentOffset.y), width: textWidth, height: size.height)
+                let range = layout.glyphRange(forBoundingRect: visible, in: container)
+                let origin = CGPoint(x: insets.left + pad, y: insets.top - input.contentOffset.y)
+                layout.drawBackground(forGlyphRange: range, at: origin)
+                layout.drawGlyphs(forGlyphRange: range, at: origin)
+            }
+        }
+        return UIImageView(image: image)
     }
 
     /// False without a picture from this composer's send (a text sent elsewhere) or without the bubble; the row then
@@ -85,7 +140,9 @@ import UIKit
     ) -> Bool {
         let prepared = source.flatMap { CACurrentMediaTime() - $0.taken < 2 ? $0 : nil }
         source = nil
-        guard let window = cell.window, let source = prepared else { return false }
+        guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects),
+            let window = cell.window, let source = prepared
+        else { return false }
         land()
         // Hidden before its pictures are taken: each one commits the row in its slot, which could show for a frame.
         hide(cell)
@@ -93,15 +150,16 @@ import UIKit
             cell.layer.removeAnimation(forKey: hiddenKey)
             return false
         }
-        let fill = background(size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius)
+        let fill = background(
+            size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius, scale: window.screen.scale)
         // Over the composer but under the navigation bar, which a tall bubble would otherwise cross.
         let top = host.convert(CGPoint(x: 0, y: host.safeAreaInsets.top), to: window).y
         let clip = Clip(frame: CGRect(x: 0, y: top, width: window.bounds.width, height: window.bounds.height - top))
         clip.clipsToBounds = true
         clip.isUserInteractionEnabled = false
         window.addSubview(clip)
-        let above = flightCopy(0, in: clip, source: source, parts: parts, fill: fill, cornerRadius: cornerRadius)
-        let below = flightCopy(1, in: host, source: source, parts: parts, fill: fill, cornerRadius: cornerRadius)
+        let above = flightCopy(0, in: clip, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
+        let below = flightCopy(1, in: host, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
         // Over the composer it fades out from 0.14 s while the copy under its glass fades in from 0.12 s.
         fade(above.layer, from: 1, to: 0, duration: 0.14, delay: 0.14)
         fade(below.layer, from: 0.01, to: 1, duration: 0.1, delay: 0.12)
@@ -116,71 +174,68 @@ import UIKit
     /// One flying copy in `host`; only the one over the composer carries the composer's own pieces.
     private static func flightCopy(
         _ index: Int, in host: UIView, source: Source, parts: HistoryMessageCell.FlightParts, fill image: UIImage?,
-        cornerRadius: CGFloat
+        theme: DiguesTheme, cornerRadius: CGFloat
     ) -> UIView {
         let withSource = index == 0
         let bubble = parts.bubble
         let fieldRect = source.field
+        let plan = geometry(
+            bubble: bubble, text: parts.text, lineHeight: parts.lineHeight, field: fieldRect, typed: source.typed,
+            typedBottom: source.typedBottom, inputOneLine: source.inputOneLine)
         let copy = UIView(frame: host.convert(bubble, from: nil))
         copy.isUserInteractionEnabled = false
         host.addSubview(copy)
         func local(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: -bubble.minX, dy: -bubble.minY) }
         // The bubble's bottom and leading edge start on the field's.
-        let start = CGPoint(x: fieldRect.minX - bubble.minX, y: fieldRect.maxY - bubble.maxY)
-        move(copy.layer, by: start)
+        move(copy.layer, by: plan.start)
         /// Where a window rect sits in the copy when the flight starts.
-        func atStart(_ rect: CGRect) -> CGRect { local(rect).offsetBy(dx: -start.x, dy: -start.y) }
+        func atStart(_ rect: CGRect) -> CGRect { local(rect).offsetBy(dx: -plan.start.x, dy: -plan.start.y) }
 
+        // A real clipsToBounds container morphs from the field's shape to the bubble's while keeping subviews anchored.
         let content = UIView(frame: copy.bounds)
+        content.clipsToBounds = true
         copy.addSubview(content)
+        animateFrame(content.layer, from: plan.fieldStart)
+        animate(content.layer, "bounds.origin.y", from: plan.fieldStart.minY, to: 0, timing: DiguesHistoryMotion.sendVertical)
+
         let fill = UIImageView(image: image)
         fill.frame = copy.bounds
         content.addSubview(fill)
-        let fieldStart = CGRect(x: 0, y: bubble.height - fieldRect.height, width: fieldRect.width, height: fieldRect.height)
-        // What the bubble holds stays inside its growing shape; the reply panel's pieces fly outside it.
-        let clip = CALayer()
-        clip.backgroundColor = UIColor.black.cgColor
-        clip.frame = content.bounds
-        content.layer.mask = clip
-        animateFrame(clip, from: fieldStart)
-        animateFrame(fill.layer, from: fieldStart)
+        animateFrame(fill.layer, from: plan.fieldStart)
         fade(fill.layer, from: 0, to: 1, duration: 0.1)
+
         if withSource {
-            let fieldCopy = source.fieldCopy
-            fieldCopy.frame = CGRect(x: 0, y: 0, width: bubble.width - DiguesMetrics.Bubble.tailProtrusion, height: bubble.height)
-            content.addSubview(fieldCopy)
-            animateFrame(fieldCopy.layer, from: fieldStart)
-            // Only the capsule: the snapshot's corners hold the wallpaper it covered.
-            fieldCopy.layer.masksToBounds = true
+            let fieldCopy = UIView(
+                frame: CGRect(x: 0, y: 0, width: bubble.width - DiguesMetrics.Bubble.tailProtrusion, height: bubble.height))
+            fieldCopy.backgroundColor =
+                theme.chrome.glassPanelTint.map(UIColor.init)
+                ?? (theme.isDark ? UIColor.white.withAlphaComponent(0.08) : UIColor.white.withAlphaComponent(0.75))
             fieldCopy.layer.cornerCurve = .continuous
             fieldCopy.layer.cornerRadius = cornerRadius
-            curve(
-                fieldCopy.layer, "cornerRadius", from: min(fieldRect.height / 2, composerRadius) - cornerRadius,
+            content.addSubview(fieldCopy)
+            animateFrame(fieldCopy.layer, from: plan.fieldStart)
+            animate(
+                fieldCopy.layer, "cornerRadius", from: min(fieldRect.height / 2, composerRadius), to: cornerRadius,
                 timing: DiguesHistoryMotion.sendVertical)
             fade(fieldCopy.layer, from: 1, to: 0, duration: 0.15)
         }
 
-        // The typed text: its first line on the bubble's when it fits one line, otherwise their last lines.
-        let oneLine = parts.text.height < parts.lineHeight * 1.5
-        let typedAt = CGPoint(
-            x: source.typed.x - start.x,
-            y: (oneLine ? source.typed.y : source.typedBottom - parts.text.height) - start.y)
-        let textOffset = CGPoint(x: typedAt.x - parts.text.minX, y: typedAt.y - parts.text.minY)
-
         let body = parts.body.views[index]
         body.frame = local(parts.body.frame)
         content.addSubview(body)
-        curve(body.layer, "position", from: textOffset, timing: DiguesHistoryMotion.sendVertical)
-        if oneLine {
-            fade(body.layer, from: 0, to: 1, duration: 0.08)
-            if withSource {
-                let inputCopy = source.inputCopy
-                inputCopy.frame = atStart(source.input)
-                content.addSubview(inputCopy)
+        move(body.layer, by: plan.textOffset)
+        fade(body.layer, from: 0, to: 1, duration: 0.08)
+        if withSource {
+            let inputCopy = source.inputCopy
+            inputCopy.frame = atStart(source.input)
+            content.addSubview(inputCopy)
+            if plan.crossfadeInput {
                 let target = inputCopy.layer.position
-                inputCopy.layer.position = CGPoint(x: target.x - textOffset.x, y: target.y - textOffset.y)
-                move(inputCopy.layer, by: textOffset)
+                inputCopy.layer.position = CGPoint(x: target.x - plan.textOffset.x, y: target.y - plan.textOffset.y)
+                move(inputCopy.layer, by: plan.textOffset)
                 fade(inputCopy.layer, from: 1, to: 0, duration: 0.1)
+            } else {
+                fade(inputCopy.layer, from: 1, to: 0, duration: 0.06)
             }
         }
 
@@ -188,7 +243,7 @@ import UIKit
             let view = header.views[index]
             view.frame = local(header.frame)
             content.addSubview(view)
-            curve(view.layer, "position", from: textOffset, timing: DiguesHistoryMotion.sendVertical)
+            move(view.layer, by: plan.textOffset)
             fade(view.layer, from: 0, to: 1, duration: 0.08)
         }
 
@@ -219,7 +274,7 @@ import UIKit
                 content.addSubview(view)
                 fade(view.layer, from: 0, to: 1, duration: 0.1)
                 guard let piece else {
-                    curve(view.layer, "position", from: textOffset, timing: DiguesHistoryMotion.sendVertical)
+                    move(view.layer, by: plan.textOffset)
                     continue
                 }
                 let from = atStart(piece.frame)
@@ -266,6 +321,7 @@ import UIKit
     /// Keeps the flying row hidden in whichever cell draws it now, and shows any other row.
     static func configure(_ cell: HistoryMessageCell, id: String) {
         if flight?.id == id {
+            if let previous = flight?.row, previous !== cell { previous.layer.removeAnimation(forKey: hiddenKey) }
             hide(cell)
             flight?.row = cell
         } else {
@@ -311,14 +367,6 @@ import UIKit
     /// The window's area under the navigation bar, where the copy over the composer flies.
     private final class Clip: UIView {}
 
-    private static func setControlsHidden(_ hidden: Bool, input: UIView, in window: UIWindow) {
-        input.isHidden = hidden
-        var still = Transaction()
-        still.disablesAnimations = true
-        withTransaction(still) { capture.hidesControls = hidden }
-        window.layoutIfNeeded()
-    }
-
     private static func marker(_ kind: SendSourceMarker.Kind, in view: UIView) -> UIView? {
         if let marker = view as? SendSourceMarker.Marker, marker.kind == kind, marker.window != nil, !marker.bounds.isEmpty {
             return marker
@@ -338,20 +386,18 @@ import UIKit
     }
 
     /// The bubble's fill at its final size, stretched from its middle so its corners and tail keep their shape.
-    private static func background(
-        size: CGSize, position: BubbleMergePosition, theme: DiguesTheme, radius: CGFloat
+    static func background(
+        size: CGSize, position: BubbleMergePosition, theme: DiguesTheme, radius: CGFloat, scale: CGFloat
     ) -> UIImage? {
+        let slice = backgroundSlice(size: size, radius: radius)
         let renderer = ImageRenderer(
             content: BubbleBackground(direction: .outgoing, position: position)
-                .frame(width: size.width, height: size.height)
+                .frame(width: slice.renderSize.width, height: slice.renderSize.height)
                 .environment(\.diguesTheme, theme)
+                .environment(\.colorScheme, theme.isDark ? .dark : .light)
                 .environment(\.bubbleCornerRadius, radius))
-        renderer.scale = UITraitCollection.current.displayScale
-        let cap = radius + 1
-        return renderer.uiImage?.resizableImage(
-            withCapInsets: UIEdgeInsets(
-                top: cap, left: cap, bottom: cap, right: cap + DiguesMetrics.Bubble.tailProtrusion),
-            resizingMode: .stretch)
+        renderer.scale = max(1, scale)
+        return renderer.uiImage?.resizableImage(withCapInsets: slice.capInsets, resizingMode: .stretch)
     }
 
     // MARK: Motion
@@ -362,29 +408,30 @@ import UIKit
         curve(layer, "position.x", from: offset.x, timing: DiguesHistoryMotion.sendHorizontal)
     }
 
-    /// A frame change split like the send itself: widths and x on the horizontal curve, heights and y on the vertical.
+    /// Non-additive frame morph: widths and x on the horizontal curve, heights and y on the vertical.
     private static func animateFrame(_ layer: CALayer, from rect: CGRect) {
         let to = layer.frame
-        curve(layer, "position.x", from: rect.midX - to.midX, timing: DiguesHistoryMotion.sendHorizontal)
-        curve(layer, "position.y", from: rect.midY - to.midY, timing: DiguesHistoryMotion.sendVertical)
-        curve(layer, "bounds.size.width", from: rect.width - to.width, timing: DiguesHistoryMotion.sendHorizontal)
-        curve(layer, "bounds.size.height", from: rect.height - to.height, timing: DiguesHistoryMotion.sendVertical)
+        animate(layer, "position.x", from: rect.midX, to: to.midX, timing: DiguesHistoryMotion.sendHorizontal)
+        animate(layer, "position.y", from: rect.midY, to: to.midY, timing: DiguesHistoryMotion.sendVertical)
+        animate(layer, "bounds.size.width", from: rect.width, to: to.width, timing: DiguesHistoryMotion.sendHorizontal)
+        animate(layer, "bounds.size.height", from: rect.height, to: to.height, timing: DiguesHistoryMotion.sendVertical)
+    }
+
+    private static func animate(
+        _ layer: CALayer, _ keyPath: String, from: CGFloat, to: CGFloat, timing: CAMediaTimingFunction
+    ) {
+        let animation = CABasicAnimation(keyPath: keyPath)
+        animation.fromValue = from
+        animation.toValue = to
+        animation.duration = DiguesHistoryMotion.sendDuration
+        animation.timingFunction = timing
+        layer.add(animation, forKey: "send.\(keyPath)")
     }
 
     private static func curve(_ layer: CALayer, _ keyPath: String, from: CGFloat, timing: CAMediaTimingFunction) {
         layer.add(
             DiguesHistoryMotion.curve(keyPath: keyPath, from: from, duration: DiguesHistoryMotion.sendDuration, timing: timing),
             forKey: "send.\(keyPath)")
-    }
-
-    private static func curve(_ layer: CALayer, _ keyPath: String, from: CGPoint, timing: CAMediaTimingFunction) {
-        let animation = CABasicAnimation(keyPath: keyPath)
-        animation.fromValue = from
-        animation.toValue = CGPoint.zero
-        animation.isAdditive = true
-        animation.duration = DiguesHistoryMotion.sendDuration
-        animation.timingFunction = timing
-        layer.add(animation, forKey: "send.\(keyPath)")
     }
 
     private static func fade(_ layer: CALayer, from: Float, to: Float, duration: CFTimeInterval, delay: CFTimeInterval = 0) {

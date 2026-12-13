@@ -288,45 +288,55 @@ struct MessageRow: View {
                 let emoji = shownText.filter { !$0.isWhitespace }
                 AttributedString(emoji).markingSearch(searchQuery)
                     .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
-                    .font(DiguesTypography.standaloneEmoji)
+                    .font(DiguesTypography.standaloneEmoji(count: emoji.count))
                 MediaTimestampPill(
                     date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
             }
             // Lines up with the bubble bodies, past the tail gutter.
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
         case .media where album.count > 1:
+            let showsFooter = !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble)
+            let hidesBackground = hidesMediaBackground(showsFooter: showsFooter)
+            let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             AlbumBubbleContent(
                 messages: album,
-                maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
-                clip: mediaClip,
+                maxWidth: maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion,
+                clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
-                showsFooter: !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
+                showsFooter: showsFooter,
                 status: status
             ) {
-                header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
+                header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
                 bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
             }
-            .padding(DiguesMetrics.Bubble.mediaInset)
+            .padding(inset)
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: mediaPosition))
+            .background {
+                if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
+            }
         case .media:
+            let showsFooter = !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble)
+            let hidesBackground = hidesMediaBackground(showsFooter: showsFooter)
+            let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             MediaBubbleContent(
                 message: message,
-                maxWidth: maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion,
-                clip: mediaClip,
+                maxWidth: maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion,
+                clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
-                showsFooter: !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble),
+                showsFooter: showsFooter,
                 status: status
             ) {
-                header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
+                header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
                 bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
             }
-            .padding(DiguesMetrics.Bubble.mediaInset)
+            .padding(inset)
             // Keep media out of the tail gutter that BubbleShape reserves on the tail side.
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: mediaPosition))
+            .background {
+                if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
+            }
         case .file:
             // A file caption uses the same text edges and final baseline as an ordinary message.
             BubbleColumnLayout {
@@ -365,22 +375,28 @@ struct MessageRow: View {
             .background(BubbleBackground(direction: direction, position: position))
         case .location:
             let caption = message.isLiveLocationStart || shownText.isEmpty ? nil : shownText
+            let showsFooter =
+                message.isLiveLocationStart || caption != nil
+                || (!reactions.isEmpty && !reactionsOutsideBubble)
+            let hidesBackground = hidesMediaBackground(showsFooter: showsFooter)
+            let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             LocationBubbleContent(
                 message: message,
-                width: min(270, maxBubbleWidth - 2 * DiguesMetrics.Bubble.mediaInset - DiguesMetrics.Bubble.tailProtrusion),
-                clip: mediaClip,
+                width: min(270, maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion),
+                clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
-                showsFooter: message.isLiveLocationStart || caption != nil
-                    || (!reactions.isEmpty && !reactionsOutsideBubble),
+                showsFooter: showsFooter,
                 status: status
             ) {
-                header.padding(.top, headerTop - DiguesMetrics.Bubble.mediaInset).padding(.bottom, headerBottomGap)
+                header.padding(.top, headerTop - inset).padding(.bottom, headerBottomGap)
             } footer: {
                 bodyAndFooter(text: caption)
             }
-            .padding(DiguesMetrics.Bubble.mediaInset)
+            .padding(inset)
             .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: mediaPosition))
+            .background {
+                if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
+            }
         case .call:
             textColumn { CallBubbleRow(message: message, info: actions.callInfo(message)) }
                 .background(BubbleBackground(direction: direction, position: position))
@@ -555,19 +571,25 @@ struct MessageRow: View {
         shownText.isEmpty ? (message.fileName ?? "") : shownText
     }
 
-    /// Media corners: bubble corner minus 1 (15 / 7 by default), square where the media meets a header or caption,
-    /// and on the tail side a square corner that flares into the tail (MediaClipShape).
-    private var mediaClip: MediaClipShape {
+    /// On solid-colour wallpapers, captionless and headerless media sits directly on the background.
+    private func hidesMediaBackground(showsFooter: Bool) -> Bool {
+        !hasHeader && !showsFooter && !theme.wallpaper.hasWallpaper
+    }
+
+    /// Media corners: bubble corner minus 1 (15 / 7 by default), or full bubble corner when the background is hidden,
+    /// square where the media meets a header or caption, and flared with the tail notch on the tail side.
+    private func mediaClip(hidesBackground: Bool, showsFooter: Bool) -> MediaClipShape {
         let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition, mainRadius: cornerRadius)
-        func corner(_ radius: CGFloat) -> CGFloat { radius - 1 }
+        func corner(_ radius: CGFloat) -> CGFloat { hidesBackground ? radius : radius - 1 }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
-        let bottomOpen = shownText.isEmpty && (reactions.isEmpty || reactionsOutsideBubble)
+        let bottomOpen = !showsFooter
         let radii = RectangleCornerRadii(
             topLeading: top(r.topLeft),
             bottomLeading: bottomOpen ? corner(r.bottomLeft) : 0,
             bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
             topTrailing: top(r.topRight))
-        let tail: HorizontalEdge? = bottomOpen && mediaPosition.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
+        let tail: HorizontalEdge? =
+            !hidesBackground && bottomOpen && mediaPosition.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
         return MediaClipShape(radii: radii, tail: tail)
     }
 

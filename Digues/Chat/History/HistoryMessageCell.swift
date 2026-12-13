@@ -111,7 +111,9 @@ final class HistoryMessageCell: UICollectionViewCell {
 
     nonisolated static func validFlightRects(bubble: CGRect, text: CGRect, in bounds: CGRect) -> Bool {
         guard bubble.width > 0, bubble.height > 0, text.width > 0, text.height > 0 else { return false }
-        return bounds.insetBy(dx: -1, dy: -1).contains(bubble) && bubble.insetBy(dx: -1, dy: -1).contains(text)
+        return bounds.insetBy(dx: -1, dy: -1).contains(bubble)
+            && bubble.insetBy(dx: -1, dy: -1).contains(text)
+            && bubble.maxX > bounds.midX
     }
 
     func flightParts(in window: UIWindow, copies: Int) -> FlightParts? {
