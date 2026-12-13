@@ -163,6 +163,7 @@ struct StickerCatalogUpdate: Decodable, Sendable {
     nonisolated static let maxQueryLength = 64
     nonisolated static let maxManifestBytes = 2 << 20
     nonisolated static let maxEntries = 2000
+    nonisolated static let maxStickersPerEntry = 200
     nonisolated static let maxArchiveEntries = 4096
     nonisolated static let maxPreviewsPerEntry = 5
     nonisolated private static let previewPixelSize = 180
@@ -216,7 +217,8 @@ struct StickerCatalogUpdate: Decodable, Sendable {
             guard !previews.isEmpty else { continue }
             entries.append(
                 StickerCatalog.Entry(
-                    id: id, title: title, count: item.count, rev: max(0, item.rev ?? 0), preview: previews))
+                    id: id, title: title, count: min(item.count, maxStickersPerEntry), rev: max(0, item.rev ?? 0),
+                    preview: previews))
         }
         return entries.isEmpty ? nil : StickerCatalog(entries: entries, shelf: shelf(in: archive))
     }
@@ -238,7 +240,7 @@ struct StickerCatalogUpdate: Decodable, Sendable {
             hasMore: raw.hasMore ?? false)
     }
 
-    private nonisolated static func clean(_ text: String) -> String {
+    nonisolated static func clean(_ text: String) -> String {
         String(text.unicodeScalars.filter { !StickerPackInstall.isControl($0) })
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }

@@ -85,7 +85,7 @@ final class StickerPackSheetController: NSViewController {
         super.init(nibName: nil, bundle: nil)
         if case .bot(let bot) = content {
             botName = bot.chat?.name ?? bot.invite.address
-            botPhase = bot.chat.map { .fetching(chatId: $0.id) } ?? .confirm
+            botPhase = .confirm
         }
     }
 
@@ -140,7 +140,6 @@ final class StickerPackSheetController: NSViewController {
         super.viewDidAppear()
         if case .bot = content, eventToken == nil {
             eventToken = session.macEvents.register { [weak self] event in self?.handle(event) }
-            if case .fetching(let chatId) = botPhase { request(from: chatId) }
         }
     }
 
@@ -438,14 +437,7 @@ final class StickerPackSheetController: NSViewController {
                 closeSheet()
                 openChat(chatId)
             case .failed:
-                if let chat = bot.chat {
-                    botPhase = .fetching(chatId: chat.id)
-                    addError = nil
-                    refresh()
-                    request(from: chat.id)
-                } else {
-                    connect(bot)
-                }
+                connect(bot)
             case .connecting, .fetching: break
             }
         case .named(let message, let packName):
@@ -504,12 +496,6 @@ final class StickerPackSheetController: NSViewController {
                 self.refresh()
             }
         }
-    }
-
-    private func request(from chatId: Int) {
-        guard case .bot(let bot) = content else { return }
-        requestTask?.cancel()
-        requestTask = Task { [weak self] in await self?.sendCommandAndWait(chatId: chatId, ref: bot.ref) }
     }
 
     private func sendCommandAndWait(chatId: Int, ref: StickerPackRef) async {

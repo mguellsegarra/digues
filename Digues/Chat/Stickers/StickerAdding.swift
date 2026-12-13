@@ -382,7 +382,7 @@ private struct RemoteStickerPackSheet: View {
 
                     switch phase {
                     case .confirmBot, .connecting:
-                        Text("To load the full pack, Digues will connect to \(botName).")
+                        Text("To load the full pack, Digues will connect to \(target.botInvite.address).")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)

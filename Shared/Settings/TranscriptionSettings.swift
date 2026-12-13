@@ -167,7 +167,8 @@ final class TranscriptionSettings {
     init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
         self.defaults = defaults
         self.keychainService = keychainService
-        self.dictationEnabled = defaults.bool(forKey: Self.dictationEnabledKey)
+        let dictationEnabled = defaults.bool(forKey: Self.dictationEnabledKey)
+        self.dictationEnabled = dictationEnabled
         self.engine = defaults.string(forKey: Self.engineKey).flatMap(Engine.init(rawValue:)) ?? .onDevice
         self.serverURL = defaults.string(forKey: Self.serverURLKey) ?? ""
         self.model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
@@ -176,7 +177,8 @@ final class TranscriptionSettings {
         self.dictationStyle =
             defaults.string(forKey: Self.dictationStyleKey).flatMap(DictationStyle.init(rawValue:)) ?? .original
         self.composerVoiceMode =
-            defaults.string(forKey: Self.composerVoiceModeKey).flatMap(ComposerVoiceMode.init(rawValue:)) ?? .voice
+            defaults.string(forKey: Self.composerVoiceModeKey).flatMap(ComposerVoiceMode.init(rawValue:))
+            ?? (dictationEnabled ? .dictation : .voice)
         self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
     }
 

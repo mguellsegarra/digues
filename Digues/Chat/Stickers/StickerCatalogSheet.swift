@@ -493,8 +493,8 @@ struct StickerCatalogSheet: View {
             guard let payload = update.payload else { continue }
             if let queued = payload.queued {
                 for id in queued where fetchingIds.contains(id) {
-                    timeoutTasks[id]?.cancel()
-                    timeoutTasks[id] = nil
+                    // Keep a bounded delivery timeout so a queued pack that never arrives cannot spin forever.
+                    scheduleTimeout(for: id, seconds: 180)
                 }
             }
             if let later = payload.later {
@@ -511,12 +511,13 @@ struct StickerCatalogSheet: View {
             if let failed = payload.failed {
                 for id in failed where fetchingIds.contains(id) { requestEnded(id) }
             }
-            if let text = payload.notice?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
-                shelfRequests.noticeArrived()
-            {
-                // The bot found no shelf for the pending command: the current one stays, with the bot's reason.
-                shelfTimeout?.cancel()
-                notice = text
+            if let rawNotice = payload.notice {
+                let text = String(StickerCatalogStore.clean(rawNotice).prefix(200))
+                if !text.isEmpty, shelfRequests.noticeArrived() {
+                    // The bot found no shelf for the pending command: the current one stays, with the bot's reason.
+                    shelfTimeout?.cancel()
+                    notice = text
+                }
             }
         }
     }
@@ -570,7 +571,8 @@ struct StickerCatalogSheet: View {
 
     private func inspectIncomingMessage(messageId: Int) async {
         guard let incoming = try? await session.client.getMessage(accountId: actions.accountId, messageId: messageId),
-            !incoming.isOutgoing, (incoming.downloadState ?? "Done") == "Done"
+            !incoming.isOutgoing, incoming.fromId == currentMessage.fromId,
+            (incoming.downloadState ?? "Done") == "Done"
         else { return }
         guard !Task.isCancelled else { return }
 
@@ -681,12 +683,16 @@ struct StickerCatalogSheet: View {
             let outcome = await task.value
             guard !Task.isCancelled else { return }
             clearAdding(entry.id)
+            if library.packs.first(where: { $0.name == entry.packTitle })?.stickers.count ?? 0 >= entry.count {
+                requestedEntries[entry.id] = nil
+            }
             switch outcome {
             case .added, .updated: DiguesHaptics.success()
             case .failed: DiguesHaptics.error()
             }
         } else {
             clearAdding(entry.id)
+            requestedEntries[entry.id] = nil
             DiguesHaptics.success()
         }
     }
@@ -739,10 +745,10 @@ struct StickerCatalogSheet: View {
         timeoutTasks[id] = nil
     }
 
-    private func scheduleTimeout(for id: String) {
+    private func scheduleTimeout(for id: String, seconds: Int = 60) {
         timeoutTasks[id]?.cancel()
         timeoutTasks[id] = Task {
-            do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             guard fetchingIds.contains(id) else { return }
             requestEnded(id)
             notice = String(localized: "No answer. Close this and send /top in the chat.")

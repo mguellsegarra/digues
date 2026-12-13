@@ -66,14 +66,17 @@ enum StickerOrigin {
         -> (id: Int, contactId: Int?, name: String?)
     {
         let scan = try await client.request("check_qr", [accountId, invite.qr], as: QRScan.self)
+        guard !Task.isCancelled else { throw CancellationError() }
         guard scan.kind == "askVerifyContact" else { throw JoinError.refused }
-        if let contactId = scan.contactId,
-            let contact = try? await client.request("get_contact", [accountId, contactId], as: PeerContact.self),
-            contact.isBlocked
-        {
-            throw JoinError.refused
+        if let contactId = scan.contactId {
+            let contact = try await client.request("get_contact", [accountId, contactId], as: PeerContact.self)
+            guard !Task.isCancelled else { throw CancellationError() }
+            let addressMatches =
+                contact.address.isEmpty || contact.address.caseInsensitiveCompare(invite.address) == .orderedSame
+            guard !contact.isBlocked, addressMatches else { throw JoinError.refused }
         }
         let chatId = try await client.request("secure_join", [accountId, invite.qr], as: Int.self)
+        guard !Task.isCancelled else { throw CancellationError() }
         let name = try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId).name
         return (chatId, scan.contactId, name?.isEmpty == false ? name : nil)
     }
