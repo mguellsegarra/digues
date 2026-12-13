@@ -1076,7 +1076,7 @@ private struct ChatScreenContent: View {
     }
 
     private func openInfo(fromAvatar: Bool) {
-        guard let chat = store.chat, !chat.isDeviceChat, !loadingInfo else { return }
+        guard let chat = store.chat, !loadingInfo else { return }
         let request = photoRequest
         let pendingPhoto = preparePhoto(request)
         if let infoStore, pendingPhoto == nil {
@@ -1088,7 +1088,7 @@ private struct ChatScreenContent: View {
         let info = infoStore ?? PeerInfoStore(client: session.client, accountId: store.accountId, chatId: store.chatId)
         infoPreparation = Task {
             if needsInfo {
-                let peerId = chat.chatType == "Single" && !chat.isSelfTalk ? store.peer?.id : nil
+                let peerId = chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat ? store.peer?.id : nil
                 let hasDescription =
                     chat.chatType == "Group" || chat.chatType == "OutBroadcast" || chat.chatType == "InBroadcast"
                 await ChatPreload.run {

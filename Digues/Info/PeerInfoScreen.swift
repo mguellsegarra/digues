@@ -497,11 +497,13 @@ struct PeerInfoScreen: View {
             }
             actionButton(
                 String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
-            if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
+            if let chat {
                 Menu {
-                    Button("Chat Wallpaper", systemImage: "photo") {
-                        let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                        router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                    if !chat.isDeviceChat {
+                        Button("Chat Wallpaper", systemImage: "photo") {
+                            let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                            router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                        }
                     }
                     if isGroup {
                         Button("Duplicate Group", systemImage: "rectangle.portrait.on.rectangle.portrait") { cloneChat() }
@@ -511,7 +513,7 @@ struct PeerInfoScreen: View {
                         Button("Leave Group", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
                             confirmation = .leave
                         }
-                    } else if let peer {
+                    } else if !chat.isSelfTalk, !chat.isDeviceChat, let peer {
                         if peer.isBlocked {
                             Button("Unblock User", systemImage: "hand.raised.slash") {
                                 Task {
@@ -814,43 +816,52 @@ struct PeerInfoScreen: View {
 
     /// Notifications, disappearing messages in chats that can send, and encryption for contacts and groups.
     @ViewBuilder private var settingsCard: some View {
-        if let chat, !chat.isDeviceChat, !chat.isSelfTalk {
+        if let chat, !chat.isDeviceChat {
+            let showsNotifications = !chat.isSelfTalk
             let timer = chat.canSend != false ? store.ephemeralTimer : nil
             let encrypted = isGroup || sharedGroupsPeer != nil ? store.isEncrypted : nil
-            let notificationValue =
-                chat.isMuted
-                ? String(localized: "Muted")
-                : (isSilent ? String(localized: "Silent") : String(localized: "Default"))
-            VStack(spacing: 0) {
-                settingsRow("Notifications", value: notificationValue) {
-                    router?.push(ChatNotificationsView(store: store, chatStore: chatStore))
-                }
-                if let timer {
-                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                    settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
-                        router?.push(DisappearingMessagesView(store: store, events: session.events))
+            if showsNotifications || timer != nil || encrypted != nil {
+                let notificationValue =
+                    chat.isMuted
+                    ? String(localized: "Muted")
+                    : (isSilent ? String(localized: "Silent") : String(localized: "Default"))
+                VStack(spacing: 0) {
+                    if showsNotifications {
+                        settingsRow("Notifications", value: notificationValue) {
+                            router?.push(ChatNotificationsView(store: store, chatStore: chatStore))
+                        }
+                    }
+                    if let timer {
+                        if showsNotifications {
+                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                        }
+                        settingsRow("Disappearing Messages", value: DisappearingTimer.label(timer)) {
+                            router?.push(DisappearingMessagesView(store: store, events: session.events))
+                        }
+                    }
+                    if let encrypted {
+                        if showsNotifications || timer != nil {
+                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                        }
+                        settingsRow(
+                            "Encryption",
+                            value: encrypted
+                                ? String(
+                                    localized: "End-to-End",
+                                    comment: "Encryption: messages with this contact are end-to-end encrypted")
+                                : String(localized: "Not Encrypted")
+                        ) {
+                            showEncryption()
+                        }
                     }
                 }
-                if let encrypted {
-                    Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
-                    settingsRow(
-                        "Encryption",
-                        value: encrypted
-                            ? String(
-                                localized: "End-to-End",
-                                comment: "Encryption: messages with this contact are end-to-end encrypted")
-                            : String(localized: "Not Encrypted")
-                    ) {
-                        showEncryption()
-                    }
-                }
+                .background(
+                    theme.list.blockCardBackground,
+                    in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
+                )
+                .padding(.horizontal, 16)
+                .padding(.top, infoRows.isEmpty && shownDescription == nil ? 32 : 16)
             }
-            .background(
-                theme.list.blockCardBackground,
-                in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
-            )
-            .padding(.horizontal, 16)
-            .padding(.top, infoRows.isEmpty && shownDescription == nil ? 32 : 16)
         }
     }
 
