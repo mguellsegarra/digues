@@ -108,7 +108,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         private var generation = 0
         /// The slides in flight, which a snap to a new lift removes.
         private var slideKeys: [String] = []
-        private var pages: UIHostingController<StickerPanel>?
+        private var pages: StickerPages?
         private var bar: UIHostingController<StickerPanel>?
         private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemChromeMaterial))
         /// A drag on the history pulls the open panel down, like the keyboard it stands in for.
@@ -158,6 +158,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             host.view.frame = CGRect(x: 0, y: 0, width: width, height: top)
             guard let pages, let bar else { return }
             let shown = below > 0
+            pages.shown = shown
             for part in [backdrop, pages.view, bar.view] { part?.isHidden = !shown }
             guard shown else { return }
             // Edge to edge like the keyboard, also past a landscape safe area.
@@ -165,13 +166,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             let full = view.window?.bounds.width ?? width
             let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift))
             // Bounds and centre, not the frame: the sink's transform moves them.
-            let resized = backdrop.bounds.size != panel.size
             for part in [backdrop, pages.view] { Self.place(part, panel) }
-            if resized {
-                // shortcut: the paged TabView keeps its pages' old height when it shrinks and centres them (cut at
-                // the top); a fresh layout at the new height fixes it. Drop this once SwiftUI resizes its pages itself.
-                for collection in Self.collectionViews(in: pages.view) { collection.collectionViewLayout.invalidateLayout() }
-            }
             let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
             Self.place(bar.view, CGRect(x: edge, y: view.bounds.height - barHeight, width: full, height: barHeight))
         }
@@ -183,26 +178,24 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
 
         /// Puts the panel's pages and its tab bar under the composer, the bar on the screen's bottom edge.
         private func show(_ panel: StickerPanel, paused: Bool) {
+            let pages = pages ?? StickerPages()
             var barPart = panel
             barPart.part = .bar
-            if let pages, let bar {
-                pages.rootView = panel
+            barPart.onTab = { [weak pages] in pages?.select($0) }
+            pages.update(panel)
+            pages.view.isUserInteractionEnabled = !paused
+            if let bar {
                 bar.rootView = barPart
-                pages.view.isUserInteractionEnabled = !paused
                 bar.view.isUserInteractionEnabled = !paused
                 return
             }
-            let pages = UIHostingController(rootView: panel), bar = UIHostingController(rootView: barPart)
-            for part in [pages, bar] {
-                part.view.isUserInteractionEnabled = !paused
-                // At the window's width from the start: the paged panel lays out its saved page in the first pass,
-                // and a zero width there would land on the first page.
-                part.view.frame = CGRect(x: 0, y: view.bounds.height, width: view.bounds.width, height: keyboard)
-                part.view.backgroundColor = .clear
-                // The bar keeps the home indicator's room itself; the pages scroll under it.
-                part.safeAreaRegions = []
-                addChild(part)
-            }
+            let bar = UIHostingController(rootView: barPart)
+            bar.view.isUserInteractionEnabled = !paused
+            bar.view.frame = CGRect(x: 0, y: view.bounds.height, width: view.bounds.width, height: keyboard)
+            bar.view.backgroundColor = .clear
+            // The bar keeps the home indicator's room itself.
+            bar.safeAreaRegions = []
+            for part in [pages, bar] { addChild(part) }
             view.addSubview(backdrop)
             view.addSubview(pages.view)
             view.addSubview(bar.view)
@@ -255,10 +248,6 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             slide.isAdditive = true
             DiguesMotion.panelExpansionTiming(slide)
             return slide
-        }
-
-        private static func collectionViews(in view: UIView) -> [UICollectionView] {
-            (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(collectionViews)
         }
 
         /// The drag on the history is watched only while the panel shows at the keyboard's height.
