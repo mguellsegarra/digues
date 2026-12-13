@@ -211,7 +211,7 @@ struct StickerPackInstallTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["Pack.stickers.xdc"])
 
         // The sheet's button and the bubble's read the same state.
-        await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
         #expect(install.state(accountId: 1, messageId: 9) == .added(pack))
     }
 
@@ -222,7 +222,7 @@ struct StickerPackInstallTests {
         let library = StickerLibrary(directory: root.appending(path: "Stickers"), defaults: try Self.defaults())
         let first = StickerPackInstall()
         await first.load(accountId: 1, chatId: 1, messageId: 9, file: file.path, library: library)
-        await first.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
+        _ = await first.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
 
         // Another message with the same pack, or the same one after a relaunch.
         let later = StickerPackInstall()
@@ -243,11 +243,11 @@ struct StickerPackInstallTests {
         await install.load(accountId: 1, chatId: 1, messageId: 9, file: file.path, library: library)
         let pack = try #require(install.state(accountId: 1, messageId: 9)?.pack)
 
-        await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
         #expect(install.state(accountId: 1, messageId: 9) == .addFailed(pack))
 
         try FileManager.default.removeItem(at: blocked)
-        await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 1, messageId: 9, file: file.path, into: library)?.value
         #expect(install.state(accountId: 1, messageId: 9) == .added(pack))
     }
 
@@ -298,7 +298,7 @@ struct StickerPackInstallTests {
         let first = try Self.packFile(in: root.appending(path: "first"), rev: installed)
         let install = StickerPackInstall()
         await install.load(accountId: 1, chatId: 5, messageId: 9, file: first.path, library: library)
-        await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
 
         let later = try Self.packFile(in: root.appending(path: "later"), rev: rev)
         await install.load(accountId: accountId, chatId: chatId, messageId: 10, file: later.path, library: library)
@@ -320,7 +320,7 @@ struct StickerPackInstallTests {
         // Both bubbles are on screen before anything is added.
         await install.load(accountId: 1, chatId: 5, messageId: 9, file: first.path, library: library)
         await install.load(accountId: 1, chatId: 5, messageId: 10, file: later.path, library: library)
-        await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
 
         let pack = try #require(install.state(accountId: 1, messageId: 10)?.pack)
         #expect(install.state(accountId: 1, messageId: 10) == .update(pack))
@@ -342,8 +342,8 @@ struct StickerPackInstallTests {
         // Both tapped at once: the second waits for the first.
         let adding = install.install(accountId: 1, chatId: 5, messageId: 10, file: later.path, into: library)
         #expect(install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library) == nil)
-        await adding?.value
-        await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        _ = await adding?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
 
         let pack = try #require(install.state(accountId: 1, messageId: 10)?.pack)
         #expect(library.source(ofPart: try #require(pack.partKey))?.revision == 2)
@@ -362,7 +362,7 @@ struct StickerPackInstallTests {
         let first = try Self.packFile(in: root.appending(path: "first"))
         let install = StickerPackInstall()
         await install.load(accountId: 1, chatId: 5, messageId: 9, file: first.path, library: library)
-        await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
         // The user gave the PNG another emoji.
         try FileManager.default.moveItem(
             at: stickers.appending(path: "Pack__😺__2.png"), to: stickers.appending(path: "Pack__🎉__2.png"))
@@ -371,7 +371,7 @@ struct StickerPackInstallTests {
         for id in [10, 11] { await install.load(accountId: 1, chatId: 5, messageId: id, file: later.path, library: library) }
         let pack = try #require(install.state(accountId: 1, messageId: 10)?.pack)
         #expect(install.state(accountId: 1, messageId: 11) == .update(pack))
-        await install.install(accountId: 1, chatId: 5, messageId: 10, file: later.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 10, file: later.path, into: library)?.value
 
         #expect(install.state(accountId: 1, messageId: 10) == .added(pack))
         // The other bubble of the same part settles too.
@@ -393,7 +393,7 @@ struct StickerPackInstallTests {
         let file = try Self.packFile(in: root)
         let install = StickerPackInstall()
         await install.load(accountId: 1, chatId: 5, messageId: 9, file: file.path, library: library)
-        await install.install(accountId: 1, chatId: 5, messageId: 9, file: file.path, into: library)?.value
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: file.path, into: library)?.value
         let pack = try #require(install.state(accountId: 1, messageId: 9)?.pack)
         let part = try #require(pack.partKey)
         #expect(library.source(ofPart: part) == .init(revision: 1, accountId: 1, chatId: 5))
@@ -405,6 +405,68 @@ struct StickerPackInstallTests {
         let later = StickerPackInstall()
         await later.load(accountId: 1, chatId: 5, messageId: 9, file: file.path, library: library)
         #expect(later.state(accountId: 1, messageId: 9) == .ready(pack))
+    }
+
+    @Test func installReturnsOutcomeForAddUpdateAndFailure() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerPackInstallTests-\(UUID().uuidString)")
+        let (defaults, suite) = try Self.freshDefaults()
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let library = StickerLibrary(directory: root.appending(path: "Stickers"), defaults: defaults)
+        let first = try Self.packFile(in: root.appending(path: "first"))
+        let install = StickerPackInstall()
+        await install.load(accountId: 1, chatId: 5, messageId: 9, file: first.path, library: library)
+        let firstPack = try #require(install.state(accountId: 1, messageId: 9)?.pack)
+
+        let added = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        #expect(added == .added(firstPack))
+
+        let later = try Self.packFile(in: root.appending(path: "later"), rev: 2, side: 3, extra: true)
+        await install.load(accountId: 1, chatId: 5, messageId: 10, file: later.path, library: library)
+        let updatedPack = try #require(install.state(accountId: 1, messageId: 10)?.pack)
+
+        let updated = await install.install(accountId: 1, chatId: 5, messageId: 10, file: later.path, into: library)?.value
+        #expect(updated == .updated(updatedPack))
+
+        let blocked = root.appending(path: "blocked")
+        try Data("not a directory".utf8).write(to: blocked)
+        let (failingDefaults, failingSuite) = try Self.freshDefaults()
+        defer { UserDefaults().removePersistentDomain(forName: failingSuite) }
+        let failingLibrary = StickerLibrary(directory: blocked, defaults: failingDefaults)
+        let failingInstall = StickerPackInstall()
+        await failingInstall.load(accountId: 1, chatId: 5, messageId: 11, file: first.path, library: failingLibrary)
+        let failed = await failingInstall.install(
+            accountId: 1, chatId: 5, messageId: 11, file: first.path, into: failingLibrary
+        )?.value
+        #expect(failed == .failed)
+    }
+
+    @Test(arguments: [
+        (
+            "added with display title", true, false, String?.some("Part 1 of 2"),
+            StickerPackToast.Kind?.some(.added), String?.some("Part 1 of 2")
+        ),
+        (
+            "added falls back to pack name", true, false, String?.none,
+            StickerPackToast.Kind?.some(.added), String?.some("Cats")
+        ),
+        ("updated", true, true, String?.none, StickerPackToast.Kind?.some(.updated), String?.some("Cats")),
+        ("failed", false, false, String?.some("Part 1 of 2"), StickerPackToast.Kind?.none, String?.none),
+    ])
+    func toastBuildsFromOutcome(
+        _ label: String, _ succeeded: Bool, _ isUpdate: Bool, _ displayTitle: String?,
+        _ expectedKind: StickerPackToast.Kind?, _ expectedTitle: String?
+    ) {
+        let pack = StickerPackInstall.Pack(
+            name: "Cats", stickers: [.init(path: "s/1.tgs", fileName: "Cats__😺__1.tgs")], cover: "s/1.tgs")
+        let outcome: StickerPackInstall.Outcome =
+            if !succeeded { .failed } else if isUpdate { .updated(pack) } else { .added(pack) }
+        let toast = StickerPackToast.make(outcome: outcome, accountId: 1, messageId: 42, displayTitle: displayTitle)
+        #expect(toast?.kind == expectedKind, "\(label)")
+        #expect(toast?.title == expectedTitle, "\(label)")
+        #expect(toast?.hasAnimatedCover == (expectedKind != nil ? true : nil), "\(label)")
     }
 
     // MARK: helpers

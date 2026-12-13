@@ -29,8 +29,8 @@ extension ChatStore {
                 }
                 switch BubbleContentKind(message) {
                 case .sticker where message.isLottieSticker:
-                    if LottieSticker.cached(file) == nil {
-                        group.addTask { _ = await LottieSticker.animation(file) }
+                    if LottieSticker.cached(file) == nil || LottieSticker.posterFrame(file) == nil {
+                        group.addTask { await LottieSticker.prepareForChat(file) }
                         running += 1
                     }
                 case .media, .sticker:

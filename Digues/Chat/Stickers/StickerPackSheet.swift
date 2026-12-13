@@ -51,7 +51,10 @@ struct StickerPackSheet: View {
         }
         .onChange(of: state) { _, next in
             switch next {
-            case .addFailed, .failed: DiguesHaptics.error()
+            case .added:
+                if !openedAsAdded { dismiss() }
+            case .addFailed, .failed:
+                DiguesHaptics.error()
             default: break
             }
         }
@@ -101,7 +104,7 @@ struct StickerPackSheet: View {
                             .accessibilityAddTraits(.isImage)
                             .stickerPeek(peek, id: sticker.id) { peeked(sticker, item: item) }
                     } else {
-                        cell { Color.clear }
+                        cell { StickerSkeletonView() }
                     }
                 }
             }
