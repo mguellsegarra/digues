@@ -124,6 +124,7 @@ enum SettingsSearch {
         case .transcription:
             [
                 Option("Voice Dictation", "speech whisper microphone transcribe"),
+                Option("Dictation Style", "style lowercase casual capitalization punctuation"),
                 Option("Custom Server", "openai url model api key"),
                 Option("Test Connection"),
                 Option("Language", "catalan spanish english auto"),

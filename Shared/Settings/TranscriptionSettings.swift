@@ -13,6 +13,11 @@ final class TranscriptionSettings {
         case customServer
     }
 
+    enum DictationStyle: String, CaseIterable, Sendable {
+        case original
+        case casual
+    }
+
     struct Snapshot: Sendable, Equatable {
         let engine: Engine
         let serverURL: String
@@ -20,10 +25,11 @@ final class TranscriptionSettings {
         let language: String
         let apiKey: String
         let ttsOnServer: Bool
+        let dictationStyle: DictationStyle
 
         init(
             engine: Engine, serverURL: String, model: String, language: String, apiKey: String,
-            ttsOnServer: Bool = false
+            ttsOnServer: Bool = false, dictationStyle: DictationStyle = .original
         ) {
             self.engine = engine
             self.serverURL = serverURL
@@ -31,6 +37,7 @@ final class TranscriptionSettings {
             self.language = language
             self.apiKey = apiKey
             self.ttsOnServer = ttsOnServer
+            self.dictationStyle = dictationStyle
         }
 
         /// Resolves a base URL (`https://host`, `https://host/v1`) or full transcription URL to `/audio/transcriptions`.
@@ -93,6 +100,7 @@ final class TranscriptionSettings {
     private static let modelKey = "transcriptionModel"
     private static let languageKey = "transcriptionLanguage"
     private static let ttsOnServerKey = "transcriptionTTSOnServer"
+    private static let dictationStyleKey = "transcriptionDictationStyle"
     private static let apiKeyAccount = "transcriptionServerAPIKey"
 
     static var languages: [(code: String, name: String)] { AppLanguage.all }
@@ -125,6 +133,10 @@ final class TranscriptionSettings {
         didSet { defaults.set(ttsOnServer, forKey: Self.ttsOnServerKey) }
     }
 
+    var dictationStyle: DictationStyle {
+        didSet { defaults.set(dictationStyle.rawValue, forKey: Self.dictationStyleKey) }
+    }
+
     private(set) var hasAPIKey: Bool
 
     init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
@@ -136,6 +148,8 @@ final class TranscriptionSettings {
         self.model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
         self.language = defaults.string(forKey: Self.languageKey) ?? ""
         self.ttsOnServer = defaults.bool(forKey: Self.ttsOnServerKey)
+        self.dictationStyle =
+            defaults.string(forKey: Self.dictationStyleKey).flatMap(DictationStyle.init(rawValue:)) ?? .original
         self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
     }
 
@@ -244,7 +258,7 @@ final class TranscriptionSettings {
     func snapshot() -> Snapshot {
         Snapshot(
             engine: engine, serverURL: serverURL, model: model, language: language, apiKey: apiKey(),
-            ttsOnServer: ttsOnServer)
+            ttsOnServer: ttsOnServer, dictationStyle: dictationStyle)
     }
 
     var languageDisplayName: String {

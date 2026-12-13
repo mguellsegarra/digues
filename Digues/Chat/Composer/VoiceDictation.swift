@@ -142,7 +142,7 @@ final class VoiceDictation {
         let snapshot = TranscriptionSettings.shared.snapshot()
         activeTask = Task {
             do {
-                let text = try await VoiceTranscripts.transcribe(audio, using: snapshot)
+                let text = try await VoiceTranscripts.transcribeDictation(audio, using: snapshot)
                 try? FileManager.default.removeItem(at: audio)
                 guard !Task.isCancelled, token == generation else { return }
                 let destination = destination

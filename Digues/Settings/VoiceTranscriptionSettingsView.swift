@@ -41,6 +41,17 @@ struct VoiceTranscriptionSettingsView: View {
             }
 
             Section {
+                styleRow(.original, title: "Original")
+                styleRow(.casual, title: "Casual")
+            } header: {
+                Text("Dictation Style")
+            } footer: {
+                Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
+            }
+            .disabled(!settings.dictationEnabled)
+            .opacity(settings.dictationEnabled ? 1 : 0.45)
+
+            Section {
                 engineRow(
                     .onDevice,
                     title: "This Device",
@@ -237,6 +248,30 @@ struct VoiceTranscriptionSettingsView: View {
         }
     }
 
+    private func styleRow(_ style: TranscriptionSettings.DictationStyle, title: LocalizedStringKey) -> some View {
+        let sample = DictationFormatter.format(
+            String(localized: "Hi Marc, I'm on my way. See you at 8."),
+            style: style,
+            language: settings.language)
+        return Button {
+            focusedField = nil
+            settings.dictationStyle = style
+        } label: {
+            HStack {
+                SettingsRowText(title: Text(title), detail: Text(verbatim: sample))
+                Spacer(minLength: 8)
+                if settings.dictationStyle == style {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(settings.dictationStyle == style ? .isSelected : [])
+    }
+
     private func engineRow(_ engine: TranscriptionSettings.Engine, title: LocalizedStringKey, detail: LocalizedStringKey)
         -> some View
     {
@@ -257,6 +292,7 @@ struct VoiceTranscriptionSettingsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(settings.engine == engine ? .isSelected : [])
     }
 
     private func runConnectionTest() {

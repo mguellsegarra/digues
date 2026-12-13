@@ -99,6 +99,7 @@ struct VoiceTranscriptionTests {
         defer { _ = settings.setAPIKey("") }
 
         settings.dictationEnabled = true
+        settings.dictationStyle = .casual
         settings.engine = .customServer
         settings.serverURL = "https://mac-studio.tail6aee1a.ts.net/v1"
         settings.model = "whisper-large-v3-turbo"
@@ -106,10 +107,78 @@ struct VoiceTranscriptionTests {
 
         let reloaded = TranscriptionSettings(defaults: defaults, keychainService: service)
         #expect(reloaded.dictationEnabled == true)
+        #expect(reloaded.dictationStyle == .casual)
         #expect(reloaded.engine == .customServer)
         #expect(reloaded.serverURL == "https://mac-studio.tail6aee1a.ts.net/v1")
         #expect(reloaded.model == "whisper-large-v3-turbo")
         #expect(reloaded.language == "ca")
+    }
+
+    @MainActor
+    @Test func unknownDictationStyleFallsBackToOriginalAndQRLeavesStyleUnchanged() {
+        let suite = "dev.ondori.Digues.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        defaults.set("unknown-style", forKey: "transcriptionDictationStyle")
+        let service = "dev.ondori.Digues.test.transcription.\(UUID().uuidString)"
+        let settings = TranscriptionSettings(defaults: defaults, keychainService: service)
+        defer { _ = settings.setAPIKey("") }
+        #expect(settings.dictationStyle == .original)
+
+        settings.dictationStyle = .casual
+        settings.apply(
+            TranscriptionSettings.QRConfig(
+                serverURL: "https://mac-studio.tail6aee1a.ts.net/v1",
+                model: "whisper-1",
+                language: "ca",
+                apiKey: nil))
+        #expect(settings.dictationStyle == .casual)
+    }
+
+    @Test(arguments: [
+        ("Hola, Marc. Ja soc aquí.", "hola, marc. ja soc aquí"),
+        ("L'app ja funciona.", "l'app ja funciona"),
+        ("¿Cómo estás?", "¿cómo estás?"),
+        ("I'm HERE!", "i'm here!"),
+        ("Привіт, Марку.", "привіт, марку"),
+        ("你好。", "你好"),
+        ("你好。。", "你好。。"),
+        (".", "."),
+        ("D'acord...", "d'acord..."),
+        ("D'acord…", "d'acord…"),
+        ("See e.g.", "see e.g."),
+        ("Va dir \"Hola.\"", "va dir \"hola.\""),
+        ("Mira https://Ex.cat/Aa i Marc@Ex.cat.", "mira https://Ex.cat/Aa i Marc@Ex.cat"),
+        ("Ves a Ex.cat.", "ves a Ex.cat"),
+        ("Visita https://Ex.cat/Aa", "visita https://Ex.cat/Aa"),
+        ("", ""),
+    ])
+    func dictationFormatterStyles(input: String, expectedCasual: String) {
+        #expect(DictationFormatter.format(input, style: .original) == input)
+        #expect(DictationFormatter.format(input, style: .casual) == expectedCasual)
+    }
+
+    @Test func dictationFormatterRespectsExplicitLocale() {
+        #expect(DictationFormatter.format("I.", style: .casual, language: "tr") == "ı")
+    }
+
+    @Test func transcribeDictationAppliesStyleWhileRawTranscribeDoesNot() async throws {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [MockTranscriptionURLProtocol.self]
+        let session = URLSession(configuration: config)
+        let tempFile = FileManager.default.temporaryDirectory.appendingPathComponent("Test-\(UUID()).wav")
+        try OpenAITranscriptionClient.makeSilentWAV().write(to: tempFile)
+        defer { try? FileManager.default.removeItem(at: tempFile) }
+
+        let snapshot = TranscriptionSettings.Snapshot(
+            engine: .customServer, serverURL: "https://mock-stt.local/v1",
+            model: "whisper-large-v3-turbo", language: "ca", apiKey: "secret-key",
+            dictationStyle: .casual)
+        let raw = try await VoiceTranscripts.transcribe(tempFile, using: snapshot, session: session)
+        let dictated = try await VoiceTranscripts.transcribeDictation(tempFile, using: snapshot, session: session)
+        #expect(raw == "Bon dia")
+        #expect(dictated == "bon dia")
     }
 
     @Test func qrConfigURIRoundTripWithAndWithoutAPIKey() throws {

@@ -4,6 +4,8 @@ import AppKit
 final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFieldDelegate {
     private let settings = TranscriptionSettings.shared
     private let form = SettingsForm()
+    private let stylePopup = NSPopUpButton()
+    private let stylePreview = NSTextField(wrappingLabelWithString: "")
     private let enginePopup = NSPopUpButton()
     private let urlField = NSTextField()
     private let modelField = NSTextField()
@@ -20,11 +22,29 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     override func loadView() {
         let dictationToggle = SettingsToggle(
             String(localized: "Voice Dictation"), on: settings.dictationEnabled
-        ) { [settings] on in
+        ) { [weak self, settings] on in
             settings.dictationEnabled = on
+            self?.updateStyleState()
         }
         form.addArrangedSubview(dictationToggle)
         form.note(String(localized: "Adds a dictation button to the message bar."))
+
+        stylePopup.addItems(withTitles: [
+            String(localized: "Original"),
+            String(localized: "Casual"),
+        ])
+        let styleIndex = TranscriptionSettings.DictationStyle.allCases.firstIndex(of: settings.dictationStyle) ?? 0
+        stylePopup.selectItem(at: styleIndex)
+        stylePopup.target = self
+        stylePopup.action = #selector(styleChanged)
+        form.addArrangedSubview(labeledRow(String(localized: "Style"), stylePopup, width: nil))
+
+        stylePreview.font = .preferredFont(forTextStyle: .subheadline)
+        stylePreview.textColor = .secondaryLabelColor
+        stylePreview.preferredMaxLayoutWidth = 540
+        form.addArrangedSubview(stylePreview)
+        form.note(String(localized: "Applies to messages you dictate. Voice messages you receive stay as they are."))
+        updateStyleState()
 
         form.heading(String(localized: "Transcribe On"))
         enginePopup.addItems(withTitles: [
@@ -134,6 +154,25 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         shareQRButton.isEnabled = showServer && hasValidURL
     }
 
+    private func updateStyleState() {
+        stylePopup.isEnabled = settings.dictationEnabled
+        stylePreview.alphaValue = settings.dictationEnabled ? 1 : 0.45
+        let sample = DictationFormatter.format(
+            String(localized: "Hi Marc, I'm on my way. See you at 8."),
+            style: settings.dictationStyle,
+            language: settings.language)
+        stylePreview.stringValue = sample
+    }
+
+    @objc private func styleChanged() {
+        let index = stylePopup.indexOfSelectedItem
+        let styles = TranscriptionSettings.DictationStyle.allCases
+        if styles.indices.contains(index) {
+            settings.dictationStyle = styles[index]
+        }
+        updateStyleState()
+    }
+
     @objc private func engineChanged() {
         settings.engine = enginePopup.indexOfSelectedItem == 1 ? .customServer : .onDevice
         testStatus.stringValue = ""
@@ -143,6 +182,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     @objc private func languageChanged() {
         let index = languagePopup.indexOfSelectedItem
         settings.language = index == 0 ? "" : TranscriptionSettings.languages[index - 1].code
+        updateStyleState()
     }
 
     func controlTextDidChange(_ obj: Notification) {
@@ -176,6 +216,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
                 }
                 testStatus.stringValue = ""
                 updateServerVisibility()
+                updateStyleState()
             } else if let window = view.window {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "Not a Transcription QR Code")

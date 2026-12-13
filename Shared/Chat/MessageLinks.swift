@@ -9,30 +9,30 @@ import Foundation
 
 /// Links, e-mail addresses and phone numbers in message text, as text entities.
 enum MessageLinks {
-    private static let detector = try? NSDataDetector(
+    private nonisolated static let detector = try? NSDataDetector(
         types: NSTextCheckingResult.CheckingType.link.rawValue
             | NSTextCheckingResult.CheckingType.phoneNumber.rawValue)
 
-    struct Match: Equatable {
+    struct Match: Equatable, Sendable {
         let range: NSRange
         let url: URL
     }
 
     /// A bare host name like `mulassa.cat`, with an optional path; the system detector only knows a few TLDs.
-    private static let bareDomain = try? NSRegularExpression(
+    private nonisolated static let bareDomain = try? NSRegularExpression(
         pattern: #"(?<![\p{L}\p{N}_@./:-])(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.)+([a-z]{2,12})"#
             + #"(?:/(?:[^\s<>"]*[^\s<>".,;:!?)\]'])?)?(?!\.?[\p{L}\p{N}_@-])"#,
         options: .caseInsensitive)
 
     /// Two-letter country codes plus common generic TLDs, so `file.txt` or `v1.2` stay plain text.
-    private static let bareDomainTLDs: Set<String> = [
+    private nonisolated static let bareDomainTLDs: Set<String> = [
         "com", "org", "net", "edu", "gov", "info", "biz", "pro", "app", "dev", "chat", "cat", "eus", "gal",
         "social", "online", "site", "xyz", "blog", "shop", "page", "email", "tech", "cloud", "art", "studio",
     ]
     /// Country codes that are more often file extensions in chat.
-    private static let fileExtensionTLDs: Set<String> = ["py", "sh", "rs", "md", "js", "ts", "go", "cs", "pl", "so"]
+    private nonisolated static let fileExtensionTLDs: Set<String> = ["py", "sh", "rs", "md", "js", "ts", "go", "cs", "pl", "so"]
 
-    static func matches(in text: String) -> [Match] {
+    nonisolated static func matches(in text: String) -> [Match] {
         guard let detector, !text.isEmpty else { return [] }
         let whole = NSRange(text.startIndex..., in: text)
         var found: [Match] = detector.matches(in: text, range: whole).compactMap { result in

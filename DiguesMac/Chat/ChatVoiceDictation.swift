@@ -121,7 +121,7 @@ final class ChatVoiceDictation {
                 return
             }
             do {
-                let text = try await VoiceTranscripts.transcribe(url, using: snapshot)
+                let text = try await VoiceTranscripts.transcribeDictation(url, using: snapshot)
                 guard !Task.isCancelled, token == generation else { return }
                 reset()
                 onResult(text)

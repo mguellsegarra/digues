@@ -87,6 +87,15 @@ final class VoiceTranscripts {
         }
     }
 
+    @concurrent static func transcribeDictation(
+        _ file: URL,
+        using snapshot: TranscriptionSettings.Snapshot,
+        session: URLSession = .shared
+    ) async throws -> String {
+        let raw = try await transcribe(file, using: snapshot, session: session)
+        return DictationFormatter.format(raw, style: snapshot.dictationStyle, language: snapshot.language)
+    }
+
     @concurrent private static func transcribeOnDevice(_ file: URL, languageCode: String) async throws -> String {
         let status = await withCheckedContinuation { done in
             SFSpeechRecognizer.requestAuthorization { done.resume(returning: $0) }
@@ -301,5 +310,92 @@ nonisolated enum OpenAITranscriptionClient {
         appendLE(dataSize)
         data.append(Data(count: Int(dataSize)))
         return data
+    }
+}
+
+/// Deterministic post-processing for outgoing dictation transcripts, shared between iOS and Mac.
+enum DictationFormatter {
+    nonisolated static func format(
+        _ text: String,
+        style: TranscriptionSettings.DictationStyle,
+        language: String = ""
+    ) -> String {
+        guard !text.isEmpty, style != .original else { return text }
+
+        let protectedRanges = protectedLinkRanges(in: text)
+        let locale = explicitLocale(for: language)
+
+        var output = ""
+        output.reserveCapacity(text.count)
+        var cursor = text.startIndex
+        for range in protectedRanges {
+            if cursor < range.lowerBound {
+                output.append(lowercase(String(text[cursor..<range.lowerBound]), locale: locale))
+            }
+            output.append(contentsOf: text[range])
+            cursor = range.upperBound
+        }
+        if cursor < text.endIndex {
+            output.append(lowercase(String(text[cursor..<text.endIndex]), locale: locale))
+        }
+
+        if protectedRanges.last?.upperBound != text.endIndex {
+            let afterProtected =
+                text.count > 1 && protectedRanges.last?.upperBound == text.index(before: text.endIndex)
+            output = stripTrailingFullStop(output, immediatelyAfterProtectedRange: afterProtected)
+        }
+        return output
+    }
+
+    private nonisolated static func explicitLocale(for language: String) -> Locale? {
+        let trimmed = language.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : Locale(identifier: trimmed)
+    }
+
+    private nonisolated static func lowercase(_ text: String, locale: Locale?) -> String {
+        if let locale {
+            return text.lowercased(with: locale)
+        }
+        return text.lowercased()
+    }
+
+    private nonisolated static func protectedLinkRanges(in text: String) -> [Range<String.Index>] {
+        let rawRanges = MessageLinks.matches(in: text).compactMap { match -> Range<String.Index>? in
+            guard let scheme = match.url.scheme?.lowercased(),
+                scheme == "http" || scheme == "https" || scheme == "mailto"
+            else { return nil }
+            return Range(match.range, in: text)
+        }
+        var merged: [Range<String.Index>] = []
+        for range in rawRanges {
+            if let last = merged.last, range.lowerBound <= last.upperBound {
+                merged[merged.count - 1] = last.lowerBound..<max(last.upperBound, range.upperBound)
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
+    private nonisolated static func stripTrailingFullStop(
+        _ text: String, immediatelyAfterProtectedRange: Bool
+    ) -> String {
+        guard text.count > 1, let last = text.last else { return text }
+        let beforeLast = text.index(before: text.endIndex)
+        if last == "。" {
+            let previous = text[text.index(before: beforeLast)]
+            return previous == "。" ? text : String(text[..<beforeLast])
+        }
+        guard last == "." else { return text }
+        if immediatelyAfterProtectedRange {
+            return String(text[..<beforeLast])
+        }
+        // Keep ellipses (`...`) and dotted abbreviations (`e.g.`, `a.m.`) untouched.
+        let tokenStart = text.lastIndex(where: \.isWhitespace).map { text.index(after: $0) } ?? text.startIndex
+        let finalTokenPrefix = text[tokenStart..<beforeLast]
+        if finalTokenPrefix.isEmpty || finalTokenPrefix.contains(".") {
+            return text
+        }
+        return String(text[..<beforeLast])
     }
 }
