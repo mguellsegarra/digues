@@ -265,11 +265,14 @@ struct MediaClipShape: Shape {
 
     func path(in rect: CGRect) -> Path {
         var r = radii
+        let tailRadius = tail == .trailing ? r.bottomTrailing : tail == .leading ? r.bottomLeading : 0
         if tail == .trailing { r.bottomTrailing = 0 }
         if tail == .leading { r.bottomLeading = 0 }
-        let body = UnevenRoundedRectangle(cornerRadii: r, style: .continuous).path(in: rect)
+        let body = UnevenRoundedRectangle(cornerRadii: r, style: .circular).path(in: rect)
         guard let tail else { return body }
-        return body.union(Self.flare(edgeX: rect.maxX, bottom: rect.maxY, mirrorAround: tail == .leading ? rect.midX : nil))
+        let mirror = tail == .leading ? rect.midX : nil
+        let flared = body.union(Self.flare(edgeX: rect.maxX, bottom: rect.maxY, mirrorAround: mirror))
+        return flared.subtracting(Self.notch(edgeX: rect.maxX, bottom: rect.maxY, radius: tailRadius, mirrorAround: mirror))
     }
 
     /// Trailing flare: straight media edge down to 7.5pt above the bottom, then the arc of the tail's inset top
@@ -284,6 +287,25 @@ struct MediaClipShape: Shape {
             center: .zero, radius: 1, startAngle: .degrees(180), endAngle: tipAngle, clockwise: true,
             transform: CGAffineTransform(translationX: m + rx, y: b - rise).scaledBy(x: rx, y: ry))
         path.addLine(to: CGPoint(x: m - 1, y: b))
+        path.closeSubpath()
+        guard let midX else { return path }
+        return path.applying(CGAffineTransform(translationX: 2 * midX, y: 0).scaledBy(x: -1, y: 1))
+    }
+
+    /// Cut-out under the tail where the bubble's lower curve meets the bottom corner arc, 1pt inside the bubble path.
+    static func notch(edgeX m: CGFloat, bottom b: CGFloat, radius r: CGFloat, mirrorAround midX: CGFloat? = nil) -> Path {
+        guard r > 0 else { return Path() }
+        let p0 = CGPoint(x: m - 7, y: b - 7.5), p1 = CGPoint(x: m - 7, y: b), p2 = CGPoint(x: m + 5.5, y: b)
+        let center = CGPoint(x: m - r, y: b - r)
+        let t = BubbleShape.cornerCrossing(p0: p0, p1: p1, p2: p2, center: center, radius: r)
+        guard t > 0 else { return Path() }
+        let join = BubbleShape.quad(p0, p1, p2, t)
+        var path = Path()
+        path.move(to: p2)
+        path.addQuadCurve(to: join, control: CGPoint(x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t))
+        path.addArc(
+            center: center, radius: r, startAngle: .radians(atan2(join.y - center.y, join.x - center.x)),
+            endAngle: .degrees(90), clockwise: false)
         path.closeSubpath()
         guard let midX else { return path }
         return path.applying(CGAffineTransform(translationX: 2 * midX, y: 0).scaledBy(x: -1, y: 1))

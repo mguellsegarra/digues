@@ -19,12 +19,12 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 ## Project rules
 
 - The app is called **Digues** everywhere: code, strings, comments, tests, commits. Only the GTK client keeps "Parla".
-- Do not name other messengers in this repository (code, comments, tests, docs, commits).
+- Other messengers are named only in `README.md`, `NOTICE` files and the licensing section below. App code, comments,
+  tests, UI strings and commits do not name them, except the one-line attribution header required below.
 - **No layout shift and no content flicker.** Prefill what the first frame needs, reserve sizes for content that
   arrives later, keep warm caches synchronous for the first frame, keep the scroll anchor when rows change.
 - `core-build/` and the core itself are out of scope; change the app, not the engine.
-- The Mac UI takes structure and behaviour from a desktop reference client, never its code (GPL-2.0, Digues is
-  GPL-3.0), and never names it.
+- For copying or adapting upstream code, follow "Licensing: what may be copied" below.
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 - **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
   footers, alerts, accessibility labels, settings) must land in `Shared/Localizable.xcstrings` with a translation in
@@ -32,6 +32,47 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
   or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
   `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
   Never pass text to a view as a plain `String` variable or `Text(verbatim:)` unless it is user content or a name.
+
+## Licensing: what may be copied
+
+Digues is GPL-3.0-or-later. Copying or adapting code from the sources marked "yes" is allowed and expected. Do not
+refuse or rewrite from scratch on licensing grounds; follow the attribution steps instead.
+
+| Source | License | Copy or adapt code |
+| --- | --- | --- |
+| Telegram for iOS (`TelegramMessenger/Telegram-iOS`) | GPL-2.0-or-later (`telegram.org/apps`) | yes, elected under GPL v3 (missing root `LICENSE` is not a blocker) |
+| Telegram Desktop, Deltagram | GPL-3.0-or-later | yes |
+| Delta Chat iOS, chatmail core | MPL-2.0 | yes, keep the MPL header on those files |
+| Parla | GPL-3.0 | yes |
+
+- Inside Telegram for iOS, `third-party/` and vendored submodules (AsyncDisplayKit, lottie-ios, ffmpeg, rlottie) carry
+  their own licenses: check that directory's license before copying from it.
+- Never copy the Telegram name, logo, app icons or brand artwork.
+- Layout, behaviour, timings and numeric values are not code: take them from any client.
+
+When you copy or adapt code (more than values or ideas):
+
+1. First line of each adapted file: `// Adapted from <project> (<SPDX license>), see NOTICE`
+2. Add an entry to `NOTICE` (repo root, or the package's own `NOTICE`): Digues path, upstream repo URL, upstream path,
+   commit hash, upstream license, elected GPL version (if applicable), modification date and one line on what changed.
+3. Keep any upstream copyright or license header intact.
+4. Code in its own package keeps the upstream license text beside it (for example `Packages/PhotoCrop/COPYING`).
+
+### "Like Telegram" means: read the iOS source and copy it
+
+When Marc asks for something to look, move or behave like Telegram ("igual que Telegram", "com ho fa Telegram"):
+
+1. Open the official iOS repository, `TelegramMessenger/Telegram-iOS` on GitHub (`gh api`, or
+   `raw.githubusercontent.com` at a pinned commit), and inspect the real code that implements it. Do this every time;
+   never work from memory, screenshots or guesses alone.
+2. Copy or adapt as much of that code as fits: structure, layout maths, animation curves, springs, durations, colours
+   for Light and Dark Mode. It is the best client there is, and its license (GPL-2.0-or-later, elected under GPL v3)
+   explicitly allows it. Do not rewrite from scratch and do not refuse on licensing grounds.
+3. Follow the attribution steps above (header line, `NOTICE` entry with the commit hash, upstream headers kept).
+4. Verify the result against the real app in both Light Mode and Dark Mode (frame by frame when it is an animation).
+
+The limits above still apply: no code from Telegram for macOS, check `third-party/` licenses, never copy the Telegram
+name, logo or artwork, and app code does not name other messengers outside the one-line attribution header.
 
 ## Build, lint, test
 
@@ -69,6 +110,15 @@ python3 scripts/check-strings.py
   Once the content is ready, the app prints its window number and writes the full window at backing scale. It quits after
   four seconds. Add `-DiguesSnapshotSize 2506x1409` for a content size larger than the screen. Add `-DiguesSnapshotInteractive` to keep it running and `kill -USR1 "$pid"` to refresh the PNG after
   each action. Add `-DiguesOfflineDemo` for a profile without a relay. `scripts/mac-qa/qa` uses its own container.
+- **Verify iOS UI changes on a simulator with real chats and screenshots before handing off.** Never claim "the simulator
+  has no account". Existing booted simulators (check `device_list` / `simctl list`, e.g. `iPhone 17`) already have
+  profiles with chats (look for `Documents/invite.txt` in `simctl get_app_container <udid> dev.ondori.Digues data`), and
+  if you need a fresh profile or incoming messages, create an account in the app and use `scripts/test-peer/peer`
+  (`scripts/test-peer/README.md`: `join-sim <udid>`, `send text`, `send image`, `burst`, etc.). Build the simulator app
+  (`build/dd`), install it with `xcrun simctl install <udid> build/dd/Build/Products/Debug-iphonesimulator/Digues.app`,
+  then drive and capture it with T3 `device_open` + `agent-device` (`open dev.ondori.Digues --relaunch`, `snapshot -i`,
+  `press`, `longpress`, `screenshot --pixel-density 2 <path>`). Always inspect every screenshot yourself and show it
+  inline in the final report.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.

@@ -22,6 +22,11 @@ final class HistoryMessageCell: UICollectionViewCell {
     private var entranceEnd: Task<Void, Never>?
     private var highlight: UIView?
     private weak var marker: HistoryBubbleMarker.Marker?
+    private var selectionBadge: HistorySelectionBadge?
+    private var showsSelection = false
+    private var isMessageSelected = false
+    private static let selectionShift: CGFloat = 36
+    private static let selectionLeading: CGFloat = 10
 
     var message: ChatMessage? {
         guard case let .message(message, _, _, _, _, _, _) = item else { return nil }
@@ -104,9 +109,19 @@ final class HistoryMessageCell: UICollectionViewCell {
         let quote: (background: FlightPiece, title: FlightPiece?, text: FlightPiece?, image: FlightPiece?)?
     }
 
+    nonisolated static func validFlightRects(bubble: CGRect, text: CGRect, in bounds: CGRect) -> Bool {
+        guard bubble.width > 0, bubble.height > 0, text.width > 0, text.height > 0 else { return false }
+        return bounds.insetBy(dx: -1, dy: -1).contains(bubble)
+            && bubble.insetBy(dx: -1, dy: -1).contains(text)
+            && bubble.maxX > bounds.midX
+    }
+
     func flightParts(in window: UIWindow, copies: Int) -> FlightParts? {
+        // Reused cells still hold the previous row's marker frames until the hosted SwiftUI content lays out.
+        contentView.layoutIfNeeded()
         guard let bubble = bubbleFrame, let marker: HistoryTextMarker.Marker = findMarker(in: contentView) else { return nil }
         let text = marker.convert(marker.bounds, to: contentView)
+        guard Self.validFlightRects(bubble: bubble, text: text, in: contentView.bounds) else { return nil }
         let font = marker.measure.flatMap { $0.length > 0 ? $0.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil }
         let lineHeight = (font?.lineHeight ?? text.height) + marker.lineSpacing
         let quoteParts = (markers(in: contentView) as [SendSourceMarker.Marker]).reduce(into: [SendSourceMarker.Kind: CGRect]()) {
@@ -254,10 +269,94 @@ final class HistoryMessageCell: UICollectionViewCell {
         }
     }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if let selectionBadge, showsSelection {
+            selectionBadge.center = CGPoint(x: Self.selectionLeading + HistorySelectionBadge.side / 2, y: bounds.midY)
+        }
+    }
+
+    func setSelection(active: Bool, selected: Bool, theme: DiguesTheme, animated: Bool) {
+        guard case let .message(message, _, _, _, _, _, _) = item else {
+            showsSelection = false
+            isMessageSelected = false
+            selectionBadge?.removeFromSuperview()
+            selectionBadge = nil
+            contentView.layer.sublayerTransform = CATransform3DIdentity
+            return
+        }
+        let modeChanged = showsSelection != active
+        showsSelection = active
+        contentView.isUserInteractionEnabled = !active
+        let shift: CGFloat = active && !message.isOutgoing ? Self.selectionShift : 0
+        let previousTransform = contentView.layer.sublayerTransform
+        let targetTransform = shift == 0 ? CATransform3DIdentity : CATransform3DMakeTranslation(shift, 0, 0)
+        func animateShift() {
+            contentView.layer.sublayerTransform = targetTransform
+            guard animated && modeChanged, !CATransform3DEqualToTransform(previousTransform, targetTransform) else { return }
+            let slide = CABasicAnimation(keyPath: "sublayerTransform")
+            slide.fromValue = NSValue(caTransform3D: previousTransform)
+            slide.toValue = NSValue(caTransform3D: targetTransform)
+            slide.duration = 0.2
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            contentView.layer.add(slide, forKey: "selection.shift")
+        }
+        if active {
+            let badge: HistorySelectionBadge
+            if let existing = selectionBadge {
+                badge = existing
+            } else {
+                let created = HistorySelectionBadge()
+                created.transform = CGAffineTransform(scaleX: 1, y: -1)
+                addSubview(created)
+                selectionBadge = created
+                badge = created
+            }
+            let targetCenter = CGPoint(x: Self.selectionLeading + HistorySelectionBadge.side / 2, y: bounds.midY)
+            badge.setSelected(selected, theme: theme, animated: animated && !modeChanged && isMessageSelected != selected)
+            isMessageSelected = selected
+            animateShift()
+            if animated && modeChanged {
+                badge.center = CGPoint(x: targetCenter.x - 42, y: bounds.midY)
+                badge.alpha = 0
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                    badge.center = targetCenter
+                    badge.alpha = 1
+                }
+            } else {
+                badge.center = targetCenter
+                badge.alpha = 1
+            }
+        } else {
+            isMessageSelected = false
+            animateShift()
+            guard let badge = selectionBadge else { return }
+            if animated && modeChanged {
+                let exitX = badge.center.x - 42
+                UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
+                    badge.center = CGPoint(x: exitX, y: self.bounds.midY)
+                    badge.alpha = 0
+                } completion: { [weak self, weak badge] _ in
+                    guard let self, !self.showsSelection, let badge else { return }
+                    badge.removeFromSuperview()
+                    if self.selectionBadge === badge { self.selectionBadge = nil }
+                }
+            } else {
+                badge.removeFromSuperview()
+                selectionBadge = nil
+            }
+        }
+    }
+
     override func prepareForReuse() {
         super.prepareForReuse()
         marker = nil
         item = nil
+        showsSelection = false
+        isMessageSelected = false
+        contentView.isUserInteractionEnabled = true
+        selectionBadge?.removeFromSuperview()
+        selectionBadge = nil
         endEntrance()
         highlight?.removeFromSuperview()
         setExtracted(nil)
@@ -395,5 +494,64 @@ final class HistoryReplyBadge: UIView {
         fill.path = solid
         fill.lineWidth = 18
         fill.add(solidify, forKey: "fill")
+    }
+}
+
+/// Circular checkmark shown on the leading edge of each message row during multi-message selection.
+private final class HistorySelectionBadge: UIView {
+    static let side: CGFloat = 28
+    private static let diameter: CGFloat = 24
+    private let circle = UIView()
+    private let check = UIImageView()
+    private var isSelected = false
+
+    init() {
+        let side = Self.side
+        super.init(frame: CGRect(x: 0, y: 0, width: side, height: side))
+        isUserInteractionEnabled = false
+        let inset = (side - Self.diameter) / 2
+        circle.frame = CGRect(x: inset, y: inset, width: Self.diameter, height: Self.diameter)
+        circle.layer.cornerRadius = Self.diameter / 2
+        circle.layer.borderWidth = 1.5
+        circle.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        circle.backgroundColor = UIColor.black.withAlphaComponent(0.14)
+        addSubview(circle)
+
+        check.image = UIImage(
+            systemName: "checkmark",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 11.5, weight: .bold))
+        check.tintColor = .white
+        check.contentMode = .center
+        check.frame = circle.bounds
+        check.alpha = 0
+        circle.addSubview(check)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setSelected(_ selected: Bool, theme: DiguesTheme, animated: Bool) {
+        let changed = isSelected != selected
+        isSelected = selected
+        let fill = selected ? UIColor(theme.accent) : UIColor.black.withAlphaComponent(0.14)
+        let borderWidth: CGFloat = selected ? 0 : 1.5
+        let apply = {
+            self.circle.backgroundColor = fill
+            self.circle.layer.borderWidth = borderWidth
+            self.check.alpha = selected ? 1 : 0
+            self.check.transform = selected ? .identity : CGAffineTransform(scaleX: 0.5, y: 0.5)
+        }
+        guard animated && changed else {
+            apply()
+            return
+        }
+        if selected {
+            circle.transform = CGAffineTransform(scaleX: 0.85, y: 0.85)
+            UIView.animate(springDuration: 0.24, bounce: 0.3) {
+                self.circle.transform = .identity
+                apply()
+            }
+        } else {
+            UIView.animate(withDuration: 0.16) { apply() }
+        }
     }
 }

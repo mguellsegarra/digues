@@ -79,6 +79,18 @@ struct BubbleLayoutTests {
                 == CGSize(width: 300, height: 74))
     }
 
+    @Test(arguments: [
+        (CGSize(width: 3024, height: 4032), CGFloat(347), CGSize(width: 260, height: 347)),
+        (CGSize(width: 1000, height: 1000), CGFloat(347), CGSize(width: 300, height: 300)),
+        (CGSize(width: 4032, height: 3024), CGFloat(347), CGSize(width: 300, height: 225)),
+        (CGSize(width: 1179, height: 2556), CGFloat(347), CGSize(width: 170, height: 369)),
+        (CGSize(width: 300, height: 1200), CGFloat(347), CGSize(width: 170, height: 380)),
+        (CGSize(width: 3024, height: 4032), CGFloat(265), CGSize(width: 199, height: 265)),
+    ])
+    func portraitHeightCapsAtAvailableBubbleWidth(dimensions: CGSize, maxWidth: CGFloat, expected: CGSize) {
+        #expect(MediaSizing.size(for: dimensions, isVideo: false, maxWidth: maxWidth) == expected)
+    }
+
     @Test func bubbleWidthUsesTheScreenGuttersAndTheAvailableWidthClass() {
         #expect(DiguesMetrics.Bubble.maxWidth(for: 402) == 357)
         #expect(DiguesMetrics.Bubble.maxWidth(for: 402, isRegular: true) == 357)

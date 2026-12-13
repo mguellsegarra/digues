@@ -745,12 +745,13 @@ struct ChatListContent: View {
                         },
                     ])
             },
-            preview: { environment in
-                let card = ChatPreviewCard(session: session, accountId: store.accountId, chatId: item.id, title: item.name)
+            preview: { environment, onReady in
+                let card = ChatPreviewCard(
+                    session: session, accountId: store.accountId, chatId: item.id, title: item.name, onReady: onReady)
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
-                controller.preferredContentSize = ChatPreviewCard.size
+                controller.view.backgroundColor = .clear
                 return controller
-            }, commit: { open(.chat(item.id)) })
+            }, waitsForReady: true, preferredPreviewHeight: nil, commit: { open(.chat(item.id)) })
     }
 
     /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
@@ -770,12 +771,14 @@ struct ChatListContent: View {
                     ) { _ in setHidden(!hidden) },
                 ])
             },
-            preview: { environment in
+            preview: { environment, onReady in
                 let card = ArchivePreviewCard(items: store.archivedTop)
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
-                controller.preferredContentSize = card.size
+                controller.view.backgroundColor = .clear
+                onReady()
                 return controller
-            }, commit: { open(.archive) })
+            }, waitsForReady: false, preferredPreviewHeight: ArchivePreviewCard.height(forCount: store.archivedTop.count),
+            commit: { open(.archive) })
     }
 
     private func setArchiveHidden(_ hidden: Bool) {
@@ -812,27 +815,16 @@ enum ArchiveToast {
 /// Glass note over the tab bar after the archive is pinned or hidden, saying how to undo it.
 struct ArchiveToastView: View {
     let toast: ArchiveToast
-    @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        HStack(spacing: 12) {
+        ToastView(
+            title: toast == .pinned ? "Archive pinned" : "Archive hidden",
+            subtitle: Text(toast == .pinned ? "Swipe left on the archive to hide it." : "Pull down to see the archive.")
+        ) {
             Image(systemName: toast == .pinned ? "info.circle" : "archivebox")
                 .font(.system(size: 22))
                 .frame(width: 28)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(toast == .pinned ? "Archive pinned" : "Archive hidden")
-                    .font(DiguesFont(size: 15, weight: .semibold))
-                Text(
-                    toast == .pinned ? "Swipe left on the archive to hide it." : "Pull down to see the archive."
-                )
-                .font(DiguesFont(size: 15))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .foregroundStyle(theme.chrome.navBarPrimaryText)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .diguesGlassCard(.panel, cornerRadius: 22)
         .padding(.horizontal, DiguesMetrics.TabBar.sideMargin - 13)
         .padding(.bottom, 8)
         .accessibilityElement(children: .combine)
@@ -846,9 +838,8 @@ struct ArchivePreviewCard: View {
 
     private static let titleHeight: CGFloat = 56
 
-    var size: CGSize {
-        let width = min((UIApplication.shared.activeWindow?.bounds.width ?? 390) - 32, 400)
-        return CGSize(width: width, height: Self.titleHeight + CGFloat(items.count) * DiguesMetrics.ChatList.rowHeight)
+    static func height(forCount count: Int) -> CGFloat {
+        Self.titleHeight + CGFloat(max(count, 1)) * DiguesMetrics.ChatList.rowHeight
     }
 
     var body: some View {
@@ -860,7 +851,7 @@ struct ArchivePreviewCard: View {
             ForEach(items, id: \.id) { ChatListRow(item: $0) }
             Spacer(minLength: 0)
         }
-        .frame(width: size.width, height: size.height, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.chatList.background)
     }
 }
@@ -886,35 +877,61 @@ struct ArchivedChatsView: View {
 
 /// Long-press peek: the chat's newest messages over its wallpaper. Never marks them read (ChatStore stays invisible).
 struct ChatPreviewCard: View {
-    static let size = CGSize(width: 290, height: 410)  // ~72% of the screen width
     let title: String
+    let onReady: () -> Void
     @State private var store: ChatStore
+    @State private var signaledReady = false
 
-    init(session: CoreSession, accountId: Int, chatId: Int, title: String) {
+    init(session: CoreSession, accountId: Int, chatId: Int, title: String, onReady: @escaping () -> Void = {}) {
         self.title = title
+        self.onReady = onReady
         let store = ChatStore(client: session.client, accountId: accountId, chatId: chatId)
-        // Load while the menu lifts the row, so the card's first frame already shows the messages.
         store.reload()
         _store = State(initialValue: store)
+    }
+
+    private var isLoaded: Bool {
+        store.chat != nil || !store.messages.isEmpty || store.error != nil
+    }
+
+    private var subtitle: String? {
+        store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) }
     }
 
     var body: some View {
         ChatHistoryView(
             items: HistoryItem.build(store.messages, isGroup: store.chat?.chatType == "Group"),
-            topInset: 56, bottomInset: 8, actions: ChatActions(), jumpTarget: .constant(nil)
+            topInset: 60, bottomInset: 8, actions: ChatActions(), jumpTarget: .constant(nil)
         )
         .background { ChatWallpaperView() }
         .overlay(alignment: .top) {
-            Text(title)
-                .font(DiguesTypography.navTitle)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .frame(height: 40)
-                .diguesGlassPill(.panel)
-                .padding(.top, 8)
+            VStack(spacing: 1) {
+                Text(title)
+                    .font(DiguesTypography.navTitle)
+                    .lineLimit(1)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(DiguesTypography.navSubtitle)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(minHeight: 40)
+            .diguesGlassPill(.panel)
+            .padding(.top, 8)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .appearanceTheme(chat: chat)
+        .onAppear { notifyReadyIfLoaded() }
+        .onChange(of: isLoaded) { notifyReadyIfLoaded() }
+    }
+
+    private func notifyReadyIfLoaded() {
+        guard !signaledReady, isLoaded else { return }
+        signaledReady = true
+        onReady()
     }
 
     private var chat: String { AppearanceSettings.chatKey(accountId: store.accountId, chatId: store.chatId) }

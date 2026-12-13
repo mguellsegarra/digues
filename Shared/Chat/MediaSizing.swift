@@ -24,14 +24,18 @@ enum MediaSizing {
         return CGSize(width: 1, height: 1)
     }
 
-    /// Aspect-fits `dimensions` into the caps, then grows to the minimum size (the picture is cropped to fill).
+    /// Aspect-fits `dimensions` into the caps (limiting portrait and square height to `maxWidth`),
+    /// then grows to the minimum size (the picture is cropped to fill).
     static func size(for dimensions: CGSize, isVideo: Bool, maxWidth: CGFloat) -> CGSize {
         let dims = dimensions.width > 0 && dimensions.height > 0 ? dimensions : CGSize(width: 300, height: 200)
-        var cap = CGSize(width: min(maxSize.width, maxWidth), height: maxSize.height)
-        if isVideo { cap.height = dims.width > dims.height ? videoMaxHorizontalHeight : videoMaxVerticalHeight }
-        let scale = min(cap.width / dims.width, cap.height / dims.height)
-        let fitted = CGSize(width: (dims.width * scale).rounded(), height: (dims.height * scale).rounded())
-        return CGSize(width: min(cap.width, max(minSize.width, fitted.width)), height: max(minSize.height, fitted.height))
+        let aspect = dims.width / dims.height
+        let maxW = min(maxSize.width, maxWidth)
+        let maxH = isVideo ? (aspect > 1 ? videoMaxHorizontalHeight : videoMaxVerticalHeight) : maxSize.height
+        // Cap the initial portrait/square fit height at maxWidth; narrow portraits still grow to minSize.width.
+        let fitH = aspect > 1 ? maxH : min(maxH, maxWidth)
+        let width = min(maxW, max(minSize.width, (fitH * aspect).rounded()))
+        let height = min(maxH, max(minSize.height, width / aspect))
+        return CGSize(width: width, height: height.rounded())
     }
 
     static func stickerSize(for dimensions: CGSize) -> CGSize {

@@ -1,7 +1,13 @@
-The crop component and crop toolbar artwork are adapted from the iOS client at
-https://api.github.com/repositories/157590294, revision
-4334a025cfdfcbf10ed5d98d5f07914797e7c19f. Original source directories:
-submodules/TelegramUI/Components/MediaCropComponent,
-submodules/TelegramUI/Components/MediaEditor/Sources/MediaEditorCropPerspective.swift,
-and submodules/LegacyComponents/LegacyImages.xcassets/Editor.
-Local changes replace framework-specific layout, animation and haptic dependencies.
+Packages/PhotoCrop
+
+Adapted from Telegram for iOS:
+- Upstream repository: https://github.com/TelegramMessenger/Telegram-iOS
+- Upstream revision: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+- Upstream paths:
+  - submodules/TelegramUI/Components/MediaCropComponent
+  - submodules/TelegramUI/Components/MediaEditor/Sources/MediaEditorCropPerspective.swift
+  - submodules/LegacyComponents/LegacyImages.xcassets/Editor
+- Upstream license: GPL-2.0-or-later (per https://telegram.org/apps#telegram-for-ios; see COPYING)
+- License in Digues: elected under GPL-3.0-or-later
+- Local modifications (2026-12-03, updated 2026-12-11):
+  Replaced framework-specific layout, animation and haptic dependencies, and added circular avatar crop support for Digues.

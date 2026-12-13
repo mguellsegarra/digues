@@ -34,6 +34,8 @@ final class StickerPages: UIViewController, UIScrollViewDelegate {
         scroll.showsVerticalScrollIndicator = false
         scroll.contentInsetAdjustmentBehavior = .never
         scroll.scrollsToTop = false
+        // Expanded, the panel runs under the navigation bar, which would draw its edge effect over the panel's top.
+        scroll.topEdgeEffect.isHidden = true
         scroll.backgroundColor = .clear
         scroll.delegate = self
         view = scroll

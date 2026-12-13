@@ -116,6 +116,7 @@ private enum QRCodeState: Equatable {
 
 /// Add Contact: this profile's QR code and link on top, someone else's code or link below.
 struct AddContactView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let client: any CoreClient
     let accountId: Int
     @State private var state = QRCodeState.loading
@@ -161,7 +162,7 @@ struct AddContactView: View {
     private var myCode: some View {
         VStack(spacing: 12) {
             QRFormatPicker(selection: $badge)
-                .frame(width: 240)
+                .frame(maxWidth: max(240, DiguesTypography.scaled(220, for: dynamicTypeSize)))
                 .disabled(state.code == nil)
             // Same size while loading, so nothing moves when the code arrives.
             Group {
@@ -188,6 +189,8 @@ struct AddContactView: View {
             .font(DiguesTypography.listSectionFooter)
             .foregroundStyle(theme.list.secondaryText)
             .multilineTextAlignment(.center)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

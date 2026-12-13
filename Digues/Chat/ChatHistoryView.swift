@@ -37,10 +37,13 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
-    var linksCommands = false
+    var botSenderIds: Set<Int> = []
     /// Room held under the composer beyond the home indicator: the sticker panel's, which the keyboard guide misses.
     var keyboardRoom: CGFloat = 0
     var saveLinks: [Int: MessageSaveLink] = [:]
+    var selectedIds: Set<Int>?
+    var onToggleSelection: ([Int]) -> Void = { _ in }
+    var onSetSelection: ([Int], Bool) -> Void = { _, _ in }
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
 
@@ -58,11 +61,14 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
-        controller.linksCommands = linksCommands
+        controller.botSenderIds = botSenderIds
         controller.keyboardRoom = keyboardRoom
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
+        controller.onToggleSelection = onToggleSelection
+        controller.onSetSelection = onSetSelection
+        controller.setSelection(selectedIds, animated: !context.environment.accessibilityReduceMotion)
         if context.transaction.keyboardRoom {
             // The sticker panel's room moves on SwiftUI's clock, not the keyboard's: the rows follow on the same curve.
             context.animate { controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition) }
@@ -118,6 +124,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var lastScrollToNewestRevision = 0
     var onReachEnd: () -> Void = {}
     var onShowNewest: () -> Void = {}
+    var onToggleSelection: ([Int]) -> Void = { _ in }
+    var onSetSelection: ([Int], Bool) -> Void = { _, _ in }
+    private var selectedIds: Set<Int>?
+    private var dragSelectValue: Bool?
+    private var dragVisitedRows: Set<String> = []
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private var itemsById: [String: HistoryItem] = [:]
     var actions = ChatActions()
@@ -143,8 +154,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }
     }
-    var linksCommands = false {
-        didSet { if linksCommands != oldValue { refreshPresentation = true } }
+    var botSenderIds: Set<Int> = [] {
+        didSet { if botSenderIds != oldValue { refreshPresentation = true } }
     }
     var keyboardRoom: CGFloat = 0
     private var refreshPresentation = false
@@ -157,10 +168,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var newestTrailing: NSLayoutConstraint!
     private var showsNewest = false
     private var generation = 0
-    private let press = UILongPressGestureRecognizer()
+    private let press = ContextGesture()
+    private weak var pressedBubbleCell: HistoryMessageCell?
     private let swipe = ReplySwipeRecognizer()
     /// A tap anywhere in the history closes the keyboard; it never takes the touch from buttons, links or bubbles.
     private let dismissTap = UITapGestureRecognizer()
+    /// In selection mode, tapping anywhere on a message row toggles its selection.
+    private let selectionTap = UITapGestureRecognizer()
+    /// In selection mode, dragging vertically along the leading circle column selects or deselects rows in one sweep.
+    private let selectionDrag = UIPanGestureRecognizer()
     private weak var swipeCell: HistoryMessageCell?
     private var swipeMessage: ChatMessage?
     private var replyBadge: HistoryReplyBadge?
@@ -220,14 +236,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         swipe.maximumNumberOfTouches = 1
         collectionView.addGestureRecognizer(swipe)
         collectionView.panGestureRecognizer.require(toFail: swipe)
-        press.minimumPressDuration = 0.32
-        press.addTarget(self, action: #selector(holdBubble))
-        press.delegate = self
+        configurePressGesture()
         collectionView.addGestureRecognizer(press)
         dismissTap.addTarget(self, action: #selector(tapHistory))
         dismissTap.cancelsTouchesInView = false
         dismissTap.delegate = self
         collectionView.addGestureRecognizer(dismissTap)
+        selectionTap.addTarget(self, action: #selector(tapSelectRow))
+        selectionTap.cancelsTouchesInView = true
+        selectionTap.delegate = self
+        collectionView.addGestureRecognizer(selectionTap)
+        selectionDrag.addTarget(self, action: #selector(dragSelectRows))
+        selectionDrag.maximumNumberOfTouches = 1
+        selectionDrag.delegate = self
+        collectionView.addGestureRecognizer(selectionDrag)
+        collectionView.panGestureRecognizer.require(toFail: selectionDrag)
         configureNewestButton()
 
         let cell = UICollectionView.CellRegistration<HistoryMessageCell, String> { [weak self] cell, _, id in
@@ -237,9 +260,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.item = item
             SendFlight.configure(cell, id: id)
             MediaFlight.configure(cell, id: id)
-            StickerFlight.configure(cell, id: id)
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
+            let rowLinksCommands = Self.linksCommands(for: item, botSenderIds: botSenderIds)
             cell.contentConfiguration = UIHostingConfiguration {
                 HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
                     .fixedSize(horizontal: false, vertical: true)
@@ -248,7 +271,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     }
                     .environment(\.historySearchQuery, query)
                     .environment(\.historyMentions, mentions)
-                    .environment(\.historyLinksCommands, linksCommands)
+                    .environment(\.historyLinksCommands, rowLinksCommands)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(cell.entrance)
@@ -263,10 +286,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.backgroundConfiguration = .clear()
             cell.contentView.alpha = 1
             if cell !== swipeCell { cell.contentView.transform = Self.flip }
+            cell.setSelection(
+                active: selectedIds != nil, selected: isItemSelected(item), theme: theme, animated: false)
         }
         dataSource = UICollectionViewDiffableDataSource(collectionView: collectionView) { view, indexPath, id in
             view.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: id)
         }
+    }
+
+    private static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
+        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _) = item else { return false }
+        return botSenderIds.contains(message.fromId)
     }
 
     func setHistoryHidden(_ hidden: Bool) {
@@ -714,18 +744,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if case let .message(message, _, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
-        let sentSticker = inserted.contains { id in
-            if case let .message(message, _, _, _, _, _, _)? = itemsById[id] {
-                return message.isOutgoing && message.viewType == "Sticker"
-            }
-            return false
-        }
         let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
         let keyboard = keyboardHeight(safeBottom: safeBottom)
         let insets = DiguesMetrics.Composer.insets(keyboardPresented: keyboard > safeBottom + 1, safeBottom: safeBottom)
         let fieldBottom = view.bounds.height - max(keyboard, safeBottom) - insets.bottom
         let fieldLeading = insets.horizontal + DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
-        if sent { sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration }
+        if sent {
+            actions.stickerFlight.glide(by: shift, remaining: DiguesHistoryMotion.sendDuration)
+            sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration
+        }
         motionCount += 1
         let key = "insertion.\(motionCount)"
         // Oldest first, so photos sent together take their thumbnails in send order.
@@ -736,10 +763,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         for cell in cells {
             guard let id = cell.item?.id else { continue }
             let layer = cell.layer
-            if inserted.contains(id), sentSticker, let frame = cell.bubbleFrame,
-                StickerFlight.fly(to: cell.contentView.convert(frame, to: nil), id: id, row: cell, over: view)
+            if inserted.contains(id), let frame = cell.bubbleFrame,
+                actions.stickerFlight.fly(cell: cell, frame: frame, key: key)
             {
-                // The copy flying above the keyboard stands in for the row until it lands.
+                // The row already follows the send curves.
             } else if inserted.contains(id), sent, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
             } else if inserted.contains(id), sent, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
@@ -801,7 +828,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         else { return }
         SendFlight.glide(by: shift, remaining: remaining)
         MediaFlight.glide(by: shift, remaining: remaining)
-        StickerFlight.glide(by: shift, remaining: remaining)
+        actions.stickerFlight.glide(by: shift, remaining: remaining)
         motionCount += 1
         for cell in cells {
             cell.layer.add(
@@ -987,8 +1014,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private func configureNewestButton() {
         var config = UIButton.Configuration.glass()
-        config.image = UIImage(
-            systemName: "chevron.down", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold))
+        config.image = ComposerExpandButton.chevronImage(down: true)
         config.baseForegroundColor = .label
         config.contentInsets = .zero
         newest.configuration = config
@@ -1144,9 +1170,70 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         return cell
     }
 
+    func setSelection(_ next: Set<Int>?, animated: Bool) {
+        guard selectedIds != next else { return }
+        selectedIds = next
+        guard isViewLoaded else { return }
+        let active = next != nil
+        for cell in collectionView.visibleCells.compactMap({ $0 as? HistoryMessageCell }) {
+            cell.setSelection(active: active, selected: cell.item.map(isItemSelected) ?? false, theme: theme, animated: animated)
+        }
+    }
+
+    private func isItemSelected(_ item: HistoryItem) -> Bool {
+        guard let selectedIds else { return false }
+        let ids = item.messageIds
+        return !ids.isEmpty && ids.allSatisfy(selectedIds.contains)
+    }
+
+    @objc private func tapSelectRow() {
+        guard selectedIds != nil, let cell = messageRow(at: selectionTap.location(in: collectionView)),
+            let item = cell.item, !item.messageIds.isEmpty
+        else { return }
+        DiguesHaptics.tap()
+        onToggleSelection(item.messageIds)
+    }
+
+    @objc private func dragSelectRows() {
+        guard selectedIds != nil else {
+            dragSelectValue = nil
+            dragVisitedRows.removeAll()
+            return
+        }
+        switch selectionDrag.state {
+        case .began:
+            guard let cell = messageRow(at: selectionDrag.location(in: collectionView)),
+                let item = cell.item, !item.messageIds.isEmpty
+            else { return }
+            let target = !isItemSelected(item)
+            dragSelectValue = target
+            dragVisitedRows = [item.id]
+            DiguesHaptics.tap()
+            onSetSelection(item.messageIds, target)
+        case .changed:
+            guard let target = dragSelectValue,
+                let cell = messageRow(at: selectionDrag.location(in: collectionView)),
+                let item = cell.item, !item.messageIds.isEmpty,
+                dragVisitedRows.insert(item.id).inserted
+            else { return }
+            DiguesHaptics.tap()
+            onSetSelection(item.messageIds, target)
+        default:
+            dragSelectValue = nil
+            dragVisitedRows.removeAll()
+        }
+    }
+
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gesture === selectionTap {
+            return selectedIds != nil && messageRow(at: touch.location(in: collectionView)) != nil
+        }
+        if gesture === selectionDrag {
+            let point = touch.location(in: collectionView)
+            return selectedIds != nil && point.x < 48 && messageRow(at: point) != nil
+        }
         // Away from a message the swipe never sees the touch, so it can't hold up the scroll.
-        gesture !== swipe || messageRow(at: touch.location(in: collectionView)) != nil
+        return gesture !== swipe || messageRow(at: touch.location(in: collectionView)) != nil
     }
 
     func gestureRecognizer(
@@ -1158,8 +1245,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     @objc private func tapHistory() { UIApplication.shared.dismissKeyboard() }
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        if gesture === dismissTap { return menu?.parent == nil && presentedViewController == nil }
-        guard menu?.parent == nil, presentedViewController == nil else { return false }
+        if gesture === selectionTap || gesture === selectionDrag {
+            return selectedIds != nil && menu?.isShown != true && presentedViewController == nil
+        }
+        if selectedIds != nil { return false }
+        if gesture === dismissTap { return menu?.isShown != true && presentedViewController == nil }
+        guard menu?.isShown != true, presentedViewController == nil else { return false }
         return gesture === swipe || bubble(at: gesture.location(in: collectionView)) != nil
     }
 
@@ -1183,22 +1274,43 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         super.viewDidDisappear(animated)
         if scrollingToNewest { scrollToNewest() }
         // A sheet opened from the menu may temporarily cover the conversation.
-        if menu?.parent?.presentedViewController == nil { removeMessageMenu() }
+        if menu?.host?.presentedViewController == nil { removeMessageMenu() }
     }
 
-    @objc private func holdBubble() {
-        if press.state != .began {
-            if let menu {
-                let point = press.location(in: menu.view)
-                if hypot(point.x - pressOrigin.x, point.y - pressOrigin.y) > 8 { scrubbing = true }
-                if scrubbing { menu.track(point, state: press.state) }
-            }
-            return
+    private func configurePressGesture() {
+        press.shouldBegin = { [weak self] point in
+            guard let self, selectedIds == nil, menu?.isShown != true, presentedViewController == nil,
+                let cell = bubble(at: point), cell.bubbleFrame != nil
+            else { return false }
+            pressedBubbleCell = cell
+            return true
         }
-        guard let cell = bubble(at: press.location(in: collectionView)), let rowMessage = cell.message,
+        press.activationProgress = { [weak self] progress, transition in
+            guard let self, let cell = pressedBubbleCell, let frame = cell.bubbleFrame else { return }
+            ContextPressTransform.apply(progress: progress, transition: transition, to: cell.contentView.layer, targetRect: frame)
+            if case .ended = transition {
+                pressedBubbleCell = nil
+            }
+        }
+        press.activated = { [weak self] gesture, location in
+            guard let self else {
+                gesture.cancel()
+                return
+            }
+            if let cell = pressedBubbleCell {
+                ContextPressTransform.resetImmediately(cell.contentView.layer)
+                pressedBubbleCell = nil
+            }
+            holdBubble(at: location, gesture: gesture)
+        }
+    }
+
+    private func holdBubble(at location: CGPoint, gesture: ContextGesture) {
+        guard let cell = bubble(at: location), let rowMessage = cell.message,
             var rect = cell.bubbleFrame, let window = view.window
         else { return }
-        let inCell = cell.contentView.convert(press.location(in: collectionView), from: collectionView)
+        let pressScale = ContextPressTransform.minScale(forWidth: rect.width)
+        let inCell = cell.contentView.convert(location, from: collectionView)
         let message = cell.albumMessage(at: inCell) ?? rowMessage
         if let url = cell.link(at: inCell) {
             showLinkSheet(url, from: cell, at: inCell)
@@ -1207,16 +1319,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Keep the visible silhouette, including its tail. Bound the snapshot by the viewport for long messages.
         rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
         guard rect.width > 0, rect.height > 0 else { return }
-        // What is on screen, so a sticker animated by Core Animation keeps its current frame.
+        // After updates, so the press squeeze that was just reset is not in the picture and it lands at full size.
         let snapshot = UIGraphicsImageRenderer(bounds: rect).image { _ in
-            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: true)
         }
         let source = cell.contentView.convert(rect, to: window)
-        let origin = press.location(in: window)
-        let present = { [weak self, weak cell] (receipts: [MessageReadReceipt], readCount: Int?) in
+        let origin = collectionView.convert(location, to: window)
+        let present = { [weak self, weak cell, weak gesture] (receipts: [MessageReadReceipt], readCount: Int?) in
             guard let self else { return }
             let menu = HistoryMessageMenu(
                 message: message, actions: actions, receipts: receipts, readCount: readCount, snapshot: snapshot,
+                pressScale: pressScale,
                 originalFrame: { [weak cell] in
                     guard let cell, cell.message?.id == rowMessage.id else { return source }
                     return cell.contentView.convert(rect, to: window)
@@ -1228,6 +1341,21 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             scrubbing = false
             pressOrigin = origin
             self.menu = menu
+            gesture?.externalUpdated = { [weak self, weak menu] _, point in
+                guard let self, let menu, let window = view.window else { return }
+                let pointInWindow = collectionView.convert(point, to: window)
+                if hypot(pointInWindow.x - pressOrigin.x, pointInWindow.y - pressOrigin.y) > 8 { scrubbing = true }
+                if scrubbing { menu.track(pointInWindow, state: .changed) }
+            }
+            gesture?.externalEnded = { [weak self, weak menu] pair in
+                guard let self, let menu, let window = view.window else { return }
+                if let (_, point) = pair {
+                    let pointInWindow = collectionView.convert(point, to: window)
+                    if scrubbing { menu.track(pointInWindow, state: .ended) }
+                } else if scrubbing {
+                    menu.track(.zero, state: .cancelled)
+                }
+            }
             menu.show(over: self)
         }
         DiguesHaptics.impact(.light)
@@ -1265,8 +1393,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             swipeMessage = swipeCell?.message
             crossedThreshold = false
             // The swipe takes the touch from the long press, as a scroll does.
-            press.isEnabled = false
-            press.isEnabled = true
+            press.cancel()
             let badge = HistoryReplyBadge(theme: theme)
             // Behind the rows, so the bubble covers the circle where they overlap.
             view.insertSubview(badge, belowSubview: collectionView)

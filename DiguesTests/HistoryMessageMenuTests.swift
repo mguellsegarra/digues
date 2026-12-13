@@ -100,4 +100,47 @@ struct HistoryMessageMenuTests {
         #expect(await iterator.next() == 2)
         #expect(menu.view.window == nil)
     }
+
+    @Test func selectIsSeparatedFromDeleteByAnInsetLine() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let host = UIViewController()
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        let data = Data(
+            #"""
+            {"id":4,"chatId":10,"fromId":1,"text":"Hi","state":26,"timestamp":1,"sortTimestamp":1,
+             "receivedTimestamp":0,"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """#.utf8)
+        let message = try JSONDecoder().decode(ChatMessage.self, from: data)
+        let source = UIView(frame: CGRect(x: 200, y: 230, width: 108, height: 35))
+        host.view.addSubview(source)
+        let menu = HistoryMessageMenu(
+            message: message, actions: ChatActions(), snapshot: UIImage(),
+            originalFrame: { source.convert(source.bounds, to: window) }, setExtracted: { source.isHidden = $0 })
+        menu.show(over: host)
+        menu.view.layoutIfNeeded()
+        defer { menu.removeFromConversation() }
+
+        func stackViews(in view: UIView) -> [UIStackView] {
+            let own = (view as? UIStackView).map { [$0] } ?? []
+            return own + view.subviews.flatMap(stackViews(in:))
+        }
+        let rows = try #require(stackViews(in: menu.view).first { $0.axis == .vertical })
+        let arranged = rows.arrangedSubviews
+        let deleteIndex = try #require(arranged.firstIndex { $0.accessibilityLabel == String(localized: "Delete") })
+        let selectIndex = try #require(arranged.firstIndex { $0.accessibilityLabel == String(localized: "Select") })
+        #expect(selectIndex == deleteIndex + 2)
+
+        let container = arranged[deleteIndex + 1]
+        #expect(!(container is UIButton))
+        let line = try #require(container.subviews.first)
+        #expect(abs(line.frame.height - 1) < 0.01)
+        #expect(abs(line.frame.minX - 18) < 0.01)
+        #expect(abs((container.bounds.width - line.frame.maxX) - 18) < 0.01)
+        #expect(abs(arranged[selectIndex].bounds.height - 44) < 0.01)
+    }
 }

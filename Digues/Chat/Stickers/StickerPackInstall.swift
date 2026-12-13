@@ -1,3 +1,4 @@
+import Chatmail
 import Compression
 import Foundation
 import ImageIO
@@ -50,6 +51,8 @@ import UniformTypeIdentifiers
         var cover: String?
         /// The manifest's `rev`; a pack without one is the first revision.
         var revision = 1
+        /// The manifest's `id`, matching the Stickers bot's part id when present.
+        var id: String?
 
         /// The library's key for this part of the pack. The Stickers bot keeps a part's first sticker across revisions;
         /// a revision that changes it is a new part, added rather than offered as an update.
@@ -83,6 +86,8 @@ import UniformTypeIdentifiers
         let cover: String?
         /// A malformed `rev` counts as missing instead of refusing the whole pack.
         let rev: Int?
+        /// Optional part id set by the Stickers bot.
+        let id: String?
 
         init(from decoder: any Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -91,9 +96,10 @@ import UniformTypeIdentifiers
             files = try container.decode([Entry].self, forKey: .files)
             cover = try container.decodeIfPresent(String.self, forKey: .cover)
             rev = (try? container.decodeIfPresent(Int.self, forKey: .rev)).flatMap { $0 }
+            id = (try? container.decodeIfPresent(String.self, forKey: .id)).flatMap { $0 }
         }
 
-        private enum CodingKeys: String, CodingKey { case v, title, files, cover, rev }
+        private enum CodingKeys: String, CodingKey { case v, title, files, cover, rev, id }
     }
 
     struct Entry: Decodable, Sendable {
@@ -142,7 +148,7 @@ import UniformTypeIdentifiers
         let key = Key(accountId: accountId, messageId: messageId)
         // A pack removed from the library since it was added can be added again.
         if let state = states[key], Self.isHeld(state), let pack = state.pack,
-            !(await library.holdsAny(of: pack.stickers.map(\.fileName))), states[key] == state
+            !(await library.holdsAll(of: pack.stickers.map(\.fileName))), states[key] == state
         {
             states[key] = .ready(pack)
         }
@@ -156,7 +162,7 @@ import UniformTypeIdentifiers
             // A record written while this read was in flight counts as held too.
             let held =
                 if let pack {
-                    await library.holdsAny(of: pack.stickers.map(\.fileName))
+                    await library.holdsAll(of: pack.stickers.map(\.fileName))
                         || pack.partKey.flatMap(library.source(ofPart:)) != nil
                 } else { false }
             guard states[key] == nil else { return }
@@ -189,9 +195,15 @@ import UniformTypeIdentifiers
         }
     }
 
+    enum Outcome: Equatable, Sendable {
+        case added(Pack)
+        case updated(Pack)
+        case failed
+    }
+
     @discardableResult
     func install(accountId: Int, chatId: Int, messageId: Int, file: String?, into library: StickerLibrary)
-        -> Task<Void, Never>?
+        -> Task<Outcome, Never>?
     {
         let key = Key(accountId: accountId, messageId: messageId)
         guard let file, let state = states[key], state.canAdd, let pack = state.pack else { return nil }
@@ -216,7 +228,7 @@ import UniformTypeIdentifiers
             }
             // An add that found the part already recorded wrote nothing new, so the record stays.
             let recorded = pack.partKey.flatMap(library.source(ofPart:)) != nil
-            // shortcut: a pack removed while its update runs comes back in part and is recorded; check holdsAny if seen.
+            // shortcut: a pack removed while its update runs comes back in part and is recorded; check holdsAll if seen.
             if complete, replacing || !recorded, let part = pack.partKey {
                 library.setSource(.init(revision: pack.revision, accountId: accountId, chatId: chatId), ofPart: part)
                 // Other bubbles of this part: held now, and an update where this chat sent a newer revision.
@@ -232,13 +244,80 @@ import UniformTypeIdentifiers
             }
             // Nothing that passes the checks can never be added; a partial write can be retried.
             if complete, !replacing, recorded {
-                states[key] = Self.heldState(pack, accountId: accountId, chatId: chatId, library: library)
-                return
+                let next = Self.heldState(pack, accountId: accountId, chatId: chatId, library: library)
+                states[key] = next
+                if case .added = next { return .added(pack) }
+                return .failed
             }
             // shortcut: a failed update goes back to Update without a message; add an error line if updates fail in practice.
             states[key] =
                 complete ? .added(pack) : replacing ? .update(pack) : result.accepted == 0 ? .failed : .addFailed(pack)
+            guard complete else { return .failed }
+            return replacing ? .updated(pack) : .added(pack)
         }
+    }
+
+    /// Whether `id` is `pack` itself or a split-part id `<pack>-<i>-<n>`.
+    private nonisolated static func isPartId(_ id: String, ofPack pack: String) -> Bool {
+        if id == pack { return true }
+        let prefix = "\(pack)-"
+        guard id.hasPrefix(prefix) else { return false }
+        let parts = id.dropFirst(prefix.count).split(separator: "-", omittingEmptySubsequences: false)
+        return parts.count == 2
+            && parts.allSatisfy { !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } }
+    }
+
+    /// Whether a checked pack matches a sticker's `meta.digues` reference or pack title.
+    nonisolated static func matches(_ pack: Pack, ref: StickerPackRef?, packTitle: String?) -> Bool {
+        if let ref {
+            if let id = pack.id {
+                if id == ref.part { return true }
+                if isPartId(id, ofPack: ref.pack) {
+                    guard let number = ref.number else { return true }
+                    return pack.stickers.contains { sticker in
+                        Sticker(fileName: sticker.fileName)?.displayName.hasPrefix("\(number).") == true
+                    }
+                }
+                return false
+            }
+            // Older packs built without `id`: match by title, and by sticker number when split.
+            if let packTitle, pack.name == packTitle {
+                guard let number = ref.number else { return true }
+                return pack.stickers.contains { sticker in
+                    Sticker(fileName: sticker.fileName)?.displayName.hasPrefix("\(number).") == true
+                }
+            }
+            return false
+        }
+        guard let packTitle else { return false }
+        return pack.name == packTitle
+    }
+
+    /// Finds the newest downloaded `.stickers.xdc` in `accountId` (or one `chatId`) that matches `ref` or `packTitle`.
+    static func findPackMessage(
+        accountId: Int, chatId: Int? = nil, ref: StickerPackRef?, packTitle: String?, client: any CoreClient
+    ) async -> ChatMessage? {
+        guard ref != nil || packTitle != nil else { return nil }
+        let params: [any Encodable & Sendable] = [accountId, chatId, "Webxdc", nil as String?, nil as String?]
+        guard let ids = try? await client.request("get_chat_media", params, as: [Int].self), !ids.isEmpty else {
+            return nil
+        }
+        let newest = Array(ids.suffix(200).reversed())
+        guard let found = try? await client.getMessages(accountId: accountId, messageIds: newest) else { return nil }
+        var seenFiles = Set<String>()
+        for id in newest {
+            guard !Task.isCancelled else { return nil }
+            guard case .message(let message) = found[id],
+                isPack(message.fileName),
+                let file = message.file,
+                (message.downloadState ?? "Done") == "Done",
+                seenFiles.insert(file).inserted
+            else { continue }
+            if let pack = try? await Self.pack(file: file), matches(pack, ref: ref, packTitle: packTitle) {
+                return message
+            }
+        }
+        return nil
     }
 
     /// A pack removed from the library can be added again from its message.
@@ -347,7 +426,7 @@ import UniformTypeIdentifiers
         guard !stickers.isEmpty, total <= maxTotalBytes else { return nil }
         // The cover must be one of the checked animated stickers; anything else keeps the static icon.
         let cover = stickers.first { $0.path == manifest.cover && isLottie($0.fileName) }?.path
-        return Pack(name: name, stickers: stickers, cover: cover, revision: max(1, manifest.rev ?? 1))
+        return Pack(name: name, stickers: stickers, cover: cover, revision: max(1, manifest.rev ?? 1), id: manifest.id)
     }
 
     /// How many of the pack's stickers passed the checks, and how many of those are now in the library, counting those

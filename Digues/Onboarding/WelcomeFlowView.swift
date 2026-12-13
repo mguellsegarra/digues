@@ -598,6 +598,7 @@ private struct WelcomeSecondaryLink<Destination: View>: View {
 /// One step: `top` pinned up, `buttons` pinned down within thumb reach, `content` centred in the space between.
 /// The spacers shrink first on small screens.
 private struct WelcomeStep<Top: View, Content: View, Buttons: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var centred = true
     var buttonSpacing: CGFloat = 8
     @ViewBuilder var top: Top
@@ -607,10 +608,17 @@ private struct WelcomeStep<Top: View, Content: View, Buttons: View>: View {
     var body: some View {
         VStack(spacing: 12) {
             top
-            if centred { Spacer(minLength: 0) }
-            VStack(spacing: 12) { content }
-                .padding(.top, centred ? 0 : 24)
-            Spacer(minLength: 0)
+            if centred {
+                Spacer(minLength: 0)
+                VStack(spacing: 12) { content }
+                Spacer(minLength: 0)
+            } else {
+                ScrollView {
+                    VStack(spacing: 12) { content }
+                        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 24)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+            }
             VStack(spacing: buttonSpacing) { buttons }
         }
         .frame(maxWidth: 500)

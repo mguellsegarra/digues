@@ -1,10 +1,27 @@
 import Compression
-import Lottie
-import SwiftUI
+import CoreGraphics
+import CryptoKit
+import Foundation
 import Synchronization
+import ThorVGSwift
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// Animated stickers stored as gzipped Lottie JSON (`.tgs`), drawn on a 512pt square canvas.
 enum LottieSticker {
+    /// Validated sticker metadata and unpacked JSON ready for software rasterization.
+    struct Animation: Sendable {
+        let json: String
+        let contentHash: String
+        let size: CGSize
+        let framerate: Double
+        let startFrame: Double
+        let endFrame: Double
+        var duration: TimeInterval { framerate > 0 ? (endFrame - startFrame) / framerate : 0 }
+    }
+
     /// Real stickers are under 64 KB packed, a few hundred KB unpacked and a few seconds long; anything bigger is refused.
     /// A received file over `maxFileBytes` shows as a file without being opened.
     nonisolated static let maxFileBytes = 128 << 10
@@ -28,22 +45,57 @@ enum LottieSticker {
     /// Files rewritten in place (a pack update) and how many times, so their next read misses the cache.
     private nonisolated static let rewrites = Mutex<[String: Int]>([:])
 
-    /// The cache key: the path, plus a count once its pack was rewritten, as Lottie's cache can't drop one entry.
+    private final class AnimationBox: @unchecked Sendable {
+        let value: Animation
+        init(_ value: Animation) { self.value = value }
+    }
+
+    private final class AnimationCache: @unchecked Sendable {
+        private let storage: NSCache<NSString, AnimationBox> = {
+            let cache = NSCache<NSString, AnimationBox>()
+            cache.countLimit = 128
+            return cache
+        }()
+
+        func get(_ key: String) -> Animation? {
+            storage.object(forKey: key as NSString)?.value
+        }
+
+        func set(_ animation: Animation, for key: String) {
+            storage.setObject(AnimationBox(animation), forKey: key as NSString)
+        }
+    }
+
+    private nonisolated static let animationCache = AnimationCache()
+
+    /// The cache key: the path, plus a count once its pack was rewritten.
     private nonisolated static func cacheKey(_ path: String) -> String {
         let count = rewrites.withLock { $0.first { path.hasPrefix($0.key) }?.value ?? 0 }
         return count == 0 ? path : "\(path)#\(count)"
     }
 
-    static func cached(_ path: String) -> LottieAnimation? {
-        DefaultAnimationCache.sharedCache.animation(forKey: cacheKey(path))
+    @MainActor static func prepareForChat(_ path: String) async {
+        guard let animation = await animation(path), !Task.isCancelled, LottieFrames.poster(path) == nil else { return }
+        // Keep only a small still while the full-size renderer starts.
+        if let frame = await LottieFrames(animation, key: path, side: 160, maxFPS: 30, highPriority: true).imageAsync(0),
+            !Task.isCancelled
+        {
+            LottieFrames.remember(frame, for: path)
+        }
+    }
+
+    /// Frame 0 of a sticker some view or preparation already drew, at whatever size it was drawn.
+    @MainActor static func posterFrame(_ path: String) -> CGImage? { LottieFrames.poster(path) }
+
+    nonisolated static func cached(_ path: String) -> Animation? {
+        animationCache.get(cacheKey(path))
     }
 
     /// The parsed animation, from the cache when it was read before; nil when the file isn't a Lottie sticker.
     /// `packed` gives the bytes of a sticker that has no file yet (a pack being previewed); `path` then only names it.
-    @concurrent static func animation(_ path: String, packed: Data? = nil) async -> LottieAnimation? {
-        let cache = DefaultAnimationCache.sharedCache
+    @concurrent static func animation(_ path: String, packed: Data? = nil) async -> Animation? {
         let key = cacheKey(path)
-        if let cached = cache.animation(forKey: key) { return cached }
+        if let cached = animationCache.get(key) { return cached }
         if isRefused(path) { return nil }
         guard let data = packed ?? (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)),
             let animation = parse(data)
@@ -51,19 +103,48 @@ enum LottieSticker {
             refused.withLock { _ = $0.insert(path) }
             return nil
         }
-        cache.setAnimation(animation, forKey: key)
+        animationCache.set(animation, for: key)
         return animation
     }
 
+    /// Reads `meta.digues` from a `.tgs` file without building the Lottie animation; nil when absent or invalid.
+    @concurrent nonisolated static func packRef(in path: String) async -> StickerPackRef? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe),
+            data.count <= maxFileBytes,
+            let json = gunzip(data, limit: maxJSONBytes)
+        else { return nil }
+        return StickerPackRef.parse(json: json)
+    }
+
     /// The animation when the data unpacks to a plain Lottie sticker that fits.
-    nonisolated static func parse(_ data: Data) -> LottieAnimation? {
-        guard data.count <= maxFileBytes, let json = gunzip(data, limit: maxJSONBytes), isPlain(json),
-            let animation = try? LottieAnimation.from(data: json), fits(animation)
+    nonisolated static func parse(_ data: Data) -> Animation? {
+        guard data.count <= maxFileBytes, let json = gunzip(data, limit: maxJSONBytes),
+            let animation = parseJSON(json)
         else { return nil }
         return animation
     }
 
-    nonisolated static func fits(_ animation: LottieAnimation) -> Bool {
+    nonisolated static func parseJSON(_ json: Data) -> Animation? {
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
+            isPlain(root: root),
+            let cleanJSON = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+            cleanJSON.count <= maxJSONBytes,
+            let text = String(data: cleanJSON, encoding: .utf8),
+            let width = (root["w"] as? NSNumber)?.doubleValue,
+            let height = (root["h"] as? NSNumber)?.doubleValue,
+            let framerate = (root["fr"] as? NSNumber)?.doubleValue,
+            let startFrame = (root["ip"] as? NSNumber)?.doubleValue,
+            let endFrame = (root["op"] as? NSNumber)?.doubleValue
+        else { return nil }
+        let digest = SHA256.hash(data: cleanJSON)
+        let hash = digest.map { String(format: "%02x", $0) }.joined()
+        let animation = Animation(
+            json: text, contentHash: hash, size: CGSize(width: width, height: height),
+            framerate: framerate, startFrame: startFrame, endFrame: endFrame)
+        return fits(animation) ? animation : nil
+    }
+
+    nonisolated static func fits(_ animation: Animation) -> Bool {
         let size = animation.size
         let frames = animation.endFrame - animation.startFrame
         return size.width > 0 && size.width <= maxSide && size.height > 0 && size.height <= maxSide
@@ -71,12 +152,15 @@ enum LottieSticker {
             && animation.duration <= maxDuration
     }
 
-    /// Refuses before Lottie builds anything: image assets, which a sticker never has and which decode at any size,
+    /// Refuses before rasterizing: image assets, which a sticker never has and which decode at any size,
     /// precomps nested too deep (a cycle) or expanding to too many layers, and repeaters or too many shapes.
     nonisolated static func isPlain(_ json: Data) -> Bool {
-        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
-            let layers = root["layers"] as? [[String: Any]]
-        else { return false }
+        guard let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any] else { return false }
+        return isPlain(root: root)
+    }
+
+    private nonisolated static func isPlain(root: [String: Any]) -> Bool {
+        guard hasNoExpressions(root), let layers = root["layers"] as? [[String: Any]] else { return false }
         var precomps: [String: [[String: Any]]] = [:]
         for asset in root["assets"] as? [[String: Any]] ?? [] {
             guard let id = asset["id"] as? String, let assetLayers = asset["layers"] as? [[String: Any]] else { return false }
@@ -102,6 +186,19 @@ enum LottieSticker {
         return expands(layers, depth: 0)
     }
 
+    /// Rejects Lottie expression strings (`"x": "..."`) anywhere in the tree as defense in depth.
+    private nonisolated static func hasNoExpressions(_ value: Any, depth: Int = 0) -> Bool {
+        guard depth <= 32 else { return false }
+        if let dict = value as? [String: Any] {
+            if dict["x"] is String { return false }
+            return dict.values.allSatisfy { hasNoExpressions($0, depth: depth + 1) }
+        }
+        if let array = value as? [Any] {
+            return array.allSatisfy { hasNoExpressions($0, depth: depth + 1) }
+        }
+        return true
+    }
+
     /// Drops the drawn frames of stickers whose key starts with `prefix`, such as a closed sheet's pack.
     @MainActor static func dropFrames(keysStartingWith prefix: String) { LottieFrames.drop(keysStartingWith: prefix) }
 
@@ -112,10 +209,27 @@ enum LottieSticker {
         dropFrames(keysStartingWith: prefix)
     }
 
-    /// The first frame as a picture, for places that take a still image.
-    @MainActor static func firstFrame(_ path: String, side: CGFloat) async -> UIImage? {
+    /// The first frame as pixels, for places that take a still image.
+    @MainActor static func firstFrameImage(_ path: String, side: CGFloat) async -> CGImage? {
         guard let animation = await animation(path) else { return nil }
-        return await LottieFrames(animation, side: Int(side)).image(0).map { UIImage(cgImage: $0) }
+        let frames = LottieFrames(animation, key: path, side: max(1, Int(side)), maxFPS: 60, highPriority: true)
+        return await frames.imageAsync(0)
+    }
+
+    /// Frame 0 drawn at `side` pixels, waiting for the renderer; only for callers already off the main thread, such as a
+    /// thumbnail decode. Nil when the file isn't a sticker that fits.
+    nonisolated static func still(_ path: String, side: Int) -> CGImage? {
+        if isRefused(path) { return nil }
+        let animation =
+            cached(path)
+            ?? (try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)).flatMap(parse)
+        guard let animation else {
+            refused.withLock { _ = $0.insert(path) }
+            return nil
+        }
+        animationCache.set(animation, for: cacheKey(path))
+        let frames = LottieFrames(animation, key: path, side: max(16, side), maxFPS: 30, highPriority: false, color: .sRGB)
+        return frames.stillNow()
     }
 
     /// Unpacks a gzip member (RFC 1952); nil when it isn't one or unpacks past `limit`.
@@ -147,352 +261,333 @@ enum LottieSticker {
     }
 }
 
-/// A Lottie sticker.
-struct LottieStickerView: View {
-    /// `chat` loops, or plays once while sticker animations are off; `grid` loops, or holds its first frame then;
-    /// `still` always holds it.
-    enum Motion { case chat, grid, still }
+/// Frames of one sticker at one pixel size and frame rate, rasterized off the main thread by ThorVG and cached as LZ4
+/// in RAM and on disk. All ThorVG calls are serialized on `StickerRenderPool.shared.rasterizerWorker`.
+final class LottieFrames: @unchecked Sendable {
+    /// Initializes ThorVG once in synchronous mode (0 worker threads), before any `Lottie` or `LottieRenderer` is made.
+    private nonisolated(unsafe) static let engine = Engine(numberOfThreads: 0)
 
-    let path: String
-    var motion = Motion.chat
-    /// The packed bytes of a sticker with no file yet (a pack being previewed); `path` then only names it.
-    var packed: Data?
-    /// Paired with its file, so a reused view never shows another sticker.
-    @State private var loaded: (path: String, animation: LottieAnimation)?
-
-    var body: some View {
-        let animates = PowerSaving.shared.allows(.stickerAnimations)
-        let playback: LottieFramesPlayer.Playback =
-            switch motion {
-            case .chat: animates ? .loop : .once
-            case .grid where animates: .loop
-            case .grid, .still: .still
-            }
-        // A view reused for another sticker reads the warm cache too, so it never shows an empty frame.
-        let animation = loaded?.path == path ? loaded?.animation : LottieSticker.cached(path)
-        Group {
-            if let animation {
-                LottieFramesView(animation: animation, key: path, playback: playback)
-            } else {
-                Color.clear
-            }
-        }
-        .task(id: path) {
-            guard loaded?.path != path else { return }
-            let animation = await LottieSticker.animation(path, packed: packed)
-            if !Task.isCancelled, let animation { loaded = (path, animation) }
-        }
-    }
-}
-
-/// A sticker drawn from bitmaps, as the reference client draws them: vector animations overload the render server and
-/// main-thread drawing drops frames, so each frame is drawn off the main thread at the view's pixel size.
-private struct LottieFramesView: UIViewRepresentable {
-    let animation: LottieAnimation
+    let side: Int
+    let maxFPS: Double
+    let fps: Double
+    let count: Int
+    let rowPixels: Int
+    let rowBytes: Int
     let key: String
-    let playback: LottieFramesPlayer.Playback
+    let cacheName: String
+    let decodeWorker: StickerRenderPool.Worker
+    /// The color space these frames are stored and shown in, fixed when they are made.
+    let color: StickerColorTarget
+    private let animation: LottieSticker.Animation
+    private let packBudget: Int
 
-    func makeUIView(context: Context) -> LottieFramesPlayer { LottieFramesPlayer() }
+    /// Thread-safe snapshot of LZ4-compressed frames and mmap'd disk cache so decode workers never touch ThorVG.
+    private let storeLock = Mutex<FrameStore>(FrameStore())
 
-    func updateUIView(_ view: LottieFramesPlayer, context: Context) { view.show(animation, key: key, playback: playback) }
-
-    static func dismantleUIView(_ view: LottieFramesPlayer, coordinator: ()) { view.stop() }
-}
-
-final class LottieFramesPlayer: UIView {
-    enum Playback { case loop, once, still }
-
-    private var playback = Playback.loop
-    private var animation: LottieAnimation?
-    private var key = ""
-    private var frames: LottieFrames?
-    private var started: CFTimeInterval = 0
-    private var shown = -1
-    private var drawing: Task<Void, Never>?
-    /// Bumped whenever the sticker, its playback or its size changes, so a frame drawn for the old one is dropped.
-    private var generation = 0
-    private var link: CADisplayLink?
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        layer.contentsGravity = .resizeAspect
-        isUserInteractionEnabled = false
+    private struct FrameStore: Sendable {
+        var packed: [Int: Data] = [:]
+        var packedBytes = 0
+        var diskMapped: StickerDiskCache.MappedFrames?
+        var triedDisk = false
+        var wroteDisk = false
     }
 
-    required init?(coder: NSCoder) { nil }
+    /// Confined exclusively to `StickerRenderPool.shared.rasterizerWorker.queue`.
+    private var renderer: SoftwareRenderer?
 
-    func show(_ animation: LottieAnimation, key: String, playback: Playback) {
-        guard key != self.key || playback != self.playback else { return }
-        if key != self.key {
-            self.animation = animation
-            self.key = key
-            frames = nil
-            // Frame 0 drawn at another size, if any, so a reused view or a flight never starts empty.
-            layer.contents = LottieFrames.poster(key)
-        }
-        self.playback = playback
-        stop()
-        started = CACurrentMediaTime()
-        shown = -1
-        start()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        start()
-    }
-
-    override func didMoveToWindow() {
-        super.didMoveToWindow()
-        if window == nil { stop() } else { start() }
-    }
-
-    func stop() {
-        link?.invalidate()
-        link = nil
-        drawing?.cancel()
-        drawing = nil
-        generation += 1
-    }
-
-    private func start() {
-        guard let window, let animation, bounds.width > 0 else { return }
-        let side = Int((bounds.width * window.screen.scale).rounded(.up))
-        if frames?.side != side {
-            drawing?.cancel()
-            drawing = nil
-            generation += 1
-            frames = LottieFrames.shared(animation, key: key, side: side)
-            started = CACurrentMediaTime()
-            shown = -1
-        }
-        guard link == nil, let frames else { return }
-        let link = CADisplayLink(target: self, selector: #selector(tick))
-        let rate = Float(frames.fps)
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: min(30, rate), maximum: rate, preferred: rate)
-        link.add(to: .main, forMode: .common)
-        self.link = link
-        tick()
-    }
-
-    /// One frame in flight at a time: a slow frame holds the last one on screen rather than queueing behind it.
-    @objc private func tick() {
-        guard let frames, drawing == nil else { return }
-        let elapsed = Int((CACurrentMediaTime() - started) * frames.fps)
-        let index =
-            switch playback {
-            case .loop: elapsed % frames.count
-            case .once: min(elapsed, frames.count - 1)
-            case .still: 0
-            }
-        guard index != shown else {
-            if playback == .still || (playback == .once && index == frames.count - 1) { stop() }
-            return
-        }
-        let generation = generation
-        drawing = Task {
-            let image = await frames.image(index)
-            guard !Task.isCancelled, generation == self.generation else { return }
-            drawing = nil
-            layer.contents = image
-            shown = index
-        }
-    }
-}
-
-/// The frames of one sticker at one pixel size, drawn on first use. Grid sizes keep them LZ4-packed (about 3 MB for a
-/// 3-second loop at 210 px, against 31 MB unpacked); larger ones draw every frame, as few of them show at once.
-private actor LottieFrames {
-    nonisolated let side: Int
-    nonisolated let fps: Double
-    nonisolated let count: Int
-    /// Rows padded to 64 bytes in sRGB, so Core Animation shows a frame without copying it on the main thread.
-    private let rowBytes: Int
-    private let animation: LottieAnimation
-    /// Made on first use; let go once every frame is packed.
-    private var renderer: Renderer?
-    private var making: Task<Renderer?, Never>?
-    private var packed: [Int: Data] = [:]
-    /// Packing stops past this, and the rest of the loop is drawn each time, so a heavy sticker can't take the memory.
-    private static let packBudget = 3 << 20
-    private var packedBytes = 0
     /// Frame 0, for a view that needs a picture before its own size is drawn.
-    nonisolated let firstFrame = Mutex<CGImage?>(nil)
+    let firstFrame = Mutex<CGImage?>(nil)
+
+    private final class SoftwareRenderer: @unchecked Sendable {
+        let lottie: Lottie
+        private var renderer: LottieRenderer?
+        private let buffer: UnsafeMutablePointer<UInt32>
+
+        init?(animation: LottieSticker.Animation, side: Int, rowPixels: Int) {
+            // Ensure ThorVG engine is initialized before creating any Lottie/Picture.
+            let engine = LottieFrames.engine
+            guard let lottie = try? Lottie(string: animation.json) else { return nil }
+            let buffer = UnsafeMutablePointer<UInt32>.allocate(capacity: rowPixels * side)
+            buffer.initialize(repeating: 0, count: rowPixels * side)
+            self.lottie = lottie
+            self.buffer = buffer
+            self.renderer = LottieRenderer(
+                lottie, engine: engine, size: CGSize(width: side, height: side),
+                buffer: buffer, stride: rowPixels, pixelFormat: .argb)
+        }
+
+        func render(frameIndex: Float) -> UnsafeMutablePointer<UInt32>? {
+            guard let renderer else { return nil }
+            let contentRect = CGRect(origin: .zero, size: lottie.frameSize)
+            do {
+                try renderer.render(frameIndex: frameIndex, contentRect: contentRect)
+                return buffer
+            } catch {
+                return nil
+            }
+        }
+
+        deinit {
+            // Destroy canvas/renderer before freeing its target pixel buffer.
+            renderer = nil
+            buffer.deallocate()
+        }
+    }
 
     @MainActor private static let cache: NSCache<NSString, LottieFrames> = {
         let cache = NSCache<NSString, LottieFrames>()
-        cache.countLimit = 48
+        cache.totalCostLimit = 32 << 20
+        #if os(iOS)
+            NotificationCenter.default.addObserver(
+                forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+            ) { _ in
+                MainActor.assumeIsolated {
+                    LottieFrames.cache.removeAllObjects()
+                    LottieFrames.posters.removeAllObjects()
+                    LottieFrames.names.removeAll()
+                    LottieFrames.posterKeys.removeAll()
+                }
+            }
+        #endif
         return cache
     }()
 
-    /// The cache's keys, so a closed sheet can drop its pack's frames; NSCache can't list them.
     @MainActor private static var names: Set<String> = []
+    @MainActor private static var posterKeys: Set<String> = []
 
-    @MainActor static func shared(_ animation: LottieAnimation, key: String, side: Int) -> LottieFrames {
-        let name = "\(key)#\(side)"
+    @MainActor static func shared(
+        _ animation: LottieSticker.Animation, key: String, side: Int, maxFPS: Double, highPriority: Bool
+    ) -> LottieFrames {
+        let color = StickerColorTarget.current
+        let name = "\(key)#\(side)#\(Int(maxFPS))#\(color.tag)"
         if let frames = cache.object(forKey: name as NSString) { return frames }
-        let frames = LottieFrames(animation, side: side)
-        cache.setObject(frames, forKey: name as NSString)
+        let frames = LottieFrames(
+            animation, key: key, cacheName: name, side: side, maxFPS: maxFPS, highPriority: highPriority, color: color)
+        cache.setObject(frames, forKey: name as NSString, cost: 64 << 10)
         names.insert(name)
         return frames
     }
 
+    @MainActor private static func updateCost(for frames: LottieFrames, bytes: Int) {
+        guard cache.object(forKey: frames.cacheName as NSString) === frames else { return }
+        cache.setObject(frames, forKey: frames.cacheName as NSString, cost: max(64 << 10, bytes))
+    }
+
+    @MainActor private static let posters: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.countLimit = 128
+        return cache
+    }()
+
+    @MainActor static func remember(_ frame: CGImage, for key: String) {
+        posters.setObject(frame, forKey: key as NSString)
+        posterKeys.insert(key)
+    }
+
     @MainActor static func poster(_ key: String) -> CGImage? {
-        for name in names where name.hasPrefix(key + "#") {
-            if let image = cache.object(forKey: name as NSString)?.firstFrame.withLock({ $0 }) { return image }
+        posters.object(forKey: key as NSString)
+    }
+
+    @MainActor static func drop(keysStartingWith prefix: String) {
+        for key in posterKeys where key.hasPrefix(prefix) {
+            posters.removeObject(forKey: key as NSString)
+        }
+        posterKeys = posterKeys.filter { !$0.hasPrefix(prefix) }
+        for name in names where name.hasPrefix(prefix) {
+            cache.removeObject(forKey: name as NSString)
+        }
+        names = names.filter { !$0.hasPrefix(prefix) }
+    }
+
+    init(
+        _ animation: LottieSticker.Animation, key: String, cacheName: String? = nil,
+        side: Int, maxFPS: Double, highPriority: Bool, color: StickerColorTarget = .current
+    ) {
+        self.animation = animation
+        self.key = key
+        self.color = color
+        self.cacheName = cacheName ?? "\(key)#\(side)#\(Int(maxFPS))#\(color.tag)"
+        self.side = side
+        self.maxFPS = maxFPS
+        self.fps = min(maxFPS, max(1, animation.framerate))
+        self.count = max(1, Int((animation.duration * fps).rounded()))
+        self.rowPixels = (side + 15) & ~15
+        self.rowBytes = rowPixels * 4
+        self.packBudget = side > 240 ? (10 << 20) : (2 << 20)
+        self.decodeWorker = StickerRenderPool.shared.decodeWorker(for: animation.contentHash, highPriority: highPriority)
+    }
+
+    deinit {
+        if let renderer {
+            self.renderer = nil
+            StickerRenderPool.shared.rasterizerWorker.queue.async {
+                _ = renderer
+            }
+        }
+    }
+
+    func releaseRendererIfIdle() {
+        StickerRenderPool.shared.rasterizerWorker.queue.async { [weak self] in
+            self?.renderer = nil
+        }
+    }
+
+    func decodeAsync(_ index: Int, cancelToken: StickerCancelToken, completion: @escaping @MainActor (CGImage?) -> Void) {
+        let clamped = min(max(0, index), count - 1)
+        decodeWorker.queue.async { [self] in
+            guard !cancelToken.isCancelled else { return }
+            if let image = decodeCached(clamped, on: decodeWorker) {
+                DispatchQueue.main.async { completion(image) }
+                return
+            }
+            StickerRenderPool.shared.rasterizerWorker.queue.async { [self] in
+                guard !cancelToken.isCancelled else { return }
+                let image = rasterizeOnThorVG(clamped)
+                DispatchQueue.main.async { completion(image) }
+            }
+        }
+    }
+
+    /// Frame 0, rendered on the rasterizer queue while the caller waits; the renderer is released after.
+    func stillNow() -> CGImage? {
+        StickerRenderPool.shared.rasterizerWorker.queue.sync {
+            let image = rasterizeOnThorVG(0)
+            renderer = nil
+            return image
+        }
+    }
+
+    func imageAsync(_ index: Int) async -> CGImage? {
+        let clamped = min(max(0, index), count - 1)
+        return await withCheckedContinuation { continuation in
+            decodeWorker.queue.async { [self] in
+                if let image = decodeCached(clamped, on: decodeWorker) {
+                    continuation.resume(returning: image)
+                    return
+                }
+                StickerRenderPool.shared.rasterizerWorker.queue.async { [self] in
+                    let image = rasterizeOnThorVG(clamped)
+                    // One-shot still/poster requests release the renderer immediately so it doesn't linger in memory.
+                    if count == 1 || clamped == 0 {
+                        let packedCount = storeLock.withLock { $0.packed.count }
+                        if packedCount <= 1 { self.renderer = nil }
+                    }
+                    continuation.resume(returning: image)
+                }
+            }
+        }
+    }
+
+    private func decodeCached(_ index: Int, on worker: StickerRenderPool.Worker) -> CGImage? {
+        let ramCompressed = storeLock.withLock { $0.packed[index] }
+        if let ramCompressed,
+            let image = worker.decompressLZ4Image(
+                from: ramCompressed, side: side, rowBytes: rowBytes, colorSpace: color.colorSpace)
+        {
+            rememberFirstIfNeeded(index, image)
+            return image
+        }
+        let disk = loadDiskIfNeeded()
+        if let disk, let compressed = disk.compressedFrame(at: index) {
+            if let image = worker.decompressLZ4Image(
+                from: compressed, side: side, rowBytes: rowBytes, colorSpace: color.colorSpace)
+            {
+                rememberFirstIfNeeded(index, image)
+                return image
+            }
+            // Corrupt disk entry: drop it and fall back to software rasterization.
+            StickerDiskCache.shared.removeCorrupt(disk.url)
+            storeLock.withLock { $0.diskMapped = nil }
         }
         return nil
     }
 
-    @MainActor static func drop(keysStartingWith prefix: String) {
-        for name in names where name.hasPrefix(prefix) { cache.removeObject(forKey: name as NSString) }
-        names = names.filter { !$0.hasPrefix(prefix) }
-    }
-
-    init(_ animation: LottieAnimation, side: Int) {
-        self.animation = animation
-        self.side = side
-        fps = min(60, max(1, animation.framerate))
-        count = max(1, Int((animation.duration * fps).rounded()))
-        rowBytes = (side * 4 + 63) & ~63
-    }
-
-    /// Only this actor draws with it once it's handed over.
-    private final class Renderer: @unchecked Sendable {
-        let layer: LottieAnimationLayer
-        let context: CGContext
-        init(layer: LottieAnimationLayer, context: CGContext) {
-            self.layer = layer
-            self.context = context
+    private func loadDiskIfNeeded() -> StickerDiskCache.MappedFrames? {
+        let alreadyTried: (Bool, StickerDiskCache.MappedFrames?) = storeLock.withLock {
+            ($0.triedDisk, $0.diskMapped)
         }
-    }
-
-    private func makeRenderer() async -> Renderer? {
-        if let renderer { return renderer }
-        if making == nil {
-            let animation = animation, side = side, rowBytes = rowBytes
-            making = Task { await Self.build(animation, side: side, rowBytes: rowBytes) }
-        }
-        let made = await making?.value
-        // Another draw may have packed the last frame and let the renderer go while this one waited.
-        if renderer == nil, packed.count < count { renderer = made }
-        return renderer
-    }
-
-    /// Built on the main thread, where Lottie queues redraws while it sets the layer up; they run before this actor draws.
-    @MainActor private static func build(_ animation: LottieAnimation, side: Int, rowBytes: Int) async -> Renderer? {
-        await BuildTurn.shared.wait()
-        let start = CACurrentMediaTime()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let layer = LottieAnimationLayer(animation: animation, configuration: LottieConfiguration(renderingEngine: .mainThread))
-        layer.frame = CGRect(origin: .zero, size: animation.size)
-        // Lottie leaves the layer alone when the app goes to the background, instead of pausing it from the main thread.
-        layer.backgroundBehavior = .continuePlaying
-        layer.layoutIfNeeded()
-        CATransaction.commit()
-        // Commits now even inside the run loop's own transaction, so Lottie's completion block is queued before the hop.
-        CATransaction.flush()
-        BuildTurn.shared.spend(CACurrentMediaTime() - start)
-        await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
-        guard
-            let context = CGContext(
-                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: rowBytes,
-                space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return nil }
-        // Flipped to UIKit's orientation, scaled to the cell; the animation's root layer sits centred on the origin.
-        context.translateBy(x: 0, y: CGFloat(side))
-        context.scaleBy(x: CGFloat(side) / animation.size.width, y: -CGFloat(side) / animation.size.height)
-        context.translateBy(x: animation.size.width / 2, y: animation.size.height / 2)
-        return Renderer(layer: layer, context: context)
-    }
-
-    func image(_ index: Int) async -> CGImage? {
-        let image = await draw(index)
-        if index == 0, let image { firstFrame.withLock { $0 = $0 ?? image } }
-        return image
-    }
-
-    private func draw(_ index: Int) async -> CGImage? {
-        if let data = packed[index], let raw = try? (data as NSData).decompressed(using: .lz4) {
-            return image(raw as Data)
-        }
-        guard !Task.isCancelled, let renderer = await makeRenderer(), let bytes = renderer.context.data else { return nil }
-        if let data = packed[index], let raw = try? (data as NSData).decompressed(using: .lz4) { return image(raw as Data) }
-        let layer = renderer.layer, context = renderer.context
-        context.clear(
-            CGRect(origin: .zero, size: animation.size).offsetBy(dx: -animation.size.width / 2, dy: -animation.size.height / 2))
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        // Set on the root layer: the wrapper's `currentFrame` also redraws from a main-thread completion block, racing this one.
-        layer.sublayers?.first?.setValue(animation.startFrame + Double(index) * animation.framerate / fps, forKey: "currentFrame")
-        layer.forceDisplayUpdate()
-        CATransaction.commit()
-        layer.render(in: context)
-        let raw = Data(bytes: bytes, count: rowBytes * side)
-        if side <= 320, packed[index] == nil, packedBytes < Self.packBudget,
-            let data = try? (raw as NSData).compressed(using: .lz4) as Data
-        {
-            packed[index] = data
-            packedBytes += data.count
-            if packed.count == count {
-                self.renderer = nil
-                making = nil
+        if alreadyTried.0 { return alreadyTried.1 }
+        let loaded = StickerDiskCache.shared.load(
+            contentHash: animation.contentHash, side: side, fps: Int(fps.rounded()), tag: color.tag,
+            expectedCount: count, expectedRowBytes: rowBytes)
+        return storeLock.withLock { store in
+            if !store.triedDisk {
+                store.triedDisk = true
+                store.diskMapped = loaded
             }
+            return store.diskMapped
         }
-        return image(raw)
     }
 
-    /// Spreads layer setup over frames: a pack opening builds dozens at once, which stalled the main thread for several frames.
-    @MainActor private final class BuildTurn: NSObject {
-        static let shared = BuildTurn()
-        private static let budget: CFTimeInterval = 0.004
-        private var spent: CFTimeInterval = 0
-        private var waiters: [CheckedContinuation<Void, Never>] = []
-        private var link: CADisplayLink?
+    private func rasterizeOnThorVG(_ index: Int) -> CGImage? {
+        let rasterWorker = StickerRenderPool.shared.rasterizerWorker
+        // Another request may have populated the cache while we waited on the rasterizer queue.
+        if let cached = decodeCached(index, on: rasterWorker) { return cached }
+        if renderer == nil {
+            renderer = SoftwareRenderer(animation: animation, side: side, rowPixels: rowPixels)
+        }
+        guard let renderer else { return nil }
+        let rawFrame = Float(Double(index) * animation.framerate / fps)
+        let maxFrame = max(0, renderer.lottie.numberOfFrames - 0.001)
+        let frameIndex = min(max(0, rawFrame), maxFrame)
+        // Converted once here, so playback only unpacks frames already in the window's color space.
+        guard let rendered = renderer.render(frameIndex: frameIndex),
+            let buffer = rasterWorker.converted(UnsafeRawPointer(rendered), side: side, rowBytes: rowBytes, to: color)
+        else { return nil }
+        let byteCount = rowBytes * side
+        let rawBytes = buffer.assumingMemoryBound(to: UInt8.self)
+        let compressed = rasterWorker.compressLZ4(rawBytes, count: byteCount)
 
-        func wait() async {
-            while spent >= Self.budget {
-                await withCheckedContinuation { waiter in
-                    waiters.append(waiter)
-                    listen()
+        var completedFrames: [Data]?
+        var finalBytes: Int?
+        if let compressed {
+            storeLock.withLock { store in
+                if store.packed[index] == nil, store.packedBytes + compressed.count <= packBudget {
+                    store.packed[index] = compressed
+                    store.packedBytes += compressed.count
+                    if store.packed.count == count {
+                        finalBytes = store.packedBytes
+                        if !store.wroteDisk {
+                            store.wroteDisk = true
+                            let ordered = (0..<count).compactMap { store.packed[$0] }
+                            if ordered.count == count { completedFrames = ordered }
+                        }
+                    }
                 }
             }
         }
-
-        func spend(_ time: CFTimeInterval) {
-            spent += time
-            listen()
-        }
-
-        private func listen() {
-            guard link == nil else { return }
-            link = CADisplayLink(target: self, selector: #selector(frame))
-            link?.add(to: .main, forMode: .common)
-        }
-
-        @objc private func frame() {
-            spent = 0
-            let ready = waiters
-            waiters = []
-            if ready.isEmpty {
-                link?.invalidate()
-                link = nil
+        if let finalBytes {
+            self.renderer = nil
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                Self.updateCost(for: self, bytes: finalBytes)
             }
-            for waiter in ready { waiter.resume() }
         }
+        if let completedFrames {
+            StickerDiskCache.shared.storeAsync(
+                contentHash: animation.contentHash, side: side, rowBytes: rowBytes,
+                fps: Int(fps.rounded()), tag: color.tag, frames: completedFrames)
+        }
+        guard
+            let image = rasterWorker.makeCopiedImage(
+                from: buffer, side: side, rowBytes: rowBytes, colorSpace: color.colorSpace)
+        else { return nil }
+        rememberFirstIfNeeded(index, image)
+        return image
     }
 
-    private static let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
-
-    private func image(_ raw: Data) -> CGImage? {
-        guard let provider = CGDataProvider(data: raw as CFData) else { return nil }
-        return CGImage(
-            width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: rowBytes,
-            space: Self.space,
-            bitmapInfo: CGBitmapInfo(
-                rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue),
-            provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    private func rememberFirstIfNeeded(_ index: Int, _ image: CGImage) {
+        guard index == 0 else { return }
+        let stored = firstFrame.withLock { current -> Bool in
+            guard current == nil else { return false }
+            current = image
+            return true
+        }
+        if stored {
+            let key = key
+            Task { @MainActor in
+                Self.remember(image, for: key)
+            }
+        }
     }
 }

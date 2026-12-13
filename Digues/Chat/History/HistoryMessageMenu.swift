@@ -1,3 +1,5 @@
+// Adapted from Telegram for iOS (GPL-2.0-or-later), see NOTICE
+
 import Chatmail
 import SwiftUI
 import UIKit
@@ -9,8 +11,9 @@ final class HistoryMessageMenu: UIViewController {
     private let imageView: UIImageView
     private let originalFrame: () -> CGRect
     private let setExtracted: (Bool) -> Void
-    private let backdrop = UIVisualEffectView()
-    private let shade = UIControl()
+    /// How far the long press had squeezed the bubble; the lift starts from there.
+    private let pressScale: CGFloat
+    private let backdrop = ContextBackdropView()
     private let strip = UIVisualEffectView(effect: UIGlassEffect())
     private let card = UIVisualEffectView(effect: UIGlassEffect())
     private let stripContainer: UIVisualEffectView = {
@@ -25,8 +28,11 @@ final class HistoryMessageMenu: UIViewController {
     private let rows = UIStackView()
     private let actionScroll = UIScrollView()
     private let viewport = UILayoutGuide()
+    private(set) weak var host: UIViewController?
+    var isShown: Bool { host != nil }
     private var buttons: [UIButton] = []
     private var actionRows: [UIButton] = []
+    private var rowHighlights: [ObjectIdentifier: UIView] = [:]
     private let receipts: [MessageReadReceipt]
     private let readCount: Int?
     private var hovered: UIButton?
@@ -38,7 +44,8 @@ final class HistoryMessageMenu: UIViewController {
 
     init(
         message: ChatMessage, actions: ChatActions, receipts: [MessageReadReceipt] = [], readCount: Int? = nil,
-        snapshot: UIImage, originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
+        snapshot: UIImage, pressScale: CGFloat = 1, originalFrame: @escaping () -> CGRect,
+        setExtracted: @escaping (Bool) -> Void
     ) {
         self.message = message
         self.actions = actions
@@ -46,6 +53,7 @@ final class HistoryMessageMenu: UIViewController {
         self.readCount = readCount
         self.originalFrame = originalFrame
         self.setExtracted = setExtracted
+        self.pressScale = pressScale
         imageView = UIImageView(image: snapshot)
         imageView.contentMode = .scaleAspectFit
         super.init(nibName: nil, bundle: nil)
@@ -57,18 +65,10 @@ final class HistoryMessageMenu: UIViewController {
         super.viewDidLoad()
         // The live conversation stays visible until its snapshot is in position.
         view.backgroundColor = .clear
-        shade.alpha = 0
         for panel in [card, stripContainer, smallDropContainer] { panel.alpha = 0 }
         imageView.isHidden = true
-        backdrop.isUserInteractionEnabled = false
+        backdrop.onTap = { [weak self] in self?.close() }
         view.addSubview(backdrop)
-        view.addSubview(shade)
-        shade.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor.black.withAlphaComponent(0.6)
-                : UIColor(red: 0, green: 10 / 255, blue: 38 / 255, alpha: 0.2)
-        }
-        shade.addAction(UIAction { [weak self] _ in self?.close() }, for: .touchUpInside)
         view.addSubview(stripContainer)
         largeDrop.cornerConfiguration = .capsule()
         stripContainer.contentView.addSubview(largeDrop)
@@ -216,6 +216,10 @@ final class HistoryMessageMenu: UIViewController {
             }
         }
         addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
+        addSectionSeparator()
+        addRow(String(localized: "Select"), icon: "checkmark.circle", immediate: true) {
+            [actions, message] in actions.select(message)
+        }
         view.addSubview(imageView)
         view.accessibilityViewIsModal = true
         view.addLayoutGuide(viewport)
@@ -272,10 +276,27 @@ final class HistoryMessageMenu: UIViewController {
         ])
     }
 
+    private func addSectionSeparator() {
+        let container = UIView()
+        container.isUserInteractionEnabled = false
+        let line = UIView()
+        line.backgroundColor = .separator
+        line.translatesAutoresizingMaskIntoConstraints = false
+        container.addSubview(line)
+        NSLayoutConstraint.activate([
+            container.heightAnchor.constraint(equalToConstant: 17),
+            line.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 18),
+            line.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -18),
+            line.centerYAnchor.constraint(equalTo: container.centerYAnchor),
+            line.heightAnchor.constraint(equalToConstant: 1),
+        ])
+        rows.addArrangedSubview(container)
+    }
+
     @discardableResult
     private func addRow(
         _ title: String, icon: String, secondary: Bool = false, red: Bool = false, destructive: Bool = false,
-        action: @escaping () -> Void
+        immediate: Bool = false, action: @escaping () -> Void
     ) -> UIButton {
         let button = UIButton(type: .system)
         button.accessibilityLabel = title
@@ -311,18 +332,41 @@ final class HistoryMessageMenu: UIViewController {
         if secondary {
             label.topAnchor.constraint(greaterThanOrEqualTo: button.topAnchor, constant: 8).isActive = true
         }
-        // Menu action: highlight while touched, fading out over 0.3 s.
+        let highlight = UIView()
+        highlight.backgroundColor = ContextBackdropView.rowHighlightColor
+        highlight.layer.cornerRadius = 18
+        highlight.layer.cornerCurve = .continuous
+        highlight.alpha = 0
+        highlight.isUserInteractionEnabled = false
+        highlight.translatesAutoresizingMaskIntoConstraints = false
+        button.insertSubview(highlight, at: 0)
+        NSLayoutConstraint.activate([
+            highlight.leadingAnchor.constraint(equalTo: button.leadingAnchor, constant: 8),
+            highlight.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -8),
+            highlight.topAnchor.constraint(equalTo: button.topAnchor, constant: 2),
+            highlight.bottomAnchor.constraint(equalTo: button.bottomAnchor, constant: -2),
+        ])
+        rowHighlights[ObjectIdentifier(button)] = highlight
+        // Menu action: capsule highlight while touched, fading out over 0.3 s.
         button.addAction(
-            UIAction { [weak button] _ in
-                button?.backgroundColor = UIColor.label.withAlphaComponent(0.1)
+            UIAction { [weak highlight] _ in
+                highlight?.alpha = 1
             }, for: [.touchDown, .touchDragEnter])
         button.addAction(
-            UIAction { [weak button] _ in
-                UIView.animate(withDuration: 0.3) { button?.backgroundColor = .clear }
+            UIAction { [weak highlight] _ in
+                UIView.animate(withDuration: 0.3) { highlight?.alpha = 0 }
             }, for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
         button.addAction(
             UIAction { [weak self] _ in
-                if destructive { action() } else { self?.close(then: action) }
+                if destructive {
+                    action()
+                } else if immediate {
+                    // Enter selection while the menu fades out so the normal bars never flash back in between.
+                    action()
+                    self?.close()
+                } else {
+                    self?.close(then: action)
+                }
             }, for: .touchUpInside)
         actionRows.append(button)
         rows.addArrangedSubview(button)
@@ -332,10 +376,10 @@ final class HistoryMessageMenu: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         backdrop.frame = view.bounds
-        shade.frame = view.bounds
         // Panels animate by transform, so they are placed by bounds and center, never by frame.
         guard !closing else { return }
-        let safe = viewport.layoutFrame.insetBy(dx: 12, dy: 8)
+        let area = viewport.layoutFrame
+        let safe = area.insetBy(dx: 12, dy: 8)
         guard safe.width > 0, safe.height > 0 else { return }
         let source = view.convert(originalFrame(), from: view.window)
         let cardWidth = min(220, safe.width)
@@ -403,22 +447,21 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.isReduceMotionEnabled || !PowerSaving.shared.allows(.interfaceEffects)
     }
 
-    /// Containment keeps the composer's first responder and keyboard in place while the menu is open.
+    /// Containment keeps the composer's first responder and keyboard in place while the menu is open, laid out inside
+    /// `viewport` (bounded by the public `keyboardLayoutGuide`).
     func show(over conversation: UIViewController) {
         var host = conversation
         while let parent = host.parent { host = parent }
-        host.addChild(self)
-        view.frame = host.view.bounds
+        self.host = host
         view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        host.view.addSubview(view)
-        didMove(toParent: host)
+        contain(in: host)
         view.layoutIfNeeded()
         let reduceMotion = Self.reducesMotion
         UIView.performWithoutAnimation {
             if reduceMotion {
                 imageView.alpha = 0
             } else {
-                positionAtSource()
+                positionAtSource(scale: pressScale)
                 setExtracted(true)
             }
             imageView.isHidden = false
@@ -431,11 +474,17 @@ final class HistoryMessageMenu: UIViewController {
                     movingView.transform = .identity
                 }
             }
+            let anchorX = stripGrowsFromLeading ? 0 : strip.bounds.width
+            let stripWidth = max(strip.bounds.width, 1)
+            for subview in emojiStack.arrangedSubviews {
+                let distance = abs(subview.center.x - anchorX)
+                let delay = 0.01 + Double(distance / stripWidth) * 0.3
+                subview.layer.animateContextSpring(
+                    from: 0.01 as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.4, delay: delay,
+                    damping: 104)
+            }
         }
-        UIView.animate(withDuration: 0.2) {
-            self.shade.alpha = 1
-            self.backdrop.effect = UIBlurEffect(style: .systemUltraThinMaterial)
-        }
+        backdrop.setVisible(true, animated: true, duration: 0.2)
         UIView.animate(withDuration: 0.15, delay: 0, options: [.allowUserInteraction]) {
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 1 }
             self.imageView.alpha = 1
@@ -443,13 +492,20 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.post(notification: .screenChanged, argument: buttons.first)
     }
 
+    private func contain(in host: UIViewController) {
+        host.addChild(self)
+        view.frame = host.view.bounds
+        host.view.addSubview(view)
+        didMove(toParent: host)
+    }
+
     /// Keep the panels attached to the message throughout both the lift and its return.
-    private func positionAtSource() {
+    private func positionAtSource(scale: CGFloat = 1) {
         let source = view.convert(originalFrame(), from: view.window)
         let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
         imageView.transform = shift.scaledBy(
-            x: source.width / max(1, imageView.bounds.width),
-            y: source.height / max(1, imageView.bounds.height))
+            x: scale * source.width / max(1, imageView.bounds.width),
+            y: scale * source.height / max(1, imageView.bounds.height))
         card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
             .concatenating(shift)
         stripContainer.transform = Self.grow(
@@ -471,28 +527,30 @@ final class HistoryMessageMenu: UIViewController {
     func close(reaction: Bool = false, then action: (() -> Void)? = nil) {
         guard !closing else { return }
         closing = true
-        for control in [card, stripContainer, shade] { control.isUserInteractionEnabled = false }
-        UIView.animate(withDuration: reaction ? 0.25 : 0.2, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
+        for control in [card, stripContainer, backdrop] { control.isUserInteractionEnabled = false }
+        let duration: TimeInterval = reaction ? 0.25 : 0.2
+        backdrop.setVisible(false, animated: true, duration: duration)
+        UIView.animate(withDuration: duration, delay: 0, options: [.beginFromCurrentState, .curveEaseInOut]) {
             if Self.reducesMotion { self.imageView.alpha = 0 } else { self.positionAtSource() }
-            self.backdrop.effect = nil
-            self.shade.alpha = 0
             for panel in [self.card, self.stripContainer, self.smallDropContainer] { panel.alpha = 0 }
         } completion: { _ in
-            guard self.parent != nil else { return }
+            guard self.isShown else { return }
             self.removeFromConversation()
             action?()
         }
     }
 
     func removeFromConversation() {
-        guard parent != nil else { return }
+        guard isShown else { return }
         closing = true
-        willMove(toParent: nil)
+        host = nil
+        let contained = parent != nil
+        if contained { willMove(toParent: nil) }
         UIView.performWithoutAnimation {
             setExtracted(false)
             view.removeFromSuperview()
         }
-        removeFromParent()
+        if contained { removeFromParent() }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
@@ -552,7 +610,7 @@ final class HistoryMessageMenu: UIViewController {
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.popoverPresentationController?.sourceView = rows.arrangedSubviews.last
-        parent?.present(alert, animated: true)
+        host?.present(alert, animated: true)
     }
 
     @objc private func scrub(_ gesture: UIPanGestureRecognizer) {
@@ -568,9 +626,9 @@ final class HistoryMessageMenu: UIViewController {
             if button != nil { DiguesHaptics.tap() }
             let previous = hovered
             hovered = button
-            if let button, actionRows.contains(button) { button.backgroundColor = UIColor.label.withAlphaComponent(0.1) }
+            if let button { rowHighlights[ObjectIdentifier(button)]?.alpha = 1 }
             UIView.animate(withDuration: 0.12, delay: 0, options: [.beginFromCurrentState]) {
-                if let previous, self.actionRows.contains(previous) { previous.backgroundColor = .clear }
+                if let previous { self.rowHighlights[ObjectIdentifier(previous)]?.alpha = 0 }
                 previous?.transform = .identity
                 button?.transform =
                     self.actionRows.contains { $0 === button } ? .identity : CGAffineTransform(scaleX: 1.5, y: 1.5)
@@ -581,8 +639,8 @@ final class HistoryMessageMenu: UIViewController {
             button.sendActions(for: .touchUpInside)
         } else if state == .ended, let emoji = button.currentTitle {
             choose(emoji)
-        } else if actionRows.contains(button) {
-            UIView.animate(withDuration: 0.3) { button.backgroundColor = .clear }
+        } else if let highlight = rowHighlights[ObjectIdentifier(button)] {
+            UIView.animate(withDuration: 0.3) { highlight.alpha = 0 }
         }
     }
 }

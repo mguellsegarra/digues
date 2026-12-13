@@ -44,7 +44,6 @@ struct ComposerAccessory: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
             .padding(.top, 4)
             .accessibilityLabel(isEdit ? "Cancel editing" : "Cancel reply")
         }

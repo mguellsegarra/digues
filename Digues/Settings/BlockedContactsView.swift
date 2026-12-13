@@ -10,10 +10,7 @@ struct BlockedContactsView: View {
     /// nil until the first read, so the empty text never flashes before the list.
     @State private var contacts: [PeerContact]?
     @State private var selected: PeerContact?
-    /// Kept after the dialog closes, so its title doesn't lose the name while it animates away.
-    @State private var selectedName = ""
     @State private var confirmingDelete: PeerContact?
-    @State private var deletingName = ""
     @State private var deleteError: String?
 
     var body: some View {
@@ -50,31 +47,27 @@ struct BlockedContactsView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Blocked Contacts")
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog(
-            Text(selectedName),
-            isPresented: Binding {
-                selected != nil
-            } set: {
-                if !$0 { selected = nil }
-            },
-            titleVisibility: .visible, presenting: selected
-        ) { contact in
-            Button("Unblock") { unblock(contact) }
+        .diguesAlert(item: $selected) { contact in
+            var actions: [DiguesAlertAction] = [
+                DiguesAlertAction("Unblock") { unblock(contact) }
+            ]
             if contact.id > 9 {
-                Button("Delete Contact", role: .destructive) { confirmingDelete = contact }
+                actions.append(DiguesAlertAction("Delete Contact", style: .destructive) { confirmingDelete = contact })
             }
+            actions.append(.cancel())
+            return DiguesAlertModel(title: contact.displayName, message: nil, layout: .vertical, actions: actions)
         }
-        .onChange(of: selected) { _, contact in if let contact { selectedName = contact.displayName } }
-        .confirmationDialog(
-            Text("Delete \(deletingName)?"),
-            isPresented: Binding(get: { confirmingDelete != nil }, set: { if !$0 { confirmingDelete = nil } }),
-            titleVisibility: .visible, presenting: confirmingDelete
-        ) { contact in
-            Button("Delete Contact", role: .destructive) { delete(contact) }
-        } message: { _ in
-            Text("This removes the contact from your list. Existing chats and messages are kept.")
+        .diguesAlert(item: $confirmingDelete) { contact in
+            DiguesAlertModel(
+                title: String(localized: "Delete \(contact.displayName)?"),
+                message: String(localized: "This removes the contact from your list. Existing chats and messages are kept."),
+                layout: .automatic,
+                actions: [
+                    .cancel(),
+                    DiguesAlertAction("Delete Contact", style: .defaultDestructive) { delete(contact) },
+                ]
+            )
         }
-        .onChange(of: confirmingDelete) { _, contact in if let contact { deletingName = contact.displayName } }
         .alert(
             "Couldn't Delete Contact",
             isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })

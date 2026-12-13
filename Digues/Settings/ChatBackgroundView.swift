@@ -86,10 +86,15 @@ struct ChatBackgroundView: View {
             setEditing(false)
             confirmingReset = false
         }
-        .confirmationDialog("Reset Wallpaper?", isPresented: $confirmingReset, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { reset() }
-        } message: {
-            Text("The custom wallpapers saved here will be removed.")
+        .diguesAlert(
+            "Reset Wallpaper?",
+            message: "The custom wallpapers saved here will be removed.",
+            isPresented: $confirmingReset
+        ) {
+            [
+                .cancel(),
+                DiguesAlertAction("Reset", style: .defaultDestructive) { reset() },
+            ]
         }
         .sheet(item: $previewing, onDismiss: discardDraft) { draft in
             ChatBackgroundPreview(preset: draft.preset, chat: chat, draft: draft.background) { applied in
@@ -401,6 +406,7 @@ struct ChatBackgroundPreview: View {
     let chat: String?
     @State private var draft: ChatBackground
     let onFinish: (ChatBackground) async throws -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var applying = false
     @State private var failure: String?
     @Environment(\.dismiss) private var dismiss
@@ -425,9 +431,19 @@ struct ChatBackgroundPreview: View {
                 .navigationTitle("Wallpaper Preview")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) {
+                        if dynamicTypeSize > .large {
+                            Button("Cancel", systemImage: "xmark") { dismiss() }
+                        } else {
+                            Button("Cancel") { dismiss() }
+                        }
+                    }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Apply") { applying = true }.fontWeight(.semibold)
+                        if dynamicTypeSize > .large {
+                            Button("Apply", systemImage: "checkmark") { applying = true }
+                        } else {
+                            Button("Apply") { applying = true }.fontWeight(.semibold)
+                        }
                     }
                 }
         }

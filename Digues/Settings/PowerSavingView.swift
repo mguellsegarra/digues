@@ -129,6 +129,7 @@ struct PowerSavingView: View {
             } icon: {
                 SettingsIconBadge(systemName: icon, color: color)
             }
+            .labelStyle(.settingsRow)
         }
         .tint(theme.list.switchOn)
         .disabled(paused)

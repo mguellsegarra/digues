@@ -139,11 +139,7 @@ struct RecordingMicrophone: View {
                     .offset(y: keyboardClearance)
                     .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
             } else {
-                Image(systemName: "mic")
-                    .font(.system(size: 21, weight: .medium))
-                    .foregroundStyle(theme.composer.inputText)
-                    .frame(width: 40, height: 40)
-                    .diguesGlassCircle()
+                ComposerMicrophoneGlyph(color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint)
                     .accessibilityHidden(true)
             }
 
@@ -232,32 +228,5 @@ private struct RecordingLock: View {
             }
         }
         .offset(y: -122 + 20 * progress)
-    }
-}
-
-/// The recording dot lifts out of the bar and drops into the bin as the composer comes back.
-struct RecordingDiscardGlyph: View {
-    let started: Date
-
-    var body: some View {
-        TimelineView(.animation) { frame in
-            let time = max(0, frame.date.timeIntervalSince(started))
-            let drop = min(1, time / 0.45)
-            let bin = min(1, max(0, (time - 0.40) / 0.18))
-            let fade = min(1, max(0, (time - 0.80) / 0.2))
-            ZStack {
-                Circle()
-                    .fill(.red)
-                    .frame(width: 10, height: 10)
-                    .scaleEffect(x: 1 - bin, y: 1 - bin * 0.9)
-                    .offset(y: -12 * sin(.pi * drop) + 7 * drop * drop)
-                Image(systemName: "trash")
-                    .foregroundStyle(.red)
-                    .scaleEffect(x: 1, y: max(0.01, bin), anchor: .bottom)
-                    .opacity(bin * (1 - fade))
-                Image(systemName: "paperclip").opacity(fade)
-            }
-        }
-        .accessibilityHidden(true)
     }
 }

@@ -77,11 +77,16 @@ struct ChatThemesView: View {
                 }
             }
         }
-        .confirmationDialog(
-            "Delete Theme?", isPresented: Binding(get: { remove != nil }, set: { if !$0 { remove = nil } }),
-            presenting: remove
-        ) { style in
-            Button("Delete", role: .destructive) { appearance.settings.removeStyle(style) }
+        .diguesAlert(item: $remove) { style in
+            DiguesAlertModel(
+                title: String(localized: "Delete Theme?"),
+                message: nil,
+                layout: .automatic,
+                actions: [
+                    .cancel(),
+                    DiguesAlertAction("Delete", style: .defaultDestructive) { appearance.settings.removeStyle(style) },
+                ]
+            )
         }
     }
 

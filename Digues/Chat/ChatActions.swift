@@ -6,6 +6,7 @@ import SwiftUI
 /// A class so the environment value stays the same across the screen's updates: closures can't be compared, and a new
 /// value would invalidate every row that reads it.
 @MainActor final class ChatActions {
+    private(set) lazy var stickerFlight = StickerFlight()
     var reply: (ChatMessage) -> Void = { _ in }
     var canReplyPrivately: (ChatMessage) -> Bool = { _ in false }
     var replyPrivately: (ChatMessage) -> Void = { _ in }
@@ -18,6 +19,8 @@ import SwiftUI
     var showOriginal: (ChatMessage) -> Void = { _ in }
     var deleteForMe: (ChatMessage) -> Void = { _ in }
     var deleteForAll: (ChatMessage) -> Void = { _ in }
+    /// Enters multi-message selection starting with this message.
+    var select: (ChatMessage) -> Void = { _ in }
     /// Opens the full-screen media viewer on this image or video.
     var openMedia: (ChatMessage) -> Void = { _ in }
     /// Opens a file with Quick Look.

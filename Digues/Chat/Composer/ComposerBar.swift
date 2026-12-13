@@ -12,10 +12,12 @@ struct ComposerBar: View {
     let onAttach: (String) -> Void
     let onSendVoice: (URL) async -> Bool
     /// The sticker's file and the name it is sent under.
+    let stickerFlight: StickerFlight?
     let onSendSticker: (URL, String) async -> Bool
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onPasteMedia: ([NSItemProvider], String) -> Void
     @Binding var captionSent: String?
+    @Binding var insertedCommand: String?
     /// How far the expanded sticker panel lifts the composer, up to the status bar; 0 while it has the keyboard's height.
     @Binding var panelLift: CGFloat
     /// Holds the chat's keyboard room for the sticker panel (true), or lets it go (false): to the system keyboard when
@@ -72,10 +74,12 @@ struct ComposerBar: View {
         mode: Binding<ComposerMode?>, draft: String = "", isSearching: Bool = false, keyboardPresented: Bool = false,
         onSendText: @escaping (String, ComposerMode?, Bool, LinkPreview?) async -> Bool,
         onAttach: @escaping (String) -> Void, onSendVoice: @escaping (URL) async -> Bool,
+        stickerFlight: StickerFlight? = nil,
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
-        captionSent: Binding<String?> = .constant(nil), panelLift: Binding<CGFloat> = .constant(0),
+        captionSent: Binding<String?> = .constant(nil), insertedCommand: Binding<String?> = .constant(nil),
+        panelLift: Binding<CGFloat> = .constant(0),
         holdKeyboardRoom: @escaping (Bool, Bool) -> Void = { _, _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
@@ -92,10 +96,12 @@ struct ComposerBar: View {
         self.onSendText = onSendText
         self.onAttach = onAttach
         self.onSendVoice = onSendVoice
+        self.stickerFlight = stickerFlight
         self.onSendSticker = onSendSticker
         self.onSendInline = onSendInline
         self.onPasteMedia = onPasteMedia
         _captionSent = captionSent
+        _insertedCommand = insertedCommand
         _panelLift = panelLift
         self.holdKeyboardRoom = holdKeyboardRoom
         self.loadChatStickers = loadChatStickers
@@ -153,24 +159,12 @@ struct ComposerBar: View {
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !recordingVisible && !dictationActive {
-                Button {
+                ComposerAttachButton(
+                    enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
+                    discardedAt: discardedAt, reduceMotion: reduceMotion
+                ) {
                     onAttach(isEditing ? "" : text)
-                } label: {
-                    Group {
-                        if let discardedAt, !reduceMotion {
-                            RecordingDiscardGlyph(started: discardedAt)
-                        } else {
-                            Image(systemName: "paperclip")
-                        }
-                    }
-                    .font(.system(size: 21))
-                    .foregroundStyle(theme.composer.inputText)
-                    .frame(width: 40, height: 40)
-                    .diguesGlassCircle(.panel, interactive: true)
                 }
-                .buttonStyle(.pressDim)
-                .disabled(isEditing)
-                .accessibilityLabel("Attach")
             }
             VStack(spacing: 0) {
                 if let mode {
@@ -198,7 +192,6 @@ struct ComposerBar: View {
                                 if showDictationButton { dictationToggle }
                                 emojiToggle
                             }
-                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                             .padding(.bottom, rowLift)
                         }
                         // The card takes the attach button's slot while dictating; the hidden field keeps its width.
@@ -209,30 +202,33 @@ struct ComposerBar: View {
 
                         if recordingVisible {
                             RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
+                                .frame(minHeight: fieldRow)
                                 .disabled(recording.phase == .sending)
                         } else if dictationActive {
                             DictationPanel(
                                 dictation: dictation, onCancel: { dictation.cancel() }, onInsert: { finishDictation(.insert) }
                             )
+                            .frame(minHeight: fieldRow)
                         }
                     }
                     if showSend, inlineQuery != nil {
-                        clearButton.transition(.opacity)
+                        clearButton.padding(.bottom, rowLift).transition(.opacity)
                     } else if showSend {
                         sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
-                            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
             }
-            .diguesGlassCard(cornerRadius: 20)
+            .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint, radius: fieldRadius) }
+            .contentShape(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
             .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick, onFill: fill) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
             // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12).onEnded { drag in
-                    guard focused, !recordingVisible,
+                    // Expanded, a drag down on the composer collapses the panel instead.
+                    guard focused, !recordingVisible, panelLift == 0,
                         Self.dismissesKeyboard(
                             translation: drag.translation, predictedEnd: drag.predictedEndTranslation, hasSelection: hasSelection)
                     else { return }
@@ -254,9 +250,12 @@ struct ComposerBar: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if dictationActive {
-                DictationSendButton(dictation: dictation) { finishDictation(.send) }
-                    // After a typed draft it takes over from the send button in place, so it only fades.
-                    .transition(reduceMotion || typedSend ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                ComposerDictationSendButton(
+                    phase: dictation.phase, sending: dictation.phase == .transcribing && dictation.destination == .send,
+                    color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground
+                ) { finishDictation(.send) }
+                // After a typed draft it takes over from the send button in place, so it only fades.
+                .transition(reduceMotion || typedSend ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hideOuterMic)
@@ -347,6 +346,20 @@ struct ComposerBar: View {
             captionSent = nil
             if text == sent, !sent.isEmpty { withTransaction(Transaction(animation: nil)) { text = "" } }
         }
+        .onChange(of: insertedCommand) { _, command in
+            guard let command else { return }
+            insertedCommand = nil
+            if case .edit = mode { return }
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                text = command + " "
+            } else if text.last?.isWhitespace == true {
+                text += command + " "
+            } else {
+                text += " " + command + " "
+            }
+            keyboard = .text
+            focused = true
+        }
         .onChange(of: panelShown) {
             guard !panelShown, panelLift > 0 else { return }
             // On the same slide as the collapse button: the room slides away under it.
@@ -405,6 +418,7 @@ struct ComposerBar: View {
 
     /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
     private var fieldRow: CGFloat { ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize)) }
+    private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
     /// The sticker toggle (32 + 4), optional dictation toggle (32), and, when shown, the send or clear button (40 + 2 × 3).
@@ -418,7 +432,8 @@ struct ComposerBar: View {
             textColor: UIColor(theme.composer.inputText), tint: UIColor(theme.accent),
             inlineSearch: !isEditing && !recordingVisible, mentions: mentions, inputPaused: recordingVisible || dictationActive,
             stickerPanel: StickerPanel(
-                theme: theme, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker, onSendGif: sendGif,
+                theme: theme, stickerFlight: stickerFlight, emojiOnly: isEditing, chatStickers: chatStickers, onSend: sendSticker,
+                onSendGif: sendGif,
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
             onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
@@ -428,6 +443,7 @@ struct ComposerBar: View {
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
             Text("Message")
+                .lineLimit(1)
                 .font(DiguesTypography.composerInput())
                 .foregroundStyle(theme.composer.placeholderText)
                 .padding(.leading, ComposerTextView.insets.left)
@@ -456,19 +472,7 @@ struct ComposerBar: View {
     }
 
     private var dictationToggle: some View {
-        Button {
-            dictation.start()
-        } label: {
-            Image(systemName: "waveform")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(theme.accent)
-                .frame(width: 28, height: 28)
-                .background(theme.accent.opacity(0.14), in: Circle())
-                .frame(width: 32, height: 40)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel("Dictate message")
+        ComposerDictationToggle(color: theme.accent) { dictation.start() }
     }
 
     private func finishDictation(_ destination: VoiceDictation.Destination) {
@@ -525,20 +529,15 @@ struct ComposerBar: View {
     }
 
     private var sendButton: some View {
-        Button {
+        ComposerSendButton(
+            editing: isEditing, enabled: !(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty)),
+            label: voicePreview
+                ? String(localized: "Send voice message")
+                : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
+            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow
+        ) {
             if voicePreview { sendVoice() } else { sendText() }
-        } label: {
-            Image(systemName: isEditing ? "checkmark" : "paperplane.fill")
-                .font(.system(size: isEditing ? 19 : 18, weight: isEditing ? .bold : .regular))
-                .foregroundStyle(theme.composer.sendButtonIcon)
-                .frame(width: 40, height: fieldRow - 6)
-                .background(theme.composer.sendButtonBackground, in: Capsule())
-                .padding(3)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(voicePreview ? "Send voice message" : isEditing ? "Save edit" : "Send")
-        .disabled(sendingText || recording.phase == .sending || (isEditing && trimmed.isEmpty))
     }
 
     /// While a link is typed by hand the panel keeps the previous one until typing pauses, so it doesn't flicker.
@@ -620,7 +619,14 @@ struct ComposerBar: View {
     private func sendSticker(_ file: URL, name: String) {
         let context = mode
         expandPanel(false)
-        Task { if await onSendSticker(file, name), case .reply = context, mode == context { mode = nil } }
+        let launch = stickerFlight?.latestLaunch(for: file.path)
+        Task {
+            guard await onSendSticker(file, name) else {
+                if let launch { stickerFlight?.cancel(launch) }
+                return
+            }
+            if case .reply = context, mode == context { mode = nil }
+        }
     }
 
     /// A GIF from the panel goes as it is; the typed text stays in the field.
@@ -684,18 +690,12 @@ struct ComposerBar: View {
 
     /// Clears an `@gif …` query; it takes the send button's place while one is typed.
     private var clearButton: some View {
-        Button {
+        ComposerIconButton(
+            systemName: "xmark.circle.fill", pointSize: 19, color: theme.composer.placeholderText,
+            label: String(localized: "Clear")
+        ) {
             withTransaction(Transaction(animation: nil)) { text = "" }
-        } label: {
-            Image(systemName: "xmark.circle.fill")
-                .font(.system(size: 19))
-                .foregroundStyle(theme.composer.placeholderText)
-                .frame(width: 40, height: fieldRow - 6)
-                .padding(3)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.pressDim)
-        .accessibilityLabel("Clear")
     }
 
     private func sendVoice() {

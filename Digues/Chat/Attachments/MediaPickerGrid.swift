@@ -379,9 +379,12 @@ struct LimitedAccessBanner: View {
         .padding(.trailing, 10)
         .padding(.vertical, 12)
         .frame(minHeight: 64)
-        .confirmationDialog("", isPresented: $showsOptions) {
-            Button("Select More Photos...") { presentLimitedPicker() }
-            Button("Change Settings") { openSettings() }
+        .diguesAlert(isPresented: $showsOptions, layout: .vertical) {
+            [
+                DiguesAlertAction("Select More Photos...") { presentLimitedPicker() },
+                DiguesAlertAction("Change Settings") { openSettings() },
+                .cancel(),
+            ]
         }
     }
 

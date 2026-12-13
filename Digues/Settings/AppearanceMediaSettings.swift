@@ -16,7 +16,12 @@ struct StickerSettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editMode = EditMode.inactive
     @State private var selection = Set<String>()
-    @State private var deleting: [StickerPack] = []
+    private enum DeletePrompt {
+        case single(StickerPack)
+        case bulk([StickerPack])
+    }
+
+    @State private var deletePrompt: DeletePrompt?
     @State private var importing = false
     @State private var imported: Int?
     private let library = StickerLibrary.shared
@@ -121,32 +126,69 @@ struct StickerSettingsView: View {
         } message: {
             Text("^[\(imported ?? 0) sticker](inflect: true) added.")
         }
-        .confirmationDialog(
-            "Delete Sticker Packs?", isPresented: Binding(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }),
-            titleVisibility: .visible, presenting: deleting
-        ) { packs in
-            Button("Delete", role: .destructive) {
-                selection = []
-                Task {
-                    for pack in packs {
-                        await library.remove(pack)
-                        StickerPackInstall.shared.removed(packNamed: pack.name)
-                    }
-                }
-            }
-        } message: { _ in
-            Text("The selected packs and their stickers are removed from this iPhone.")
+        .diguesAlert(item: $deletePrompt) { prompt in
+            deleteAlertModel(for: prompt)
         }
+    }
+
+    private func deleteAlertModel(for prompt: DeletePrompt) -> DiguesAlertModel {
+        let title: String
+        let message: String
+        let packs: [StickerPack]
+        let isBulk: Bool
+
+        switch prompt {
+        case .single(let pack):
+            title = pack.name
+            message = String(localized: "This pack and its stickers will be removed from this iPhone.")
+            packs = [pack]
+            isBulk = false
+        case .bulk(let selected):
+            title =
+                selected.count == 1
+                ? String(localized: "Delete Sticker Pack?")
+                : String(localized: "Delete \(selected.count) Sticker Packs?")
+            message =
+                selected.count == 1
+                ? String(localized: "This pack and its stickers will be removed from this iPhone.")
+                : String(localized: "These packs and their stickers will be removed from this iPhone.")
+            packs = selected
+            isBulk = true
+        }
+
+        return DiguesAlertModel(
+            title: title,
+            message: message,
+            layout: .automatic,
+            actions: [
+                .cancel(),
+                DiguesAlertAction("Delete", style: .defaultDestructive) {
+                    selection = []
+                    if isBulk, !isSheet {
+                        withAnimation { editMode = .inactive }
+                    }
+                    Task {
+                        for pack in packs {
+                            await library.remove(pack)
+                            StickerPackInstall.shared.removed(packNamed: pack.name)
+                        }
+                    }
+                },
+            ]
+        )
     }
 
     /// Delete and Share for the selected packs, floating over the list.
     private var selectionActions: some View {
         HStack {
-            Button("Delete") { deleting = selectedPacks }
-                .foregroundStyle(theme.list.destructive)
-                .padding(.horizontal, 20)
-                .frame(height: 48)
-                .diguesGlassPill(interactive: true)
+            Button("Delete") {
+                let packs = selectedPacks
+                if !packs.isEmpty { deletePrompt = .bulk(packs) }
+            }
+            .foregroundStyle(theme.list.destructive)
+            .padding(.horizontal, 20)
+            .frame(height: 48)
+            .diguesGlassPill(interactive: true)
             Spacer()
             ShareLink(items: selectedPacks.flatMap(\.stickers).map { URL(fileURLWithPath: library.path($0)) }) {
                 Text("Share")
@@ -220,7 +262,7 @@ struct StickerSettingsView: View {
         .accessibilityElement(children: .combine)
         // Not the destructive role: that removes the row before the question is answered.
         .swipeActions(allowsFullSwipe: false) {
-            Button("Delete", systemImage: "trash") { deleting = [pack] }
+            Button("Delete") { deletePrompt = .single(pack) }
                 .tint(theme.list.destructive)
         }
     }

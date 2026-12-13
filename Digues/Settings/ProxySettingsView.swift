@@ -15,8 +15,6 @@ struct ProxySettingsView: View {
     @State private var newURL = ""
     @State private var invalid = false
     @State private var deleting: String?
-    /// Kept after the dialog closes, so its title doesn't lose the name while it animates away.
-    @State private var deletingHost = ""
     @State private var sharing: SharedProxy?
 
     var body: some View {
@@ -83,18 +81,17 @@ struct ProxySettingsView: View {
         } message: {
             Text("Digues supports SOCKS5, Shadowsocks and HTTP proxies.")
         }
-        .confirmationDialog(
-            Text("Delete \(deletingHost)?"),
-            isPresented: Binding {
-                deleting != nil
-            } set: {
-                if !$0 { deleting = nil }
-            },
-            titleVisibility: .visible, presenting: deleting
-        ) { url in
-            Button("Delete Proxy", role: .destructive) { delete(url) }
+        .diguesAlert(item: $deleting) { url in
+            DiguesAlertModel(
+                title: String(localized: "Delete \(ProxyRow.host(url))?"),
+                message: nil,
+                layout: .automatic,
+                actions: [
+                    .cancel(),
+                    DiguesAlertAction("Delete Proxy", style: .defaultDestructive) { delete(url) },
+                ]
+            )
         }
-        .onChange(of: deleting) { _, url in if let url { deletingHost = ProxyRow.host(url) } }
         .sheet(item: $sharing) { ShareProxySheet(url: $0.url) }
         .task(id: accountId) { await load() }
     }

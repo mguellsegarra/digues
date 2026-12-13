@@ -108,7 +108,9 @@ public enum DiguesTypography {
         DiguesFont(size: max(12, base - 1))
     }
 
-    public static let standaloneEmoji: Font = .system(size: 53)
+    static func standaloneEmoji(count: Int) -> Font {
+        .system(size: count == 1 ? 94 : count == 2 ? 78 : 64)
+    }
     public static let bubbleGroupAuthor = DiguesFont(size: 14, weight: .semibold)
 
     public static func bubbleTimestamp(base: CGFloat = defaultBaseSize) -> DiguesFont {
@@ -127,7 +129,7 @@ public enum DiguesTypography {
     public static let reactionCount: Font = .system(size: 11, weight: .medium)
     /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
     public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
-    public static let panelTab: Font = .system(size: 15, weight: .medium)
+    public static let panelTab: Font = .system(size: 14, weight: .medium)
     public static let panelEmoji: Font = .system(size: 32)
 
     // MARK: Navigation & Tabs

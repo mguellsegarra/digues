@@ -1,6 +1,5 @@
 import Chatmail
 import Foundation
-import Lottie
 import Testing
 import UIKit
 
@@ -163,8 +162,81 @@ struct LottieStickerTests {
         (#""fr":1,"ip":0,"op":600,"w":512,"h":512"#, false),
         (#""fr":60,"ip":0,"op":60,"w":2048,"h":512"#, false),
     ])
-    func fitsOnlyStickerSizedTimelines(_ fields: String, _ fits: Bool) throws {
-        let animation = try LottieAnimation.from(data: Data(#"{"v":"5.5.2",\#(fields),"layers":[]}"#.utf8))
-        #expect(LottieSticker.fits(animation) == fits)
+    func fitsOnlyStickerSizedTimelines(_ fields: String, _ fits: Bool) {
+        let json = Data(#"{"v":"5.5.2",\#(fields),"layers":[]}"#.utf8)
+        #expect((LottieSticker.parseJSON(json) != nil) == fits)
+    }
+
+    @Test(arguments: [
+        (0.0, 60.0, 60, LottieFramesPlayer.Playback.loop, 0),
+        (0.5, 60.0, 60, LottieFramesPlayer.Playback.loop, 30),
+        (1.5, 60.0, 60, LottieFramesPlayer.Playback.loop, 30),
+        (2.0, 30.0, 30, LottieFramesPlayer.Playback.once, 29),
+        (0.5, 30.0, 30, LottieFramesPlayer.Playback.still, 0),
+    ])
+    func frameIndexAdvancesDeterministically(
+        _ elapsed: CFTimeInterval, _ fps: Double, _ count: Int, _ playback: LottieFramesPlayer.Playback, _ expected: Int
+    ) {
+        #expect(LottieFramesPlayer.frameIndex(elapsed: elapsed, fps: fps, count: count, playback: playback) == expected)
+    }
+
+    @Test(arguments: [
+        (30.0, true, Float(30), Float(30)),
+        (60.0, true, Float(60), Float(60)),
+        (60.0, false, Float(10), Float(5)),
+    ])
+    func displayClockSelectsAlignedProMotionRange(
+        _ maxFPS: Double, _ anyVisible: Bool, _ expectedMax: Float, _ expectedPreferred: Float
+    ) {
+        let range = StickerDisplayClock.frameRateRange(maxRequestedFPS: maxFPS, anyVisible: anyVisible)
+        #expect(range.maximum == expectedMax)
+        #expect(range.preferred == expectedPreferred)
+    }
+
+    @Test(arguments: [
+        (5, 5, 4, true),
+        (5, 6, 4, true),
+        (4, 5, 4, false),
+        (5, 5, 5, true),
+    ])
+    func playerPresentsBothOnTimeAndCatchUpFrames(
+        _ readyIndex: Int, _ targetIndex: Int, _ shownIndex: Int, _ expected: Bool
+    ) {
+        #expect(
+            LottieFramesPlayer.shouldPresent(readyIndex: readyIndex, targetIndex: targetIndex, shownIndex: shownIndex) == expected
+        )
+    }
+
+    @Test func cancelTokenMarksCancelled() {
+        let token = StickerCancelToken()
+        #expect(!token.isCancelled)
+        token.cancel()
+        #expect(token.isCancelled)
+    }
+
+    @Test func diskCacheRoundTripsCompressedFrames() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "StickerDiskCacheTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let cache = StickerDiskCache(directory: dir)
+        let frames = [Data([1, 2, 3, 4]), Data([5, 6, 7, 8, 9])]
+        cache.storeSync(contentHash: "abc123", side: 64, rowBytes: 256, fps: 30, tag: "", frames: frames)
+        let mapped = try #require(
+            cache.load(contentHash: "abc123", side: 64, fps: 30, tag: "", expectedCount: 2, expectedRowBytes: 256))
+        #expect(mapped.compressedFrame(at: 0).map { Data($0) } == frames[0])
+        #expect(mapped.compressedFrame(at: 1).map { Data($0) } == frames[1])
+        #expect(mapped.compressedFrame(at: 2) == nil)
+    }
+
+    @Test func rejectsLottieExpressionsAndCanonicalizesDuplicateKeys() throws {
+        let withExpression = Data(
+            #"{"v":"5.5.2","fr":60,"ip":0,"op":60,"w":512,"h":512,"layers":[{"ks":{"o":{"a":0,"k":100,"x":"while(1){}"}}}]}"#.utf8
+        )
+        #expect(LottieSticker.parseJSON(withExpression) == nil)
+
+        let duplicateAssets = Data(
+            #"{"v":"5.5.2","fr":60,"ip":0,"op":60,"w":512,"h":512,"assets":[],"layers":[],"assets":[{"id":"img","p":"evil.png"}]}"#
+                .utf8)
+        let parsed = try #require(LottieSticker.parseJSON(duplicateAssets))
+        #expect(!parsed.json.contains("evil.png"))
     }
 }
