@@ -214,11 +214,17 @@ struct MessageRow: View {
         HStack(alignment: .bottom, spacing: 0) {
             if message.isOutgoing { Spacer(minLength: 0) }
             if showsAvatar {
-                AvatarView(
-                    id: message.sender.id, name: senderName, coreColor: message.sender.color,
-                    image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-                    size: DiguesMetrics.Bubble.groupAvatarSize
-                )
+                Button {
+                    actions.openSenderProfile(message.sender.id)
+                } label: {
+                    AvatarView(
+                        id: message.sender.id, name: senderName, coreColor: message.sender.color,
+                        image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
+                        size: DiguesMetrics.Bubble.groupAvatarSize
+                    )
+                }
+                .buttonStyle(.pressDim)
+                .disabled(message.sender.id <= 9)
                 .background(HistoryAvatarMarker())
                 .opacity(entrance?.avatarHidden == true ? 0 : 1)
                 .padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)

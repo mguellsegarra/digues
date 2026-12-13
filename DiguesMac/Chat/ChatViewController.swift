@@ -39,6 +39,7 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
     private let search: ChatSearchBar
     var onCall: ((Bool) -> Void)? { didSet { header.onCall = onCall } }
     var onShowInfo: (() -> Void)? { didSet { header.onShowInfo = onShowInfo } }
+    var onOpenProfile: ((Int) -> Void)?
     /// The profiles the forward sheet offers.
     var profiles: () -> [Profile] = { [] }
     var selfName: () -> String? {
@@ -360,6 +361,16 @@ final class ChatViewController: NSViewController, QLPreviewPanelDataSource, QLPr
                 VoiceTranscripts.shared.toggle(.init(file: URL(fileURLWithPath: file), messageID: message.id))
             }
         case .call: onCall?(store.calls[message.id]?.hasVideo ?? false)
+        case .senderProfile:
+            guard message.fromId > 9 else { return }
+            Task { [weak self, session, accountId = store.accountId] in
+                guard
+                    let privateChatId = try? await session.client.request(
+                        "create_chat_by_contact_id", [accountId, message.fromId], as: Int.self),
+                    !Task.isCancelled, let self
+                else { return }
+                self.onOpenProfile?(privateChatId)
+            }
         case .location: presentAsSheet(ChatLocationMapController(locations: locations, focus: message, store: store))
         case .media:
             if BubbleContentKind(message) == .sticker { openStickerPack(message) } else { preview(message) }

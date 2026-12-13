@@ -10,6 +10,8 @@ import SwiftUI
     var reply: (ChatMessage) -> Void = { _ in }
     var canReplyPrivately: (ChatMessage) -> Bool = { _ in false }
     var replyPrivately: (ChatMessage) -> Void = { _ in }
+    /// Opens the 1:1 profile screen for a message sender's contact id.
+    var openSenderProfile: (Int) -> Void = { _ in }
     /// nil removes the own reaction.
     var react: (ChatMessage, String?) -> Void = { _, _ in }
     var edit: (ChatMessage) -> Void = { _ in }

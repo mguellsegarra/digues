@@ -178,6 +178,7 @@ final class MainSplitViewController: NSSplitViewController {
     private func installInfo(in chat: ChatViewController) {
         let chatId = chat.store.chatId
         chat.onShowInfo = onShowInfo.map { callback in { callback(chatId) } }
+        chat.onOpenProfile = onShowInfo
     }
 
     private func open(chatId: Int, item: ChatListItem?, messageId: Int?) {

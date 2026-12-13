@@ -363,6 +363,9 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
             case .react(let emoji):
                 role = .button
                 label = emoji.map { String(localized: "React \($0)") } ?? String(localized: "Remove reaction")
+            case .senderProfile:
+                role = .button
+                label = String(localized: "Info")
             case .reveal: role = .button; label = String(localized: "Show spoiler")
             case .call: role = .button; label = row.parts.first?.layout.text.string ?? ""
             }
@@ -679,6 +682,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
 
     private func action(at location: CGPoint) -> ChatRowAction? {
         guard let row else { return nil }
+        if let avatar, !avatar.isHidden, avatar.frame.contains(location) { return .senderProfile }
         let origin = row.origin(in: bounds.width)
         let point = CGPoint(x: location.x - origin.x, y: location.y - origin.y)
         for part in row.parts {
@@ -695,6 +699,7 @@ final class ChatRowView: NSView, NSDraggingSource, NSMenuItemValidation {
 
     private func message(at location: CGPoint) -> ChatMessage? {
         guard let row else { return nil }
+        if let avatar, !avatar.isHidden, avatar.frame.contains(location) { return row.entry.message }
         let origin = row.origin(in: bounds.width)
         let point = CGPoint(x: location.x - origin.x, y: location.y - origin.y)
         return row.targets.first { $0.rect.contains(point) }?.owner ?? row.mediaTiles.first { $0.rect.contains(point) }?.message

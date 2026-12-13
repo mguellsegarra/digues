@@ -502,7 +502,8 @@ struct ChatRowStyle {
 }
 
 enum ChatRowAction {
-    case url(URL), reveal, quote(Int), react(String?), media, voice, voiceSpeed, transcribe, download, webxdc, location, call
+    case url(URL), reveal, quote(Int), react(String?), media, voice, voiceSpeed, transcribe, download, webxdc, location, call,
+        senderProfile
 }
 
 struct ChatRowOptions: Equatable {
