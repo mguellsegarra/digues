@@ -13,7 +13,7 @@ struct AttachmentSheet: View {
     /// Returns the attachments not sent; empty means all went out.
     let onSend: ([OutgoingAttachment], String?) async -> [OutgoingAttachment]
 
-    enum Tab { case gallery, file, contact, app, location, poll }
+    enum Tab: Hashable { case gallery, file, contact, app, location, entry(UUID) }
     /// The profile whose apps the App tab lists; nil hides the tab.
     var appsAccountId: Int?
     var contactsClient: (any CoreClient)?
@@ -72,6 +72,10 @@ struct AttachmentSheet: View {
     @FocusState private var captionFocused: Bool
     @Namespace private var photos
     @Namespace private var tabLens
+    @State private var barScroll = ScrollPosition(x: 0)
+    /// The scrolling bar's last geometry, outside observation so scrolling doesn't redraw the sheet.
+    @State private var barGeometry = BarGeometry()
+    @MainActor private final class BarGeometry { var latest: ScrollGeometry? }
 
     /// 16 top + 44 buttons + 8 bottom; the grid scrolls beneath it.
     static let headerHeight: CGFloat = 68
@@ -108,6 +112,14 @@ struct AttachmentSheet: View {
         tab == .gallery || tab == .contact ? theme.list.plainBackground : theme.list.blocksBackground
     }
     private var selectedCount: Int { usesPhotoKit ? selection.count : pickerItems.count }
+
+    /// The apps chosen for the bar; read when the sheet draws, so its first frame has every tab.
+    private var barEntries: [AttachmentBar.Entry] { appsAccountId == nil ? [] : AttachmentBar.shared.entries }
+    private var selectedEntry: AttachmentBar.Entry? {
+        guard case .entry(let id) = tab else { return nil }
+        return barEntries.first { $0.id == id }
+    }
+    private var isPollTab: Bool { selectedEntry?.isPoll == true }
     private var isSelecting: Bool { tab == .gallery && selectedCount > 0 }
 
     /// The edge fades in past 5pt of scroll and turns dark (white title) past 30pt.
@@ -122,7 +134,7 @@ struct AttachmentSheet: View {
         }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                if tab == .gallery || tab == .app || tab == .poll || tab == .contact { bottomEdge }
+                if tab == .gallery || tab == .app || isPollTab || tab == .contact { bottomEdge }
                 Group {
                     if isSelecting {
                         captionPanel.transition(.opacity)
@@ -241,7 +253,7 @@ struct AttachmentSheet: View {
             HStack {
                 glassButton("xmark", label: String(localized: "Close")) { dismiss() }
                 Spacer()
-                if tab == .poll {
+                if isPollTab {
                     Button {
                         sendInlinePoll()
                     } label: {
@@ -290,8 +302,14 @@ struct AttachmentSheet: View {
             Text("Apps").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
         } else if tab == .location {
             Text("Location").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
-        } else if tab == .poll {
-            Text("New Poll").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+        } else if let entry = selectedEntry {
+            if entry.isPoll {
+                Text("New Poll").font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+            } else {
+                // Clear of the 44pt glass buttons on both sides.
+                Text(verbatim: entry.name).font(DiguesTypography.navTitle).foregroundStyle(titleColor).lineLimit(1)
+                    .padding(.horizontal, 52)
+            }
         } else if usesPhotoKit && selectedCount > 0 {
             // "All | N Selected" segments; the second shows only the picked items.
             HStack(spacing: 0) {
@@ -403,13 +421,53 @@ struct AttachmentSheet: View {
                     accountId: locationChat.accountId, chatId: locationChat.chatId, onSendPlace: onSendLocation,
                     topInset: Self.headerHeight)
             }
-        case .poll:
-            PollFormContent(draft: $pollDraft, isSending: isSending)
-                .padding(.top, Self.headerHeight)
-                .clipped()
-                .contentMargins(.top, 4, for: .scrollContent)
-                .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
+        case .entry:
+            if let entry = selectedEntry {
+                if entry.isPoll {
+                    PollFormContent(draft: $pollDraft, isSending: isSending)
+                        .padding(.top, Self.headerHeight)
+                        .clipped()
+                        .contentMargins(.top, 4, for: .scrollContent)
+                        .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
+                } else {
+                    appPage(entry)
+                }
+            }
         }
+    }
+
+    /// An app from the bar: its icon, name and tagline, and the button that names the chat.
+    private func appPage(_ entry: AttachmentBar.Entry) -> some View {
+        ScrollView {
+            appCard(entry)
+        }
+        .padding(.top, Self.headerHeight)
+        // Large text scrolls clear of the floating tab bar.
+        .contentMargins(.bottom, Self.tabBarHeight, for: .scrollContent)
+    }
+
+    private func appCard(_ entry: AttachmentBar.Entry) -> some View {
+        VStack(spacing: 16) {
+            WebxdcIcon(image: AttachmentBar.shared.iconImage(entry), name: entry.name, size: 72)
+            VStack(spacing: 4) {
+                Text(verbatim: entry.name).font(DiguesFont(size: 20, weight: .semibold)).foregroundStyle(theme.list.primaryText)
+                if !entry.summary.isEmpty {
+                    Text(verbatim: entry.summary).font(DiguesFont(size: 15)).foregroundStyle(theme.list.secondaryText)
+                }
+            }
+            .multilineTextAlignment(.center)
+            Button {
+                guard let file = AttachmentBar.shared.fileURL(entry) else { return }
+                // The caption field belongs to the gallery: an app goes without it, and the composer keeps its draft.
+                send(withCaption: false) { [try await AttachmentBar.outgoing(file)] }
+            } label: {
+                Text("Send to \(appsChatName)").lineLimit(1)
+            }
+            .buttonStyle(.primary)
+            .disabled(isSending)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity)
     }
 
     @ViewBuilder private var gallery: some View {
@@ -509,55 +567,70 @@ struct AttachmentSheet: View {
 
     // MARK: - Bottom panel
 
-    /// Floating glass tab capsule: 62pt tall, 80pt per tab, Liquid Lens behind the selection.
-    private var tabBar: some View {
-        HStack(spacing: 0) {
-            tabButton(.gallery, title: String(localized: "Gallery"), icon: "photo.fill")
-            tabButton(.file, title: String(localized: "File"), icon: "doc.fill")
-            if appsAccountId != nil, contactsClient != nil {
-                tabButton(.contact, title: String(localized: "Contact"), icon: "person.crop.circle.fill")
-            }
-            if appsAccountId != nil { tabButton(.poll, title: String(localized: "Poll"), icon: "chart.bar.fill") }
-            if locationChat != nil { tabButton(.location, title: String(localized: "Location"), icon: "location.fill") }
-            if appsAccountId != nil { tabButton(.app, title: String(localized: "App"), icon: "square.grid.2x2.fill") }
-        }
-        .padding(3)
-        .frame(width: CGFloat(tabCount) * (tabCount >= 6 ? 58 : (tabCount == 5 ? 68 : 80)), height: 62)
-        .diguesGlassPill(.panel)
-        .padding(.bottom, 22)  // glass panel inset
-        .animation(DiguesMotion.tabLiquidLens, value: tab)
+    private var tabs: [Tab] {
+        Tab.order(
+            entries: barEntries.map(\.id), contact: appsAccountId != nil && contactsClient != nil,
+            location: locationChat != nil, app: appsAccountId != nil)
     }
 
-    private var tabCount: Int {
-        2 + (appsAccountId == nil ? 0 : 2) + (appsAccountId != nil && contactsClient != nil ? 1 : 0)
-            + (locationChat == nil ? 0 : 1)
+    /// Floating glass tab capsule: 62pt tall, 80pt per tab, Liquid Lens behind the selection.
+    /// From seven tabs it spans the sheet less 22pt a side and scrolls.
+    @ViewBuilder private var tabBar: some View {
+        let tabs = tabs
+        if AttachmentTabBarLayout.scrolls(count: tabs.count) {
+            ScrollView(.horizontal) {
+                HStack(spacing: AttachmentTabBarLayout.pitch - AttachmentTabBarLayout.buttonWidth) {
+                    ForEach(tabs, id: \.self) { tabButton($0, scrolls: true).frame(width: AttachmentTabBarLayout.buttonWidth) }
+                }
+            }
+            .scrollIndicators(.hidden)
+            .scrollPosition($barScroll)
+            .onScrollGeometryChange(for: ScrollGeometry.self, of: { $0 }) { _, geometry in barGeometry.latest = geometry }
+            .clipShape(Capsule())
+            .padding(3)
+            .frame(height: 62)
+            .containerRelativeFrame(.horizontal) { width, _ in width - 44 }
+            .diguesGlassPill(.panel)
+            .padding(.bottom, 22)  // glass panel inset
+            .animation(DiguesMotion.tabLiquidLens, value: tab)
+            .onChange(of: tab) { _, selected in
+                guard let index = tabs.firstIndex(of: selected), let geometry = barGeometry.latest,
+                    let x = AttachmentTabBarLayout.scrollTarget(
+                        index: index, count: tabs.count, offset: geometry.contentOffset.x,
+                        viewport: geometry.containerSize.width)
+                else { return }
+                withAnimation(.spring(duration: 0.4)) { barScroll.scrollTo(x: x) }
+            }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(tabs, id: \.self) { tabButton($0) }
+            }
+            .padding(3)
+            .frame(width: AttachmentTabBarLayout.staticWidth(count: tabs.count), height: 62)
+            .diguesGlassPill(.panel)
+            .padding(.bottom, 22)  // glass panel inset
+            .animation(DiguesMotion.tabLiquidLens, value: tab)
+        }
     }
 
     /// The tab bar with its bottom inset.
     private static let tabBarHeight: CGFloat = 62 + 22
 
-    private func tabButton(_ value: Tab, title: String, icon: String) -> some View {
+    /// A scrolling bar cuts long names short, like the reference; the fixed one shrinks them a little first.
+    private func tabButton(_ value: Tab, scrolls: Bool = false) -> some View {
         let isOn = tab == value
         return Button {
             tab = value
         } label: {
-            VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 22))
-                    .frame(width: 30, height: 30)
-                Text(title)
-                    .font(DiguesTypography.tabLabel)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                if isOn {
-                    Capsule().fill(theme.list.primaryText.opacity(0.08)).matchedGeometryEffect(id: "lens", in: tabLens)
+            AttachmentTabLabel(tab: value, entries: barEntries, isOn: isOn, scrolls: scrolls)
+                .foregroundStyle(isOn ? theme.chrome.tabBarLabelSelected : theme.chrome.tabBarLabelUnselected)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if isOn {
+                        Capsule().fill(theme.list.primaryText.opacity(0.08)).matchedGeometryEffect(id: "lens", in: tabLens)
+                    }
                 }
-            }
-            .contentShape(Capsule())
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -662,6 +735,7 @@ struct AttachmentSheet: View {
             send(keepingUnsent: true) {
                 var items: [OutgoingAttachment] = []
                 for asset in assets { items.append(try await AttachmentExport.export(asset, asFile: asFile)) }
+                MediaFlight.prepare(zip(assets.map(\.localIdentifier), items).map { ($0, $1) })
                 return items
             }
         } else {
@@ -713,15 +787,80 @@ struct AttachmentSheet: View {
                 let rest = await onSend(items, text.isEmpty ? nil : text)
                 await AttachmentExport.discard(items.filter { item in !rest.contains { $0.id == item.id } })
                 if rest.isEmpty {
-                    dismiss()
+                    // Pictures already flew out of a hidden picker: it closes without sliding down.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = MediaFlight.sheetHidden
+                    withTransaction(transaction) { dismiss() }
                     return
                 }
+                // What stays unsent keeps its thumbnail's picture from flying out with a later row.
+                MediaFlight.reset()
                 if keepingUnsent { unsent = rest } else { retryItems = rest }
             } catch {
                 // Every item stays unsent; the error below offers a retry.
             }
             isSending = false
             showsError = true
+        }
+    }
+}
+
+extension AttachmentSheet.Tab {
+    /// Gallery, File, Contact, the first bar app (the poll by default), Location, App, then the other bar apps.
+    static func order(entries: [UUID], contact: Bool, location: Bool, app: Bool) -> [Self] {
+        var tabs: [Self] = [.gallery, .file]
+        if contact { tabs.append(.contact) }
+        tabs += entries.prefix(1).map(Self.entry)
+        if location { tabs.append(.location) }
+        if app { tabs.append(.app) }
+        tabs += entries.dropFirst().map(Self.entry)
+        return tabs
+    }
+}
+
+/// A tab of the attachment bar, icon over name: the bar draws it, and so does the preview in Attachment Bar settings.
+struct AttachmentTabLabel: View {
+    let tab: AttachmentSheet.Tab
+    let entries: [AttachmentBar.Entry]
+    let isOn: Bool
+    var scrolls = false
+
+    var body: some View {
+        VStack(spacing: 2) {
+            icon.frame(width: 30, height: 30)
+            Text(title)
+                .font(DiguesTypography.tabLabel)
+                .lineLimit(1)
+                .minimumScaleFactor(scrolls ? 1 : 0.8)
+                .frame(maxWidth: scrolls ? 64 : nil)
+        }
+    }
+
+    private var title: String {
+        switch tab {
+        case .gallery: String(localized: "Gallery")
+        case .file: String(localized: "File")
+        case .contact: String(localized: "Contact")
+        case .location: String(localized: "Location")
+        case .app: String(localized: "App")
+        case .entry(let id): entries.first { $0.id == id }.map(\.displayName) ?? ""
+        }
+    }
+
+    @ViewBuilder private var icon: some View {
+        let symbol: String? =
+            switch tab {
+            case .gallery: "photo.fill"
+            case .file: "doc.fill"
+            case .contact: "person.crop.circle.fill"
+            case .location: "location.fill"
+            case .app: "square.grid.2x2.fill"
+            case .entry: nil
+            }
+        if let symbol {
+            Image(systemName: symbol).font(.system(size: 22))
+        } else if case .entry(let id) = tab, let entry = entries.first(where: { $0.id == id }) {
+            AttachmentBarEntryIcon(entry: entry, isOn: isOn)
         }
     }
 }

@@ -10,6 +10,7 @@ import Foundation
         timeout: Duration = .milliseconds(150)
     ) async -> ChatStore {
         let store = ChatStore(client: client, accountId: accountId, chatId: chatId, including: messageId)
+        store.opensAtFirstUnread = messageId == nil
         await run(store.loadNow, timeout: timeout)
         return store
     }

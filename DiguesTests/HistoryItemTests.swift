@@ -39,6 +39,26 @@ struct HistoryItemTests {
         #expect(positions == [.first, .last, .standalone])
     }
 
+    @Test func theUnreadSeparatorOpensANewGroup() throws {
+        let t: Int64 = 1_795_000_000
+        let items = HistoryItem.build(
+            [try message(1, at: t), try message(2, at: t + 60), try message(3, at: t + 120)], isGroup: true,
+            unreadBoundary: 2)
+        #expect(items.map(\.id) == ["day-1", "msg-1", "unread", "msg-2", "msg-3"])
+        let rows = items.compactMap { item -> (BubbleMergePosition, Bool)? in
+            if case .message(_, let position, let showsName, _, _, _, _) = item { (position, showsName) } else { nil }
+        }
+        #expect(rows.map(\.0) == [.standalone, .first, .last])
+        #expect(rows.map(\.1) == [true, true, false])
+    }
+
+    @Test func theUnreadSeparatorSplitsAnAlbumAndNeverOpensTheHistory() throws {
+        let t: Int64 = 1_795_000_000
+        let photos = try (1...3).map { try message($0, at: t, viewType: "Image", text: "") }
+        #expect(HistoryItem.build(photos, isGroup: false, unreadBoundary: 2).map(\.id) == ["day-1", "msg-1", "unread", "msg-2"])
+        #expect(!HistoryItem.build(photos, isGroup: false, unreadBoundary: 1).contains(.unread))
+    }
+
     @Test func liveLocationStartIsAMapBubbleNotAServiceLine() throws {
         let t: Int64 = 1_795_000_000
         let items = HistoryItem.build(

@@ -19,6 +19,7 @@ struct MessageRow: View {
     @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.chatActions) private var actions
     @Environment(\.historyMentions) private var mentions
+    @Environment(RowEntrance.self) private var entrance: RowEntrance?
     @AppStorage(LinkPreviewStore.enabledKey) private var linkPreviewsEnabled = false
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     @State private var linkPreview: LinkPreview?
@@ -217,6 +218,8 @@ struct MessageRow: View {
                     image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
                     size: DiguesMetrics.Bubble.groupAvatarSize
                 )
+                .background(HistoryAvatarMarker())
+                .opacity(entrance?.avatarHidden == true ? 0 : 1)
                 .padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
@@ -541,7 +544,10 @@ struct MessageRow: View {
     private var meta: some View {
         BubbleTimestampView(
             date: message.date, isOutgoing: message.isOutgoing, isEdited: message.isEdited ?? false, status: status,
-            isCleaned: cleanedText != nil, isSaved: isSaved)
+            isCleaned: cleanedText != nil, isSaved: isSaved
+        )
+        .background(HistoryStatusMarker())
+        .opacity(entrance?.metaHidden == true ? 0 : 1)
     }
 
     private var bodyText: String {

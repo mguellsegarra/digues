@@ -19,11 +19,11 @@ enum ChatHistoryFixture {
 
 private struct HistoryCore: CoreClient {
     let base = FakeChatCore()
-    let messages: [Int: MessageResult]
+    let messages: [Int: ChatMessage]
     let unread: Int
 
     init(_ messages: [ChatMessage]) {
-        self.messages = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, .message($0)) })
+        self.messages = Dictionary(uniqueKeysWithValues: messages.map { ($0.id, $0) })
         unread = messages.filter { !$0.isOutgoing && $0.state == 10 }.count
         base.setIds(messages.map(\.id))
     }
@@ -31,9 +31,16 @@ private struct HistoryCore: CoreClient {
     func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
         switch method {
         case "get_messages":
+            // Core's answer as JSON: each message with its "kind", as ChatStore decodes it.
             let ids = try #require(params[1] as? [Int])
-            let result = Dictionary(uniqueKeysWithValues: ids.compactMap { id in messages[id].map { (id, $0) } })
-            return try #require(result as? R)
+            var result: [String: Any] = [:]
+            for id in ids {
+                guard let message = messages[id] else { continue }
+                var fields = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(message)) as? [String: Any])
+                fields["kind"] = "message"
+                result[String(id)] = fields
+            }
+            return try JSONDecoder().decode(R.self, from: JSONSerialization.data(withJSONObject: result))
         case "get_full_chat_by_id":
             let baseChat = try await base.getFullChatById(accountId: 1, chatId: 10)
             let data = try JSONEncoder().encode(baseChat)

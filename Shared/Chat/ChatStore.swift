@@ -150,6 +150,11 @@ final class ChatStore {
     private let prepare: @MainActor (ArraySlice<ChatMessage>) async -> Void
     /// Only a visible chat may mark its messages noticed; late reloads after navigation must not.
     var isVisible = false
+    /// The first load finds the first unread message, so the history opens there under "Unread Messages".
+    var opensAtFirstUnread = false
+    /// The first message the reader hadn't seen when the chat opened; it stays while the chat is on screen.
+    private(set) var unreadBoundaryId: Int?
+    private var readUnreadBoundary = false
 
     private let pageSize = 100
     private(set) var hasOlder = false
@@ -161,13 +166,17 @@ final class ChatStore {
     private var fallbackRows: [Int: RecoveredMessage] = [:]
     var historyItems: [HistoryItem] {
         let group = chat?.chatType == "Group"
-        guard !fallbackRows.isEmpty else { return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys) }
+        guard !fallbackRows.isEmpty else {
+            return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys, unreadBoundary: unreadBoundaryId)
+        }
         let byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var items: [HistoryItem] = []
         var run: [ChatMessage] = []
         var lastDay: Date?
         func appendRun() {
-            for item in HistoryItem.build(run, isGroup: group, rowKeys: rowKeys) {
+            // build never opens a run with the separator; here a recovered row is already above it.
+            if !items.isEmpty, let boundary = unreadBoundaryId, run.first?.id == boundary { items.append(.unread) }
+            for item in HistoryItem.build(run, isGroup: group, rowKeys: rowKeys, unreadBoundary: unreadBoundaryId) {
                 if case .day(let day, _) = item {
                     if day == lastDay { continue }
                     lastDay = day
@@ -182,6 +191,7 @@ final class ChatStore {
                 run.append(message)
             } else if let recovered = fallbackRows[id] {
                 appendRun()
+                if !items.isEmpty, id == unreadBoundaryId { items.append(.unread) }
                 items.append(.recovered(recovered))
             }
         }
@@ -344,7 +354,13 @@ final class ChatStore {
                 .map { (file: $0, width: Int(preview.imageWidth), height: Int(preview.imageHeight)) }
         }
         if let placeholder = ChatMessage.pending(
-            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted, fragment: fragment, image: image)
+            id: pendingId, chatId: chatId, text: text, replyingTo: mode?.quoted,
+            quotedText: mode?.quoted.map { quoted in
+                quoted.quotedText(
+                    appName: WebxdcStore.shared.info(accountId: accountId, messageId: quoted.id)?.name,
+                    contactName: vcards[quoted.id]?.contacts.first?.displayName, call: calls[quoted.id])
+            },
+            fragment: fragment, image: image)
         {
             inFlight[pendingId] = placeholder
             localGeneration += 1
@@ -881,6 +897,8 @@ final class ChatStore {
 
     private func load() async {
         let requestVersion = pageRevision
+        // Read before any await: the screen may appear while this load waits, after its chat counted nothing fresh.
+        let wasVisible = isVisible
         do {
             let chat = try await client.getFullChatById(accountId: accountId, chatId: chatId)
             // The header needs the peer before the history: load it first so the title pill settles once.
@@ -899,9 +917,35 @@ final class ChatStore {
             if !hasReadDraft || recoveredDraft != nil { await readDraft() }
             self.chat = chat
             let generation = localGeneration, version = pageRevision, revision = refreshRevision
+            // Before this load can mark anything seen; it is read once, so the separator stays where it opened.
+            // Published with the rows: a load that fails or goes stale asks again.
+            var found: Int??
+            if opensAtFirstUnread, !readUnreadBoundary {
+                if (chat.freshMessageCounter ?? 0) > 0 {
+                    // shortcut: core walks back one message at a time, slow on thousands never seen; fine for real chats.
+                    do {
+                        found = .some(
+                            try await client.request("get_first_unread_message_of_chat", [accountId, chatId], as: Int?.self))
+                    } catch {
+                        // The chat opens at the newest message; the next load asks again.
+                    }
+                } else if wasVisible {
+                    // On screen with nothing fresh: what arrives now is read as it lands. Before that, a message
+                    // still being fetched for the tapped notification may yet arrive.
+                    readUnreadBoundary = true
+                }
+            }
             let orderedIds = try await client.getMessageIds(accountId: accountId, chatId: chatId)
             var seen: Set<Int> = []
             let ids = orderedIds.filter { seen.insert($0).inserted }
+            // A backlog longer than the newest page opens on the page around it, unless a send already asked
+            // for the newest end.
+            if case .some(.some(let boundary)) = found, includedId == nil, !retainsPages, generation == localGeneration,
+                version == pageRevision,
+                Self.pageStart(ids, pageSize: pageSize, including: boundary) < max(0, ids.count - pageSize)
+            {
+                includedId = boundary
+            }
             let destination = includedId
             let range = pageRange(in: ids, including: destination)
             let page = Array(ids[range])
@@ -993,6 +1037,10 @@ final class ChatStore {
                 : inFlight.values.sorted { $0.id > $1.id }
                     .filter { sentIds[$0.id].map { !loadedIds.contains($0) } ?? true }
             loadedAnchor = destination
+            if let found {
+                unreadBoundaryId = found
+                readUnreadBoundary = true
+            }
             messages = loaded + sending
             let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
             let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -1139,9 +1187,50 @@ private extension ComposerMode {
 }
 
 extension ChatMessage {
+    /// The quote core writes for this message, so the sending row shows what the sent one will: its text, or for a
+    /// message without text core's summary, such as "📷 Image". `appName`, `contactName` and `call`: a webxdc app's
+    /// name, a shared contact's name and how a call went, when known.
+    func quotedText(appName: String? = nil, contactName: String? = nil, call: CallInfo? = nil) -> String {
+        guard text.isEmpty else { return text }
+        let summary: String? =
+            switch viewType {
+            case "Image": "📷 " + stock(9)
+            case "Video": "🎥 " + stock(10)
+            case "Gif": stock(23)
+            case "Sticker": stock(67)
+            case "Voice": "🎤 " + stock(7)
+            case "Audio": "🎵 " + (fileName ?? stock(11))
+            case "File": "📎 " + (fileName ?? stock(12))
+            case "Webxdc": appName.map { "📱 " + $0 }
+            case "Vcard": contactName.map { "👤 " + $0 }
+            case "Call": callSummary(call)
+            case "Text" where systemMessageType == "LocationOnly": stock(66)
+            default: nil
+            }
+        guard let summary else { return text }
+        return isForwarded == true ? stock(97) + ": " + summary : summary
+    }
+
+    private func callSummary(_ call: CallInfo?) -> String {
+        let video = call?.hasVideo ?? false
+        let name: Int =
+            switch call?.state ?? .alerting {
+            case .alerting, .active, .completed: isOutgoing ? (video ? 233 : 232) : (video ? 235 : 234)
+            case .missed: 198
+            case .declined: 196
+            case .canceled: 197
+            }
+        return (video ? "🎥 " : "📞 ") + stock(name)
+    }
+
+    private func stock(_ id: Int) -> String {
+        Bundle.main.localizedString(forKey: "stock.\(id)", value: nil, table: StockStrings.table)
+    }
+
     /// A local outgoing row (text, or a link preview picture with its caption) shown while core encrypts and stores the message (state 20 = pending, clock).
     static func pending(
-        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, fragment: String? = nil,
+        id: Int, chatId: Int, text: String, replyingTo quoted: ChatMessage?, quotedText: String? = nil,
+        fragment: String? = nil,
         image: (file: URL, width: Int, height: Int)? = nil, now: Date = .now
     ) -> ChatMessage? {
         let time = Int64(now.timeIntervalSince1970)
@@ -1162,9 +1251,11 @@ extension ChatMessage {
             json["quote"] = ["kind": "JustText", "text": fragment]
         } else if let quoted {
             json["quote"] = [
-                "kind": "WithMessage", "text": quoted.text, "messageId": quoted.id, "chatId": quoted.chatId,
+                "kind": "WithMessage", "text": quotedText ?? quoted.quotedText(), "messageId": quoted.id,
+                "chatId": quoted.chatId,
                 "authorDisplayName": quoted.sender.displayName, "authorDisplayColor": quoted.sender.color,
                 "overrideSenderName": quoted.overrideSenderName as Any? ?? NSNull(),
+                "image": ["Image", "Gif", "Sticker"].contains(quoted.viewType) ? quoted.file as Any? ?? NSNull() : NSNull(),
             ]
         }
         // The core model has no public memberwise init; decoding keeps the row in its exact shape.

@@ -238,6 +238,7 @@ struct MediaPickerCell: View {
             }
             .frame(width: side, height: side)
             .clipped()
+            .background { MediaSourceMarker(id: asset.localIdentifier, image: image) }
 
             .contentShape(Rectangle())
             .accessibilityElement()

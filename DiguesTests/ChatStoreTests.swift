@@ -50,6 +50,103 @@ struct ChatStoreTests {
         #expect(core.seen == [1, 2])
     }
 
+    @Test func theUnreadSeparatorStaysWhereTheChatOpened() async throws {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setIncoming(Set(6...10))
+        core.setFresh(10, 5)
+        core.setFirstUnread(6)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+        let ids = store.historyItems.map(\.id)
+        let separator = try #require(ids.firstIndex(of: HistoryItem.unread.id))
+        let before = try #require(ids.firstIndex(of: "msg-5")), after = try #require(ids.firstIndex(of: "msg-6"))
+        #expect(before < separator && separator < after)
+
+        // Seen on screen now: core has nothing unread left, the separator keeps its place.
+        store.isVisible = true
+        core.setFirstUnread(nil)
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+        #expect(store.historyItems.contains(.unread))
+        #expect(core.calls("get_first_unread_message_of_chat") == 1)
+    }
+
+    @Test func aLongBacklogOpensOnThePageAroundTheFirstUnread() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...300))
+        core.setFresh(10, 251)
+        core.setFirstUnread(50)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.messages.first?.id == 30)  // 20 rows of context above it
+        #expect(store.hasNewer)
+    }
+
+    @Test func theNotifiedMessageArrivingAfterTheFirstLoadStillGetsTheSeparator() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, 0)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()  // the preload, before the screen shows
+        core.setIds(Array(1...11))
+        core.setIncoming([11])
+        core.setFresh(10, 1)
+        core.setFirstUnread(11)
+        store.isVisible = true
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 11)
+        #expect(store.historyItems.contains(.unread))
+    }
+
+    @Test func aFailedUnreadLookupIsAskedAgain() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, 5)
+        core.setFirstUnread(6)
+        core.failFirstUnread(true)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == nil)
+        core.failFirstUnread(false)
+        store.reload()
+        await store.loadNow()
+        #expect(store.unreadBoundaryId == 6)
+    }
+
+    @Test func aBacklogThatFitsTheNewestPageStaysOnIt() async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...95))
+        core.setFresh(10, 85)
+        core.setFirstUnread(11)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = true
+        await store.loadNow()
+        #expect(store.messages.first?.id == 1)
+        #expect(!store.hasNewer)
+    }
+
+    @Test(arguments: [(true, 0), (false, 5)])
+    func noUnreadLookupWithoutFreshMessagesOrWhenNotAsked(opens: Bool, fresh: Int) async {
+        let core = FakeChatCore()
+        core.setIds(Array(1...10))
+        core.setFresh(10, fresh)
+        core.setFirstUnread(6)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        store.opensAtFirstUnread = opens
+        await store.loadNow()
+        #expect(core.calls("get_first_unread_message_of_chat") == 0)
+        #expect(store.unreadBoundaryId == nil)
+        #expect(!store.historyItems.contains(.unread))
+    }
+
     @Test func shortenedTextsShowTheWholeTextCoreKept() async {
         let core = FakeChatCore()
         core.setIds([1, 2, 3])
@@ -423,6 +520,7 @@ struct ChatStoreTests {
                 guard case .recovered(let message) = item else { return false }
                 return message.id == id && message.text == "Previous message" && message.outgoing
             })
+        #expect(!store.historyItems.contains(.unread))  // nothing unread, not even after a recovered row
         let edited = draft + "!"
         #expect(await store.saveDraft(edited, replyingTo: nil))
         // The edit waiting for core stays out of backups.
@@ -554,5 +652,44 @@ struct ChatStoreTests {
 
         let pending = try #require(ChatMessage.pending(id: -1, chatId: privateChat, text: "Private reply", replyingTo: message))
         #expect(pending.quote?.chatId == group)
+    }
+
+    @Test(arguments: [
+        ("Image", "\"file\":\"/tmp/a.jpg\",", "📷 Image", "/tmp/a.jpg"),
+        ("Gif", "\"file\":\"/tmp/a.gif\",", "GIF", "/tmp/a.gif"),
+        ("File", "\"fileName\":\"notes.pdf\",", "📎 notes.pdf", nil),
+        ("Image", "\"isForwarded\":true,", "Forwarded: 📷 Image", nil),
+    ])
+    func aSendingReplyQuotesWhatCoreWill(viewType: String, extra: String, text: String, image: String?) throws {
+        let quoted = try quotable(viewType: viewType, extra: extra)
+        let pending = try #require(ChatMessage.pending(id: -1, chatId: 1, text: "Nice", replyingTo: quoted))
+        // Core's English stock strings: the test host runs in English.
+        #expect(pending.quote?.text == text)
+        #expect(pending.quote?.image == image)
+    }
+
+    @Test(arguments: [
+        ("Vcard", "", "Unknown", nil, "👤 Alice"),
+        ("Call", "", "Unknown", CallInfo(hasVideo: false, state: .completed(seconds: 3)), "📞 Outgoing audio call"),
+        ("Call", "", "Unknown", CallInfo(hasVideo: true, state: .missed), "🎥 Missed call"),
+        ("Call", "", "Unknown", nil, "📞 Outgoing audio call"),
+        ("Text", "", "LocationOnly", nil, "Location"),
+    ])
+    func aQuotedContactCallOrLocationReadsLikeCoresSummary(
+        viewType: String, extra: String, system: String, call: CallInfo?, text: String
+    ) throws {
+        let quoted = try quotable(viewType: viewType, extra: extra, system: system)
+        #expect(quoted.quotedText(contactName: "Alice", call: call) == text)
+    }
+
+    private func quotable(viewType: String, extra: String, system: String = "Unknown") throws -> ChatMessage {
+        try JSONDecoder().decode(
+            ChatMessage.self,
+            from: Data(
+                """
+                {"id":7,"chatId":1,"fromId":1,"text":"","state":26,"timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,
+                 "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},"viewType":"\(viewType)",
+                 \(extra)"dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"\(system)"}
+                """.utf8))
     }
 }

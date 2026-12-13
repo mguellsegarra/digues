@@ -701,9 +701,9 @@ public extension DiguesTheme {
             datePillBackground: Color(hex: 0x939FAB, alpha: 0.50),
             servicePillBackground: Color(hex: 0x939FAB, alpha: 0.50),
             pillText: Color(hex: 0xFFFFFF),
-            unreadBannerBackground: Color(hex: 0xF1F1F4),
+            unreadBannerBackground: Color(hex: 0xFFFFFF),
             unreadBannerStroke: nil,
-            unreadBannerText: Color(hex: 0x86868D),
+            unreadBannerText: Color(hex: 0x8D8E93),
             incomingFileDescription: Color(hex: 0x999999)
         ),
         composer: classic.composer,
@@ -941,7 +941,7 @@ public extension DiguesTheme {
             pillText: Color(hex: 0xFFFFFF),
             unreadBannerBackground: Color(hex: 0x221821),
             unreadBannerStroke: nil,
-            unreadBannerText: Color(hex: 0xA892A5),
+            unreadBannerText: Color(hex: 0xFFFFFF),
             incomingReaction: .init(
                 inactiveBackground: Color(hex: 0xFFFFFF, alpha: 0.07), inactiveForeground: Color(hex: 0xFFFFFF),
                 activeBackground: Color(hex: 0xD860C4), activeForeground: Color(hex: 0xFFFFFF)),

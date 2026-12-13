@@ -250,11 +250,11 @@ struct AppPickerTab: View {
     }
 }
 
-private struct CatalogueIcon: View {
+struct CatalogueIcon: View {
     let app: AppCatalogue.App
     let size: CGFloat
     let fetch: AppCatalogue.Fetch
-    @State private var catalogue = AppCatalogue.shared
+    var catalogue = AppCatalogue.shared
 
     var body: some View {
         Group {
@@ -271,14 +271,15 @@ private struct CatalogueIcon: View {
     }
 }
 
-private struct CatalogueAppRow: View {
+struct CatalogueAppRow: View {
     let app: AppCatalogue.App
     let fetch: AppCatalogue.Fetch
+    var catalogue = AppCatalogue.shared
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
         HStack(spacing: 12) {
-            CatalogueIcon(app: app, size: 44, fetch: fetch)
+            CatalogueIcon(app: app, size: 44, fetch: fetch, catalogue: catalogue)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: app.name).font(DiguesFont(size: 17)).foregroundStyle(theme.list.primaryText)
                 if !app.summary.isEmpty {

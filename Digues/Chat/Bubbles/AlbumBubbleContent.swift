@@ -13,6 +13,7 @@ struct AlbumBubbleContent<Header: View, Footer: View>: View {
     @ViewBuilder let header: Header
     @ViewBuilder let footer: Footer
     @Environment(\.hairline) private var hairline
+    @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     var body: some View {
         let tiles = MediaSizing.albumTiles(for: messages, maxWidth: maxWidth)
@@ -34,6 +35,7 @@ struct AlbumBubbleContent<Header: View, Footer: View>: View {
                         EmptyView()
                     }
                     .background(AlbumTileMarker(messageId: message.id))
+                    .opacity(entrance?.hiddenAlbumTiles.contains(message.id) == true ? 0 : 1)
                     .offset(x: tile.frame.minX, y: tile.frame.minY)
                 }
             }
@@ -68,7 +70,7 @@ struct AlbumBubbleContent<Header: View, Footer: View>: View {
 
 }
 
-/// Marks one album tile so a long press acts on the picture under the finger.
+/// Marks one album tile so a long press acts on the picture under the finger, and a sent picture flies to it.
 struct AlbumTileMarker: UIViewRepresentable {
     let messageId: Int
 

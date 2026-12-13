@@ -286,6 +286,11 @@ struct SettingsView: View {
                     title: "App Catalog", icon: "square.grid.2x2.fill", color: .teal, detail: appCatalogValue)
             }
             TabNavigationLink {
+                AttachmentBarSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
+            }
+            TabNavigationLink {
                 AdvancedSettingsView(client: client, accountId: accountId)
             } label: {
                 SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
@@ -297,6 +302,11 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 24)
         }
+    }
+
+    private var attachmentBarValue: String {
+        AttachmentBar.shared.entries.map(\.displayName)
+            .formatted(.list(type: .and, width: .narrow))
     }
 
     private var appCatalogValue: String {

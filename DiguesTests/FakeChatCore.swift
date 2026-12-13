@@ -39,6 +39,8 @@ final class FakeChatCore: CoreClient {
         var holds: Set<String> = []
         var muted: Set<Int> = []
         var fresh: [Int: Int] = [:]
+        var firstUnread: Int?
+        var failingFirstUnread = false
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
 
@@ -80,6 +82,9 @@ final class FakeChatCore: CoreClient {
     /// Banners skip a muted chat and one with nothing fresh left (read elsewhere); others hold one fresh message.
     func setMuted(_ chatId: Int) { state.withLock { _ = $0.muted.insert(chatId) } }
     func setFresh(_ chatId: Int, _ count: Int) { state.withLock { $0.fresh[chatId] = count } }
+    /// What `get_first_unread_message_of_chat` answers; nil once the reader saw everything.
+    func setFirstUnread(_ id: Int?) { state.withLock { $0.firstUnread = id } }
+    func failFirstUnread(_ fails: Bool) { state.withLock { $0.failingFirstUnread = fails } }
     func failSend(call: Int) { state.withLock { _ = $0.failingSends.insert(call) } }
     func hold(_ key: String) { state.withLock { _ = $0.holds.insert(key) } }
     func calls(_ method: String) -> Int { state.withLock { $0.calls[method] ?? 0 } }
@@ -127,8 +132,9 @@ final class FakeChatCore: CoreClient {
         case "get_full_chat_by_id":
             let type = singleContactId == nil ? "Group" : "Single"
             let contacts = singleContactId.map(String.init) ?? ""
+            let fresh = state.withLock { $0.fresh[10] } ?? 0
             json =
-                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[\##(contacts)],"canSend":true}"##
+                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":\##(fresh),"contactIds":[\##(contacts)],"canSend":true}"##
         case "get_contact":
             guard let singleContactId, !failingContactReads.contains(call) else {
                 throw CoreError.rpc(code: -1, message: "contact read failed")
@@ -189,6 +195,9 @@ final class FakeChatCore: CoreClient {
             let muted = state.withLock { $0.muted.contains(id) }
             json =
                 ##"{"id":\##(id),"name":"Chat \##(id)","color":"#876492","chatType":"Single","archived":false,"pinned":false,"isMuted":\##(muted),"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false}"##
+        case "get_first_unread_message_of_chat":
+            if state.withLock({ $0.failingFirstUnread }) { throw CoreError.rpc(code: -1, message: "lookup failed") }
+            json = state.withLock { $0.firstUnread }.map(String.init) ?? "null"
         case "get_fresh_msg_cnt":
             json = String(state.withLock { $0.fresh[params[1] as? Int ?? 0] } ?? 1)
         case "get_message_notification_info":

@@ -578,17 +578,23 @@ struct TabNavigationLink<Destination: View, Label: View>: View {
     @ViewBuilder let destination: () -> Destination
     @ViewBuilder let label: () -> Label
     @Environment(\.tabRouter) private var router
+    @Environment(\.editMode) private var editMode
 
     var body: some View {
+        // Like a system list, a row being edited neither shows its chevron nor opens.
+        let isEditing = editMode?.wrappedValue.isEditing == true
         Button {
+            guard !isEditing else { return }
             router?.push(destination())
         } label: {
             HStack {
                 HStack { label() }.frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
+                if !isEditing {
+                    Image(systemName: "chevron.forward")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
             .contentShape(Rectangle())
         }

@@ -51,8 +51,9 @@ extension DiguesMetrics {
         /// Each service line is 22pt tall, its 13pt text centred.
         public static let servicePillVerticalPadding = (22 - UIFont.systemFont(ofSize: 13).lineHeight) / 2
         public static let unreadBannerHeight: CGFloat = 25
-        public static let unreadBannerTopMargin: CGFloat = 6
-        public static let unreadBannerBottomMargin: CGFloat = 5
+        /// Above and below the unread strip, on screen.
+        public static let unreadBannerTopMargin: CGFloat = 5
+        public static let unreadBannerBottomMargin: CGFloat = 6
     }
 
     public enum Composer {

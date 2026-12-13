@@ -14,12 +14,14 @@ struct ComposerAccessory: View {
         HStack(alignment: .top, spacing: 0) {
             Capsule().fill(theme.accent)
                 .frame(width: 2, height: 38)
+                .background(SendSourceMarker(kind: .replyLine))
                 .padding(.leading, 12)
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Text(isEdit ? "Edit Message" : "Reply to \(name)")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(theme.accent)
+                    .background(SendSourceMarker(kind: .replyTitle))
                     .padding(.bottom, 1)
                 Text(
                     message.text.isEmpty
@@ -29,6 +31,7 @@ struct ComposerAccessory: View {
                 )
                 .font(.system(size: 14))
                 .foregroundStyle(theme.composer.inputText)
+                .background(SendSourceMarker(kind: .replyText))
             }
             .lineLimit(1)
             .padding(.top, 10)
@@ -41,6 +44,7 @@ struct ComposerAccessory: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .opacity(SendFlight.capture.hidesControls ? 0 : 1)
             .padding(.top, 4)
             .accessibilityLabel(isEdit ? "Cancel editing" : "Cancel reply")
         }

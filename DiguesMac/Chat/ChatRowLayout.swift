@@ -645,7 +645,8 @@ struct ChatRowLayout {
         corner = style.corner
         border = style.bubbleBorder
         switch entry {
-        case .spacer: return
+        // The Mac draws its own unread bar; its store never adds this row.
+        case .spacer, .item(.unread): return
         case .unread:
             // A 32 pt row holding a 20 pt bar inset 10 at the sides, its label centred when drawn.
             isBar = true

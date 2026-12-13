@@ -4,8 +4,6 @@ compatibility_date = "2026-11-01"
 preview_urls = false
 workers_dev = false
 routes = [{ pattern = "push.digues.me", custom_domain = true }]
-# The same code still runs as push.ondori.dev in account ce643f2390dd136f3e8b607037132530 (D1 2cb9a1b9-…) until every
-# installed build has re-sealed its token for push.digues.me; then that copy can go.
 account_id = "a7a1d65ac02ec9a931dc1d6c3eb61857"
 
 [triggers]

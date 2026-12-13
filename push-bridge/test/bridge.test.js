@@ -66,11 +66,21 @@ test("limits IPv6 clients per /64", () => {
 // The D1 statements the Worker runs, over an in-memory table.
 function fakeDB(rows = []) {
     const table = new Map(rows.map((r) => [r.token, { ...r }]));
+    const sent = new Map();
     const marks = (sql) => sql.includes("IN (");
     return {
         table,
+        sent,
         prepare: (sql) => ({
             bind: (...args) => ({
+                first: async () => {
+                    assert.match(sql, /^INSERT INTO sent \(device, copy, at\)/);
+                    const [device, copy, at, before] = args;
+                    const held = sent.get(device);
+                    if (held && held.at > before && held.copy !== copy) return null;
+                    sent.set(device, { copy, at });
+                    return { at };
+                },
                 all: async () => {
                     assert.match(sql, /^SELECT token, sandbox FROM devices WHERE bucket = \?/);
                     return { results: [...table.values()].filter((r) => r.bucket === args[0]).slice(0, args[1]) };
@@ -83,6 +93,8 @@ function fakeDB(rows = []) {
                         if (!table.has(args[0])) { table.set(args[0], { token: args[0], sandbox: args[1], bucket: args[2], seen: args[3] }); changes++; }
                     } else if (sql === "DELETE FROM devices WHERE token = ?") each((r) => r.token === args[0], (r) => table.delete(r.token));
                     else if (sql === "DELETE FROM devices WHERE seen < ?") each((r) => r.seen < args[0], (r) => table.delete(r.token));
+                    else if (sql === "DELETE FROM sent WHERE device = ? AND at = ?") { if (sent.get(args[0])?.at === args[1]) sent.delete(args[0]); }
+                    else if (sql === "DELETE FROM sent WHERE at < ?") [...sent].filter(([, { at }]) => at < args[0]).forEach(([t]) => sent.delete(t));
                     else if (sql.startsWith("DELETE FROM devices WHERE token IN") && marks(sql)) each((r) => args.includes(r.token), (r) => table.delete(r.token));
                     else if (sql.startsWith("UPDATE devices SET sandbox = 1 - sandbox WHERE token IN")) each((r) => args.includes(r.token), (r) => { r.sandbox = 1 - r.sandbox; });
                     else assert.fail(`unexpected SQL: ${sql}`);
@@ -173,6 +185,23 @@ test("Web Push retries BadDeviceToken once on the other environment", async () =
     assert.ok(moved.urls[1].startsWith("https://api.push.apple.com/"));
     assert.equal((await webPush(sealed, { answer: () => [400, "BadDeviceToken"] })).status, 404);
     assert.equal((await webPush(sealed, { answer: (url) => (url.includes("sandbox") ? [400, "BadDeviceToken"] : [503]) })).status, 502);
+});
+
+test("Web Push alerts a device once per message, whichever copies of its token the relay holds", async () => {
+    const env = makeEnv();
+    const [one, two] = [await encryptToken(HEX, bridge.publicKey), await encryptToken(`sandbox:${HEX}`, bridge.publicKey)];
+    const sends = async (path, opts) => (await webPush(path, { env, ...opts })).urls.length;
+    // Message 1 and, a second later, message 2: each reaches both copies; only the first copy alerts, both times.
+    assert.deepEqual([await sends(one), await sends(two), await sends(two), await sends(one)], [1, 0, 0, 1]);
+    // Once that copy has been quiet for the gap, another copy may take over.
+    const [device] = env.DB.sent.keys();
+    env.DB.sent.get(device).at = Date.now() - 2001;
+    assert.deepEqual([await sends(two), await sends(one)], [1, 0]);
+    // A failed send frees the claim for the next copy.
+    assert.equal((await webPush(two, { env, answer: () => [500, "InternalServerError"] })).status, 502);
+    assert.equal(await sends(one), 1);
+    const broken = makeEnv({ db: { prepare: () => ({ bind: () => ({ first: async () => { throw new Error("D1 down"); } }) }) } });
+    assert.equal((await webPush(one, { env: broken })).urls.length, 1);
 });
 
 async function post(path, body, { env, answer = ok, headers = {} } = {}) {
