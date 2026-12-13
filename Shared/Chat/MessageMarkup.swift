@@ -879,3 +879,71 @@ enum CodeHighlighter {
         return n
     }
 }
+
+/// Sticker detection and chat-list/notification summary formatting, shared with the notification service extension.
+enum StickerSummary {
+    nonisolated static let lottieExtension = "tgs"
+    nonisolated static let lottieMaxFileBytes = 128 << 10
+    nonisolated static let separator = "__"
+
+    /// Emoji embedded in a `<pack>__<emoji>__<name>` sticker file name, or nil when absent or non-emoji.
+    nonisolated static func emoji(in fileName: String) -> String? {
+        let parts = fileName.split(separator: separator, maxSplits: 2, omittingEmptySubsequences: false)
+        guard parts.count == 3, !parts[0].isEmpty, !parts[2].isEmpty else { return nil }
+        let value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value.allSatisfy({ $0.isWhitespace || DiguesAvatarPalette.isEmojiCharacter($0) }) else {
+            return nil
+        }
+        return value
+    }
+
+    nonisolated static func label(emoji: String?, bundle: Bundle = .main) -> String {
+        if let emoji = emoji?.trimmingCharacters(in: .whitespacesAndNewlines), !emoji.isEmpty {
+            return String(localized: "Sticker \(emoji)", bundle: bundle)
+        }
+        return String(localized: "Sticker", bundle: bundle)
+    }
+
+    nonisolated static func isLottieFile(fileName: String?, file: String?, mime: String?) -> Bool {
+        mime == "application/x-tgsticker"
+            || [fileName ?? "", file ?? ""].contains { $0.lowercased().hasSuffix(".\(lottieExtension)") }
+    }
+
+    nonisolated static func isLottieStickerFile(
+        viewType: String, text: String, file: String?, fileName: String?, fileMime: String?, fileBytes: Int64?,
+        isRefused: Bool = false
+    ) -> Bool {
+        viewType == "File" && text.isEmpty && file != nil
+            && isLottieFile(fileName: fileName, file: file, mime: fileMime)
+            && (1...lottieMaxFileBytes).contains(Int(fileBytes ?? 0)) && !isRefused
+    }
+
+    /// Formatted sticker summary ("Sticker ❤️" or "Sticker"), or nil when the message is not a sticker.
+    nonisolated static func summary(
+        viewType: String, text: String, file: String?, fileName: String?, fileMime: String?, fileBytes: Int64?,
+        isRefused: Bool = false, bundle: Bundle = .main
+    ) -> String? {
+        let isSticker =
+            (viewType == "Sticker" && text.isEmpty && file != nil)
+            || isLottieStickerFile(
+                viewType: viewType, text: text, file: file, fileName: fileName, fileMime: fileMime,
+                fileBytes: fileBytes, isRefused: isRefused)
+        guard isSticker else { return nil }
+        let name = fileName ?? file.map { URL(fileURLWithPath: $0).lastPathComponent } ?? ""
+        return label(emoji: emoji(in: name), bundle: bundle)
+    }
+
+    /// Whether a core summary might represent a sticker whose message should be inspected for a cleaner preview.
+    nonisolated static func isCandidate(_ summaryText: String, lastMessageType: String? = nil, bundle: Bundle = .main) -> Bool {
+        if lastMessageType == "Sticker" { return true }
+        if (lastMessageType == "File" || lastMessageType == nil)
+            && summaryText.lowercased().hasSuffix(".\(lottieExtension)")
+        {
+            return true
+        }
+        if lastMessageType == nil {
+            return summaryText == "Sticker" || summaryText == String(localized: "Sticker", bundle: bundle)
+        }
+        return false
+    }
+}

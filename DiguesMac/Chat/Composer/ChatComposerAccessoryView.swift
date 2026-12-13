@@ -118,13 +118,14 @@ final class ChatComposerAccessoryView: NSView {
     }
 
     private static func kind(of message: ChatMessage) -> String {
+        if let sticker = message.stickerSummary() { return sticker }
         switch message.viewType {
-        case "Image": String(localized: "Photo")
-        case "Gif": String(localized: "GIF")
-        case "Video": String(localized: "Video")
-        case "Sticker": String(localized: "Sticker")
-        case "Voice": String(localized: "Voice message")
-        default: message.fileName ?? String(localized: "Message")
+        case "Image": return String(localized: "Photo")
+        case "Gif": return String(localized: "GIF")
+        case "Video": return String(localized: "Video")
+        case "Sticker": return String(localized: "Sticker")
+        case "Voice": return String(localized: "Voice message")
+        default: return message.fileName ?? String(localized: "Message")
         }
     }
 

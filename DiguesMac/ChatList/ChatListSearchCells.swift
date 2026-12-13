@@ -254,7 +254,9 @@ final class SearchMessageCellView: NSTableCellView, SidebarThemedCell {
     private func buildSnippet() -> NSAttributedString {
         guard let hit else { return NSAttributedString() }
         let message = hit.message
-        let raw = message.text.isEmpty ? (message.fileName ?? Self.fallbackLabel(for: message)) : message.text
+        let raw =
+            message.text.isEmpty
+            ? (message.stickerSummary() ?? message.fileName ?? Self.fallbackLabel(for: message)) : message.text
         let bodyColor: NSColor = isSelected ? colors.selectedText.withAlphaComponent(0.85) : colors.secondary
         let highlightColor: NSColor = isSelected ? colors.selectedText : colors.title
         let result = NSMutableAttributedString()

@@ -75,7 +75,7 @@ struct ChatSearchResults: View {
         let shown =
             PastedLinkCleaner.cleanedReceived(message, enabled: UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey))
             ?? message.text
-        let text = shown.isEmpty ? message.fileName ?? message.kindName ?? "" : shown
+        let text = shown.isEmpty ? message.stickerSummary() ?? message.fileName ?? message.kindName ?? "" : shown
         return ChatListRowLayout(
             avatar: {
                 AvatarView(

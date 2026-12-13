@@ -246,6 +246,33 @@ struct MessageNotificationTests {
         #expect(banners[1].content.userInfo["webxdcMsgId"] as? Int == 42)
         #expect(banners[1].content.body == "Checklist: Added item")
     }
+
+    @Test func stickerNotificationSummaryReplacesRawLottieFilenameAndSkipsPlainText() async {
+        let core = StickerNotifyStubCore()
+        let lottie = MessageNotificationInfo(chatName: "Anna", summaryPrefix: nil, summaryText: "📎 Duck__😂__000.tgs")
+        let resolved = await MessageNotification.resolvingSummary(lottie, accountId: 1, msgId: 77, client: core)
+        #expect(resolved.summaryText == String(localized: "Sticker 😂"))
+        #expect(core.getMessageCalls == 1)
+
+        let plain = MessageNotificationInfo(chatName: "Anna", summaryPrefix: nil, summaryText: "hello")
+        let untouched = await MessageNotification.resolvingSummary(plain, accountId: 1, msgId: 78, client: core)
+        #expect(untouched.summaryText == "hello")
+        #expect(core.getMessageCalls == 1)
+    }
+}
+
+private final class StickerNotifyStubCore: CoreClient, @unchecked Sendable {
+    var getMessageCalls = 0
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        guard method == "get_message" else { throw CoreError.rpc(code: -32601, message: method) }
+        getMessageCalls += 1
+        let json =
+            ##"{"id":77,"chatId":10,"fromId":2,"text":"","state":20,"timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"file":"/tmp/duck.tgs","fileName":"Duck__😂__000.tgs","fileBytes":4096,"sender":{"id":2,"displayName":"Anna","address":"a@example.org","color":"#112233"},"viewType":"File","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}"##
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
 }
 
 private struct WebxdcNotifyStubCore: CoreClient {

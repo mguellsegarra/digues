@@ -67,6 +67,12 @@ public enum DiguesAvatarPalette {
         return hue
     }
 
+    /// Digits and `#` are emoji scalars too; they only count with a presentation selector or keycap.
+    static func isEmojiCharacter(_ character: Character) -> Bool {
+        guard let first = character.unicodeScalars.first else { return false }
+        return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
+    }
+
     /// Extracts 1–2 uppercase initials (first character of first and last word).
     public static func initials(for name: String) -> String {
         let words =
@@ -77,7 +83,7 @@ public enum DiguesAvatarPalette {
             return ""
         }
         // Two emojis overflow a small circle, so an emoji initial stands alone.
-        if words.count >= 2, !BubbleContentKind.isLargeEmoji(String(firstChar)), let lastChar = words.last?.first {
+        if words.count >= 2, !isEmojiCharacter(firstChar), let lastChar = words.last?.first {
             return (String(firstChar) + String(lastChar)).uppercased()
         }
         return String(firstChar).uppercased()

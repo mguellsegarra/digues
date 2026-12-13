@@ -330,7 +330,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return present
     }
 
-    nonisolated static let lottieExtension = "tgs"
+    nonisolated static let lottieExtension = StickerSummary.lottieExtension
     nonisolated static let imageExtensions: Set<String> = ["gif", "webp", "png", "jpg", "jpeg", "heic", lottieExtension]
 
     @concurrent private static func importFiles(_ urls: [URL], into pack: String, directory: URL) async -> Int {

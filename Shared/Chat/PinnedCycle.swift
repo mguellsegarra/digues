@@ -20,15 +20,15 @@ extension ChatMessage {
 
     /// What a message without text is called; nil for kinds better known by their file name.
     var kindName: String? {
+        if let sticker = stickerSummary() { return sticker }
         switch viewType {
-        case "Image": String(localized: "Photo")
-        case "Video": String(localized: "Video")
-        case "Voice": String(localized: "Voice message")
-        case "Gif": String(localized: "GIF")
-        case "Sticker": String(localized: "Sticker")
-        case "Vcard": String(localized: "Contact")
-        case "File" where BubbleContentKind(self) == .sticker: String(localized: "Sticker")
-        default: nil
+        case "Image": return String(localized: "Photo")
+        case "Video": return String(localized: "Video")
+        case "Voice": return String(localized: "Voice message")
+        case "Gif": return String(localized: "GIF")
+        case "Sticker": return String(localized: "Sticker")
+        case "Vcard": return String(localized: "Contact")
+        default: return nil
         }
     }
 }

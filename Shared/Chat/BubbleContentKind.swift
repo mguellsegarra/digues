@@ -1,4 +1,5 @@
 import Chatmail
+import Foundation
 
 /// What a message draws inside (or instead of) its bubble.
 enum BubbleContentKind: Equatable {
@@ -17,10 +18,7 @@ enum BubbleContentKind: Equatable {
         case "Sticker": self = message.file == nil ? .text : .sticker
         // Core files a received Lottie sticker as a plain file. One with a caption stays a file so the text shows, and
         // so does one too large to open or that failed to open.
-        case "File"
-        where message.isLottieSticker && message.text.isEmpty
-            && (1...LottieSticker.maxFileBytes).contains(Int(message.fileBytes ?? 0))
-            && !LottieSticker.isRefused(message.file ?? ""):
+        case "File" where message.isLottieStickerFile:
             self = .sticker
         case "Voice": self = .voice
         case "Call": self = .call
@@ -34,12 +32,7 @@ enum BubbleContentKind: Equatable {
 
     static func isLargeEmoji(_ text: String) -> Bool {
         let characters = text.filter { !$0.isWhitespace }
-        return (1...3).contains(characters.count)
-            && characters.allSatisfy { character in
-                guard let first = character.unicodeScalars.first else { return false }
-                // Digits and # are emoji scalars too; they only count with a presentation selector or keycap.
-                return first.properties.isEmojiPresentation || (first.properties.isEmoji && character.unicodeScalars.count > 1)
-            }
+        return (1...3).contains(characters.count) && characters.allSatisfy(DiguesAvatarPalette.isEmojiCharacter)
     }
 }
 
@@ -47,8 +40,23 @@ extension ChatMessage {
     /// A gzipped Lottie animation (`.tgs`), recognised by its type or name.
     var isLottieSticker: Bool {
         guard let file else { return false }
-        return fileMime == "application/x-tgsticker"
-            || [fileName ?? "", file].contains { $0.lowercased().hasSuffix(".\(StickerLibrary.lottieExtension)") }
+        return StickerSummary.isLottieFile(fileName: fileName, file: file, mime: fileMime)
+    }
+
+    /// A received `.tgs` file eligible to render and summarize as a sticker (captionless, within size limit, not refused).
+    var isLottieStickerFile: Bool {
+        let refused = LottieSticker.isRefused(file ?? "")
+        return StickerSummary.isLottieStickerFile(
+            viewType: viewType, text: text, file: file, fileName: fileName, fileMime: fileMime,
+            fileBytes: fileBytes, isRefused: refused)
+    }
+
+    /// Formatted sticker summary ("Sticker ❤️" or "Sticker"), or nil when the message is not a sticker.
+    func stickerSummary(bundle: Bundle = .main) -> String? {
+        let refused = LottieSticker.isRefused(file ?? "")
+        return StickerSummary.summary(
+            viewType: viewType, text: text, file: file, fileName: fileName, fileMime: fileMime,
+            fileBytes: fileBytes, isRefused: refused, bundle: bundle)
     }
 
     /// A captionless photo, GIF, video or album draws its reactions under the bubble instead of inside it.

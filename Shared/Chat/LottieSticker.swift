@@ -24,7 +24,7 @@ enum LottieSticker {
 
     /// Real stickers are under 64 KB packed, a few hundred KB unpacked and a few seconds long; anything bigger is refused.
     /// A received file over `maxFileBytes` shows as a file without being opened.
-    nonisolated static let maxFileBytes = 128 << 10
+    nonisolated static let maxFileBytes = StickerSummary.lottieMaxFileBytes
     nonisolated static let maxJSONBytes = 1 << 20
     nonisolated static let maxSide: Double = 1536
     nonisolated static let maxDuration: TimeInterval = 9

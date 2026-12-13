@@ -87,6 +87,46 @@ struct ChatListTests {
         #expect(store.rows.map(\.chat?.summaryText2) == [String(localized: "Location"), ""])
     }
 
+    @Test(
+        arguments: [
+            ("File", "", "/tmp/a.tgs", "Animated Emoji__❤️__000.tgs", 4096, String(localized: "Sticker ❤️")),
+            ("File", "", "/tmp/b.tgs", "plain.tgs", 4096, String(localized: "Sticker")),
+            ("File", "caption", "/tmp/c.tgs", "Duck__😂__000.tgs", 4096, nil),
+            ("File", "", "/tmp/d.tgs", "Duck__😂__000.tgs", Int64(StickerSummary.lottieMaxFileBytes + 1), nil),
+            ("File", "", "/tmp/e.tgs", "Duck__😂__000.tgs", 0, nil),
+            ("Sticker", "", "/tmp/f.webp", "Duck__😂__000.webp", 2048, String(localized: "Sticker 😂")),
+            ("Sticker", "caption", "/tmp/f.webp", "Duck__😂__000.webp", 2048, nil),
+            ("Sticker", "", "/tmp/g.webp", "000.webp", 2048, String(localized: "Sticker")),
+            ("File", "", "/tmp/i.tgs", "Pack__tap here__000.tgs", 4096, String(localized: "Sticker")),
+            ("File", "", "/tmp/h.pdf", "doc.pdf", 2048, nil),
+        ] as [(String, String, String, String, Int64, String?)])
+    func stickerSummaryFormatsAnimatedAndStaticStickers(
+        viewType: String, text: String, file: String, fileName: String, fileBytes: Int64, expected: String?
+    ) {
+        let result = StickerSummary.summary(
+            viewType: viewType, text: text, file: file, fileName: fileName, fileMime: nil, fileBytes: fileBytes)
+        #expect(result == expected)
+    }
+
+    @Test func stickerSummariesAreEnrichedInOneBatchAndCached() async {
+        let core = StickerListCore()
+        let store = ChatListStore(client: core, accountId: 7)
+        await store.load()
+        #expect(
+            store.rows.map(\.chat?.summaryText2) == [
+                String(localized: "Sticker ❤️"),
+                String(localized: "Sticker"),
+                String(localized: "Sticker 😂"),
+                "📎 Duck__😂__000.tgs – caption",
+                "📎 Duck__😂__000.tgs",
+                "📎 Big__🔥__000.tgs",
+            ])
+        #expect(core.getMessagesCalls == 1)
+
+        await store.load()
+        #expect(core.getMessagesCalls == 1)
+    }
+
     @Test func pinningMovesTheChatWhereCoreListsIt() throws {
         let rows = [
             ChatListStore.Row.archive(unread: 0, names: []), try chat(1, pinned: true, updated: 5),
@@ -442,6 +482,63 @@ private struct PlaceCore: CoreClient {
                     "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
                     "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
                     """
+                }.joined(separator: ",") + "}"
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
+}
+
+/// Core double exercising `.tgs` stickers, static stickers, captions, drafts and oversized `.tgs` files.
+private final class StickerListCore: CoreClient, @unchecked Sendable {
+    var getMessagesCalls = 0
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        let json: String
+        switch method {
+        case "get_chatlist_entries":
+            json = "[1,2,3,4,5,6]"
+        case "get_chatlist_items_by_entries":
+            let rows: [(Int, String, String, Int)] = [
+                (1, "📎 Animated Emoji__❤️__000.tgs", "File", 20),
+                (2, "📎 plain.tgs", "File", 20),
+                (3, "Sticker", "Sticker", 20),
+                (4, "📎 Duck__😂__000.tgs – caption", "File", 20),
+                (5, "📎 Duck__😂__000.tgs", "File", 19),  // draft
+                (6, "📎 Big__🔥__000.tgs", "File", 20),
+            ]
+            json =
+                "{"
+                + rows.map { id, summary, type, status in
+                    """
+                    "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single",\
+                    "summaryText1":"","summaryText2":"\(summary)","summaryStatus":\(status),"freshMessageCounter":0,\
+                    "lastUpdated":0,"isGroup":false,"isDeviceTalk":false,"isSelfTalk":false,"isArchived":false,\
+                    "isPinned":false,"isMuted":false,"isContactRequest":false,"lastMessageId":\(id + 100),\
+                    "lastMessageType":"\(type)"}
+                    """
+                }.joined(separator: ",") + "}"
+        case "get_messages":
+            getMessagesCalls += 1
+            let specs: [Int: (String, String, String, Int)] = [
+                101: ("File", "/tmp/a.tgs", "Animated Emoji__❤️__000.tgs", 4096),
+                102: ("File", "/tmp/b.tgs", "plain.tgs", 4096),
+                103: ("Sticker", "/tmp/c.webp", "Duck__😂__000.webp", 2048),
+                106: ("File", "/tmp/d.tgs", "Big__🔥__000.tgs", 200_000),
+            ]
+            json =
+                "{"
+                + (params[1] as? [Int] ?? []).compactMap { id -> String? in
+                    guard let (type, file, name, bytes) = specs[id] else { return nil }
+                    return """
+                        "\(id)":{"kind":"message","id":\(id),"chatId":\(id - 100),"fromId":1,"text":"","state":20,\
+                        "timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"file":"\(file)","fileName":"\(name)",\
+                        "fileBytes":\(bytes),"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
+                        "viewType":"\(type)","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+                        """
                 }.joined(separator: ",") + "}"
         default:
             throw CoreError.rpc(code: -32601, message: method)

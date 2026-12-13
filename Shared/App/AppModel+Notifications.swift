@@ -102,17 +102,21 @@ extension AppModel {
             guard try await MessageNotification.notifies(chat, accountId: accountId, msgId: msgId, client: client) else {
                 return
             }
-            let info = try await client.request(
+            let rawInfo = try await client.request(
                 "get_message_notification_info", [accountId, msgId],
                 as: MessageNotificationInfo.self)
             // Read on another device while this one fetched: the chat has nothing fresh left.
             let fresh = try await client.request("get_fresh_msg_cnt", [accountId, chatId], as: Int.self)
             guard fresh > 0, profiles.profiles.contains(where: { $0.id == accountId }) else { return }
             let preview = NotificationPreferences.showsPreview()
+            let info =
+                preview
+                ? await MessageNotification.resolvingSummary(rawInfo, accountId: accountId, msgId: msgId, client: client)
+                : rawInfo
+            let profile = profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil
             // With one profile the banner stays as it was; with more it names the one that got the message.
             let content = MessageNotification.content(
-                info, accountId: accountId, chatId: chatId, msgId: msgId,
-                profile: profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil, preview: preview)
+                info, accountId: accountId, chatId: chatId, msgId: msgId, profile: profile, preview: preview)
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(),
                 !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),

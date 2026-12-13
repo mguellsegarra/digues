@@ -217,16 +217,19 @@ import Observation
         if let matches { chats = matches }
     }
 
-    /// The core includes the contact id in its list response, so matching both an address and its chat takes one row.
+    /// The core includes the contact id and last message type in its list response, avoiding extra lookups.
     struct SearchEntry: Decodable, Sendable {
         let entry: ChatListEntry
         var item: ChatListItem? { if case .chat(let chat) = entry { chat } else { nil } }
         let contactId: Int?
-        enum CodingKeys: String, CodingKey { case dmChatContact }
+        let lastMessageType: String?
+        enum CodingKeys: String, CodingKey { case dmChatContact, lastMessageType }
 
         init(from decoder: Decoder) throws {
             entry = try ChatListEntry(from: decoder)
-            contactId = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Int.self, forKey: .dmChatContact)
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            contactId = try container.decodeIfPresent(Int.self, forKey: .dmChatContact)
+            lastMessageType = try container.decodeIfPresent(String.self, forKey: .lastMessageType)
         }
     }
 

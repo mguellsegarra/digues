@@ -45,6 +45,19 @@ enum MessageNotification {
         return content
     }
 
+    /// Replaces core's raw `.tgs` file summary or bare "Sticker" with a formatted sticker label when needed.
+    static func resolvingSummary(
+        _ info: MessageNotificationInfo, accountId: Int, msgId: Int, client: any CoreClient
+    ) async -> MessageNotificationInfo {
+        guard StickerSummary.isCandidate(info.summaryText, bundle: bundle),
+            let message = try? await client.getMessage(accountId: accountId, messageId: msgId),
+            let sticker = StickerSummary.summary(
+                viewType: message.viewType, text: message.text, file: message.file, fileName: message.fileName,
+                fileMime: message.fileMime, fileBytes: message.fileBytes, bundle: bundle)
+        else { return info }
+        return MessageNotificationInfo(chatName: info.chatName, summaryPrefix: info.summaryPrefix, summaryText: sticker)
+    }
+
     /// A notification from a webxdc app update; carries the parent app id and optional `href` for tapping straight into it.
     static func webxdcNotify(
         appName: String?, chatName: String, text: String, accountId: Int, chatId: Int, msgId: Int, webxdcMsgId: Int,
@@ -282,9 +295,14 @@ extension MessageNotification {
                         let fresh = try await client.request(
                             "get_fresh_msg_cnt", [message.accountId, message.chatId], as: Int.self)
                         guard fresh > 0 else { continue }
-                        let info = try await client.request(
+                        let rawInfo = try await client.request(
                             "get_message_notification_info", [message.accountId, message.msgId],
                             as: MessageNotificationInfo.self)
+                        let info =
+                            preview
+                            ? await resolvingSummary(
+                                rawInfo, accountId: message.accountId, msgId: message.msgId, client: client)
+                            : rawInfo
                         content = self.content(
                             info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
                             preview: preview)

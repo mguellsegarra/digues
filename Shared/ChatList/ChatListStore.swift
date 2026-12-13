@@ -70,6 +70,12 @@ final class ChatListStore {
     private var edits = 0
     /// Chats a running archive or delete is taking out; loads leave them out until core is done with all of them.
     private var leaving: Set<Int> = []
+    /// Cached enriched summaries (places and stickers) keyed by `lastMessageId` for this profile.
+    private struct CachedSummary {
+        let text: String?
+        let refusedCheckPath: String?
+    }
+    private var summaryCache: [Int: CachedSummary] = [:]
     /// The Archived Chats row shows only while pulled down; remembered per profile.
     var archiveHidden: Bool {
         didSet { UserDefaults.standard.set(archiveHidden, forKey: Self.archiveHiddenKey(accountId)) }
@@ -192,10 +198,13 @@ final class ChatListStore {
                 top = archivedTop
                 allArchived = archivedChats
             }
-            chats = await namingPlaces(in: chats)
+            chats = await enrichSummaries(in: chats, messageTypes: items.compactMapValues(\.lastMessageType))
             // Core appends the archive link; it goes on top of the list.
             let newRows = Self.ordering((archiveRow.map { [$0] } ?? []) + chats, pinnedBy: pinnedOrder)
             guard edit == edits else { return }
+            let liveMessageIds = Set(
+                chats.compactMap { $0.chat?.lastMessageId } + allArchived.compactMap(\.lastMessageId))
+            summaryCache = summaryCache.filter { liveMessageIds.contains($0.key) }
             directContacts = items.compactMapValues(\.contactId)
             archivedTop = top
             archivedChats = allArchived
@@ -211,20 +220,71 @@ final class ChatListStore {
         }
     }
 
-    /// Core summarizes a place sent without text as nothing; such a chat reads "Location", like its bubble.
-    private func namingPlaces(in chats: [Row]) async -> [Row] {
-        let blank = chats.compactMap { row in
-            row.chat.flatMap { $0.summaryText2.isEmpty && $0.summaryStatus != 19 ? $0.lastMessageId : nil }  // not a draft
+    /// Core summarizes a captionless place as nothing, `.tgs` stickers as `📎 <fileName>`, and static stickers without emoji.
+    private func enrichSummaries(in rows: [Row], messageTypes: [Int: String]) async -> [Row] {
+        let enriched = await enrichSummaries(for: rows.compactMap(\.chat), messageTypes: messageTypes)
+        guard !enriched.isEmpty else { return rows }
+        return rows.map { row in
+            guard let chat = row.chat, let text = enriched[chat.id], text != chat.summaryText2,
+                let changed = Self.patched(chat, ["summaryText2": text])
+            else { return row }
+            return .chat(changed)
         }
-        guard !blank.isEmpty,
-            // A failed read leaves those previews empty, as core gave them.
-            let messages = try? await client.getMessages(accountId: accountId, messageIds: blank)
-        else { return chats }
-        let places = Set(
-            messages.values.compactMap { result -> Int? in
-                if case .message(let message) = result, message.isLocation { message.chatId } else { nil }
-            })
-        return places.isEmpty ? chats : Self.patching(places, in: chats, ["summaryText2": String(localized: "Location")])
+    }
+
+    private func enrichSummaries(for chats: [ChatListItem], messageTypes: [Int: String]) async -> [Int: String] {
+        var candidates: [(chatId: Int, messageId: Int, isEmpty: Bool)] = []
+        for chat in chats where chat.summaryStatus != 19 {  // not a draft
+            guard let msgId = chat.lastMessageId else { continue }
+            let isEmpty = chat.summaryText2.isEmpty
+            if isEmpty || StickerSummary.isCandidate(chat.summaryText2, lastMessageType: messageTypes[chat.id]) {
+                candidates.append((chat.id, msgId, isEmpty))
+            }
+        }
+        guard !candidates.isEmpty else { return [:] }
+
+        var missing: [Int] = []
+        for candidate in candidates {
+            if let cached = summaryCache[candidate.messageId] {
+                if let path = cached.refusedCheckPath, LottieSticker.isRefused(path) {
+                    summaryCache.removeValue(forKey: candidate.messageId)
+                    missing.append(candidate.messageId)
+                }
+            } else {
+                missing.append(candidate.messageId)
+            }
+        }
+
+        if !missing.isEmpty {
+            let uniqueMissing = Array(Set(missing))
+            // A failed read leaves those previews as core gave them without caching the failure.
+            if let messages = try? await client.getMessages(accountId: accountId, messageIds: uniqueMissing) {
+                let emptyIds = Set(candidates.filter(\.isEmpty).map(\.messageId))
+                for (msgId, result) in messages {
+                    guard case .message(let message) = result else { continue }
+                    if message.isLocation, emptyIds.contains(msgId) {
+                        summaryCache[msgId] = CachedSummary(text: String(localized: "Location"), refusedCheckPath: nil)
+                    } else if let sticker = message.stickerSummary() {
+                        summaryCache[msgId] = CachedSummary(
+                            text: sticker, refusedCheckPath: message.isLottieSticker ? message.file : nil)
+                    } else if (message.viewType == "Sticker" || message.viewType == "File")
+                        && (message.file == nil || (message.downloadState ?? "Done") != "Done")
+                    {
+                        // Attachment still downloading or not fetched yet: re-check once it arrives.
+                    } else {
+                        summaryCache[msgId] = CachedSummary(text: nil, refusedCheckPath: nil)
+                    }
+                }
+            }
+        }
+
+        var patches: [Int: String] = [:]
+        for candidate in candidates {
+            if let text = summaryCache[candidate.messageId]?.text {
+                patches[candidate.chatId] = text
+            }
+        }
+        return patches
     }
 
     /// Unread messages in unmuted chats (the default badge).
@@ -238,8 +298,17 @@ final class ChatListStore {
     private func archivedItems() async throws -> [ChatListItem] {
         let ids = try await client.getChatlistEntries(accountId: accountId, listFlags: 0x01)
         guard !ids.isEmpty else { return [] }
-        let items = try await client.getChatlistItemsByEntries(accountId: accountId, entries: ids)
-        return ids.compactMap { if case .chat(let item) = items[$0] { item } else { nil } }
+        let entries = try await client.request(
+            "get_chatlist_items_by_entries", [accountId, ids], as: [Int: ChatListSearch.SearchEntry].self)
+        let chats = ids.compactMap { entries[$0]?.item }
+        let patches = await enrichSummaries(for: chats, messageTypes: entries.compactMapValues(\.lastMessageType))
+        guard !patches.isEmpty else { return chats }
+        return chats.map { chat in
+            guard let text = patches[chat.id], text != chat.summaryText2,
+                let changed = Self.patched(chat, ["summaryText2": text])
+            else { return chat }
+            return changed
+        }
     }
 
     /// Takes a chat out of the list at once, so a full swipe doesn't snap the row back while core works.
