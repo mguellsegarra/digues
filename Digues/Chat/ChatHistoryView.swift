@@ -1309,6 +1309,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard let cell = bubble(at: location), let rowMessage = cell.message,
             var rect = cell.bubbleFrame, let window = view.window
         else { return }
+        let pressScale = ContextPressTransform.minScale(forWidth: rect.width)
         let inCell = cell.contentView.convert(location, from: collectionView)
         let message = cell.albumMessage(at: inCell) ?? rowMessage
         if let url = cell.link(at: inCell) {
@@ -1318,9 +1319,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Keep the visible silhouette, including its tail. Bound the snapshot by the viewport for long messages.
         rect = rect.intersection(cell.contentView.convert(window.bounds, from: window))
         guard rect.width > 0, rect.height > 0 else { return }
-        // What is on screen, so a sticker animated by Core Animation keeps its current frame.
+        // After updates, so the press squeeze that was just reset is not in the picture and it lands at full size.
         let snapshot = UIGraphicsImageRenderer(bounds: rect).image { _ in
-            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: false)
+            cell.contentView.drawHierarchy(in: cell.contentView.bounds, afterScreenUpdates: true)
         }
         let source = cell.contentView.convert(rect, to: window)
         let origin = collectionView.convert(location, to: window)
@@ -1328,6 +1329,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             guard let self else { return }
             let menu = HistoryMessageMenu(
                 message: message, actions: actions, receipts: receipts, readCount: readCount, snapshot: snapshot,
+                pressScale: pressScale,
                 originalFrame: { [weak cell] in
                     guard let cell, cell.message?.id == rowMessage.id else { return source }
                     return cell.contentView.convert(rect, to: window)

@@ -11,6 +11,8 @@ final class HistoryMessageMenu: UIViewController {
     private let imageView: UIImageView
     private let originalFrame: () -> CGRect
     private let setExtracted: (Bool) -> Void
+    /// How far the long press had squeezed the bubble; the lift starts from there.
+    private let pressScale: CGFloat
     private let backdrop = ContextBackdropView()
     private let strip = UIVisualEffectView(effect: UIGlassEffect())
     private let card = UIVisualEffectView(effect: UIGlassEffect())
@@ -42,7 +44,8 @@ final class HistoryMessageMenu: UIViewController {
 
     init(
         message: ChatMessage, actions: ChatActions, receipts: [MessageReadReceipt] = [], readCount: Int? = nil,
-        snapshot: UIImage, originalFrame: @escaping () -> CGRect, setExtracted: @escaping (Bool) -> Void
+        snapshot: UIImage, pressScale: CGFloat = 1, originalFrame: @escaping () -> CGRect,
+        setExtracted: @escaping (Bool) -> Void
     ) {
         self.message = message
         self.actions = actions
@@ -50,6 +53,7 @@ final class HistoryMessageMenu: UIViewController {
         self.readCount = readCount
         self.originalFrame = originalFrame
         self.setExtracted = setExtracted
+        self.pressScale = pressScale
         imageView = UIImageView(image: snapshot)
         imageView.contentMode = .scaleAspectFit
         super.init(nibName: nil, bundle: nil)
@@ -457,7 +461,7 @@ final class HistoryMessageMenu: UIViewController {
             if reduceMotion {
                 imageView.alpha = 0
             } else {
-                positionAtSource()
+                positionAtSource(scale: pressScale)
                 setExtracted(true)
             }
             imageView.isHidden = false
@@ -496,12 +500,12 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     /// Keep the panels attached to the message throughout both the lift and its return.
-    private func positionAtSource() {
+    private func positionAtSource(scale: CGFloat = 1) {
         let source = view.convert(originalFrame(), from: view.window)
         let shift = CGAffineTransform(translationX: source.midX - imageView.center.x, y: source.midY - imageView.center.y)
         imageView.transform = shift.scaledBy(
-            x: source.width / max(1, imageView.bounds.width),
-            y: source.height / max(1, imageView.bounds.height))
+            x: scale * source.width / max(1, imageView.bounds.width),
+            y: scale * source.height / max(1, imageView.bounds.height))
         card.transform = Self.grow(card.bounds.size, scale: 0.5, anchorX: message.isOutgoing ? 1 : 0, anchorY: 0)
             .concatenating(shift)
         stripContainer.transform = Self.grow(
