@@ -130,9 +130,15 @@ extension AppModel {
             #endif
             let id = MessageNotification.identifier(accountId: accountId, msgId: msgId)
             // Without previews the banner names no one, so it shows no picture either.
+            let sender =
+                preview
+                ? await MessageNotification.sender(
+                    for: info, chat: chat, accountId: accountId, msgId: msgId, client: client)
+                : nil
             let shown =
                 preview
-                ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: info.summaryPrefix) : content
+                ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: sender, profile: profile)
+                : content
             // Previews turned off while this was built: it would show what the user just hid.
             guard NotificationPreferences.showsPreview() == preview else { return }
             let center = UNUserNotificationCenter.current()
@@ -155,10 +161,10 @@ extension AppModel {
             let webxdcMsgId = source?.systemMessageType == "WebxdcInfoMessage" ? (source?.parentId ?? msgId) : msgId
             let appName = (try? await client.request("get_webxdc_info", [accountId, webxdcMsgId], as: WebxdcInfo.self))?.name
             let preview = NotificationPreferences.showsPreview()
+            let profile = profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil
             let content = MessageNotification.webxdcNotify(
                 appName: appName, chatName: chat.name, text: text, accountId: accountId, chatId: chatId, msgId: msgId,
-                webxdcMsgId: webxdcMsgId, href: href,
-                profile: profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil, preview: preview)
+                webxdcMsgId: webxdcMsgId, href: href, profile: profile, preview: preview)
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(),
                 !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
@@ -169,7 +175,9 @@ extension AppModel {
             }
             let id = MessageNotification.webxdcIdentifier(accountId: accountId, msgId: msgId)
             let shown =
-                preview ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: nil) : content
+                preview
+                ? await withAvatar(content, accountId: accountId, id: id, chat: chat, sender: nil, profile: profile)
+                : content
             guard NotificationPreferences.showsPreview() == preview else { return }
             let center = UNUserNotificationCenter.current()
             try await center.add(UNNotificationRequest(identifier: id, content: shown, trigger: nil))
@@ -199,19 +207,24 @@ extension AppModel {
         try? await INInteraction.delete(with: gone)
     }
 
-    /// Shows the chat's picture instead of the app icon, on the iPhone, its paired watch and the Mac.
+    /// Shows the sender's or chat's picture instead of the app icon, on the iPhone, its paired watch and the Mac.
     private func withAvatar(
-        _ content: UNNotificationContent, accountId: Int, id: String, chat: ChatInfo, sender: String?
+        _ content: UNNotificationContent, accountId: Int, id: String, chat: ChatInfo, sender: NotificationSender?,
+        profile: String?
     ) async -> UNNotificationContent {
-        let intent = await messageNotificationIntent(for: content, accountId: accountId, chat: chat, sender: sender)
-        return await MessageNotification.updating(content, from: intent, id: id, accountId: accountId, chatId: chat.id)
+        let intents = await messageNotificationIntents(
+            for: content, accountId: accountId, chat: chat, sender: sender, profile: profile)
+        return await MessageNotification.updating(
+            content, donated: intents.donated, displayed: intents.displayed, id: id, accountId: accountId, chatId: chat.id)
     }
 
-    func messageNotificationIntent(
-        for content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: String?
-    ) async -> INSendMessageIntent {
-        let photo = await MessageNotification.imageData(atPath: chat.profileImage) ?? initialsAvatar(chat)
-        return MessageNotification.intent(for: content, accountId: accountId, chat: chat, sender: sender, photo: photo)
+    func messageNotificationIntents(
+        for content: UNNotificationContent, accountId: Int, chat: ChatInfo, sender: NotificationSender? = nil,
+        profile: String?
+    ) async -> (donated: INSendMessageIntent, displayed: INSendMessageIntent) {
+        let photo = await MessageNotification.avatarData(for: chat, sender: sender)
+        return MessageNotification.intents(
+            for: content, accountId: accountId, chat: chat, sender: sender, profile: profile, photo: photo)
     }
 
     nonisolated static func interactionGroup(accountId: Int, chatId: Int) -> String {

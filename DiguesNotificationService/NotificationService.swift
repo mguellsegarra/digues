@@ -81,15 +81,18 @@ enum PushFetch {
         var contents: [(id: String, content: UNNotificationContent)] = []
         for banner in banners {
             guard !Task.isCancelled else { return push }
-            // shortcut: a chat without a photo keeps the app icon, the app's initials avatar needs its SwiftUI views
-            let shown =
-                preview
-                ? await MessageNotification.updating(
-                    banner.content,
-                    from: MessageNotification.intent(
-                        for: banner.content, accountId: banner.accountId, chat: banner.chat, sender: banner.sender,
-                        photo: await MessageNotification.imageData(atPath: banner.chat.profileImage)),
-                    id: banner.id, accountId: banner.accountId, chatId: banner.chat.id) : banner.content
+            let shown: UNNotificationContent
+            if preview {
+                let photo = await MessageNotification.avatarData(for: banner.chat, sender: banner.sender)
+                let intents = MessageNotification.intents(
+                    for: banner.content, accountId: banner.accountId, chat: banner.chat, sender: banner.sender,
+                    profile: banner.profile, photo: photo)
+                shown = await MessageNotification.updating(
+                    banner.content, donated: intents.donated, displayed: intents.displayed,
+                    id: banner.id, accountId: banner.accountId, chatId: banner.chat.id)
+            } else {
+                shown = banner.content
+            }
             contents.append((banner.id, shown))
         }
         guard let newest = contents.last, !Task.isCancelled else { return contents.isEmpty ? nothing : push }

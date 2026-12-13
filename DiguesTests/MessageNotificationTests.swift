@@ -24,9 +24,9 @@ struct MessageNotificationTests {
 
     @Test func aPreviewNamesTheChatSenderAndProfile() {
         let content = MessageNotification.content(info, accountId: 2, chatId: 10, msgId: 99, profile: "Work", preview: true)
-        #expect(content.title == "Team")
-        #expect(content.subtitle == "Work")
-        #expect(content.body == "Anna: hi")
+        #expect(content.title == "Team → Work")
+        #expect(content.subtitle == "Anna")
+        #expect(content.body == "hi")
         #expect(content.threadIdentifier == "2-10")
     }
 
@@ -100,7 +100,8 @@ struct MessageNotificationTests {
         let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: true)
         #expect(banners.map(\.id) == ["1-3", "1-4", "1-5", "1-6", "1-7"])
         #expect(banners.map { $0.content.sound != nil } == [false, false, false, false, true])
-        #expect(banners.last?.content.body == "Anna: m7")
+        #expect(banners.last?.content.subtitle == "Anna")
+        #expect(banners.last?.content.body == "m7")
     }
 
     /// A chat read on another device after its banner showed loses its banners at the next push.
@@ -196,8 +197,8 @@ struct MessageNotificationTests {
         let shown = MessageNotification.webxdcNotify(
             appName: "Checklist", chatName: "Team", text: "Added bread", accountId: 2, chatId: 10, msgId: 99,
             webxdcMsgId: 42, href: "#item-42", profile: "Work", preview: true)
-        #expect(shown.title == "Team")
-        #expect(shown.subtitle == "Work")
+        #expect(shown.title == "Team → Work")
+        #expect(shown.subtitle.isEmpty)
         #expect(shown.body == "Checklist: Added bread")
         #expect(shown.threadIdentifier == "2-10")
         #expect(shown.userInfo["webxdcMsgId"] as? Int == 42)
@@ -245,6 +246,71 @@ struct MessageNotificationTests {
         #expect(banners[0].content.body == "Checklist: Summary update")
         #expect(banners[1].content.userInfo["webxdcMsgId"] as? Int == 42)
         #expect(banners[1].content.body == "Checklist: Added item")
+    }
+
+    @Test(arguments: [
+        ("Digues", nil as String?, "Digues", "Digues"),
+        ("Digues", "Work", "Digues → Work", "Digues"),
+        ("مجموعة", "Work", "مجموعة ← Work", "مجموعة"),
+        ("123", "עבודה", "123 ← עבודה", "123"),
+        ("", "Work", "", ""),
+    ])
+    func notificationNamesFormatProfileAndKeepDonationClean(
+        chat: String, profile: String?, expectedDisplayed: String, expectedDonated: String
+    ) {
+        let names = NotificationNames(title: chat, senderName: chat, recipientAccountName: profile)
+        #expect(names.title == expectedDisplayed)
+        #expect(names.displayedSenderName == expectedDisplayed)
+        #expect(names.donatedSenderName == expectedDonated)
+    }
+
+    @Test(arguments: [nil as String?, "Work"])
+    func groupIntentUsesMessageSenderAboveGroupNameWithSenderAvatar(profile: String?) async throws {
+        let json =
+            ##"{"id":10,"name":"Digues","color":"#876492","chatType":"Group","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
+        let chat = try JSONDecoder().decode(ChatInfo.self, from: Data(json.utf8))
+        let sender = NotificationSender(id: 42, name: "pancake", color: "#4CAF50", profileImage: nil)
+        let content = MessageNotification.content(
+            MessageNotificationInfo(chatName: "Digues", summaryPrefix: "pancake", summaryText: "per variar"),
+            accountId: 2, chatId: 10, msgId: 99, profile: profile, preview: true)
+        let avatar = try #require(await MessageNotification.avatarData(for: chat, sender: sender))
+        let image = try #require(
+            CGImageSourceCreateWithData(avatar as CFData, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
+        #expect(image.width == 240 && image.height == 240)
+
+        let intents = MessageNotification.intents(
+            for: content, accountId: 2, chat: chat, sender: sender, profile: profile, photo: avatar)
+        #expect(intents.donated.sender?.displayName == "pancake")
+        #expect(intents.donated.speakableGroupName?.spokenPhrase == "Digues")
+        #expect(intents.displayed.sender?.displayName == "pancake")
+        #expect(intents.displayed.speakableGroupName?.spokenPhrase == (profile.map { "Digues → \($0)" } ?? "Digues"))
+        #expect(intents.displayed.recipients?.count == 2)
+        #expect(intents.displayed.recipients?.contains { $0.personHandle?.value == "me-2" } == true)
+        #expect(intents.displayed.sender?.image != nil)
+        #expect(intents.displayed.content == nil)
+        #expect(content.subtitle == "pancake")
+        #expect(content.body == "per variar")
+    }
+
+    @Test(arguments: [nil as String?, "Work"])
+    func singleChatIntentUsesChatAsSenderWithSingleRecipient(profile: String?) async throws {
+        let json =
+            ##"{"id":11,"name":"Anna","color":"#4CAF50","chatType":"Single","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":0,"contactIds":[],"canSend":true}"##
+        let chat = try JSONDecoder().decode(ChatInfo.self, from: Data(json.utf8))
+        let content = MessageNotification.content(
+            MessageNotificationInfo(chatName: "Anna", summaryPrefix: nil, summaryText: "per variar"),
+            accountId: 2, chatId: 11, msgId: 100, profile: profile, preview: true)
+        let avatar = try #require(await MessageNotification.avatarData(for: chat))
+        let intents = MessageNotification.intents(
+            for: content, accountId: 2, chat: chat, sender: nil, profile: profile, photo: avatar)
+        #expect(intents.donated.sender?.displayName == "Anna")
+        #expect(intents.displayed.sender?.displayName == (profile.map { "Anna → \($0)" } ?? "Anna"))
+        #expect(intents.displayed.speakableGroupName == nil)
+        #expect(intents.displayed.recipients?.count == 1)
+        #expect(intents.displayed.recipients?.first?.personHandle?.value == "me-2")
+        #expect(intents.displayed.sender?.image != nil)
+        #expect(content.subtitle.isEmpty)
+        #expect(content.body == "per variar")
     }
 
     @Test func stickerNotificationSummaryReplacesRawLottieFilenameAndSkipsPlainText() async {
