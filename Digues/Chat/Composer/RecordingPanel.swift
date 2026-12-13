@@ -218,6 +218,7 @@ private struct RecordingLock: View {
                 Button(action: stop) {
                     Color.clear.frame(width: 44, height: 44).contentShape(Circle())
                 }
+                .composerTouchArea()
                 .accessibilityLabel("Stop and preview")
                 .accessibilityHint("Pause to trim or replay.")
             }

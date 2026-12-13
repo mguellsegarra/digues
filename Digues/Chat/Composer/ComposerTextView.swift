@@ -28,6 +28,7 @@ struct ComposerTextView: UIViewRepresentable {
     /// Members whose `@name` is drawn in the accent colour while typed.
     var mentions = MentionRoster()
     var inputPaused = false
+    /// Drawn under the composer by `ComposerLift` while `keyboard` is `.panel`.
     var stickerPanel: StickerPanel
     /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
     var onPasteMedia: (([NSItemProvider]) -> Void)?
@@ -75,9 +76,15 @@ struct ComposerTextView: UIViewRepresentable {
         view.backgroundColor = .clear
         view.textContainerInset = Self.insets
         view.textContainer.lineFragmentPadding = 0
+        // Under the status bar with the panel expanded, the bar's edge blur would fog the field's own text.
+        view.topEdgeEffect.isHidden = true
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.required, for: .vertical)
         view.accessibilityLabel = String(localized: "Message")
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
+        tap.cancelsTouchesInView = false
+        tap.delegate = context.coordinator
+        view.addGestureRecognizer(tap)
         return view
     }
 
@@ -106,14 +113,16 @@ struct ComposerTextView: UIViewRepresentable {
             view.accentColor = tint
             view.restyle()
         }
-        var panelContent = stickerPanel
-        panelContent.onInsert = { [weak view] in view?.insertText($0) }
-        panelContent.onDelete = { [weak view] in view?.deleteBackward() }
-        context.coordinator.panel.rootView = panelContent
-        let panel = keyboard == .panel ? context.coordinator.panelView(width: view.window?.bounds.width ?? 0) : nil
-        panel?.isUserInteractionEnabled = !inputPaused
-        if view.inputView !== panel {
-            view.inputView = panel
+        if keyboard == .panel, let dock = context.environment.composerPanelDock {
+            var panel = stickerPanel
+            panel.onInsert = { [weak view] in view?.insertText($0) }
+            panel.onDelete = { [weak view] in view?.deleteBackward() }
+            dock.update(panel, paused: inputPaused)
+        }
+        // The panel is drawn under the composer; an empty input view only sends the keyboard away and keeps the caret.
+        let input = keyboard == .panel ? context.coordinator.noKeyboard : nil
+        if view.inputView !== input {
+            view.inputView = input
             if view.isFirstResponder { view.reloadInputViews() }
         }
         if let insert = mentionInsert, insert.id != context.coordinator.appliedInsert {
@@ -142,46 +151,12 @@ struct ComposerTextView: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
-    @MainActor final class Coordinator: NSObject, UITextViewDelegate {
+    @MainActor final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: ComposerTextView
-        let panel: UIHostingController<StickerPanel>
-        /// The system keyboard's last height, so the sticker panel takes exactly its room; until one has shown, a
-        /// typical portrait height.
-        private var keyboardHeight: CGFloat = 336
+        let noKeyboard = UIView()
         var appliedInsert: UUID?
-        private var observer: NSObjectProtocol?
 
-        init(_ parent: ComposerTextView) {
-            self.parent = parent
-            panel = UIHostingController(rootView: parent.stickerPanel)
-            super.init()
-            observer = NotificationCenter.default.addObserver(
-                forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main
-            ) { [weak self] note in
-                guard let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, end.height > 100
-                else { return }
-                MainActor.assumeIsolated { self?.keyboardHeight = end.height }
-            }
-        }
-
-        isolated deinit {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-
-        /// The panel in a keyboard-styled input view of the keyboard's height. Built at the window's width: the paged
-        /// panel lays out its saved page in the first pass, and a zero width there would land on the first page.
-        func panelView(width: CGFloat) -> UIInputView {
-            if let host = panel.view.superview as? UIInputView {
-                if host.frame.height != keyboardHeight { host.frame.size.height = keyboardHeight }
-                return host
-            }
-            let host = UIInputView(frame: CGRect(x: 0, y: 0, width: width, height: keyboardHeight), inputViewStyle: .keyboard)
-            panel.view.backgroundColor = .clear
-            panel.view.frame = host.bounds
-            panel.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-            host.addSubview(panel.view)
-            return host
-        }
+        init(_ parent: ComposerTextView) { self.parent = parent }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             !parent.inputPaused
@@ -229,6 +204,13 @@ struct ComposerTextView: UIViewRepresentable {
             actions.insert(format, at: min(1, actions.count))
             return UIMenu(children: actions)
         }
+
+        /// A tap on the field over the sticker panel brings the keyboard back, as it would over any other input view.
+        @objc func tapped() { if parent.focused, parent.keyboard == .panel { parent.keyboard = .text } }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer)
+            -> Bool
+        { true }
 
         func textViewDidBeginEditing(_ view: UITextView) { if !parent.focused { parent.focused = true } }
 

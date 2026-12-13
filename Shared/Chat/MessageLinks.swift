@@ -76,14 +76,6 @@ enum MessageLinks {
         MessageMarkup.format(text).links.first { ["http", "https"].contains($0.scheme?.lowercased()) }
     }
 
-    /// `/commands` in a bot chat's text: a slash at a word start, then a letter and up to 31 letters, digits or `_`.
-    static func botCommands(in text: String) -> [NSRange] {
-        commandPattern.matches(in: text, range: NSRange(location: 0, length: (text as NSString).length)).map(\.range)
-    }
-
-    private nonisolated static let commandPattern = try! NSRegularExpression(
-        pattern: #"(?<![\p{L}\p{N}_/])/[A-Za-z][A-Za-z0-9_]{0,31}(?![\p{L}\p{N}_/@.])"#)
-
     /// A bot command (`/open …`) must go out as plain text: bots ignore messages that carry a picture.
     static func isBotCommand(_ text: String) -> Bool { text.drop(while: \.isWhitespace).first == "/" }
 

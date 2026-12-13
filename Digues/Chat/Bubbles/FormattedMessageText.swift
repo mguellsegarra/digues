@@ -162,14 +162,14 @@ struct InlineMarkupText: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historySearchQuery) private var searchQuery
     @Environment(\.historyMentions) private var mentions
-    @Environment(\.historyBotCommands) private var botCommands
+    @Environment(\.historyLinksCommands) private var linksCommands
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
-            query: searchQuery, mentions: mentions, botCommands: botCommands, cell: cell
+            query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell
         )
         .font(MessageTextStyle.font([], base: base, cell: cell))
         .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
@@ -203,7 +203,7 @@ struct InlineMarkupText: View {
 
     static func text(
         _ inline: MessageMarkup.Inline, base: CGFloat, textColor: Color, linkColor: Color,
-        hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster(), botCommands: Bool = false,
+        hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster(), linksCommands: Bool = false,
         cell: MessageTextStyle.Cell? = nil
     ) -> Text {
         let source = inline.text as NSString
@@ -222,15 +222,11 @@ struct InlineMarkupText: View {
                     styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
                 }
             }
-            // Plain text only: a command inside code or a link keeps what that already does.
-            for command in botCommands ? MessageLinks.botCommands(in: inline.text) : []
-            where MessageTextStyle.isPlain(command, in: inline)
-                && !inline.runs.contains(where: {
-                    $0.link != nil && NSIntersectionRange($0.range, command).length > 0
-                })
-            {
-                guard let range = Range(command, in: styled) else { continue }
-                styled[range].link = MessageTextAction.url(sending: (inline.text as NSString).substring(with: command))
+            // Only colour and link: the measured layout stays the same, and a long press keeps the message menu.
+            for span in linksCommands && cell == nil ? BotCommands.spans(in: inline.text) : []
+            where MessageTextStyle.isPlain(span.range, in: inline) {
+                guard let range = Range(span.range, in: styled) else { continue }
+                styled[range].link = MessageTextAction.url(command: span.command)
                 styled[range].foregroundColor = linkColor
             }
             return styled.markingSearch(query)
@@ -273,7 +269,8 @@ struct SpoilerMark: TextAttribute {}
 extension EnvironmentValues {
     /// The chat's members, so the history can turn `@name` into a link.
     @Entry var historyMentions = MentionRoster()
-    @Entry var historyBotCommands = false
+    /// The chat has a bot, so `/command` in the history sends it on tap.
+    @Entry var historyLinksCommands = false
 }
 
 /// Draws spoiler runs as flickering dust in the text colour; `progress` 0 → 1 fades the dust out and the words in.

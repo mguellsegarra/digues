@@ -6,21 +6,6 @@ import UIKit
 @testable import Digues
 
 struct MessageLinksTests {
-    @Test(arguments: [
-        ("Send /stickers for a new catalog.", ["/stickers"]),
-        ("/help or /start_now", ["/help", "/start_now"]),
-        ("a/b, https://x.org/path, 1/2, me@x/y, /stickers@bot, //x", [String]()),
-    ])
-    func findsBotCommandsAtWordStarts(text: String, commands: [String]) {
-        #expect(MessageLinks.botCommands(in: text).map { (text as NSString).substring(with: $0) } == commands)
-    }
-
-    @Test func aCommandLinkGivesBackItsCommand() throws {
-        let url = try #require(MessageTextAction.url(sending: "/stickers"))
-        guard case .command(let command) = MessageTextAction(url) else { Issue.record("not a command"); return }
-        #expect(command == "/stickers")
-    }
-
     @Test func cleansTrackingOnlyOnMatchingHostsAndPreservesEscaping() {
         let text = "👀 https://youtu.be/abc?si=x&t=90#video and https://example.org/a?si=x&utm_source=y&q=a%2Bb."
         #expect(PastedLinkCleaner.clean(text) == "👀 https://youtu.be/abc?t=90#video and https://example.org/a?si=x&q=a%2Bb.")

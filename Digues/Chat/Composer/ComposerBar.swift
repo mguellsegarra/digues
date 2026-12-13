@@ -16,6 +16,11 @@ struct ComposerBar: View {
     let onSendInline: (InlineResult, InlineQuery.Kind) async -> Bool
     let onPasteMedia: ([NSItemProvider], String) -> Void
     @Binding var captionSent: String?
+    /// How far the expanded sticker panel lifts the composer, up to the status bar; 0 while it has the keyboard's height.
+    @Binding var panelLift: CGFloat
+    /// Holds the chat's keyboard room for the sticker panel (true), or lets it go (false): to the system keyboard when
+    /// the field keeps the focus (second argument), else the room slides away.
+    let holdKeyboardRoom: (Bool, Bool) -> Void
     /// Sticker files seen in this profile's chats, for the panel.
     let aboveMinimizedApp: Bool
     let loadChatStickers: () async -> [String]
@@ -25,6 +30,8 @@ struct ComposerBar: View {
     var newestMessageId: Int?
     /// A group's members, offered after `@`.
     let mentions: MentionRoster
+    /// The chat's bot commands, offered after `/`.
+    let botCommands: [BotCommand]
     /// Orders `@` suggestions by usage frequency.
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
 
@@ -34,6 +41,11 @@ struct ComposerBar: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
     @State private var focused = false
+    /// The bar's top in the window, without the panel's lift.
+    @State private var top: CGFloat = 0
+    @State private var height: CGFloat = 0
+    /// A reply loaded with the chat shows in the first frame; a later one fades in.
+    @State private var appeared = false
     @State private var hasSelection = false
     @State private var keyboard = ComposerKeyboard.text
     @State private var text: String
@@ -62,9 +74,11 @@ struct ComposerBar: View {
         onSendSticker: @escaping (URL, String) async -> Bool = { _, _ in false },
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
-        captionSent: Binding<String?> = .constant(nil),
+        captionSent: Binding<String?> = .constant(nil), panelLift: Binding<CGFloat> = .constant(0),
+        holdKeyboardRoom: @escaping (Bool, Bool) -> Void = { _, _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
+        botCommands: [BotCommand] = [],
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
@@ -81,9 +95,12 @@ struct ComposerBar: View {
         self.onSendInline = onSendInline
         self.onPasteMedia = onPasteMedia
         _captionSent = captionSent
+        _panelLift = panelLift
+        self.holdKeyboardRoom = holdKeyboardRoom
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
         self.mentions = mentions
+        self.botCommands = botCommands
         self.rankSuggestions = rankSuggestions
     }
 
@@ -95,7 +112,9 @@ struct ComposerBar: View {
     /// Whether the card holds the send button when no dictation covers it.
     private var typedSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
     private var showSend: Bool { !dictationActive && typedSend }
-    private var hideOuterMic: Bool { showSend || dictationActive }
+    /// While the panel is up, the expand button takes the microphone's place.
+    private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
+    private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
         TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
@@ -110,9 +129,12 @@ struct ComposerBar: View {
     private var inlineSuggestions: [InlineQuery.Kind] {
         isEditing || recordingVisible ? [] : InlineQuery.suggestions(for: text)
     }
-    /// Matching searches and members, ranked by usage frequency.
+    /// Matching searches and members, ranked by usage frequency; `/` lists commands in the bot's own order.
     private var suggestions: [ComposerSuggestion] {
-        let members = recordingVisible ? [] : mention.map { mentions.suggestions(for: $0.text) } ?? []
+        if isEditing || recordingVisible { return [] }
+        let commands = BotCommands.suggestions(for: text, in: botCommands)
+        if !commands.isEmpty { return commands.map(ComposerSuggestion.command) }
+        let members = mention.map { mentions.suggestions(for: $0.text) } ?? []
         let all = inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
         return all.count > 1 ? rankSuggestions(all) : all
     }
@@ -156,11 +178,10 @@ struct ComposerBar: View {
                         .disabled(recording.phase == .sending)
                         // The card grows and shrinks while the keyboard moves the bar on its own curve, so the panel
                         // shows only once the card has room for it and leaves before it shrinks; otherwise its text
-                        // crosses the input field's placeholder.
-                        .transition(
-                            .asymmetric(
-                                insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.2)),
-                                removal: .identity))
+                        // crosses the input field's placeholder. Its own fade: the hosted composer gets no
+                        // transition animation.
+                        .modifier(LateFadeIn(animated: appeared))
+                        .transition(.identity)
                 }
                 if !recordingVisible, typedURL != nil, typedURL != dismissedLinkURL, let linkPreviewURL {
                     ComposerLinkPreview(url: linkPreviewURL, preview: linkPreview) { dismissedLinkURL = typedURL }
@@ -204,7 +225,7 @@ struct ComposerBar: View {
             }
             .diguesGlassCard(cornerRadius: 20)
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
-            .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick) }
+            .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick, onFill: fill) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
             // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
@@ -227,6 +248,9 @@ struct ComposerBar: View {
                 .accessibilityHidden(hideOuterMic)
         }
         .overlay(alignment: .bottomTrailing) {
+            if panelShown, !showSend, !dictationActive { expandButton.transition(.opacity) }
+        }
+        .overlay(alignment: .bottomTrailing) {
             if dictationActive {
                 DictationSendButton(dictation: dictation) { finishDictation(.send) }
                     // After a typed draft it takes over from the send button in place, so it only fades.
@@ -241,6 +265,7 @@ struct ComposerBar: View {
             if let stripQuery {
                 InlineResultsStrip(query: stripQuery) { sendInline($0, query: stripQuery) }
                     .padding(.horizontal, DiguesMetrics.Composer.horizontalEdgeInset)
+                    .composerTouchArea()
                     .offset(y: -(InlineResultsStrip.height + 8))
                     .allowsHitTesting(sendingInline == nil)
                     .transition(.opacity)
@@ -253,6 +278,28 @@ struct ComposerBar: View {
     var body: some View {
         VStack(spacing: 0) {
             if !isSearching { controls }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.frame(in: .global).minY
+        } action: {
+            // The rest position: while expanded, the composer sits under the status bar.
+            if panelLift == 0 { top = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: { _ in
+            // A rotation changes the room above the composer; the panel collapses instead of keeping a stale lift.
+            if panelLift > 0 { expandPanel(false) }
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: { new in
+            let grown = new - height
+            height = new
+            guard panelLift > 0, grown != 0 else { return }
+            // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
+            // composer stays under the status bar.
+            panelLift = max(0, panelLift - grown)
         }
         .onChange(of: recording.phase) { old, new in
             if (old == .locked || old == .holding) && new == .idle {
@@ -298,7 +345,16 @@ struct ComposerBar: View {
             captionSent = nil
             if text == sent, !sent.isEmpty { withTransaction(Transaction(animation: nil)) { text = "" } }
         }
-        .onAppear { StickerLibrary.shared.reload() }
+        .onChange(of: panelShown) {
+            guard !panelShown, panelLift > 0 else { return }
+            // On the same slide as the collapse button: the room slides away under it.
+            expandPanel(false)
+        }
+        .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
+        .onAppear {
+            StickerLibrary.shared.reload()
+            appeared = true
+        }
         // Loaded with the chat, so the panel has them in its first frame.
         .task { chatStickers = await loadChatStickers() }
         .sheet(isPresented: $showsStickerSettings) {
@@ -320,6 +376,8 @@ struct ComposerBar: View {
             recording.discard()
             dictation.cancel()
             dictation.discardFailed()
+            holdKeyboardRoom(false, false)
+            panelLift = 0
             // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
             onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
         }
@@ -432,6 +490,8 @@ struct ComposerBar: View {
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         Button {
+            // The room is held before the keyboard leaves, so the panel takes its place without a jump.
+            if keyboard == .text { holdKeyboardRoom(true, true) }
             keyboard = keyboard == .text ? .panel : .text
             focused = true
         } label: {
@@ -452,6 +512,31 @@ struct ComposerBar: View {
         .padding(.trailing, 4)
         .buttonStyle(.pressDim)
         .accessibilityLabel(keyboard == .panel ? "Show keyboard" : "Show stickers and emoji")
+    }
+
+    private var expandButton: some View {
+        Button {
+            expandPanel(panelLift == 0)
+        } label: {
+            Image(systemName: panelLift > 0 ? "chevron.down" : "chevron.up")
+                .contentTransition(.symbolEffect(.replace))
+                .font(.system(size: 19, weight: .medium))
+                .foregroundStyle(theme.composer.inputText)
+                .frame(width: 40, height: 40)
+                .diguesGlassCircle(interactive: true)
+        }
+        .buttonStyle(.pressDim)
+        .accessibilityLabel(panelLift > 0 ? "Collapse" : "Expand")
+    }
+
+    /// The composer rides the panel's top edge up to the status bar and back, on the panel's own curve.
+    private func expandPanel(_ expanded: Bool) {
+        let lift = expanded ? max(0, top - (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0)) : 0
+        guard lift != panelLift else { return }
+        // No SwiftUI animation: the composer and the panel slide on Core Animation, from the same transaction.
+        var transaction = Transaction(animation: nil)
+        transaction.panelSlide = !reduceMotion
+        withTransaction(transaction) { panelLift = lift }
     }
 
     private var sendButton: some View {
@@ -549,12 +634,14 @@ struct ComposerBar: View {
 
     private func sendSticker(_ file: URL, name: String) {
         let context = mode
+        expandPanel(false)
         Task { if await onSendSticker(file, name), case .reply = context, mode == context { mode = nil } }
     }
 
     /// A GIF from the panel goes as it is; the typed text stays in the field.
     private func sendGif(_ result: InlineResult) {
         let context = mode
+        expandPanel(false)
         Task { if await onSendInline(result, .gif), case .reply = context, mode == context { mode = nil } }
     }
 
@@ -592,7 +679,15 @@ struct ComposerBar: View {
         case .member(let member):
             guard let mention else { return }
             mentionInsert = MentionInsert(range: mention.range, text: "@\(member.token) ")
+        case .command(let command):
+            withTransaction(Transaction(animation: nil)) { text = "/\(command.name)" }
+            sendText()
         }
+    }
+
+    /// The command in the field with a space, for its arguments.
+    private func fill(_ command: BotCommand) {
+        withTransaction(Transaction(animation: nil)) { text = "/\(command.name) " }
     }
 
     /// `@gif ` in the field, without animating the list away: it goes in the same frame, as the query starts.
@@ -621,5 +716,18 @@ struct ComposerBar: View {
     private func sendVoice() {
         let context = mode
         Task { if await recording.send(using: onSendVoice), mode == context { mode = nil } }
+    }
+}
+
+/// Fades in after the card has grown room for it.
+private struct LateFadeIn: ViewModifier {
+    @State private var shown: Bool
+
+    init(animated: Bool) { _shown = State(initialValue: !animated) }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .onAppear { withAnimation(.easeOut(duration: 0.15).delay(0.2)) { shown = true } }
     }
 }

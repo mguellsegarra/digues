@@ -224,7 +224,9 @@ private struct MainTabView: View {
                                 theme: theme)
                         }
                     }
-                    if let runner = model.screens.webxdcDock.minimized.last, !keyboard.isPresented {
+                    if let runner = model.screens.webxdcDock.minimized.last, !keyboard.isPresented,
+                        !KeyboardHold.anyPanel.shown
+                    {
                         WebxdcMinimizedBar(runner: runner, dock: model.screens.webxdcDock)
                     }
                 }

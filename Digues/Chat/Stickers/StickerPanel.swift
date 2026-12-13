@@ -31,7 +31,10 @@ struct StickerPanel: View {
     /// Set by the text view: an emoji goes in at the caret, and delete removes what is before it.
     var onInsert: (String) -> Void = { _ in }
     var onDelete: () -> Void = {}
-    @State private var tab: ComposerPanelTab?
+    /// The pages, or the tab bar over them: hosted apart so the bar stays put while the panel grows or shrinks.
+    var part = Part.pages
+    /// Shared by the two parts through the saved choice.
+    @AppStorage(ComposerPanelTab.storageKey) private var tab = ComposerPanelTab.stickers
     @Namespace private var selection
 
     init(
@@ -47,29 +50,31 @@ struct StickerPanel: View {
         self.onSearchGifs = onSearchGifs
         self.onSettings = onSettings
         self.onKeyboard = onKeyboard
-        let saved = UserDefaults.standard.string(forKey: ComposerPanelTab.storageKey)
-        _tab = State(initialValue: saved.flatMap(ComposerPanelTab.init) ?? .stickers)
     }
 
-    private var current: ComposerPanelTab { emojiOnly ? .emoji : tab ?? .stickers }
+    enum Part { case pages, bar }
+
+    private var current: ComposerPanelTab { emojiOnly ? .emoji : tab }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            if emojiOnly {
-                EmojiPage(onInsert: onInsert)
-            } else {
-                TabView(selection: $tab) {
-                    ForEach(ComposerPanelTab.allCases) { page in
-                        content(page).tag(Optional(page))
+        Group {
+            switch part {
+            case .pages:
+                if emojiOnly {
+                    EmojiPage(onInsert: onInsert)
+                } else {
+                    TabView(selection: $tab) {
+                        ForEach(ComposerPanelTab.allCases) { page in
+                            content(page).tag(page)
+                        }
                     }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .onChange(of: tab) { UserDefaults.standard.set(tab?.rawValue, forKey: ComposerPanelTab.storageKey) }
+            case .bar: bottomBar
             }
-            bottomBar
         }
-        // The input view's host reports no safe area on a device, so the bar keeps the home indicator's room itself
-        // and the pages scroll under it, like the keyboard they replace.
+        // The panel's host reports no safe area, so the bar keeps the home indicator's room itself and the pages
+        // scroll under it, like the keyboard they replace.
         .ignoresSafeArea(.container, edges: .bottom)
         .environment(\.diguesTheme, theme)
         .tint(theme.accent)
@@ -278,6 +283,7 @@ struct StickerPage: View {
     private let library = StickerLibrary.shared
     @State private var section: String?
     @State private var mood: EmojiCatalog.Mood?
+    @State private var openings = 0
 
     private static let recentID = "recent"
     private static let chatsID = "chats"
@@ -327,8 +333,14 @@ struct StickerPage: View {
             }
             .scrollPosition(id: $section, anchor: .top)
             .scrollIndicators(.hidden)
+            // The composer reuses one panel, so a new ScrollView per opening starts it at the top every time.
+            .id(openings)
         }
         .onAppear { library.applyStoredOrder() }
+        .onDisappear {
+            section = nil
+            openings += 1
+        }
     }
 
     private func section(_ id: String) -> some View {
@@ -430,6 +442,7 @@ struct EmojiPage: View {
     @State private var recent = EmojiCatalog.recent()
     @State private var section: String?
     @State private var mood: EmojiCatalog.Mood?
+    @State private var openings = 0
 
     private static let recentID = "recent"
     private var ids: [String] { (recent.isEmpty ? [] : [Self.recentID]) + EmojiCatalog.categories.map(\.id) }
@@ -473,9 +486,15 @@ struct EmojiPage: View {
             }
             .scrollPosition(id: $section, anchor: .top)
             .scrollIndicators(.hidden)
+            // Like the sticker page: a new ScrollView per opening starts at the top.
+            .id(openings)
         }
         // Read when the panel opens, so a tap never reshuffles the grid under the finger.
         .onAppear { recent = EmojiCatalog.recent() }
+        .onDisappear {
+            section = nil
+            openings += 1
+        }
     }
 
     private func select(_ id: String) {

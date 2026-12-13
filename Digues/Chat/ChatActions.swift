@@ -79,7 +79,7 @@ import SwiftUI
     var openLocation: (ChatMessage) -> Void = { _ in }
     /// Opens the chat with a contact a message mentions.
     var openContact: (Int) -> Void = { _ in }
-    /// Sends a tapped `/command` from a bot's message to the chat.
+    /// Sends a `/command` tapped in a bot's message.
     var sendCommand: (String) -> Void = { _ in }
     /// Parsed vCard payload for a contact-card message, once loaded.
     var vcard: (ChatMessage) -> VCardMessageData? = { _ in nil }

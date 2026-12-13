@@ -25,6 +25,13 @@ public enum DiguesMotion {
     /// Tab bar Liquid Lens selection spring (`duration: 0.40, bounce: 0.15`).
     public static let tabLiquidLens: Animation = .spring(duration: 0.40, bounce: 0.15)
 
+    /// Sticker panel expand and collapse: 0.4 s on the keyboard-like curve (0.38, 0.7, 0.125, 1).
+    public static let panelExpansionDuration: Double = 0.4
+    public static let panelExpansionCurve = (CGPoint(x: 0.38, y: 0.7), CGPoint(x: 0.125, y: 1))
+    public static let panelExpansion: Animation = .timingCurve(
+        panelExpansionCurve.0.x, panelExpansionCurve.0.y, panelExpansionCurve.1.x, panelExpansionCurve.1.y,
+        duration: panelExpansionDuration)
+
     public static let checkmarkCrossfadeDuration: Double = 0.20
     public static let badgeSettleDuration: Double = 0.12
 

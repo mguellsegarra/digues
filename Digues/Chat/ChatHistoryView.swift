@@ -37,8 +37,9 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
-    /// A bot's chat: `/commands` in the text are links that send them.
-    var botCommands = false
+    var linksCommands = false
+    /// Room held under the composer beyond the home indicator: the sticker panel's, which the keyboard guide misses.
+    var keyboardRoom: CGFloat = 0
     var saveLinks: [Int: MessageSaveLink] = [:]
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
@@ -57,11 +58,17 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
-        controller.botCommands = botCommands
+        controller.linksCommands = linksCommands
+        controller.keyboardRoom = keyboardRoom
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
-        controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
+        if context.transaction.keyboardRoom {
+            // The sticker panel's room moves on SwiftUI's clock, not the keyboard's: the rows follow on the same curve.
+            context.animate { controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition) }
+        } else {
+            controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
+        }
         controller.apply(
             items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
             scrollToNewestRevision: scrollToNewestRevision,
@@ -136,9 +143,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }
     }
-    var botCommands = false {
-        didSet { if botCommands != oldValue { refreshPresentation = true } }
+    var linksCommands = false {
+        didSet { if linksCommands != oldValue { refreshPresentation = true } }
     }
+    var keyboardRoom: CGFloat = 0
     private var refreshPresentation = false
     private var displayedGeometry: RowGeometry?
     private let newest = UIButton(type: .system)
@@ -190,6 +198,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         collectionView.backgroundColor = .clear
         collectionView.keyboardDismissMode = .interactive
+        // A short chat must still take a drag down, or it can't close the keyboard or the sticker panel.
+        collectionView.alwaysBounceVertical = true
         collectionView.contentInsetAdjustmentBehavior = .never
         // setInsets already counts the bars; the system would add the safe area on top and float the indicator.
         collectionView.automaticallyAdjustsScrollIndicatorInsets = false
@@ -237,7 +247,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     }
                     .environment(\.historySearchQuery, query)
                     .environment(\.historyMentions, mentions)
-                    .environment(\.historyBotCommands, botCommands)
+                    .environment(\.historyLinksCommands, linksCommands)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(cell.entrance)
@@ -709,8 +719,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
             return false
         }
-        let keyboard = view.keyboardLayoutGuide.layoutFrame.height
         let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
+        let keyboard = keyboardHeight(safeBottom: safeBottom)
         let insets = DiguesMetrics.Composer.insets(keyboardPresented: keyboard > safeBottom + 1, safeBottom: safeBottom)
         let fieldBottom = view.bounds.height - max(keyboard, safeBottom) - insets.bottom
         let fieldLeading = insets.horizontal + DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
@@ -1020,8 +1030,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         onShowNewest()
     }
 
+    private func keyboardHeight(safeBottom: CGFloat) -> CGFloat {
+        max(view.keyboardLayoutGuide.layoutFrame.height, keyboardRoom > 0 ? keyboardRoom + safeBottom : 0)
+    }
+
     private func positionNewestButton() {
-        let bottomInset = max(view.window?.safeAreaInsets.bottom ?? 0, view.keyboardLayoutGuide.layoutFrame.height)
+        let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
+        let bottomInset = max(safeBottom, keyboardHeight(safeBottom: safeBottom))
         let compactBottom = bottomInset <= 32
         newestTrailing.constant = traitCollection.userInterfaceIdiom == .phone && compactBottom ? -26 : -8
     }
