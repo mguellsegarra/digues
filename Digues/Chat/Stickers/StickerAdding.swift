@@ -2,14 +2,15 @@ import Chatmail
 import SwiftUI
 
 extension View {
-    /// Keeps a received sticker: picks an existing pack, or names a new one.
-    func addingSticker(_ message: Binding<ChatMessage?>, actions: ChatActions) -> some View {
-        modifier(StickerAdding(message: message, actions: actions))
+    /// Keeps a received sticker: opens its local or history pack, requests it from its bot, or picks/names a pack.
+    func addingSticker(_ message: Binding<ChatMessage?>, session: CoreSession, actions: ChatActions) -> some View {
+        modifier(StickerAdding(message: message, session: session, actions: actions))
     }
 }
 
 private struct StickerAdding: ViewModifier {
     @Binding var message: ChatMessage?
+    let session: CoreSession
     let actions: ChatActions
     @State private var choosingPack: ChatMessage?
     @State private var namingPack: ChatMessage?
@@ -17,6 +18,10 @@ private struct StickerAdding: ViewModifier {
     @State private var error: String?
     /// A pack already holding the tapped sticker: shown with its remove button instead of the add menu.
     @State private var ownedPack: StickerPack?
+    /// A `.stickers.xdc` message already in this profile's chat history that holds the tapped sticker's pack.
+    @State private var historyPack: ChatMessage?
+    /// A sticker whose `.tgs` carries a bot/pack reference not yet present locally: fetches the pack from its bot.
+    @State private var remotePack: RemotePackTarget?
     /// A sticker sent from a named pack the receiver lacks: added to a pack of that name in one tap.
     @State private var namedSticker: NamedSticker?
     @State private var lookup: Task<Void, Never>?
@@ -35,10 +40,43 @@ private struct StickerAdding: ViewModifier {
                     guard !Task.isCancelled else { return }
                     if let pack {
                         ownedPack = pack
-                    } else if let file = message.file, let named = message.fileName.flatMap(Sticker.init(fileName:)),
-                        let pack = StickerPackInstall.packName(named.pack)
+                        return
+                    }
+                    let file = message.file
+                    let ref =
+                        if let file, message.isLottieSticker {
+                            await LottieSticker.packRef(in: file)
+                        } else {
+                            StickerPackRef?.none
+                        }
+                    let packTitle = message.fileName.flatMap(Sticker.init(fileName:)).flatMap {
+                        StickerPackInstall.packName($0.pack)
+                    }
+                    guard !Task.isCancelled else { return }
+
+                    if ref != nil || packTitle != nil,
+                        let found = await StickerPackInstall.findPackMessage(
+                            accountId: actions.accountId, ref: ref, packTitle: packTitle, client: session.client)
                     {
-                        namedSticker = NamedSticker(message: message, file: file, pack: pack)
+                        await StickerPackInstall.shared.load(
+                            accountId: actions.accountId, chatId: found.chatId, messageId: found.id, file: found.file,
+                            library: library)
+                        guard !Task.isCancelled else { return }
+                        if StickerPackInstall.shared.state(accountId: actions.accountId, messageId: found.id)?.pack != nil {
+                            historyPack = found
+                            return
+                        }
+                    }
+
+                    if let file, let ref, let botInvite = ref.botInvite {
+                        let knownBot = await Self.existingBotChat(
+                            accountId: actions.accountId, address: botInvite.address, client: session.client)
+                        guard !Task.isCancelled else { return }
+                        remotePack = RemotePackTarget(
+                            message: message, file: file, packTitle: packTitle ?? ref.pack, ref: ref, botInvite: botInvite,
+                            knownBotChatId: knownBot?.chatId, knownBotName: knownBot?.name)
+                    } else if let file, let packTitle {
+                        namedSticker = NamedSticker(message: message, file: file, pack: packTitle)
                     } else if library.packs.isEmpty {
                         name(message)
                     } else {
@@ -48,6 +86,12 @@ private struct StickerAdding: ViewModifier {
             }
             .onDisappear { lookup?.cancel() }
             .sheet(item: $ownedPack) { OwnedStickerPackSheet(pack: $0, actions: actions) }
+            .sheet(item: $historyPack) { StickerPackSheet(message: $0, actions: actions) }
+            .sheet(item: $remotePack) { target in
+                RemoteStickerPackSheet(target: target, session: session, actions: actions) {
+                    add(target.message, to: target.packTitle)
+                }
+            }
             .sheet(item: $namedSticker) { named in
                 NamedStickerSheet(sticker: named) { add(named.message, to: named.pack) }
             }
@@ -93,6 +137,19 @@ private struct StickerAdding: ViewModifier {
                 self.error = error.localizedDescription
             }
         }
+    }
+
+    /// Returns an existing non-blocked 1:1 chat with `address` in `accountId`, or nil when the user hasn't met this bot.
+    private static func existingBotChat(
+        accountId: Int, address: String, client: any CoreClient
+    ) async -> (chatId: Int, name: String)? {
+        guard let contactId = try? await client.request("lookup_contact_id_by_addr", [accountId, address], as: Int?.self),
+            let contact = try? await client.request("get_contact", [accountId, contactId], as: PeerContact.self),
+            !contact.isBlocked, contact.isBot,
+            let chatId = try? await client.request("get_chat_id_by_contact_id", [accountId, contactId], as: Int?.self),
+            chatId > DeepLink.lastSpecialChatId
+        else { return nil }
+        return (chatId, contact.displayName.isEmpty ? address : contact.displayName)
     }
 }
 
@@ -159,6 +216,341 @@ private struct OwnedStickerPackSheet: View {
             library.noteSent(sticker)
             Task { _ = await actions.sendSticker(URL(fileURLWithPath: path), sticker.fileName) }
             dismiss()
+        }
+    }
+}
+
+private struct RemotePackTarget: Identifiable {
+    let message: ChatMessage
+    let file: String
+    let packTitle: String
+    let ref: StickerPackRef
+    let botInvite: StickerPackRef.BotInvite
+    let knownBotChatId: Int?
+    let knownBotName: String?
+    var id: Int { message.id }
+}
+
+/// Fetches a sticker pack from the bot named in the `.tgs` metadata: immediately with a shimmer grid when the bot is
+/// already a contact, or after one explicit confirmation naming the bot's address on first contact.
+private struct RemoteStickerPackSheet: View {
+    enum Phase {
+        case confirmBot
+        case connecting
+        case fetching(botChatId: Int)
+        case ready(ChatMessage)
+        case timedOut(botChatId: Int)
+        case failed(String)
+    }
+
+    let target: RemotePackTarget
+    let session: CoreSession
+    let actions: ChatActions
+    let addSingle: () -> Void
+
+    @State private var phase: Phase
+    @State private var requestTask: Task<Void, Never>?
+    @State private var checkTask: Task<Void, Never>?
+    @State private var botName: String
+    @State private var shimmerPhase = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(AppModel.self) private var model
+
+    private static let placeholderCount = 15
+    private static let fetchTimeout: Duration = .seconds(25)
+
+    init(target: RemotePackTarget, session: CoreSession, actions: ChatActions, addSingle: @escaping () -> Void) {
+        self.target = target
+        self.session = session
+        self.actions = actions
+        self.addSingle = addSingle
+        if let chatId = target.knownBotChatId {
+            _phase = State(initialValue: .fetching(botChatId: chatId))
+        } else {
+            _phase = State(initialValue: .confirmBot)
+        }
+        _botName = State(initialValue: target.knownBotName ?? target.botInvite.address)
+    }
+
+    var body: some View {
+        Group {
+            switch phase {
+            case .ready(let packMessage):
+                StickerPackSheet(message: packMessage, actions: actions)
+            case .fetching:
+                fetchingBody
+            case .confirmBot, .connecting, .timedOut, .failed:
+                singleStickerBody
+            }
+        }
+        .coreEvents(session.events) { event in
+            handleEvent(event)
+        }
+        .task {
+            if case .fetching(let chatId) = phase {
+                requestFromBot(chatId: chatId)
+            }
+        }
+        .onDisappear {
+            requestTask?.cancel()
+            checkTask?.cancel()
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private var fetchingBody: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 2) {
+                Text(target.packTitle).font(DiguesTypography.navTitle)
+                Text("Loading Pack…").font(DiguesTypography.navSubtitle).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .padding(EdgeInsets(top: 20, leading: 16, bottom: 12, trailing: 16))
+            .frame(maxWidth: .infinity)
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
+                    ForEach(0..<Self.placeholderCount, id: \.self) { _ in
+                        Color.clear.aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .fill(Color.secondary.opacity(shimmerPhase ? 0.16 : 0.08))
+                                    .padding(8)
+                            }
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+            }
+            .scrollIndicators(.hidden)
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
+                    shimmerPhase = true
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                Button {
+                } label: {
+                    Text("Loading Pack…")
+                }
+                .buttonStyle(.primary)
+                .disabled(true)
+
+                Button {
+                    addSingle()
+                    dismiss()
+                } label: {
+                    Text("Add This Sticker").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+            }
+            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
+        }
+    }
+
+    private var singleStickerBody: some View {
+        VStack(spacing: 0) {
+            Text(target.packTitle).font(DiguesTypography.navTitle).lineLimit(1)
+                .padding(EdgeInsets(top: 20, leading: 16, bottom: 12, trailing: 16))
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) { Divider() }
+                .accessibilityAddTraits(.isHeader)
+
+            ScrollView {
+                VStack(spacing: 12) {
+                    LottieStickerView(path: target.file, motion: .chat)
+                        .frame(width: 180, height: 180)
+                        .accessibilityLabel(Text("Sticker"))
+
+                    switch phase {
+                    case .confirmBot, .connecting:
+                        Text("To load the full pack, Digues will connect to \(target.botInvite.address).")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    case .timedOut:
+                        Text("This is taking a while. The pack will arrive in your chat with \(botName).")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    case .failed(let message):
+                        Text(message)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 24)
+                    case .fetching, .ready:
+                        EmptyView()
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 8) {
+                switch phase {
+                case .confirmBot:
+                    Button {
+                        connectAndRequest()
+                    } label: {
+                        Text("Get Full Pack")
+                    }
+                    .buttonStyle(.primary)
+                case .connecting:
+                    Button {
+                    } label: {
+                        Text("Connecting…")
+                    }
+                    .buttonStyle(.primary)
+                    .disabled(true)
+                case .timedOut(let botChatId):
+                    Button {
+                        let accountId = actions.accountId
+                        dismiss()
+                        Task { await model.openChat(accountId: accountId, chatId: botChatId) }
+                    } label: {
+                        Text("Open Bot Chat")
+                    }
+                    .buttonStyle(.primary)
+                case .failed:
+                    Button {
+                        if let chatId = target.knownBotChatId {
+                            phase = .fetching(botChatId: chatId)
+                            requestFromBot(chatId: chatId)
+                        } else {
+                            connectAndRequest()
+                        }
+                    } label: {
+                        Text("Try Again")
+                    }
+                    .buttonStyle(.primary)
+                case .fetching, .ready:
+                    EmptyView()
+                }
+
+                Button {
+                    addSingle()
+                    dismiss()
+                } label: {
+                    Text("Add This Sticker").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+            }
+            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
+        }
+    }
+
+    private func connectAndRequest() {
+        phase = .connecting
+        requestTask?.cancel()
+        requestTask = Task {
+            let accountId = actions.accountId
+            do {
+                let scan = try await session.client.request("check_qr", [accountId, target.botInvite.qr], as: QRScan.self)
+                guard !Task.isCancelled else { return }
+                guard scan.kind == "askVerifyContact" else {
+                    phase = .failed(String(localized: "Couldn’t connect to the sticker bot."))
+                    return
+                }
+                if let contactId = scan.contactId,
+                    let contact = try? await session.client.request("get_contact", [accountId, contactId], as: PeerContact.self),
+                    contact.isBlocked
+                {
+                    phase = .failed(String(localized: "Couldn’t connect to the sticker bot."))
+                    return
+                }
+                let chatId = try await session.client.request("secure_join", [accountId, target.botInvite.qr], as: Int.self)
+                guard !Task.isCancelled else { return }
+                if let chat = try? await session.client.getBasicChatInfo(accountId: accountId, chatId: chatId),
+                    !chat.name.isEmpty
+                {
+                    botName = chat.name
+                }
+                phase = .fetching(botChatId: chatId)
+                await sendCommandAndWait(chatId: chatId)
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed(error.localizedDescription)
+            }
+        }
+    }
+
+    private func requestFromBot(chatId: Int) {
+        requestTask?.cancel()
+        requestTask = Task {
+            await sendCommandAndWait(chatId: chatId)
+        }
+    }
+
+    private func sendCommandAndWait(chatId: Int) async {
+        let accountId = actions.accountId
+        do {
+            _ = try await session.client.sendMsg(
+                accountId: accountId, chatId: chatId, data: MessageData(text: target.ref.command))
+        } catch {
+            guard !Task.isCancelled else { return }
+            phase = .failed(error.localizedDescription)
+            return
+        }
+        do {
+            try await Task.sleep(for: Self.fetchTimeout)
+        } catch {
+            return
+        }
+        if case .fetching(let waitingChatId) = phase, waitingChatId == chatId {
+            phase = .timedOut(botChatId: chatId)
+        }
+    }
+
+    private var waitingBotChatId: Int? {
+        switch phase {
+        case .fetching(let id), .timedOut(let id): id
+        default: nil
+        }
+    }
+
+    private func handleEvent(_ event: CoreEvent) {
+        guard let botChatId = waitingBotChatId else { return }
+        guard event.contextId == actions.accountId || event.kind == .overflow else { return }
+        switch event.kind {
+        case .incomingMsg, .msgsChanged, .overflow:
+            guard event.kind == .overflow || event.chatId == botChatId || event.chatId == 0 else { return }
+            checkForArrivedPack(in: botChatId)
+        default:
+            break
+        }
+    }
+
+    private func checkForArrivedPack(in botChatId: Int) {
+        checkTask?.cancel()
+        checkTask = Task {
+            let accountId = actions.accountId
+            guard
+                let found = await StickerPackInstall.findPackMessage(
+                    accountId: accountId, chatId: botChatId, ref: target.ref, packTitle: target.packTitle,
+                    client: session.client)
+            else { return }
+            await StickerPackInstall.shared.load(
+                accountId: accountId, chatId: found.chatId, messageId: found.id, file: found.file, library: .shared)
+            guard !Task.isCancelled, waitingBotChatId == botChatId,
+                StickerPackInstall.shared.state(accountId: accountId, messageId: found.id)?.pack != nil
+            else { return }
+            requestTask?.cancel()
+            phase = .ready(found)
         }
     }
 }

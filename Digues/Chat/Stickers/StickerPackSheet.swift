@@ -8,18 +8,20 @@ struct StickerPackSheet: View {
     /// Kept from the opening, so the grid stays whatever the state does.
     @State private var pack: StickerPackInstall.Pack?
     @State private var peek = StickerPeek()
+    @State private var openedAsAdded: Bool
     @Environment(\.dismiss) private var dismiss
     private let install = StickerPackInstall.shared
 
     init(message: ChatMessage, actions: ChatActions) {
         self.message = message
         self.actions = actions
-        _pack = State(initialValue: StickerPackInstall.shared.state(accountId: actions.accountId, messageId: message.id)?.pack)
+        let initial = StickerPackInstall.shared.state(accountId: actions.accountId, messageId: message.id)
+        _pack = State(initialValue: initial?.pack)
+        _openedAsAdded = State(initialValue: { if case .added = initial { true } else { false } }())
     }
 
     private var state: StickerPackInstall.State? { install.state(accountId: actions.accountId, messageId: message.id) }
     private var previews: [StickerPackInstall.Preview]? { install.previews(accountId: actions.accountId, messageId: message.id) }
-    private var isAdded: Bool { if case .added = state { true } else { false } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -34,12 +36,12 @@ struct StickerPackSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 Button {
-                    if isAdded { dismiss() } else { actions.addStickerPack(message) }
+                    if openedAsAdded { dismiss() } else { actions.addStickerPack(message) }
                 } label: {
-                    Text(isAdded ? "Done" : StickerPackInstall.title(for: state))
+                    Text(openedAsAdded ? "Done" : StickerPackInstall.title(for: state))
                 }
                 .buttonStyle(.primary)
-                .disabled(!isAdded && state?.canAdd != true)
+                .disabled(!openedAsAdded && state?.canAdd != true)
             }
             .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
@@ -47,10 +49,23 @@ struct StickerPackSheet: View {
             guard let pack else { return }
             await install.loadPreviews(accountId: actions.accountId, messageId: message.id, pack: pack, file: message.file)
         }
+        .onChange(of: state) { _, next in
+            switch next {
+            case .addFailed, .failed: DiguesHaptics.error()
+            default: break
+            }
+        }
         .onDisappear {
             peek.close()
             install.clearPreviews(accountId: actions.accountId, messageId: message.id)
             LottieSticker.dropFrames(keysStartingWith: "\(actions.accountId)/\(message.id)/")
+        }
+        .onChange(of: state) { oldState, newState in
+            if case .added = newState, case .adding = oldState {
+                dismiss()
+            } else if case .added = newState, case .updating = oldState {
+                dismiss()
+            }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)

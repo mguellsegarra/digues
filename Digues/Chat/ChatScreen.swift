@@ -57,10 +57,18 @@ private struct ChatScreenContent: View {
     @State private var webxdcInfoTask: Task<Void, Never>?
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
-    @State private var forwarding: ChatMessage?
+    private struct ForwardBatch: Identifiable {
+        let id = UUID()
+        let messageIds: [Int]
+    }
+    @State private var forwarding: ForwardBatch?
+    @State private var selectedMessageIds: Set<Int>?
     @State private var showingOriginal: ChatMessage?
     @State private var addingSticker: ChatMessage?
     @State private var previewingStickerPack: ChatMessage?
+    @State private var stickerToast: StickerPackToast?
+    @State private var stickerToastDismissal: Task<Void, Never>?
+    @State private var stickerInstallTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
     /// The newest message when an app opened, so closing it shows what arrived meanwhile (a pack the app asked for).
     @State private var newestAtAppOpen: Int?
     @State private var headerShown = false
@@ -121,7 +129,13 @@ private struct ChatScreenContent: View {
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
                 mentions: mentions, linksCommands: !bots.isEmpty, keyboardRoom: keyboardHold.held ?? 0,
-                saveLinks: store.saveLinks
+                saveLinks: store.saveLinks,
+                selectedIds: selectedMessageIds,
+                onToggleSelection: { ids in
+                    guard var selected = selectedMessageIds else { return }
+                    MessageSelection.toggle(ids, in: &selected)
+                    selectedMessageIds = selected
+                }
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
@@ -154,6 +168,13 @@ private struct ChatScreenContent: View {
                     ChatSearchArrows(sideInset: searchSideInset, search: search, select: chooseMatch)
                 }
             }
+            .overlay(alignment: .bottom) {
+                if search == nil, panelLift == 0, let toast = stickerToast {
+                    StickerPackToastView(toast: toast) { dismissStickerToast() }
+                        .id(toast.id)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
+            }
             .overlay(alignment: .top) {
                 if let search {
                     let top = (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) + SearchPill.activeTopInset
@@ -167,7 +188,9 @@ private struct ChatScreenContent: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
-                bottomBar.animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
+                bottomBar
+                    .animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: selectedMessageIds != nil)
                 if let search {
                     ChatSearchPanel(
                         client: session.client, accountId: store.accountId, chatId: store.chatId,
@@ -186,11 +209,33 @@ private struct ChatScreenContent: View {
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         // Outside the held room: a panel taller than the keyboard would otherwise cut the wallpaper's top off.
         .background { ChatWallpaperView().ignoresSafeArea() }
-        .navigationTitle(search == nil ? store.chat?.name ?? "" : "")
+        .navigationTitle(search == nil && selectedMessageIds == nil ? store.chat?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(search != nil || panelLift > 0)
+        .navigationBarBackButtonHidden(search != nil || panelLift > 0 || selectedMessageIds != nil)
         .toolbar {
-            if search == nil {
+            if let selected = selectedMessageIds {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Clear") { selectedMessageIds = [] }
+                        .disabled(selected.isEmpty)
+                }
+                ToolbarItem(placement: .principal) {
+                    Text(
+                        selected.isEmpty
+                            ? String(localized: "Select Messages")
+                            : String(localized: "\(selected.count) Selected")
+                    )
+                    .font(DiguesTypography.navTitle)
+                    .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    .frame(minWidth: 150)
+                    .padding(.horizontal, 14)
+                    .frame(height: 44)
+                    .diguesGlassPill(.panel)
+                }
+                .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Cancel") { exitSelection() }
+                }
+            } else if search == nil {
                 // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
                 ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
                     .sharedBackgroundVisibility(.hidden)
@@ -206,7 +251,7 @@ private struct ChatScreenContent: View {
 
     var body: some View {
         chatContent
-            .addingSticker($addingSticker, actions: actions)
+            .addingSticker($addingSticker, session: session, actions: actions)
             .sheet(isPresented: $showsAttachments) {
                 AttachmentSheet(
                     library: attachmentLibrary, caption: attachmentCaption,
@@ -268,10 +313,11 @@ private struct ChatScreenContent: View {
             } message: {
                 Text("You will no longer receive messages from this contact, and the chat will be deleted.")
             }
-            .sheet(item: $forwarding) { message in
+            .sheet(item: $forwarding) { batch in
                 ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
                     accountId, chatId in
-                    Task { await store.forward([message.id], to: chatId, in: accountId) }
+                    Task { await store.forward(batch.messageIds, to: chatId, in: accountId) }
+                    exitSelection()
                 }
             }
             .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
@@ -351,7 +397,18 @@ private struct ChatScreenContent: View {
                 photoPreparation?.task.cancel()
                 photoPreparation = nil
                 loadingInfo = false
+                stickerToastDismissal?.cancel()
+                stickerToastDismissal = nil
+                stickerToast = nil
+                for entry in stickerInstallTasks.values { entry.task.cancel() }
+                stickerInstallTasks.removeAll()
             }
+    }
+
+    private func dismissStickerToast() {
+        stickerToastDismissal?.cancel()
+        stickerToastDismissal = nil
+        withAnimation(DiguesMotion.standardSpring) { stickerToast = nil }
     }
 
     private enum ResultListPhase {
@@ -518,7 +575,18 @@ private struct ChatScreenContent: View {
         }
         actions.edit = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .edit($0) } }
         actions.forward = {
-            UIApplication.shared.dismissKeyboard(); forwarding.wrappedValue = $0
+            UIApplication.shared.dismissKeyboard()
+            forwarding.wrappedValue = ForwardBatch(messageIds: [$0.id])
+        }
+        let selected = $selectedMessageIds
+        let search = $search
+        let reduceMotion = reduceMotion
+        actions.select = { message in
+            UIApplication.shared.dismissKeyboard()
+            search.wrappedValue = nil
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                selected.wrappedValue = [message.id]
+            }
         }
         actions.copy = { message in
             let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
@@ -741,15 +809,67 @@ private struct ChatScreenContent: View {
         actions.pin = { [weak store] message, pinned in Task { await store?.setPinned(message, pinned) } }
         actions.isPinned = { [weak store] message in store?.pinned.contains { $0.id == message.id } == true }
         actions.addSticker = { addingSticker.wrappedValue = $0 }
-        actions.loadStickerPack = { [accountId = store.accountId, chatId = store.chatId] message in
+        actions.loadStickerPack = { [accountId = store.accountId] message in
             await StickerPackInstall.shared.load(
-                accountId: accountId, chatId: chatId, messageId: message.id, file: message.file, library: .shared)
-        }
-        actions.addStickerPack = { [accountId = store.accountId, chatId = store.chatId] message in
-            StickerPackInstall.shared.install(
-                accountId: accountId, chatId: chatId, messageId: message.id, file: message.file, into: .shared)
+                accountId: accountId, chatId: message.chatId, messageId: message.id, file: message.file, library: .shared)
         }
         let previewingStickerPack = $previewingStickerPack
+        let appearedBinding = $appeared
+        let stickerToastBinding = $stickerToast
+        let stickerToastDismissalBinding = $stickerToastDismissal
+        let stickerInstallTasksBinding = $stickerInstallTasks
+        actions.addStickerPack = { [accountId = store.accountId] message in
+            guard
+                let task = StickerPackInstall.shared.install(
+                    accountId: accountId, chatId: message.chatId, messageId: message.id, file: message.file, into: .shared)
+            else { return }
+            stickerInstallTasksBinding.wrappedValue[message.id]?.task.cancel()
+            let token = UUID()
+            stickerInstallTasksBinding.wrappedValue[message.id] = (
+                token,
+                Task {
+                    defer {
+                        if stickerInstallTasksBinding.wrappedValue[message.id]?.id == token {
+                            stickerInstallTasksBinding.wrappedValue[message.id] = nil
+                        }
+                    }
+                    let outcome = await task.value
+                    guard !Task.isCancelled, appearedBinding.wrappedValue else { return }
+                    let displayTitle = WebxdcStore.shared.info(accountId: accountId, messageId: message.id)?.title
+                    guard
+                        let toast = StickerPackToast.make(
+                            outcome: outcome, accountId: accountId, messageId: message.id, displayTitle: displayTitle)
+                    else { return }
+                    let dismissedSheet = previewingStickerPack.wrappedValue?.id == message.id
+                    if dismissedSheet {
+                        previewingStickerPack.wrappedValue = nil
+                    }
+                    DiguesHaptics.success()
+                    if !dismissedSheet {
+                        UIAccessibility.post(notification: .announcement, argument: toast.announcement)
+                    }
+                    stickerToastDismissalBinding.wrappedValue?.cancel()
+                    withAnimation(DiguesMotion.standardSpring) { stickerToastBinding.wrappedValue = toast }
+                    stickerToastDismissalBinding.wrappedValue = Task {
+                        if dismissedSheet {
+                            // Let the modal dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
+                            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                            if appearedBinding.wrappedValue {
+                                UIAccessibility.post(notification: .announcement, argument: toast.announcement)
+                            }
+                            do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
+                        } else {
+                            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        }
+                        withAnimation(DiguesMotion.standardSpring) {
+                            if stickerToastBinding.wrappedValue?.id == toast.id {
+                                stickerToastBinding.wrappedValue = nil
+                            }
+                        }
+                    }
+                }
+            )
+        }
         actions.previewStickerPack = { previewingStickerPack.wrappedValue = $0 }
         actions.sendSticker = { [weak store] file, name in
             await store?.send([OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)], caption: nil).isEmpty == true
@@ -1138,112 +1258,164 @@ private struct ChatScreenContent: View {
     }
 
     /// Device chat is read-only: a glass pill shows where the composer would be.
+    private func exitSelection() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            selectedMessageIds = nil
+        }
+    }
+
+    private var selectedMessages: [ChatMessage] {
+        guard let selectedMessageIds else { return [] }
+        return MessageSelection.orderedMessages(ids: selectedMessageIds, in: store.messages)
+    }
+
+    private var canDeleteSelectedForAll: Bool {
+        MessageSelection.canDeleteForAll(selectedMessages)
+    }
+
+    private var bulkDeleteTitle: String {
+        let count = selectedMessageIds?.count ?? 0
+        return count == 1 ? String(localized: "Delete message?") : String(localized: "Delete \(count) messages?")
+    }
+
+    private func deleteSelected(forAll: Bool) {
+        guard let selected = selectedMessageIds, !selected.isEmpty else { return }
+        let ids = Array(selected)
+        exitSelection()
+        Task { await store.delete(ids, forAll: forAll) }
+    }
+
     @ViewBuilder private var bottomBar: some View {
-        switch ChatBottomBar.kind(
-            for: store.chat, hasReadDraft: store.hasReadDraft, hasDraftError: store.draftReadError != nil,
-            isSearching: search != nil)
-        {
-        case .deviceNotice:
-            Text("Messages from Digues about your profile")
-                .font(DiguesTypography.servicePill)
-                .foregroundStyle(.primary.opacity(0.85))
-                .multilineTextAlignment(.center)
+        if let selected = selectedMessageIds {
+            let messages = MessageSelection.orderedMessages(ids: selected, in: store.messages)
+            let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
+            let copyable = MessageSelection.copyText(for: messages, cleansReceivedLinks: cleans)
+            ChatSelectionBar(
+                canDelete: !selected.isEmpty,
+                canDeleteForAll: canDeleteSelectedForAll,
+                deleteTitle: bulkDeleteTitle,
+                canCopy: copyable != nil,
+                canForward: !selected.isEmpty,
+                aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                onDeleteForMe: { deleteSelected(forAll: false) },
+                onDeleteForAll: { deleteSelected(forAll: true) },
+                onCopy: {
+                    if let copyable { MessageMarkup.copy(copyable) }
+                    DiguesHaptics.tap()
+                    exitSelection()
+                },
+                onForward: {
+                    let ids = messages.isEmpty ? Array(selected).sorted() : messages.map(\.id)
+                    forwarding = ForwardBatch(messageIds: ids)
+                })
+        } else {
+            switch ChatBottomBar.kind(
+                for: store.chat, hasReadDraft: store.hasReadDraft, hasDraftError: store.draftReadError != nil,
+                isSearching: search != nil)
+            {
+            case .deviceNotice:
+                Text("Messages from Digues about your profile")
+                    .font(DiguesTypography.servicePill)
+                    .foregroundStyle(.primary.opacity(0.85))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    // 40pt at the default text size; wraps and grows at large sizes.
+                    .frame(minHeight: 40)
+                    .diguesGlassPill()
+                    .padding(.bottom, 8)
+            case .request:
+                ChatRequestBar(
+                    name: store.chat?.name ?? "", aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                    accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
+            case .composer:
+                // Its own layer, so the expanded sticker panel and the composer slide together.
+                ComposerLift(
+                    lift: panelLift, hold: keyboardHold, setLift: { panelLift = $0 },
+                    pulled: { [panelPull] in panelPull.progress = $0 }
+                ) {
+                    ComposerBar(
+                        mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
+                        keyboardPresented: keyboardHold.isPresented,
+                        onSendText: { text, mode, hidesLinkPreview, linkPreview in
+                            let sent = await store.send(
+                                text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
+                            if sent, case .edit = mode {
+                            } else if sent {
+                                let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
+                                MentionUsage.noteMentions(
+                                    in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
+                                    store.linkPreviewDefaults)
+                            }
+                            return sent
+                        },
+                        onAttach: {
+                            attachmentCaption = $0; openAttachments()
+                        },
+                        onSendVoice: { url in
+                            let quoting = replyTarget
+                            return await store.send(
+                                [
+                                    OutgoingAttachment(
+                                        url: url, viewtype: "Voice",
+                                        filename: url.lastPathComponent)
+                                ],
+                                caption: nil, quoting: quoting
+                            ).isEmpty
+                        },
+                        stickerFlight: actions.stickerFlight,
+                        onSendSticker: { file, name in
+                            await store.send(
+                                [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
+                                caption: nil, quoting: replyTarget
+                            ).isEmpty
+                        },
+                        onSendInline: { result, kind in
+                            let quoting = replyTarget
+                            let file: URL
+                            do { file = try await InlineSearch.download(result) } catch { return false }
+                            defer { try? FileManager.default.removeItem(at: file) }
+                            let sent = await store.send(
+                                [
+                                    OutgoingAttachment(
+                                        url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
+                                ],
+                                caption: nil, quoting: quoting
+                            ).isEmpty
+                            if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
+                            return sent
+                        },
+                        onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
+                        captionSent: $captionSent, panelLift: $panelLift,
+                        holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
+                        loadChatStickers: { await store.stickersInChats() },
+                        newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                        mentions: mentions, botCommands: botCommands,
+                        rankSuggestions: { items in
+                            MentionUsage.rank(
+                                items, accountId: store.accountId,
+                                history: MentionUsage.history(in: store.messages, roster: mentions),
+                                store.linkPreviewDefaults)
+                        },
+                        onLeave: { [store] text, mode in
+                            let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
+                            Task { await store.saveDraft(text, replyingTo: reply) }
+                        })
+                }
+                .offset(y: -panelLift)
+            case .draftError:
+                HStack {
+                    Text(store.draftReadError ?? "")
+                        .font(DiguesTypography.servicePill)
+                    Button("Retry", action: store.retryRead)
+                }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                // 40pt at the default text size; wraps and grows at large sizes.
-                .frame(minHeight: 40)
                 .diguesGlassPill()
                 .padding(.bottom, 8)
-        case .request:
-            ChatRequestBar(
-                name: store.chat?.name ?? "", aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
-        case .composer:
-            // Its own layer, so the expanded sticker panel and the composer slide together.
-            ComposerLift(
-                lift: panelLift, hold: keyboardHold, setLift: { panelLift = $0 },
-                pulled: { [panelPull] in panelPull.progress = $0 }
-            ) {
-                ComposerBar(
-                    mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
-                    keyboardPresented: keyboardHold.isPresented,
-                    onSendText: { text, mode, hidesLinkPreview, linkPreview in
-                        let sent = await store.send(
-                            text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
-                        if sent, case .edit = mode {
-                        } else if sent {
-                            let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
-                            MentionUsage.noteMentions(
-                                in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
-                                store.linkPreviewDefaults)
-                        }
-                        return sent
-                    },
-                    onAttach: {
-                        attachmentCaption = $0; openAttachments()
-                    },
-                    onSendVoice: { url in
-                        let quoting = replyTarget
-                        return await store.send(
-                            [
-                                OutgoingAttachment(
-                                    url: url, viewtype: "Voice",
-                                    filename: url.lastPathComponent)
-                            ],
-                            caption: nil, quoting: quoting
-                        ).isEmpty
-                    },
-                    onSendSticker: { file, name in
-                        await store.send(
-                            [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
-                            caption: nil, quoting: replyTarget
-                        ).isEmpty
-                    },
-                    onSendInline: { result, kind in
-                        let quoting = replyTarget
-                        let file: URL
-                        do { file = try await InlineSearch.download(result) } catch { return false }
-                        defer { try? FileManager.default.removeItem(at: file) }
-                        let sent = await store.send(
-                            [
-                                OutgoingAttachment(
-                                    url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
-                            ],
-                            caption: nil, quoting: quoting
-                        ).isEmpty
-                        if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
-                        return sent
-                    },
-                    onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                    captionSent: $captionSent, panelLift: $panelLift,
-                    holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
-                    loadChatStickers: { await store.stickersInChats() },
-                    newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                    mentions: mentions, botCommands: botCommands,
-                    rankSuggestions: { items in
-                        MentionUsage.rank(
-                            items, accountId: store.accountId,
-                            history: MentionUsage.history(in: store.messages, roster: mentions),
-                            store.linkPreviewDefaults)
-                    },
-                    onLeave: { [store] text, mode in
-                        let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
-                        Task { await store.saveDraft(text, replyingTo: reply) }
-                    })
+            case .none:
+                EmptyView()
             }
-            .offset(y: -panelLift)
-        case .draftError:
-            HStack {
-                Text(store.draftReadError ?? "")
-                    .font(DiguesTypography.servicePill)
-                Button("Retry", action: store.retryRead)
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-            .diguesGlassPill()
-            .padding(.bottom, 8)
-        case .none:
-            EmptyView()
         }
     }
 }

@@ -34,6 +34,18 @@ enum LottieSticker {
         return count == 0 ? path : "\(path)#\(count)"
     }
 
+    @MainActor static func prepareForChat(_ path: String) async {
+        guard let animation = await animation(path), !Task.isCancelled, LottieFrames.poster(path) == nil else { return }
+        // Keep only a small still while the full-size renderer starts.
+        if let frame = await LottieFrames(animation, side: 160).image(0), !Task.isCancelled {
+            LottieFrames.remember(frame, for: path)
+        }
+    }
+
+    @MainActor static func poster(_ path: String) -> UIImage? {
+        LottieFrames.poster(path).map { UIImage(cgImage: $0) }
+    }
+
     static func cached(_ path: String) -> LottieAnimation? {
         DefaultAnimationCache.sharedCache.animation(forKey: cacheKey(path))
     }
@@ -53,6 +65,15 @@ enum LottieSticker {
         }
         cache.setAnimation(animation, forKey: key)
         return animation
+    }
+
+    /// Reads `meta.digues` from a `.tgs` file without building the Lottie animation; nil when absent or invalid.
+    @concurrent nonisolated static func packRef(in path: String) async -> StickerPackRef? {
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe),
+            data.count <= maxFileBytes,
+            let json = gunzip(data, limit: maxJSONBytes)
+        else { return nil }
+        return StickerPackRef.parse(json: json)
     }
 
     /// The animation when the data unpacks to a plain Lottie sticker that fits.
@@ -337,14 +358,28 @@ private actor LottieFrames {
         return frames
     }
 
+    @MainActor private static let posters: NSCache<NSString, CGImage> = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.countLimit = 64
+        return cache
+    }()
+
+    @MainActor static func remember(_ frame: CGImage, for key: String) {
+        posters.setObject(frame, forKey: key as NSString)
+        names.insert(key + "#poster")
+    }
+
     @MainActor static func poster(_ key: String) -> CGImage? {
         for name in names where name.hasPrefix(key + "#") {
             if let image = cache.object(forKey: name as NSString)?.firstFrame.withLock({ $0 }) { return image }
         }
-        return nil
+        return posters.object(forKey: key as NSString)
     }
 
     @MainActor static func drop(keysStartingWith prefix: String) {
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix("#poster") {
+            posters.removeObject(forKey: String(name.dropLast("#poster".count)) as NSString)
+        }
         for name in names where name.hasPrefix(prefix) { cache.removeObject(forKey: name as NSString) }
         names = names.filter { !$0.hasPrefix(prefix) }
     }
