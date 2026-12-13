@@ -131,6 +131,9 @@ public enum DiguesTypography {
     public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
     public static let panelTab: Font = .system(size: 14, weight: .medium)
     public static let panelEmoji: Font = .system(size: 32)
+    public static let stickerCatalogTitle = DiguesFont(size: 16, weight: .bold)
+    /// Fixed 28pt pill button in the sticker catalog.
+    public static let stickerCatalogButton: Font = .system(size: 13, weight: .semibold)
 
     // MARK: Navigation & Tabs
 

@@ -25,6 +25,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
             return stickerPack?.pack.map { String(localized: "\($0.stickers.count) Stickers") }
                 ?? String(localized: "Sticker Pack")
         }
+        if let catalog = stickerCatalog?.catalog {
+            return String(localized: "\(catalog.entries.count) Packs")
+        }
         return info?.summary ?? String(localized: "App")
     }
     private var buttonTitle: LocalizedStringKey { state == "InProgress" ? "Downloading…" : needsDownload ? "Download" : "Open" }
@@ -51,6 +54,17 @@ struct WebxdcBubbleRow<Meta: View>: View {
 
     private var canAddStickerPack: Bool { stickerPack?.canAdd == true }
 
+    private var isStickerCatalogCandidate: Bool {
+        !isStickerPack && StickerCatalogStore.isCandidate(fileName: message.fileName, infoName: info?.name)
+    }
+    private var stickerCatalogKey: StickerCatalogStore.Key? {
+        isStickerCatalogCandidate && !needsDownload && state != "InProgress"
+            ? StickerCatalogStore.Key(accountId: actions.accountId, messageId: message.id) : nil
+    }
+    private var stickerCatalog: StickerCatalogStore.State? {
+        StickerCatalogStore.shared.state(accountId: actions.accountId, messageId: message.id)
+    }
+
     private var isDiguesPoll: Bool { PollSchema.isDiguesPoll(info) }
     private var pollState: PollState? {
         guard isDiguesPoll else { return nil }
@@ -73,6 +87,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
         }
         .task(id: stickerPackKey) {
             if stickerPackKey != nil { await actions.loadStickerPack(message) }
+        }
+        .task(id: stickerCatalogKey) {
+            if stickerCatalogKey != nil { await actions.loadStickerCatalog(message) }
         }
     }
 
@@ -117,10 +134,21 @@ struct WebxdcBubbleRow<Meta: View>: View {
         }
     }
 
-    /// A pack still being checked waits for its preview rather than opening the gallery app for a moment.
+    /// A pack or catalog still being checked waits rather than flashing the web app for a moment.
     private func openOrPreview() {
         if stickerPackKey != nil, stickerPack == nil { return }
-        previewsStickerPack ? actions.previewStickerPack(message) : open()
+        if previewsStickerPack {
+            actions.previewStickerPack(message)
+            return
+        }
+        if stickerCatalogKey != nil {
+            if stickerCatalog == nil { return }
+            if let catalog = stickerCatalog?.catalog {
+                actions.openStickerCatalog(message, catalog)
+                return
+            }
+        }
+        open()
     }
 
     /// The pack's cover, animated once it is checked and cached; until then its icon, which is the cover's first frame

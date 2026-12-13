@@ -67,6 +67,7 @@ private struct ChatScreenContent: View {
     @State private var showingOriginal: ChatMessage?
     @State private var addingSticker: ChatMessage?
     @State private var previewingStickerPack: ChatMessage?
+    @State private var browsingStickerCatalog: StickerCatalogTarget?
     @State private var stickerToast: StickerPackToast?
     @State private var stickerToastDismissal: Task<Void, Never>?
     @State private var stickerInstallTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
@@ -330,6 +331,9 @@ private struct ChatScreenContent: View {
             }
             .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
             .sheet(item: $previewingStickerPack) { StickerPackSheet(message: $0, actions: actions) }
+            .sheet(item: $browsingStickerCatalog) { target in
+                StickerCatalogSheet(message: target.message, catalog: target.catalog, session: session, actions: actions)
+            }
             .quickLookPreview($quickLookURL)
             .onChange(of: theme, initial: true) { bindActions() }
             .onChange(of: model.screens.webxdcDock.presented == nil, initial: true) { _, closed in
@@ -881,6 +885,13 @@ private struct ChatScreenContent: View {
             )
         }
         actions.previewStickerPack = { previewingStickerPack.wrappedValue = $0 }
+        actions.loadStickerCatalog = { [accountId = store.accountId] message in
+            await StickerCatalogStore.shared.load(accountId: accountId, messageId: message.id, file: message.file)
+        }
+        let browsingStickerCatalog = $browsingStickerCatalog
+        actions.openStickerCatalog = { message, catalog in
+            browsingStickerCatalog.wrappedValue = StickerCatalogTarget(message: message, catalog: catalog)
+        }
         actions.sendSticker = { [weak store] file, name in
             await store?.send([OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)], caption: nil).isEmpty == true
         }

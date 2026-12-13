@@ -402,7 +402,7 @@ import UniformTypeIdentifiers
 
     /// The message's zip, mapped rather than read.
     nonisolated static func archive(file: String) -> StickerPackArchive? {
-        (try? Data(contentsOf: URL(fileURLWithPath: file), options: .alwaysMapped)).flatMap(StickerPackArchive.init)
+        (try? Data(contentsOf: URL(fileURLWithPath: file), options: .alwaysMapped)).flatMap { StickerPackArchive($0) }
     }
 
     /// The pack described by the file's `stickers.json`, or nil when the pack is refused. Throws when the file
@@ -539,7 +539,7 @@ struct StickerPackArchive: Sendable {
     let data: Data
     let entries: [String: Entry]
 
-    nonisolated init?(_ data: Data) {
+    nonisolated init?(_ data: Data, maxEntries: Int = Self.maxEntries) {
         let eocdSize = 22
         guard data.count >= eocdSize else { return nil }
         // The end record sits at the end, after a comment of up to 64 KB.
@@ -554,7 +554,7 @@ struct StickerPackArchive: Sendable {
         let directorySize = Self.u32(data, end + 12)
         let directoryOffset = Self.u32(data, end + 16)
         // 0xFFFF and 0xFFFFFFFF mean the real values are in a zip64 record.
-        guard count != 0xFFFF, count == Self.u16(data, end + 8), count <= Self.maxEntries,
+        guard count != 0xFFFF, count == Self.u16(data, end + 8), count <= maxEntries,
             directoryOffset != 0xFFFF_FFFF, directoryOffset + directorySize <= end
         else { return nil }
         var entries: [String: Entry] = [:]

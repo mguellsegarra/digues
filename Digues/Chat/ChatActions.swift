@@ -66,6 +66,10 @@ import SwiftUI
     var addStickerPack: (ChatMessage) -> Void = { _ in }
     /// Shows a checked pack's stickers before they are added.
     var previewStickerPack: (ChatMessage) -> Void = { _ in }
+    /// Reads a sticker catalog webxdc's `packs.json` so it can open natively.
+    var loadStickerCatalog: (ChatMessage) async -> Void = { _ in }
+    /// Opens a checked sticker catalog in the native browser sheet.
+    var openStickerCatalog: (ChatMessage, StickerCatalog) -> Void = { _, _ in }
     /// Sends a sticker file under its library name; false when it wasn't sent.
     var sendSticker: (URL, String) async -> Bool = { _, _ in false }
     /// The message was sent with its link preview removed.

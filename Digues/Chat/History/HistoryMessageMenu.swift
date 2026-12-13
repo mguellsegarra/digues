@@ -205,8 +205,12 @@ final class HistoryMessageMenu: UIViewController {
             }
             addRow(String(localized: "Open as App"), icon: "app") { [actions, message] in actions.openWebxdc(message) }
         }
-        // A pack's bubble adds and previews; its own gallery app stays reachable here.
-        if message.viewType == "Webxdc", StickerPackInstall.isPack(message.fileName), (message.downloadState ?? "Done") == "Done"
+        // A pack or sticker catalog bubble opens natively; its webxdc app stays reachable here.
+        if message.viewType == "Webxdc", (message.downloadState ?? "Done") == "Done",
+            StickerPackInstall.isPack(message.fileName)
+                || StickerCatalogStore.isCandidate(
+                    fileName: message.fileName,
+                    infoName: WebxdcStore.shared.info(accountId: actions.accountId, messageId: message.id)?.name)
         {
             addRow(String(localized: "Open as App"), icon: "app") { [actions, message] in actions.openWebxdc(message) }
         }

@@ -155,8 +155,8 @@ private struct StickerAdding: ViewModifier {
     }
 }
 
-/// A pack on this device, opened from one of its stickers in a chat.
-private struct OwnedStickerPackSheet: View {
+/// A pack on this device, opened from one of its stickers in a chat or from the sticker catalog.
+struct OwnedStickerPackSheet: View {
     let pack: StickerPack
     let actions: ChatActions
     @State private var peek = StickerPeek()
