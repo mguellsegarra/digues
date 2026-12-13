@@ -190,6 +190,7 @@ struct InlineResultCell: View {
 struct InlineSuggestionPanel: View {
     let items: [ComposerSuggestion]
     let onPick: (ComposerSuggestion) -> Void
+    let onFill: (BotCommand) -> Void
 
     private static let tuck: CGFloat = 20
     /// At most three and a half rows, so a longer list shows it scrolls.
@@ -210,7 +211,7 @@ struct InlineSuggestionPanel: View {
             .mask { Rectangle().padding(.top, -400) }
             ZStack(alignment: .top) {
                 if !items.isEmpty {
-                    InlineSuggestionList(items: items, onPick: onPick)
+                    InlineSuggestionList(items: items, onPick: onPick, onFill: onFill)
                         .frame(height: height)
                         .composerTouchArea()
                         .offset(y: -height)
@@ -223,12 +224,13 @@ struct InlineSuggestionPanel: View {
     }
 }
 
-/// The suggestions after `@`, in the composer card above the field: 42pt rows, a 30pt badge or avatar and the name.
+/// The suggestions after `@` or `/`, in the composer card above the field: 42pt rows, a 30pt badge or avatar and the name.
 struct InlineSuggestionList: View {
     static let rowHeight: CGFloat = 42
 
     let items: [ComposerSuggestion]
     let onPick: (ComposerSuggestion) -> Void
+    let onFill: (BotCommand) -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
 
@@ -260,16 +262,45 @@ struct InlineSuggestionList: View {
                                 )
                                 .font(DiguesTypography.listRowTitle)
                                 .lineLimit(1)
+                            case .command(let command):
+                                if let bot = command.bot {
+                                    AvatarView(
+                                        id: bot.id, name: bot.token, coreColor: bot.color,
+                                        image: bot.avatarPath.flatMap {
+                                            UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 90)
+                                        },
+                                        size: 30)
+                                }
+                                Text(
+                                    "\(Text(verbatim: "/\(command.name)").foregroundStyle(theme.composer.inputText))\(Text(verbatim: command.description.isEmpty ? "" : "  \(command.description)").foregroundStyle(theme.composer.placeholderText))"
+                                )
+                                .font(DiguesTypography.listRowTitle)
+                                .lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
                         .padding(.leading, 12)
-                        .padding(.trailing, 12)
+                        .padding(.trailing, isCommand(item) ? 44 : 12)
                         .frame(height: Self.rowHeight)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressDim)
                     .accessibilityLabel(label(item))
+                    .overlay(alignment: .trailing) {
+                        if case .command(let command) = item {
+                            Button {
+                                onFill(command)
+                            } label: {
+                                Image(systemName: "arrow.up.left")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(theme.composer.placeholderText)
+                                    .frame(width: 44, height: Self.rowHeight)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pressDim)
+                            .accessibilityLabel("Insert command")
+                        }
+                    }
                     .overlay(alignment: .bottom) {
                         Rectangle().fill(theme.list.separator).frame(height: hairline).padding(.leading, 55)
                     }
@@ -284,7 +315,12 @@ struct InlineSuggestionList: View {
         switch item {
         case .search(let kind): Text(kind.title)
         case .member(let member): Text(verbatim: member.token)
+        case .command(let command): Text(verbatim: "/\(command.name) \(command.description)")
         }
+    }
+
+    private func isCommand(_ item: ComposerSuggestion) -> Bool {
+        if case .command = item { true } else { false }
     }
 }
 

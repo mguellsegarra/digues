@@ -37,6 +37,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
     var mentions = MentionRoster()
+    var linksCommands = false
     var saveLinks: [Int: MessageSaveLink] = [:]
 
     func makeUIViewController(context: Context) -> ChatHistoryViewController { ChatHistoryViewController() }
@@ -55,6 +56,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
         controller.mentions = mentions
+        controller.linksCommands = linksCommands
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
@@ -132,6 +134,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     var mentions = MentionRoster() {
         didSet { if mentions != oldValue { refreshPresentation = true } }
+    }
+    var linksCommands = false {
+        didSet { if linksCommands != oldValue { refreshPresentation = true } }
     }
     private var refreshPresentation = false
     private var displayedGeometry: RowGeometry?
@@ -233,6 +238,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     }
                     .environment(\.historySearchQuery, query)
                     .environment(\.historyMentions, mentions)
+                    .environment(\.historyLinksCommands, linksCommands)
                     .environment(\.chatActions, actions)
                     .environment(\.diguesTheme, theme)
                     .environment(cell.entrance)
@@ -431,6 +437,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             presenter.present(alert, animated: true)
         case .mention(let contactId):
             actions.openContact(contactId)
+        case .command(let command):
+            actions.sendCommand(command)
         case nil:
             openTarget(url)
         }

@@ -29,6 +29,8 @@ struct ComposerBar: View {
     var newestMessageId: Int?
     /// A group's members, offered after `@`.
     let mentions: MentionRoster
+    /// The chat's bot commands, offered after `/`.
+    let botCommands: [BotCommand]
     /// Orders `@` suggestions by usage frequency.
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
 
@@ -77,6 +79,7 @@ struct ComposerBar: View {
         holdKeyboardRoom: @escaping (Bool) -> Void = { _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
+        botCommands: [BotCommand] = [],
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
@@ -98,6 +101,7 @@ struct ComposerBar: View {
         self.loadChatStickers = loadChatStickers
         self.newestMessageId = newestMessageId
         self.mentions = mentions
+        self.botCommands = botCommands
         self.rankSuggestions = rankSuggestions
     }
 
@@ -126,9 +130,12 @@ struct ComposerBar: View {
     private var inlineSuggestions: [InlineQuery.Kind] {
         isEditing || recordingVisible ? [] : InlineQuery.suggestions(for: text)
     }
-    /// Matching searches and members, ranked by usage frequency.
+    /// Matching searches and members, ranked by usage frequency; `/` lists commands in the bot's own order.
     private var suggestions: [ComposerSuggestion] {
-        let members = recordingVisible ? [] : mention.map { mentions.suggestions(for: $0.text) } ?? []
+        if isEditing || recordingVisible { return [] }
+        let commands = BotCommands.suggestions(for: text, in: botCommands)
+        if !commands.isEmpty { return commands.map(ComposerSuggestion.command) }
+        let members = mention.map { mentions.suggestions(for: $0.text) } ?? []
         let all = inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
         return all.count > 1 ? rankSuggestions(all) : all
     }
@@ -219,7 +226,7 @@ struct ComposerBar: View {
             }
             .diguesGlassCard(cornerRadius: 20)
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
-            .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick) }
+            .background(alignment: .top) { InlineSuggestionPanel(items: suggestions, onPick: pick, onFill: fill) }
             // The keyboard itself can't be swiped by an app, so a downward flick on the bar just above it closes it.
             // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
@@ -674,7 +681,15 @@ struct ComposerBar: View {
         case .member(let member):
             guard let mention else { return }
             mentionInsert = MentionInsert(range: mention.range, text: "@\(member.token) ")
+        case .command(let command):
+            withTransaction(Transaction(animation: nil)) { text = "/\(command.name)" }
+            sendText()
         }
+    }
+
+    /// The command in the field with a space, for its arguments.
+    private func fill(_ command: BotCommand) {
+        withTransaction(Transaction(animation: nil)) { text = "/\(command.name) " }
     }
 
     /// `@gif ` in the field, without animating the list away: it goes in the same frame, as the query starts.

@@ -162,13 +162,14 @@ struct InlineMarkupText: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historySearchQuery) private var searchQuery
     @Environment(\.historyMentions) private var mentions
+    @Environment(\.historyLinksCommands) private var linksCommands
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
-            query: searchQuery, mentions: mentions, cell: cell
+            query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell
         )
         .font(MessageTextStyle.font([], base: base, cell: cell))
         .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
@@ -202,7 +203,8 @@ struct InlineMarkupText: View {
 
     static func text(
         _ inline: MessageMarkup.Inline, base: CGFloat, textColor: Color, linkColor: Color,
-        hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster(), cell: MessageTextStyle.Cell? = nil
+        hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster(), linksCommands: Bool = false,
+        cell: MessageTextStyle.Cell? = nil
     ) -> Text {
         let source = inline.text as NSString
         guard inline.hasSpoiler else {
@@ -219,6 +221,13 @@ struct InlineMarkupText: View {
                 if MessageTextStyle.isPlain(mention.range, in: inline) {
                     styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
                 }
+            }
+            // Only colour and link: the measured layout stays the same, and a long press keeps the message menu.
+            for span in linksCommands && cell == nil ? BotCommands.spans(in: inline.text) : []
+            where MessageTextStyle.isPlain(span.range, in: inline) {
+                guard let range = Range(span.range, in: styled) else { continue }
+                styled[range].link = MessageTextAction.url(command: span.command)
+                styled[range].foregroundColor = linkColor
             }
             return styled.markingSearch(query)
         }
@@ -260,6 +269,8 @@ struct SpoilerMark: TextAttribute {}
 extension EnvironmentValues {
     /// The chat's members, so the history can turn `@name` into a link.
     @Entry var historyMentions = MentionRoster()
+    /// The chat has a bot, so `/command` in the history sends it on tap.
+    @Entry var historyLinksCommands = false
 }
 
 /// Draws spoiler runs as flickering dust in the text colour; `progress` 0 → 1 fades the dust out and the words in.

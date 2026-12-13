@@ -43,6 +43,11 @@ final class ChatSuggestionRow: NSTableCellView {
             symbol.symbolConfiguration = .init(pointSize: 16, weight: .medium)
             avatar.isHidden = true
             symbol.isHidden = false
+        case .command(let command):
+            title = "/\(command.name)"
+            detail = command.description
+            avatar.isHidden = true
+            symbol.isHidden = true
         }
         let text = NSMutableAttributedString(string: title, attributes: [.font: MacTypography.chatListTitle])
         if !detail.isEmpty {

@@ -63,6 +63,9 @@ private struct ChatScreenContent: View {
     @State private var navigationTask = CancellableTask()
     /// A group's members, for `@` suggestions and mention links.
     @State private var mentions = MentionRoster()
+    /// The chat's bots and the commands from their status, for `/` suggestions; empty when no member is a bot.
+    @State private var bots: [PeerContact] = []
+    @State private var botCommands: [BotCommand] = []
     @State private var locations: ChatLocations
     /// The map sheet: a message's place or session, or nil for everyone live in the chat.
     @State private var mapFocus: LocationMapFocus?
@@ -112,7 +115,7 @@ private struct ChatScreenContent: View {
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
-                mentions: mentions, saveLinks: store.saveLinks
+                mentions: mentions, linksCommands: !bots.isEmpty, saveLinks: store.saveLinks
             )
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
@@ -302,6 +305,8 @@ private struct ChatScreenContent: View {
             }
             .task { locations.reload() }
             .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
+            .task(id: store.chat?.contactIds) { await loadBots() }
+            .onChange(of: store.messages.last?.id) { updateBotCommands() }
             .sheet(item: $mapFocus) { focus in
                 LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
             }
@@ -430,6 +435,26 @@ private struct ChatScreenContent: View {
         mentions = MentionRoster(members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? me : nil) })
     }
 
+    /// A failed read keeps the bots already loaded.
+    private func loadBots() async {
+        guard let contacts = try? await session.client.chatMembers(accountId: store.accountId, chatId: store.chatId),
+            !Task.isCancelled
+        else { return }
+        bots = contacts.filter(\.isBot)
+        updateBotCommands()
+    }
+
+    private func updateBotCommands() {
+        guard let first = bots.first else {
+            botCommands = []
+            return
+        }
+        let status = bots.flatMap { BotCommands.parse(status: $0.status, bot: MentionRoster.Member($0)) }
+        let seen = BotCommands.seen(in: store.messages, botIds: Set(bots.map(\.id)))
+        // shortcut: commands seen in a group with several bots show the first bot's avatar, track the sender if it matters.
+        botCommands = BotCommands.merge(status: status, seen: seen, bot: MentionRoster.Member(first))
+    }
+
     private var replyTarget: ChatMessage? {
         if case .reply(let message) = composerMode { message } else { nil }
     }
@@ -556,6 +581,9 @@ private struct ChatScreenContent: View {
         actions.openLocation = { message in
             UIApplication.shared.dismissKeyboard()
             map.wrappedValue = LocationMapFocus(message: message)
+        }
+        actions.sendCommand = { [weak store] command in
+            Task { _ = await store?.send(command) }
         }
         actions.openContact = { [session, model, accountId = store.accountId] contactId in
             guard contactId != 1 else { return }
@@ -1153,7 +1181,7 @@ private struct ChatScreenContent: View {
                     holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0) },
                     loadChatStickers: { await store.stickersInChats() },
                     newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                    mentions: mentions,
+                    mentions: mentions, botCommands: botCommands,
                     rankSuggestions: { items in
                         MentionUsage.rank(
                             items, accountId: store.accountId,
