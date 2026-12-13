@@ -260,6 +260,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cell.item = item
             SendFlight.configure(cell, id: id)
             MediaFlight.configure(cell, id: id)
+            actions.stickerFlight.configure(cell, id: id)
             let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
             let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
             let rowLinksCommands = Self.linksCommands(for: item, botSenderIds: botSenderIds)
@@ -294,9 +295,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
-    private static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
+    static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
         guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _) = item else { return false }
-        return botSenderIds.contains(message.fromId)
+        return botSenderIds.contains(message.fromId) || message.isOutgoing
     }
 
     func setHistoryHidden(_ hidden: Bool) {
@@ -460,8 +461,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
+    private var lastLinkTapAt: CFTimeInterval = 0
+
     /// Web links open in an in-app browser; other schemes (mailto, tel) go to the system.
     private func open(_ url: URL) {
+        lastLinkTapAt = CACurrentMediaTime()
         switch MessageTextAction(url) {
         case .copy(let code):
             UIPasteboard.general.string = code
@@ -744,14 +748,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if case let .message(message, _, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
-        let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
-        let keyboard = keyboardHeight(safeBottom: safeBottom)
-        let insets = DiguesMetrics.Composer.insets(keyboardPresented: keyboard > safeBottom + 1, safeBottom: safeBottom)
-        let fieldBottom = view.bounds.height - max(keyboard, safeBottom) - insets.bottom
-        let fieldLeading = insets.horizontal + DiguesMetrics.Composer.buttonSize + DiguesMetrics.Composer.elementGap
         if sent {
             actions.stickerFlight.glide(by: shift, remaining: DiguesHistoryMotion.sendDuration)
-            sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration
         }
         motionCount += 1
         let key = "insertion.\(motionCount)"
@@ -760,54 +758,61 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .sorted { ($0.item?.messageIds.first ?? 0) < ($1.item?.messageIds.first ?? 0) }
         // A sent row that did not fly (a link preview's picture) leaves the composer's picture to no later row.
         defer { if sent { SendFlight.forget() } }
+        var flew = false
+        var nonFlyingInserted: [HistoryMessageCell] = []
+        var existing: [HistoryMessageCell] = []
         for cell in cells {
             guard let id = cell.item?.id else { continue }
-            let layer = cell.layer
-            if inserted.contains(id), let frame = cell.bubbleFrame,
-                actions.stickerFlight.fly(cell: cell, frame: frame, key: key)
-            {
-                // The row already follows the send curves.
-            } else if inserted.contains(id), sent, MediaFlight.fly(cell: cell) {
+            if !inserted.contains(id) {
+                existing.append(cell)
+                continue
+            }
+            let isOutgoing = cell.message?.isOutgoing == true
+            if let frame = cell.bubbleFrame, actions.stickerFlight.fly(cell: cell, frame: frame) {
+                // The stand-in over the window carries the sticker until it lands.
+                flew = true
+            } else if isOutgoing, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
-            } else if inserted.contains(id), sent, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
+                flew = true
+            } else if isOutgoing, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
                 message.viewType == "Text",
                 SendFlight.fly(
                     cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.cornerRadius, under: view)
             {
                 // The copy over the composer stands in for the row until it lands.
-            } else if inserted.contains(id), sent, let frame = cell.bubbleFrame {
-                let bubble = cell.contentView.convert(frame, to: view)
-                layer.add(
-                    DiguesHistoryMotion.curve(
-                        keyPath: "position.y", from: -(fieldBottom - bubble.maxY),
-                        duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendVertical),
-                    forKey: key + ".y")
-                layer.add(
-                    DiguesHistoryMotion.curve(
-                        keyPath: "position.x", from: fieldLeading - bubble.minX,
-                        duration: DiguesHistoryMotion.sendDuration, timing: DiguesHistoryMotion.sendHorizontal),
-                    forKey: key + ".x")
-            } else if sent {
+                flew = true
+            } else {
+                nonFlyingInserted.append(cell)
+            }
+        }
+        if flew { sendLandsAt = CACurrentMediaTime() + DiguesHistoryMotion.sendDuration }
+        for cell in nonFlyingInserted {
+            let layer = cell.layer
+            let offset = max(shift, cell.bounds.height * DiguesHistoryMotion.insertionOffsetFactor)
+            layer.add(
+                DiguesHistoryMotion.listSpring(
+                    keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
+                forKey: key + ".y")
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 0
+            fade.toValue = 1
+            fade.duration = DiguesHistoryMotion.insertionFadeDuration
+            fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            layer.add(fade, forKey: key + ".alpha")
+            cell.pinAvatar(in: view, newAvatar: cell.message?.sender.id != avatarSender)
+        }
+        for cell in existing {
+            let layer = cell.layer
+            if flew {
                 layer.add(
                     DiguesHistoryMotion.curve(
                         keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
                         timing: DiguesHistoryMotion.sendVertical), forKey: key + ".y")
             } else {
-                let offset =
-                    inserted.contains(id) ? max(shift, cell.bounds.height * DiguesHistoryMotion.insertionOffsetFactor) : shift
                 layer.add(
                     DiguesHistoryMotion.listSpring(
-                        keyPath: "position.y", from: -offset, duration: DiguesHistoryMotion.insertionDuration),
+                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.insertionDuration),
                     forKey: key + ".y")
-                if inserted.contains(id) {
-                    let fade = CABasicAnimation(keyPath: "opacity")
-                    fade.fromValue = 0
-                    fade.toValue = 1
-                    fade.duration = DiguesHistoryMotion.insertionFadeDuration
-                    fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                    layer.add(fade, forKey: key + ".alpha")
-                    cell.pinAvatar(in: view, newAvatar: cell.message?.sender.id != avatarSender)
-                }
             }
         }
     }
@@ -1242,7 +1247,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         gesture === dismissTap || other === dismissTap
     }
 
-    @objc private func tapHistory() { UIApplication.shared.dismissKeyboard() }
+    @objc private func tapHistory() {
+        let tappedAt = CACurrentMediaTime()
+        // Wait one turn so an inline link or /command tap runs first without the keyboard drop cancelling it.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, lastLinkTapAt < tappedAt - 0.15 else { return }
+            UIApplication.shared.dismissKeyboard()
+        }
+    }
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if gesture === selectionTap || gesture === selectionDrag {
@@ -1268,6 +1280,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // A sent bubble still flying must not stay over the next screen.
         SendFlight.reset()
         MediaFlight.reset()
+        actions.stickerFlight.reset()
     }
 
     override func viewDidDisappear(_ animated: Bool) {

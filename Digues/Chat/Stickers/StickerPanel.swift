@@ -768,7 +768,7 @@ private struct StickerButton: View {
     }
 }
 
-/// The history row owns the animation. A short-lived thumbnail covers the part behind the panel.
+/// A single window-level stand-in carries a sent sticker from the panel to its slot while the real row stays hidden.
 @MainActor final class StickerFlight {
     private struct Origin {
         let frame: CGRect
@@ -776,8 +776,16 @@ private struct StickerButton: View {
         let id = UUID()
         let at = ContinuousClock.now
     }
+    private struct Flight {
+        let copy: UIView
+        let id: String
+        var row: HistoryMessageCell
+        let task: Task<Void, Never>
+    }
+    private static let hiddenKey = "sticker.hidden"
+    private static let pillFadeDuration: TimeInterval = 0.12
     private var origins: [Origin] = []
-    private let thumbnails = NSHashTable<UIView>.weakObjects()
+    private var flights: [Flight] = []
 
     func latestLaunch(for path: String) -> UUID? {
         origins.last(where: { $0.path == path })?.id
@@ -787,13 +795,46 @@ private struct StickerButton: View {
         origins.removeAll { $0.id == id }
     }
 
+    func configure(_ cell: HistoryMessageCell, id: String) {
+        var owns = false
+        var detached: [HistoryMessageCell] = []
+        for index in flights.indices where flights[index].id == id {
+            let previous = flights[index].row
+            if previous !== cell { detached.append(previous) }
+            flights[index].row = cell
+            owns = true
+        }
+        for previous in detached where !flights.contains(where: { $0.row === previous }) {
+            previous.layer.removeAnimation(forKey: Self.hiddenKey)
+            setMetaHidden(false, on: previous, animated: false)
+        }
+        if owns {
+            hide(cell)
+        } else {
+            cell.layer.removeAnimation(forKey: Self.hiddenKey)
+            setMetaHidden(false, on: cell, animated: false)
+        }
+    }
+
     func glide(by shift: CGFloat, remaining: CFTimeInterval) {
-        for thumb in thumbnails.allObjects {
-            thumb.center.y -= shift
-            thumb.layer.add(
+        for flight in flights {
+            flight.copy.center.y -= shift
+            flight.copy.layer.add(
                 DiguesHistoryMotion.curve(
                     keyPath: "position.y", from: shift, duration: remaining,
                     timing: DiguesHistoryMotion.sendVertical), forKey: "glide.\(CACurrentMediaTime())")
+        }
+    }
+
+    func reset() {
+        origins.removeAll()
+        let active = flights
+        flights.removeAll()
+        for flight in active {
+            flight.task.cancel()
+            flight.copy.removeFromSuperview()
+            flight.row.layer.removeAnimation(forKey: Self.hiddenKey)
+            setMetaHidden(false, on: flight.row, animated: false)
         }
     }
 
@@ -812,65 +853,108 @@ private struct StickerButton: View {
         return (origin.frame, origin.path)
     }
 
-    func fly(cell: HistoryMessageCell, frame: CGRect, key: String) -> Bool {
-        guard let window = cell.window, let message = cell.message, message.isOutgoing,
+    func fly(cell: HistoryMessageCell, frame: CGRect) -> Bool {
+        guard !UIAccessibility.isReduceMotionEnabled, PowerSaving.shared.allows(.interfaceEffects),
+            let id = cell.item?.id, let window = cell.window, let message = cell.message, message.isOutgoing,
             BubbleContentKind(message) == .sticker, let name = message.fileName,
-            !frame.isEmpty, !UIAccessibility.isReduceMotionEnabled, let origin = takeOrigin(named: name)
+            !frame.isEmpty, let origin = takeOrigin(named: name)
         else { return false }
         let target = cell.contentView.convert(frame, to: window)
+        guard target.width > 0, target.height > 0,
+            let copy = makeStandIn(isLottie: message.isLottieSticker, file: message.file, originPath: origin.path, frame: target)
+        else { return false }
         let scale = min(origin.frame.width / target.width, origin.frame.height / target.height)
         let duration = DiguesHistoryMotion.sendDuration
         let horizontal = DiguesHistoryMotion.sendHorizontal
         let vertical = DiguesHistoryMotion.sendVertical
         let dx = origin.frame.midX - target.midX
         let dy = origin.frame.midY - target.midY
-        // The list is inverted. Scale around the sticker centre, not the middle of the full-width cell.
-        let local = cell.contentView.convert(frame, to: cell)
-        let grow = CABasicAnimation(keyPath: "transform")
-        grow.fromValue = CATransform3DMakeAffineTransform(
-            CGAffineTransform(
-                a: scale, b: 0, c: 0, d: scale,
-                tx: (local.midX - cell.bounds.midX) * (1 - scale),
-                ty: (local.midY - cell.bounds.midY) * (1 - scale)))
-        grow.toValue = CATransform3DIdentity
-        grow.duration = duration
-        grow.timingFunction = horizontal
-        cell.layer.add(grow, forKey: key + ".scale")
-        cell.layer.add(
-            DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal), forKey: key + ".x"
-        )
-        cell.layer.add(
-            DiguesHistoryMotion.curve(keyPath: "position.y", from: -dy, duration: duration, timing: vertical), forKey: key + ".y")
 
-        if let image = LottieSticker.poster(origin.path) ?? BubbleImageCache.cached(origin.path)?.image {
-            let thumb = UIImageView(image: image)
-            thumb.contentMode = .scaleAspectFit
-            thumb.frame = target
-            thumbnails.add(thumb)
-            window.addSubview(thumb)
-            CATransaction.begin()
-            CATransaction.setCompletionBlock { [weak thumb] in MainActor.assumeIsolated { thumb?.removeFromSuperview() } }
-            let zoom = CABasicAnimation(keyPath: "transform.scale")
-            zoom.fromValue = scale
-            zoom.toValue = 1
-            zoom.duration = duration
-            zoom.timingFunction = horizontal
-            thumb.layer.add(zoom, forKey: "scale")
-            thumb.layer.add(
-                DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal), forKey: "x")
-            thumb.layer.add(
-                DiguesHistoryMotion.curve(keyPath: "position.y", from: dy, duration: duration, timing: vertical), forKey: "y")
-            let fade = CABasicAnimation(keyPath: "opacity")
-            fade.fromValue = 1
-            fade.toValue = 0
-            fade.duration = 0.08
-            fade.beginTime = CACurrentMediaTime() + 0.08
-            fade.fillMode = .backwards
-            thumb.alpha = 0
-            thumb.layer.add(fade, forKey: "fade")
-            CATransaction.commit()
+        hide(cell)
+        copy.isUserInteractionEnabled = false
+        window.addSubview(copy)
+        let zoom = CABasicAnimation(keyPath: "transform.scale")
+        zoom.fromValue = scale
+        zoom.toValue = 1
+        zoom.duration = duration
+        zoom.timingFunction = horizontal
+        copy.layer.add(zoom, forKey: "scale")
+        copy.layer.add(
+            DiguesHistoryMotion.curve(keyPath: "position.x", from: dx, duration: duration, timing: horizontal), forKey: "x")
+        copy.layer.add(
+            DiguesHistoryMotion.curve(keyPath: "position.y", from: dy, duration: duration, timing: vertical), forKey: "y")
+
+        let task = Task { [weak self, weak copy] in
+            do { try await Task.sleep(for: .seconds(duration)) } catch { return }
+            guard let self else {
+                copy?.removeFromSuperview()
+                return
+            }
+            guard let copy else { return }
+            self.land(id: id, copy: copy)
         }
+        flights.append(Flight(copy: copy, id: id, row: cell, task: task))
         return true
+    }
+
+    private func makeStandIn(isLottie: Bool, file: String?, originPath: String, frame: CGRect) -> UIView? {
+        if isLottie {
+            let key = file ?? originPath
+            if let animation = file.flatMap(LottieSticker.cached) ?? LottieSticker.cached(originPath) {
+                let player = LottieFramesPlayer(frame: frame)
+                let playback: LottieFramesPlayer.Playback = PowerSaving.shared.allows(.stickerAnimations) ? .loop : .once
+                player.show(animation, key: key, playback: playback, tier: .chat)
+                if player.layer.contents == nil, let poster = LottieSticker.poster(originPath)?.cgImage {
+                    player.layer.contents = poster
+                }
+                return player
+            }
+            if let image = LottieSticker.poster(originPath) {
+                let view = UIImageView(image: image)
+                view.contentMode = .scaleAspectFit
+                view.frame = frame
+                return view
+            }
+            return nil
+        }
+        guard let image = (file.flatMap(BubbleImageCache.cached) ?? BubbleImageCache.cached(originPath))?.image else {
+            return nil
+        }
+        let view = UIImageView(image: image)
+        view.contentMode = .scaleAspectFit
+        view.frame = frame
+        return view
+    }
+
+    /// A held animation, not alpha: layout passes and reconfigures set the cell's alpha back mid-flight.
+    private func hide(_ cell: HistoryMessageCell) {
+        setMetaHidden(true, on: cell, animated: false)
+        let hidden = CABasicAnimation(keyPath: "opacity")
+        hidden.fromValue = 0
+        hidden.toValue = 0
+        hidden.duration = DiguesHistoryMotion.sendDuration + 1
+        cell.layer.add(hidden, forKey: Self.hiddenKey)
+    }
+
+    private func land(id: String, copy: UIView) {
+        guard let index = flights.firstIndex(where: { $0.id == id && $0.copy === copy }) else { return }
+        let flight = flights.remove(at: index)
+        flight.copy.removeFromSuperview()
+        if !flights.contains(where: { $0.row === flight.row }) {
+            flight.row.layer.removeAnimation(forKey: Self.hiddenKey)
+            setMetaHidden(false, on: flight.row, animated: true)
+        }
+    }
+
+    private func setMetaHidden(_ hidden: Bool, on cell: HistoryMessageCell, animated: Bool) {
+        guard cell.entrance.metaHidden != hidden else { return }
+        if animated {
+            withAnimation(.easeOut(duration: Self.pillFadeDuration)) { cell.entrance.metaHidden = hidden }
+        } else {
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { cell.entrance.metaHidden = hidden }
+        }
     }
 }
 

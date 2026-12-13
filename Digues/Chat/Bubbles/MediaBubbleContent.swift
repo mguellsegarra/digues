@@ -175,10 +175,11 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
 /// SwiftUI's Image shows only the first frame of an animated UIImage; UIImageView plays it.
 struct AnimatedImageView: UIViewRepresentable {
     let image: UIImage
+    var contentMode: UIView.ContentMode = .scaleAspectFill
 
     func makeUIView(context: Context) -> UIImageView {
         let view = UIImageView()
-        view.contentMode = .scaleAspectFill
+        view.contentMode = contentMode
         view.clipsToBounds = true
         view.accessibilityIgnoresInvertColors = true
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -189,6 +190,7 @@ struct AnimatedImageView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: UIImageView, context: Context) {
+        if view.contentMode != contentMode { view.contentMode = contentMode }
         if view.image !== image { view.image = image }
     }
 }
@@ -198,6 +200,7 @@ struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
     @Environment(\.chatActions) private var actions
+    @Environment(RowEntrance.self) private var entrance: RowEntrance?
     @State private var entry: BubbleImageCache.Entry?
     @State private var animated: (file: String, image: UIImage)?
     private var animates: Bool { PowerSaving.shared.allows(.stickerAnimations) }
@@ -210,13 +213,21 @@ struct StickerContent: View {
 
     var body: some View {
         let picture = BubbleImageCache.entry(entry, for: message.file)
-        let dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
-        let size = MediaSizing.stickerSize(for: dims.width > 0 ? dims : picture?.image.size ?? .zero)
+        let dims: CGSize = {
+            if message.dimensionsWidth > 0, message.dimensionsHeight > 0 {
+                return CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
+            }
+            if !message.isLottieSticker, let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
+                return pixels
+            }
+            return picture?.image.size ?? .zero
+        }()
+        let size = MediaSizing.stickerSize(for: dims)
         Group {
             if message.isLottieSticker, let file = message.file {
                 LottieStickerView(path: file)
             } else if animates, let animated, animated.file == message.file {
-                AnimatedImageView(image: animated.image)
+                AnimatedImageView(image: animated.image, contentMode: .scaleAspectFit)
             } else if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
@@ -227,7 +238,9 @@ struct StickerContent: View {
         .overlay(alignment: .bottomTrailing) {
             MediaTimestampPill(
                 date: message.date, isEdited: message.isEdited ?? false, status: status,
-                isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true)
+                isSaved: actions.saveLink(message)?.savedMessageId != nil, isBlurred: true
+            )
+            .opacity(entrance?.metaHidden == true ? 0 : 1)
         }
         .contentShape(Rectangle())
         .onTapGesture { actions.addSticker(message) }
