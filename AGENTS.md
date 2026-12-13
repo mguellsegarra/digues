@@ -128,6 +128,8 @@ python3 scripts/check-strings.py
 - Every TestFlight upload bumps the patch version (`MARKETING_VERSION`, e.g. 0.5.4 → 0.5.5) and the build number
   (`CURRENT_PROJECT_VERSION`, +1) in one `chore: prepare iOS <version> (<build>) for TestFlight` commit, pushed
   before the archive.
+- Before uploading to external testers (especially after a large batch of commits), run the dual-model security,
+  concurrency, architecture and dead-code review playbook in `PRE_TESTFLIGHT_REVIEW.md`.
 
 ## Code style
 
