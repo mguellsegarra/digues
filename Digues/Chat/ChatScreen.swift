@@ -303,6 +303,10 @@ private struct ChatScreenContent: View {
                 store.handle(event)
                 locations.handle(event)
                 search?.handle(event, accountId: store.accountId, chatId: store.chatId)
+                // A bot's status carries its commands and can change at any message.
+                if event.contextId == store.accountId, event.kind == .unknown("ContactsChanged"), !bots.isEmpty {
+                    Task { await loadBots() }
+                }
             }
             // The notification extension may have fetched into this chat from its own process, without events here.
             .onChange(of: model.scenePhase) { _, phase in
