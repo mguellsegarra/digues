@@ -25,6 +25,8 @@ private struct ChatScreenContent: View {
     @State private var composerMode: ComposerMode?
     /// How far the expanded sticker panel lifts the composer; the chat fades under it but doesn't move.
     @State private var panelLift: CGFloat = 0
+    /// How far a drag has expanded the panel, so the chat fades with the finger.
+    @State private var panelPull = PanelPull()
     /// On screen in the navigation stack; it marks messages seen only while the app is also active.
     @State private var appeared = false
     /// The composer's text when attachments opened; it is their caption and leaves the composer once sent.
@@ -124,7 +126,7 @@ private struct ChatScreenContent: View {
             .overlay { historyEdgeEffects(insets: geometry.safeAreaInsets) }
             // The expanded sticker panel covers the chat; only the wallpaper stays behind the status bar. Not 0: a
             // transparent history drops out as the bar's scroll view, and the bar puts its opaque background in.
-            .fadedForPanel(panelLift > 0, to: 0.02, animation: panelFade)
+            .fadedForPanel(panelLift > 0, pull: panelPull, to: 0.02, animation: panelFade)
             .scaleEffect(listPhase.inFront && !reduceMotion ? 0.95 : 1)
             .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: listPhase.inFront)
             .accessibilityHidden(listPhase.inFront)
@@ -160,7 +162,9 @@ private struct ChatScreenContent: View {
             }
         }
         .background { NavigationBarPassthrough(isActive: search != nil || panelLift > 0) }
-        .safeAreaInset(edge: .top, spacing: 0) { if search == nil { topBars.fadedForPanel(panelLift > 0, animation: panelFade) } }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if search == nil { topBars.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
                 bottomBar.animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
@@ -188,11 +192,13 @@ private struct ChatScreenContent: View {
         .toolbar {
             if search == nil {
                 // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-                ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, animation: panelFade) }
+                ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
                     .sharedBackgroundVisibility(.hidden)
                 // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-                ToolbarItem(placement: .topBarTrailing) { headerAvatar.fadedForPanel(panelLift > 0, animation: panelFade) }
-                    .sharedBackgroundVisibility(.hidden)
+                ToolbarItem(placement: .topBarTrailing) {
+                    headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .environment(\.chatActions, actions)
@@ -1154,7 +1160,10 @@ private struct ChatScreenContent: View {
                 accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
         case .composer:
             // Its own layer, so the expanded sticker panel and the composer slide together.
-            ComposerLift(lift: panelLift, hold: keyboardHold) {
+            ComposerLift(
+                lift: panelLift, hold: keyboardHold, setLift: { panelLift = $0 },
+                pulled: { [panelPull] in panelPull.progress = $0 }
+            ) {
                 ComposerBar(
                     mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
                     keyboardPresented: keyboardHold.isPresented,
@@ -1378,9 +1387,29 @@ private struct PastedMedia: Identifiable {
     }
 }
 
+/// How far a drag on the sticker panel has expanded it, from 0 to 1, while the finger is down.
+@MainActor @Observable private final class PanelPull {
+    var progress: CGFloat?
+}
+
+/// Reads the drag in its own body, so a moving finger updates only the faded views and not the whole chat.
+private struct PanelFade: ViewModifier {
+    let hidden: Bool
+    let pull: PanelPull
+    let opacity: Double
+    let animation: Animation?
+
+    func body(content: Content) -> some View {
+        let expanded = pull.progress ?? (hidden ? 1 : 0)
+        content.opacity(1 - (1 - opacity) * expanded).animation(pull.progress == nil ? animation : nil, value: expanded)
+    }
+}
+
 extension View {
-    /// Fades the view out while the expanded sticker panel covers the chat.
-    fileprivate func fadedForPanel(_ hidden: Bool, to opacity: Double = 0, animation: Animation?) -> some View {
-        self.opacity(hidden ? opacity : 1).animation(animation, value: hidden)
+    /// Fades the view out while the expanded sticker panel covers the chat, and with the finger while a drag moves it.
+    fileprivate func fadedForPanel(_ hidden: Bool, pull: PanelPull, to opacity: Double = 0, animation: Animation?)
+        -> some View
+    {
+        modifier(PanelFade(hidden: hidden, pull: pull, opacity: opacity, animation: animation))
     }
 }

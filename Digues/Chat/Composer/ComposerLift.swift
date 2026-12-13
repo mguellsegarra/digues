@@ -26,6 +26,10 @@ struct ComposerLift<Content: View>: View {
     let lift: CGFloat
     /// The chat's keyboard room, which the panel takes while it shows.
     let hold: KeyboardHold
+    /// Sets the panel's lift when a drag expands or collapses it.
+    let setLift: (CGFloat) -> Void
+    /// How far a drag has expanded the panel, from 0 to 1, or nil once the finger is up.
+    let pulled: (CGFloat?) -> Void
     @ViewBuilder let content: Content
 
     /// Room above the composer for what it draws over the history: suggestions, inline results, the voice lock.
@@ -40,7 +44,7 @@ struct ComposerLift<Content: View>: View {
         let below = hold.panelShown ? hold.panelHeight + lift : 0
         LiftHost(
             lift: lift, overflow: Self.overflow, below: below, sink: hold.panelSink, keyboard: hold.panelHeight, hold: hold,
-            height: height,
+            setLift: setLift, onPull: pulled, height: height,
             onHeight: { if $0 != height { height = $0 } },
             content: content.padding(.top, Self.overflow)
         )
@@ -68,6 +72,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     let sink: CGFloat
     let keyboard: CGFloat
     let hold: KeyboardHold
+    let setLift: (CGFloat) -> Void
+    let onPull: (CGFloat?) -> Void
     let height: CGFloat?
     let onHeight: (CGFloat) -> Void
     let content: Content
@@ -98,6 +104,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         }
         var keyboard: CGFloat = 0
         var lift: CGFloat = 0
+        var setLift: (CGFloat) -> Void = { _ in }
+        var onPull: (CGFloat?) -> Void = { _ in }
         weak var hold: KeyboardHold?
         /// The composer's height with the room above.
         var contentHeight: CGFloat = 0
@@ -120,6 +128,29 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         }()
         /// Where the composer's top was when the drag began; the panel follows the finger below it.
         private var dragTop: CGFloat?
+        /// A vertical drag on the composer or the open panel expands or collapses it, following the finger.
+        private lazy var pull: UIPanGestureRecognizer = {
+            let pull = UIPanGestureRecognizer(target: self, action: #selector(pullPanel))
+            pull.delegate = self
+            return pull
+        }()
+        /// How far the pull has moved the composer and the panel: down from expanded, up (negative) from collapsed.
+        private var pulled: CGFloat = 0 {
+            didSet {
+                applySink()
+                // Pulled up, the panel grows so it still reaches the bottom edge.
+                if min(pulled, oldValue) < 0 {
+                    view.setNeedsLayout()
+                    view.layoutIfNeeded()
+                }
+            }
+        }
+        /// The distance between the collapsed and the expanded composer, fixed when the pull begins.
+        private var pullRange: CGFloat = 0
+        /// A recording or dictation holds the field.
+        private var paused = false
+        /// The view the pull began on, whose scroll views give way to it.
+        private weak var pullTouch: UIView?
 
         init(rootView: AnyView) {
             host = UIHostingController(rootView: rootView)
@@ -142,6 +173,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             addChild(host)
             view.addSubview(host.view)
             host.didMove(toParent: self)
+            view.addGestureRecognizer(pull)
         }
 
         override func viewWillTransition(to size: CGSize, with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -155,7 +187,9 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
             let width = view.bounds.width, top = view.bounds.height - below
-            host.view.frame = CGRect(x: 0, y: 0, width: width, height: top)
+            // Bounds and centre, not the frame: a pull moves it with a transform.
+            host.view.bounds = CGRect(x: 0, y: 0, width: width, height: top)
+            host.view.center = CGPoint(x: width / 2, y: top / 2)
             guard let pages, let bar else { return }
             let shown = below > 0
             pages.shown = shown
@@ -164,7 +198,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             // Edge to edge like the keyboard, also past a landscape safe area.
             let edge = view.window.map { view.convert(CGRect.zero, from: $0).minX } ?? 0
             let full = view.window?.bounds.width ?? width
-            let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift))
+            let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift, -pulled))
             // Bounds and centre, not the frame: the sink's transform moves them.
             for part in [backdrop, pages.view] { Self.place(part, panel) }
             let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
@@ -183,6 +217,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             barPart.part = .bar
             barPart.onTab = { [weak pages] in pages?.select($0) }
             pages.update(panel)
+            self.paused = paused
+            pull.isEnabled = below > 0 && !paused
             pages.view.isUserInteractionEnabled = !paused
             if let bar {
                 bar.rootView = barPart
@@ -208,12 +244,17 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         }
 
         private func applySink() {
-            for part in [backdrop, pages?.view, bar?.view] { part?.transform = CGAffineTransform(translationX: 0, y: sink) }
+            for part in [backdrop, pages?.view] { part?.transform = CGAffineTransform(translationX: 0, y: sink + pulled) }
+            bar?.view.transform = CGAffineTransform(translationX: 0, y: sink)
+            host.view.transform = CGAffineTransform(translationX: 0, y: pulled)
         }
 
         /// Slides the composer and the panel to a new lift on `DiguesMotion.panelExpansion`; the tab bar stays on the
         /// bottom edge. The panel grows first, and shrinks once a collapse has slid down.
         func slide(from: CGFloat, to lift: CGFloat, animated: Bool) {
+            // A pull already moved the composer part of the way: the slide starts where it is.
+            let from = from - pulled
+            pulled = 0
             generation += 1
             tallLift = animated ? max(tallLift, lift) : lift
             view.setNeedsLayout()
@@ -258,6 +299,74 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                 window.removeGestureRecognizer(drag)
                 dragTop = nil
             }
+            pull.isEnabled = below > 0 && !paused
+        }
+
+        /// The composer's top in the window.
+        private func composerTop(in window: UIWindow) -> CGFloat {
+            view.convert(CGPoint(x: 0, y: host.view.frame.maxY - (contentHeight - overflow)), to: window).y
+        }
+
+        @objc private func pullPanel(_ pull: UIPanGestureRecognizer) {
+            switch pull.state {
+            case .began:
+                guard let window = view.window else { return }
+                pullRange = lift > 0 ? lift : max(0, composerTop(in: window) - window.safeAreaInsets.top)
+                // What scrolls under the finger stops: the drag is the panel's now.
+                var next = pullTouch
+                while let view = next, view !== self.view {
+                    if let scroll = view as? UIScrollView {
+                        scroll.panGestureRecognizer.isEnabled = false
+                        scroll.panGestureRecognizer.isEnabled = true
+                    }
+                    next = view.superview
+                }
+            case .changed:
+                let moved = pull.translation(in: view).y
+                pulled = lift > 0 ? min(pullRange, max(0, moved)) : max(-pullRange, min(0, moved))
+                if pullRange > 0 { onPull(lift > 0 ? 1 - pulled / pullRange : -pulled / pullRange) }
+            case .ended, .cancelled:
+                // Past a quarter of the way it goes on to the other state; otherwise it goes back. No flick.
+                if below > 0, pullRange > 0, abs(pulled) > pullRange / 4 {
+                    let target = lift > 0 ? 0 : pullRange
+                    // After this touch's end has reached the composer, whose flick down closes the keyboard only while
+                    // the panel is collapsed.
+                    DispatchQueue.main.async { [self] in
+                        var transaction = Transaction(animation: nil)
+                        transaction.panelSlide = !UIAccessibility.isReduceMotionEnabled
+                        withTransaction(transaction) { setLift(target) }
+                        onPull(nil)
+                    }
+                } else if pulled != 0, !UIAccessibility.isReduceMotionEnabled {
+                    onPull(nil)
+                    let (c1, c2) = DiguesMotion.panelExpansionCurve
+                    UIViewPropertyAnimator(duration: DiguesMotion.panelExpansionDuration, controlPoint1: c1, controlPoint2: c2) {
+                        self.pulled = 0
+                    }
+                    .startAnimation()
+                } else {
+                    onPull(nil)
+                    pulled = 0
+                }
+            default:
+                break
+            }
+        }
+
+        /// Whether a drag in this direction may move the panel: on a scroll view only down from its top, as dragging
+        /// otherwise scrolls it; on a text view that scrolls, never.
+        private func pullAllowed(on touched: UIView?, down: Bool) -> Bool {
+            var next = touched
+            while let view = next, view !== self.view {
+                if let scroll = view as? UIScrollView,
+                    scroll.contentSize.height > scroll.bounds.height - scroll.adjustedContentInset.top
+                        - scroll.adjustedContentInset.bottom
+                {
+                    return !(scroll is UITextView) && down && scroll.contentOffset.y <= -scroll.adjustedContentInset.top
+                }
+                next = view.superview
+            }
+            return true
         }
 
         @objc private func follow(_ drag: UIPanGestureRecognizer) {
@@ -287,6 +396,12 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
 
         // Only touches on the history itself: not a sheet, the message menu or anything else over it.
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            if gesture === pull {
+                // On the composer and the panel, not the room above the composer.
+                guard touch.location(in: view).y >= host.view.frame.maxY - (contentHeight - overflow) else { return false }
+                pullTouch = touch.view
+                return true
+            }
             var responder: UIResponder? = touch.view
             while let next = responder, !(next is UIViewController) { responder = next.next }
             return responder is ChatHistoryViewController
@@ -295,6 +410,12 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         // Only vertical drags that start above the composer.
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
             guard let window = view.window, let drag = gesture as? UIPanGestureRecognizer else { return false }
+            if drag === pull {
+                let velocity = drag.velocity(in: view)
+                // Expanded it only goes down, collapsed only up.
+                let down = velocity.y > 0
+                return abs(velocity.y) > abs(velocity.x) && down == (lift > 0) && pullAllowed(on: pullTouch, down: down)
+            }
             let velocity = drag.velocity(in: window)
             guard abs(velocity.y) > abs(velocity.x) else { return false }
             let top = view.convert(CGPoint(x: 0, y: host.view.frame.maxY - (contentHeight - overflow)), to: window).y
@@ -320,6 +441,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         controller.passThrough?.overflow = overflow
         controller.overflow = overflow
         controller.hold = hold
+        controller.setLift = setLift
+        controller.onPull = onPull
         controller.keyboard = keyboard
         if controller.below != below {
             controller.below = below

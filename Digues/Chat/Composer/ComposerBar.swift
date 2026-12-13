@@ -230,7 +230,8 @@ struct ComposerBar: View {
             // A selection handle can flick just as fast as a finger swiping the bar.
             .simultaneousGesture(
                 DragGesture(minimumDistance: 12).onEnded { drag in
-                    guard focused, !recordingVisible,
+                    // Expanded, a drag down on the composer collapses the panel instead.
+                    guard focused, !recordingVisible, panelLift == 0,
                         Self.dismissesKeyboard(
                             translation: drag.translation, predictedEnd: drag.predictedEndTranslation, hasSelection: hasSelection)
                     else { return }
