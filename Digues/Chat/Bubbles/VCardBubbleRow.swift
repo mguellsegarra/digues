@@ -197,33 +197,7 @@ struct VCardBubbleRow<Meta: View>: View {
             .buttonStyle(.pressDim)
         } else {
             switch vcard.firstStatus {
-            case .unknown:
-                HStack(spacing: 8) {
-                    Button {
-                        actions.addVCard(message, vcard)
-                    } label: {
-                        Text("Add Contact")
-                            .font(DiguesFont(size: 14, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.pressDim)
-
-                    Button {
-                        actions.messageVCard(message, vcard)
-                    } label: {
-                        Text("Message")
-                            .font(DiguesFont(size: 14, weight: .semibold))
-                            .foregroundStyle(accent)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .background(fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    }
-                    .buttonStyle(.pressDim)
-                }
-            case .known:
+            case .unknown, .known:
                 Button {
                     actions.messageVCard(message, vcard)
                 } label: {

@@ -920,24 +920,6 @@ private struct ChatScreenContent: View {
         let vcardSheetBinding = $vcardSheet
         let vcardErrorBinding = $vcardError
         let busyVCardsBinding = $busyVCardIds
-        actions.addVCard = { [weak store] message, vcard in
-            guard let store, !busyVCardsBinding.wrappedValue.contains(message.id) else { return }
-            busyVCardsBinding.wrappedValue.insert(message.id)
-            Task {
-                defer { busyVCardsBinding.wrappedValue.remove(message.id) }
-                do {
-                    let ids = try await store.importVCard(file: vcard.file)
-                    guard !ids.isEmpty else {
-                        vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
-                        return
-                    }
-                    DiguesHaptics.success()
-                    await store.refreshVCardStatus(for: message.id)
-                } catch {
-                    vcardErrorBinding.wrappedValue = error.localizedDescription
-                }
-            }
-        }
         actions.messageVCard = { [weak store, session, model] message, vcard in
             guard let store, !busyVCardsBinding.wrappedValue.contains(message.id) else { return }
             busyVCardsBinding.wrappedValue.insert(message.id)

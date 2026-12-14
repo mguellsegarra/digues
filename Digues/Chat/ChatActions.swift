@@ -94,8 +94,6 @@ import SwiftUI
     var sendCommand: (String) -> Void = { _ in }
     /// Parsed vCard payload for a contact-card message, once loaded.
     var vcard: (ChatMessage) -> VCardMessageData? = { _ in nil }
-    /// Imports a received single-contact vCard without leaving the chat.
-    var addVCard: (ChatMessage, VCardMessageData) -> Void = { _, _ in }
     /// Imports a received single-contact vCard if needed and opens its 1:1 chat.
     var messageVCard: (ChatMessage, VCardMessageData) -> Void = { _, _ in }
     /// Imports a received single-contact vCard if needed and pushes its profile detail screen.
