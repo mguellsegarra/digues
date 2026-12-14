@@ -186,6 +186,54 @@ struct PeerInfoTests {
         #expect(descStore.description == "Weekly design notes")
     }
 
+    @Test(arguments: [
+        (
+            "End-to-end encryption preferred.\nFingerprints:\n\nMe:\nAAAA\n\nAlice:\nBBBB\n\nRelays:\na@one.test\nb@two.test\nc@three.test",
+            ["a@one.test", "b@two.test", "c@three.test"]
+        ),
+        ("No encryption.", []),
+        (
+            "End-to-end encryption preferred.\nFingerprints:\n\nRelays:\nAAAA\n\nRelays:\nreal@relay.test",
+            ["real@relay.test"]
+        ),
+        (
+            "End-to-end encryption preferred.\r\n\r\nRelays:\r\nfirst@one.test\r\nnot an address\r\nsecond@two.test\r\n\r\nOther:\r\nignored@three.test",
+            ["first@one.test", "second@two.test"]
+        ),
+    ])
+    func parsesRelayAddressesFromEncryptionInfo(report: String, expected: [String]) {
+        #expect(PeerInfoStore.relayAddresses(inEncryptionInfo: report) == expected)
+    }
+
+    @Test func mergesPrimaryAddressFirstWithoutCaseInsensitiveDuplicates() {
+        #expect(
+            PeerInfoStore.addresses(
+                primary: "Alice@One.test", relays: ["b@two.test", "alice@one.test", "c@three.test", "B@TWO.TEST"])
+                == ["Alice@One.test", "b@two.test", "c@three.test"]
+        )
+        #expect(
+            PeerInfoStore.addresses(primary: "primary@main.test", relays: ["r1@one.test", "r2@two.test"])
+                == ["primary@main.test", "r1@one.test", "r2@two.test"]
+        )
+        #expect(PeerInfoStore.addresses(primary: "only@one.test", relays: []) == ["only@one.test"])
+    }
+
+    @MainActor @Test func relayAddressesLoadKeepPreviousOnFailureAndSkipSpecialContacts() async throws {
+        let core = RelayInfoCore()
+        let store = PeerInfoStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow(isGroup: false, peerId: 1)
+        #expect(await core.encryptionInfoRequests == 0)
+        #expect(store.relayAddresses.isEmpty)
+
+        await store.loadNow(isGroup: false, peerId: 10)
+        #expect(await core.encryptionInfoRequests == 1)
+        #expect(store.addresses(primary: "a@one.test") == ["a@one.test", "b@two.test", "c@three.test"])
+
+        await core.setShouldFail(true)
+        await store.loadNow(isGroup: false, peerId: 10)
+        #expect(store.relayAddresses == ["a@one.test", "b@two.test", "c@three.test"])
+    }
+
     private static func pixel() -> CGImage? {
         CGContext(
             data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -207,5 +255,24 @@ private actor ProfileFilesCore: CoreClient {
         }
         if method == "get_messages", state == .failedRead { throw CoreError.rpc(code: -1, message: "Read failed") }
         return try await messages.request(method, params, as: R.self)
+    }
+}
+
+private actor RelayInfoCore: CoreClient {
+    private var shouldFail = false
+    private(set) var encryptionInfoRequests = 0
+    private let base = FakeChatCore()
+
+    func setShouldFail(_ fail: Bool) { shouldFail = fail }
+
+    func request<R: Decodable & Sendable>(_ method: String, _ params: [any Encodable & Sendable], as: R.Type) async throws -> R {
+        if method == "get_contact_encryption_info" {
+            encryptionInfoRequests += 1
+            if shouldFail { throw CoreError.rpc(code: -1, message: "Read failed") }
+            let report = "End-to-end encryption preferred.\n\nRelays:\na@one.test\nb@two.test\nc@three.test"
+            let data = try JSONEncoder().encode(report)
+            return try JSONDecoder().decode(R.self, from: data)
+        }
+        return try await base.request(method, params, as: R.self)
     }
 }

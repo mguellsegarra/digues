@@ -47,6 +47,8 @@ final class PeerInfoStore {
     private(set) var links: [(id: String, url: URL)] = []
     /// The groups shared with `peerId`, in chat list order.
     private(set) var commonGroups: [ChatListItem] = []
+    /// Relay addresses from the contact's public key (`Relays:` block in `get_contact_encryption_info`).
+    private(set) var relayAddresses: [String] = []
     /// Disappearing messages, in seconds; 0 is off, nil until read.
     private(set) var ephemeralTimer: Int?
     /// Whether core encrypts this chat end to end; nil until read.
@@ -127,6 +129,12 @@ final class PeerInfoStore {
             guard !isGroup, let peerId else { return nil }
             return try? await Self.sharedGroups(client: client, accountId: accountId, peerId: peerId)
         }()
+        async let loadedRelays: [String]? = {
+            guard !isGroup, let peerId, peerId > 9 else { return nil }
+            guard let info = try? await client.request("get_contact_encryption_info", [accountId, peerId], as: String.self)
+            else { return nil }
+            return Self.relayAddresses(inEncryptionInfo: info)
+        }()
         if let loadedMembers = await loadedMembers { members = loadedMembers }
         if let loadedPastMembers = await loadedPastMembers { pastMembers = loadedPastMembers }
         if !pastMembers.isEmpty, !members.isEmpty {
@@ -137,6 +145,7 @@ final class PeerInfoStore {
         if let timer = await timer { ephemeralTimer = timer }
         if let chat = await chat { isEncrypted = chat.isEncrypted }
         if let groups = await groups { commonGroups = groups }
+        if let loadedRelays = await loadedRelays { relayAddresses = loadedRelays }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
             var params: [any Encodable & Sendable] = [accountId, chatId]
             for index in 0..<3 { params.append(index < pane.viewtypes.count ? pane.viewtypes[index] : nil as String?) }
@@ -279,6 +288,39 @@ final class PeerInfoStore {
             : try await client.request(
                 "get_chatlist_items_by_entries", [accountId, entries], as: [Int: ChatListSearch.SearchEntry].self)
         return entries.compactMap { items[$0]?.item }.filter { $0.chatType == "Group" }
+    }
+
+    /// All known addresses for the contact: `primary` first, then any extra relays without case-insensitive duplicates.
+    func addresses(primary: String) -> [String] {
+        Self.addresses(primary: primary, relays: relayAddresses)
+    }
+
+    nonisolated static func addresses(primary: String, relays: [String]) -> [String] {
+        var result: [String] = []
+        var seen: Set<String> = []
+        func append(_ raw: String) {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, seen.insert(trimmed.lowercased()).inserted else { return }
+            result.append(trimmed)
+        }
+        append(primary)
+        for relay in relays { append(relay) }
+        return result
+    }
+
+    /// Parses core's trailing `\n\nRelays:\n...` block from `get_contact_encryption_info`.
+    nonisolated static func relayAddresses(inEncryptionInfo info: String) -> [String] {
+        let normalized = info.replacingOccurrences(of: "\r\n", with: "\n")
+        guard let marker = normalized.range(of: "\n\nRelays:\n", options: .backwards) else { return [] }
+        var relays: [String] = []
+        for line in normalized[marker.upperBound...].split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty { break }
+            if trimmed.contains("@"), trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil {
+                relays.append(trimmed)
+            }
+        }
+        return relays
     }
 
     /// Core's encryption report: a contact's fingerprints, or for a group every member's.

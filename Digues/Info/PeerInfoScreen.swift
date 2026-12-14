@@ -40,6 +40,8 @@ struct PeerInfoScreen: View {
     @State private var editingGroup = false
     @State private var descriptionExpanded = false
     @State private var descriptionHeights = (shown: CGFloat(0), full: CGFloat(0))
+    @State private var addressesExpanded = false
+    @AccessibilityFocusState private var focusedAddress: String?
     @State private var showsPastMembers = false
     @State private var openChatTask: Task<Void, Never>?
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
@@ -727,37 +729,15 @@ struct PeerInfoScreen: View {
     // MARK: - Info card
 
     @ViewBuilder private var infoCard: some View {
-        let rows = infoRows
+        let addresses = peerAddresses
         let description = shownDescription
-        if !rows.isEmpty || description != nil {
+        if !addresses.isEmpty || description != nil {
             VStack(spacing: 0) {
-                ForEach(Array(rows.enumerated()), id: \.element.label) { index, row in
-                    if index > 0 { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
-                    let copy = {
-                        UIPasteboard.general.string = row.value
-                        DiguesHaptics.tap()
-                    }
-                    // A tap gesture rather than a Button, so links in the bio stay tappable.
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.label).font(DiguesTypography.chatListPreview).foregroundStyle(theme.list.primaryText)
-                        Text(row.accent ? AttributedString(row.value) : MessageLinks.attributed(row.value))
-                            .font(DiguesTypography.peerInfoSubtitle)
-                            .foregroundStyle(row.accent ? theme.accent : theme.list.primaryText)
-                            .tint(theme.accent)
-                            .multilineTextAlignment(.leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: copy)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction(.default, copy)
-                    .accessibilityHint(Text("Copies the \(row.label)", comment: "The value is a profile field: address or bio"))
+                if !addresses.isEmpty {
+                    addressesRow(addresses)
                 }
                 if let description {
-                    if !rows.isEmpty { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
+                    if !addresses.isEmpty { Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16) }
                     descriptionRow(description)
                 }
             }
@@ -768,6 +748,98 @@ struct PeerInfoScreen: View {
             .padding(.horizontal, 16)
             .padding(.top, 32)
         }
+    }
+
+    private func copyAddress(_ address: String) {
+        UIPasteboard.general.string = address
+        DiguesHaptics.tap()
+    }
+
+    @ViewBuilder private func addressesRow(_ addresses: [String]) -> some View {
+        let primary = addresses[0]
+        let extra = Array(addresses.dropFirst())
+        let fieldLabel = String(localized: "address")
+        if extra.isEmpty {
+            let copy = { copyAddress(primary) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fieldLabel).font(DiguesTypography.chatListPreview).foregroundStyle(theme.list.primaryText)
+                Text(verbatim: primary)
+                    .font(DiguesTypography.peerInfoSubtitle)
+                    .foregroundStyle(theme.accent)
+                    .multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: copy)
+            .contextMenu {
+                Button("Copy", systemImage: "doc.on.doc", action: copy)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction(.default, copy)
+            .accessibilityHint(Text("Copies the \(fieldLabel)", comment: "The value is a profile field: address or bio"))
+        } else {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(
+                    "addresses",
+                    comment: "Lowercase field label in contact profile info card when a contact has multiple addresses"
+                )
+                .font(DiguesTypography.chatListPreview)
+                .foregroundStyle(theme.list.primaryText)
+                addressButton(primary, fieldLabel: fieldLabel)
+                if addressesExpanded {
+                    ForEach(extra, id: \.self) { address in
+                        addressButton(address, fieldLabel: fieldLabel)
+                            .accessibilityFocused($focusedAddress, equals: address)
+                            .transition(.opacity)
+                    }
+                } else {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .snappy(duration: 0.25)) {
+                            addressesExpanded = true
+                        }
+                    } label: {
+                        Text(
+                            "and \(extra.count) more",
+                            comment: "Button under a contact's primary email address that reveals the remaining addresses"
+                        )
+                        .font(DiguesTypography.chatListPreview)
+                        .foregroundStyle(theme.list.secondaryText)
+                        .padding(.top, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressDim)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .onChange(of: addressesExpanded) { _, expanded in
+                if expanded { focusedAddress = extra.first }
+            }
+        }
+    }
+
+    private func addressButton(_ address: String, fieldLabel: String) -> some View {
+        let copy = { copyAddress(address) }
+        return Button(action: copy) {
+            Text(verbatim: address)
+                .font(DiguesTypography.peerInfoSubtitle)
+                .foregroundStyle(theme.accent)
+                .multilineTextAlignment(.leading)
+                .padding(.vertical, 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressDim)
+        .contextMenu {
+            Button("Copy", systemImage: "doc.on.doc", action: copy)
+        }
+        .accessibilityLabel(Text(verbatim: "\(fieldLabel), \(address)"))
+        .accessibilityHint(Text("Copies the \(fieldLabel)", comment: "The value is a profile field: address or bio"))
     }
 
     private func descriptionRow(_ description: String) -> some View {
@@ -827,12 +899,9 @@ struct PeerInfoScreen: View {
         .onChange(of: description) { descriptionExpanded = false }
     }
 
-    private var infoRows: [(label: String, value: String, accent: Bool)] {
-        var rows: [(String, String, Bool)] = []
-        if let peer, !isGroup {
-            rows.append((String(localized: "address"), peer.address, true))
-        }
-        return rows
+    private var peerAddresses: [String] {
+        guard let peer, !isGroup else { return [] }
+        return store.addresses(primary: peer.address)
     }
 
     // MARK: - Chat settings
@@ -883,7 +952,7 @@ struct PeerInfoScreen: View {
                     in: RoundedRectangle(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius, style: .continuous)
                 )
                 .padding(.horizontal, 16)
-                .padding(.top, infoRows.isEmpty && shownDescription == nil ? 32 : 16)
+                .padding(.top, peerAddresses.isEmpty && shownDescription == nil ? 32 : 16)
             }
         }
     }
