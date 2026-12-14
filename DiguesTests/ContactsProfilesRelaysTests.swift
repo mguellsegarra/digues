@@ -82,6 +82,72 @@ struct ContactsProfilesRelaysTests {
         #expect(store.vcards[100]?.firstStatus == .known(42))
     }
 
+    @Test func chatStoreResolvesVCardContactIdAcrossStatuses() async throws {
+        let core = StubCore()
+        core.setVCardContacts(
+            "/tmp/marta.vcf",
+            json: ##"[{"addr":"marta@example.org","displayName":"Marta Puig","color":"#3b82f6"}]"##)
+        core.setMessage(100, viewType: "Vcard", file: "/tmp/marta.vcf", fileName: "contact.vcf")
+        core.messageIds = [100]
+
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let plainContact = VCardContact(
+            addr: "marta@example.org", displayName: "Marta Puig", key: nil, profileImage: nil, color: "#3b82f6", timestamp: nil)
+        let keyedContact = VCardContact(
+            addr: "marta@example.org", displayName: "Marta Puig", key: "ABC123", profileImage: nil, color: "#3b82f6",
+            timestamp: nil
+        )
+
+        // Blocked and own cards stay unavailable without importing.
+        let blocked = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .blocked))
+        #expect(blocked == .unavailable)
+        let own = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .own))
+        #expect(own == .unavailable)
+        #expect(core.importVCardCalls == 0)
+
+        // Unkeyed known contact resolves directly without importing; special ids stay unavailable.
+        let knownPlain = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .known(42)))
+        #expect(knownPlain == .contact(42))
+        let knownSpecial = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .known(5)))
+        #expect(knownSpecial == .unavailable)
+        #expect(core.importVCardCalls == 0)
+
+        // Unknown contact imports once and refreshes the cached status on the store.
+        core.lookupByAddr["marta@example.org"] = 42
+        let unknown = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .unknown))
+        #expect(unknown == .contact(42))
+        #expect(core.importVCardCalls == 1)
+        #expect(store.vcards[100]?.firstStatus == .known(42))
+
+        // Keyed known contact imports to ensure the matching key identity is opened.
+        core.importVCardResultJSON = "[1, 55]"
+        core.contactAddressById[55] = "marta@example.org"
+        let knownKeyed = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [keyedContact], firstStatus: .known(42)))
+        #expect(knownKeyed == .contact(55))
+        #expect(core.importVCardCalls == 2)
+
+        // A keyed import that resolves to a blocked identity must not be opened.
+        core.blockedContactIds = [55]
+        let knownKeyedBlocked = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [keyedContact], firstStatus: .known(42)))
+        #expect(knownKeyedBlocked == .unavailable)
+        core.blockedContactIds = []
+
+        // Empty or self-only import reports noValidContacts.
+        core.importVCardResultJSON = "[1]"
+        let invalid = try await store.resolveVCardContactId(
+            for: 100, vcard: VCardMessageData(file: "/tmp/marta.vcf", contacts: [plainContact], firstStatus: .unknown))
+        #expect(invalid == .noValidContacts)
+    }
+
     // MARK: - Delete Contact
 
     @Test(arguments: [("null", true), ("true", true), ("false", false)])
@@ -254,7 +320,11 @@ private final class StubCore: CoreClient {
         var deletedContactIds: [Int] = []
         var deleteContactReturnJSON = "null"
         var lookupByAddr: [String: Int] = [:]
+        var contactAddressById: [Int: String] = [:]
+        var blockedContactIds: Set<Int> = []
         var vcardContactsJSON: [String: String] = [:]
+        var importVCardCalls = 0
+        var importVCardResultJSON = "[42]"
         var messageIds: [Int] = []
         var messagesJSON: [Int: String] = [:]
         var qrResultJSON = #"{"kind":"text","text":""}"#
@@ -294,6 +364,19 @@ private final class StubCore: CoreClient {
     var lookupByAddr: [String: Int] {
         get { state.withLock { $0.lookupByAddr } }
         set { state.withLock { $0.lookupByAddr = newValue } }
+    }
+    var contactAddressById: [Int: String] {
+        get { state.withLock { $0.contactAddressById } }
+        set { state.withLock { $0.contactAddressById = newValue } }
+    }
+    var blockedContactIds: Set<Int> {
+        get { state.withLock { $0.blockedContactIds } }
+        set { state.withLock { $0.blockedContactIds = newValue } }
+    }
+    var importVCardCalls: Int { state.withLock { $0.importVCardCalls } }
+    var importVCardResultJSON: String {
+        get { state.withLock { $0.importVCardResultJSON } }
+        set { state.withLock { $0.importVCardResultJSON = newValue } }
     }
     var messageIds: [Int] {
         get { state.withLock { $0.messageIds } }
@@ -365,8 +448,10 @@ private final class StubCore: CoreClient {
                 return ##"{"kind":"Configured","id":\##(id),"displayName":"Profile \##(id)","color":"#3b82f6"}"##
             case "get_contact":
                 let contactId = params.dropFirst().first as? Int ?? 1
+                let addr = s.contactAddressById[contactId] ?? "u\(contactId)@example.org"
+                let isBlocked = s.blockedContactIds.contains(contactId) ? "true" : "false"
                 return
-                    ##"{"id":\##(contactId),"address":"u\##(contactId)@example.org","displayName":"User \##(contactId)","color":"#3b82f6","lastSeen":0,"isBot":false}"##
+                    ##"{"id":\##(contactId),"address":"\##(addr)","displayName":"User \##(contactId)","color":"#3b82f6","status":"","isBlocked":\##(isBlocked),"isBot":false,"e2eeAvail":false,"lastSeen":0}"##
             case "get_fresh_msgs":
                 return "[]"
             case "set_accounts_order":
@@ -397,7 +482,8 @@ private final class StubCore: CoreClient {
                 let path = params.first as? String ?? ""
                 return s.vcardContactsJSON[path] ?? "[]"
             case "import_vcard":
-                return "[42]"
+                s.importVCardCalls += 1
+                return s.importVCardResultJSON
             case "lookup_contact_id_by_addr":
                 let addr = (params.dropFirst().first as? String ?? "").lowercased()
                 return s.lookupByAddr[addr].map(String.init) ?? "null"

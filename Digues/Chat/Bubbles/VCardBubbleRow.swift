@@ -87,28 +87,55 @@ struct VCardBubbleRow<Meta: View>: View {
                 if case .known = vcard.firstStatus { true } else { false }
             }()
 
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 10) {
-                AvatarView(
-                    id: first.addr.hashValue & Int.max, name: first.shownName, coreColor: first.color,
-                    image: shownAvatar, size: 40
-                )
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(first.shownName)
-                        .font(DiguesFont(size: 15, weight: .semibold))
-                        .foregroundStyle(titleColor)
-                        .lineLimit(1)
-                    if let line = subtitle(vcard: vcard, first: first) {
-                        Text(line)
-                            .font(DiguesFont(size: 13))
-                            .foregroundStyle(subtitleColor)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+        let canOpenHeader: Bool =
+            if vcard.contacts.count > 1 {
+                true
+            } else {
+                switch vcard.firstStatus {
+                case .known, .unknown: true
+                case .blocked, .own: false
                 }
-                Spacer(minLength: hasActions ? 0 : 8)
+            }
+        let headerContent = HStack(alignment: .center, spacing: 10) {
+            AvatarView(
+                id: first.addr.hashValue & Int.max, name: first.shownName, coreColor: first.color,
+                image: shownAvatar, size: 40
+            )
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(first.shownName)
+                    .font(DiguesFont(size: 15, weight: .semibold))
+                    .foregroundStyle(titleColor)
+                    .lineLimit(1)
+                if let line = subtitle(vcard: vcard, first: first) {
+                    Text(line)
+                        .font(DiguesFont(size: 13))
+                        .foregroundStyle(subtitleColor)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            Spacer(minLength: hasActions ? 0 : 8)
+        }
+        .contentShape(Rectangle())
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .center, spacing: hasActions ? 0 : 10) {
+                if canOpenHeader {
+                    Button {
+                        if vcard.contacts.count > 1 {
+                            actions.viewVCardContacts(message, vcard)
+                        } else {
+                            actions.openVCardProfile(message, vcard)
+                        }
+                    } label: {
+                        headerContent
+                    }
+                    .buttonStyle(.pressDim)
+                } else {
+                    headerContent
+                }
                 if showsMeta, !hasActions {
                     meta.frame(maxHeight: .infinity, alignment: .bottom)
                 }
@@ -223,6 +250,7 @@ struct VCardContactsSheet: View {
     let vcard: VCardMessageData
     let onImported: () async -> Void
     let onOpenContact: (Int) -> Void
+    let onOpenProfile: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
@@ -252,7 +280,7 @@ struct VCardContactsSheet: View {
                     ForEach(entries) { entry in
                         let index = entry.index
                         let contact = entry.contact
-                        HStack(spacing: 12) {
+                        let rowHeader = HStack(spacing: 12) {
                             AvatarView(
                                 id: contact.addr.hashValue & Int.max, name: contact.shownName, coreColor: contact.color,
                                 image: avatars[index]
@@ -260,6 +288,7 @@ struct VCardContactsSheet: View {
                                         accountId: accountId, messageId: messageId, file: vcard.file, index: index),
                                 size: DiguesMetrics.List.contactAvatarSize
                             )
+                            .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(contact.shownName)
                                     .font(DiguesTypography.contactName)
@@ -273,6 +302,21 @@ struct VCardContactsSheet: View {
                                 }
                             }
                             Spacer(minLength: 8)
+                        }
+                        .contentShape(Rectangle())
+
+                        HStack(spacing: 0) {
+                            if !blockedIndices.contains(index), let contactId = contactIds[index], contactId > 9 {
+                                Button {
+                                    dismiss()
+                                    onOpenProfile(contactId)
+                                } label: {
+                                    rowHeader
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                rowHeader
+                            }
                             if blockedIndices.contains(index) {
                                 Text("Blocked contact")
                                     .font(DiguesTypography.contactSubtitle)

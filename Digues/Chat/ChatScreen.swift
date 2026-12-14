@@ -315,7 +315,8 @@ private struct ChatScreenContent: View {
                 VCardPresentationModifier(
                     client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
                     onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
-                    onOpenContact: { contactId in actions.openContact(contactId) })
+                    onOpenContact: { contactId in actions.openContact(contactId) },
+                    onOpenProfile: { contactId in actions.openSenderProfile(contactId) })
             )
             .onDrop(of: [.image], isTargeted: nil) { providers in
                 guard store.chat?.canSend == true, !showsAttachments else { return false }
@@ -945,30 +946,42 @@ private struct ChatScreenContent: View {
             Task {
                 defer { busyVCardsBinding.wrappedValue.remove(message.id) }
                 do {
-                    let contactId: Int
-                    switch vcard.firstStatus {
-                    case .blocked, .own:
+                    switch try await store.resolveVCardContactId(for: message.id, vcard: vcard) {
+                    case .unavailable:
                         return
-                    case .known(let id) where vcard.contacts.first?.key == nil:
-                        contactId = id
-                    case .known, .unknown:
-                        // Keyed vCards always import first so the exact key identity is opened.
-                        let ids = try await store.importVCard(file: vcard.file)
-                        await store.refreshVCardStatus(for: message.id)
-                        guard
-                            let imported = await Self.matchingImportedContactId(
-                                ids: ids, address: vcard.contacts.first?.addr, client: session.client, accountId: accountId)
-                        else {
-                            vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
-                            return
-                        }
-                        contactId = imported
+                    case .noValidContacts:
+                        vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
+                        return
+                    case .contact(let contactId):
+                        let chatId = try await session.client.request(
+                            "create_chat_by_contact_id", [accountId, contactId], as: Int.self)
+                        await model.openChat(accountId: accountId, chatId: chatId)
                     }
-                    guard contactId > 9 else { return }
-                    let chatId = try await session.client.request(
-                        "create_chat_by_contact_id", [accountId, contactId], as: Int.self)
-                    await model.openChat(accountId: accountId, chatId: chatId)
                 } catch {
+                    vcardErrorBinding.wrappedValue = error.localizedDescription
+                }
+            }
+        }
+        actions.openVCardProfile = { [weak store, session, model, tabRouter, navigationTask] message, vcard in
+            guard let store, !busyVCardsBinding.wrappedValue.contains(message.id) else { return }
+            busyVCardsBinding.wrappedValue.insert(message.id)
+            let accountId = store.accountId
+            navigationTask.replace {
+                defer { busyVCardsBinding.wrappedValue.remove(message.id) }
+                do {
+                    switch try await store.resolveVCardContactId(for: message.id, vcard: vcard) {
+                    case .unavailable:
+                        return
+                    case .noValidContacts:
+                        guard !Task.isCancelled else { return }
+                        vcardErrorBinding.wrappedValue = String(localized: "No valid contacts found in this card.")
+                    case .contact(let contactId):
+                        guard !Task.isCancelled else { return }
+                        await PeerInfoScreen.pushProfile(
+                            contactId: contactId, session: session, accountId: accountId, router: tabRouter, model: model)
+                    }
+                } catch {
+                    guard !Task.isCancelled else { return }
                     vcardErrorBinding.wrappedValue = error.localizedDescription
                 }
             }
@@ -984,21 +997,6 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private static func matchingImportedContactId(
-        ids: [Int], address: String?, client: any CoreClient, accountId: Int
-    ) async -> Int? {
-        if let address {
-            for id in ids where id != 1 {
-                if let contact = try? await client.getContact(accountId: accountId, contactId: id),
-                    contact.address.caseInsensitiveCompare(address) == .orderedSame
-                {
-                    return id
-                }
-            }
-        }
-        return ids.first { $0 != 1 }
-    }
-
     private struct VCardPresentationModifier: ViewModifier {
         let client: any CoreClient
         let accountId: Int
@@ -1006,6 +1004,7 @@ private struct ChatScreenContent: View {
         @Binding var error: String?
         let onImported: (Int) async -> Void
         let onOpenContact: (Int) -> Void
+        let onOpenProfile: (Int) -> Void
 
         func body(content: Content) -> some View {
             content
@@ -1013,7 +1012,8 @@ private struct ChatScreenContent: View {
                     VCardContactsSheet(
                         client: client, accountId: accountId, messageId: target.messageId, vcard: target.vcard,
                         onImported: { await onImported(target.messageId) },
-                        onOpenContact: onOpenContact
+                        onOpenContact: onOpenContact,
+                        onOpenProfile: onOpenProfile
                     )
                 }
                 .alert(

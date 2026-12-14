@@ -1107,6 +1107,42 @@ final class ChatStore {
         vcards[messageId] = VCardMessageData(file: existing.file, contacts: existing.contacts, firstStatus: status)
     }
 
+    enum VCardContactResolution: Equatable, Sendable {
+        case contact(Int)
+        case unavailable
+        case noValidContacts
+    }
+
+    /// Resolves a single-contact vCard to a regular contact id (> 9), importing first for unknown or keyed cards.
+    func resolveVCardContactId(for messageId: Int, vcard: VCardMessageData) async throws -> VCardContactResolution {
+        switch vcard.firstStatus {
+        case .blocked, .own:
+            return .unavailable
+        case .known(let id) where vcard.contacts.first?.key == nil:
+            return id > 9 ? .contact(id) : .unavailable
+        case .known, .unknown:
+            // Keyed vCards always import first so the exact key identity is opened.
+            let ids = try await importVCard(file: vcard.file)
+            await refreshVCardStatus(for: messageId)
+            return await matchingImportedContact(ids: ids, address: vcard.contacts.first?.addr)
+        }
+    }
+
+    private func matchingImportedContact(ids: [Int], address: String?) async -> VCardContactResolution {
+        var firstFallback: PeerContact?
+        for id in ids where id > 9 {
+            guard let contact = try? await client.peerContact(accountId: accountId, contactId: id) else { continue }
+            if let address, contact.address.caseInsensitiveCompare(address) == .orderedSame {
+                return contact.isBlocked ? .unavailable : .contact(id)
+            }
+            if firstFallback == nil { firstFallback = contact }
+        }
+        if let fallback = firstFallback {
+            return fallback.isBlocked ? .unavailable : .contact(fallback.id)
+        }
+        return .noValidContacts
+    }
+
     private func readVCards(of loaded: [ChatMessage]) async -> [Int: VCardMessageData] {
         let vcardMessages = loaded.filter {
             guard let file = $0.file else { return false }
