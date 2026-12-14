@@ -9,8 +9,12 @@ final class ChatStore {
     let chatId: Int
     /// Where the messages sent with their link preview removed are remembered, and where older versions kept drafts.
     let linkPreviewDefaults: UserDefaults
-    private(set) var chat: ChatInfo?
-    private(set) var messages: [ChatMessage] = []
+    private(set) var chat: ChatInfo? {
+        didSet { if chat?.chatType != oldValue?.chatType { historyItemsRevision += 1 } }
+    }
+    private(set) var messages: [ChatMessage] = [] {
+        didSet { historyItemsRevision += 1 }
+    }
     private(set) var error: String?
     /// The other person in a one-to-one chat, for "last seen" and peer info.
     private(set) var peer: PeerContact?
@@ -153,7 +157,9 @@ final class ChatStore {
     /// The first load finds the first unread message, so the history opens there under "Unread Messages".
     var opensAtFirstUnread = false
     /// The first message the reader hadn't seen when the chat opened; it stays while the chat is on screen.
-    private(set) var unreadBoundaryId: Int?
+    private(set) var unreadBoundaryId: Int? {
+        didSet { if unreadBoundaryId != oldValue { historyItemsRevision += 1 } }
+    }
     private var readUnreadBoundary = false
 
     private let pageSize = 100
@@ -162,9 +168,26 @@ final class ChatStore {
     private var requestedEdge: Edge?
     private var failedEdge: Edge?
     private var retainsPages = false
-    private var pageIds: [Int] = []
-    private var fallbackRows: [Int: RecoveredMessage] = [:]
+    private var pageIds: [Int] = [] {
+        didSet { if !fallbackRows.isEmpty { historyItemsRevision += 1 } }
+    }
+    private var fallbackRows: [Int: RecoveredMessage] = [:] {
+        didSet { historyItemsRevision += 1 }
+    }
+    private var historyItemsRevision = 0
+    @ObservationIgnored private var cachedHistoryItems: (revision: Int, items: [HistoryItem])?
+    @ObservationIgnored private var batchReloadDepth = 0
+    @ObservationIgnored private var deferredBatchReload = false
+
     var historyItems: [HistoryItem] {
+        let revision = historyItemsRevision
+        if let cached = cachedHistoryItems, cached.revision == revision { return cached.items }
+        let items = buildHistoryItems()
+        cachedHistoryItems = (revision, items)
+        return items
+    }
+
+    private func buildHistoryItems() -> [HistoryItem] {
         let group = chat?.chatType == "Group"
         guard !fallbackRows.isEmpty else {
             return HistoryItem.build(messages, isGroup: group, rowKeys: rowKeys, unreadBoundary: unreadBoundaryId)
@@ -261,7 +284,9 @@ final class ChatStore {
     /// Bumped when a sent message is shown, so a load that read the id list before it can't drop it again.
     private var localGeneration = 0
     /// Row key per sent message: the pending id its row was first shown with, so the history keeps that cell.
-    private(set) var rowKeys: [Int: Int] = [:]
+    private(set) var rowKeys: [Int: Int] = [:] {
+        didSet { historyItemsRevision += 1 }
+    }
     /// Pending rows whose send hasn't been swapped for the core message yet, kept across reloads.
     private var inFlight: [Int: ChatMessage] = [:]
     /// Core id per pending id once `send_msg` returned.
@@ -317,6 +342,10 @@ final class ChatStore {
     }
 
     func reload() {
+        if batchReloadDepth > 0 {
+            deferredBatchReload = true
+            return
+        }
         refreshRevision += 1
         reloader.run { await self.load() }
     }
@@ -440,6 +469,8 @@ final class ChatStore {
         var sent = 0
         if !attachments.isEmpty { scrollToNewestRevision += 1 }
         resetPage(to: nil)  // What is sent belongs after the newest message.
+        let batching = attachments.count > 1
+        if batching { batchReloadDepth += 1 }
         let done = await perform {
             for (index, item) in attachments.enumerated() {
                 let isLast = index == attachments.count - 1
@@ -454,7 +485,17 @@ final class ChatStore {
                 sent += 1
             }
         }
-        if !done, sent > 0 { reload() }
+        var shouldReload = !done && sent > 0
+        if batching {
+            batchReloadDepth = max(0, batchReloadDepth - 1)
+            if batchReloadDepth == 0 {
+                if deferredBatchReload {
+                    deferredBatchReload = false
+                    shouldReload = true
+                }
+            }
+        }
+        if shouldReload { reload() }
         if sent > 0 { suggestForSharing() }
         return Array(attachments.dropFirst(sent))
     }
@@ -585,6 +626,7 @@ final class ChatStore {
     /// Swaps the pending row for the core message in place (same index, same row key).
     private func showSent(_ id: Int, replacing pendingId: Int) async {
         let message = try? await client.getMessage(accountId: accountId, messageId: id)
+        if let message { await prepare(ArraySlice([message])) }
         inFlight[pendingId] = nil
         sentIds[pendingId] = nil
         localGeneration += 1

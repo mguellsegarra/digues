@@ -506,8 +506,12 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: Controller, context: Context) -> CGSize? {
-        if let height, let width = proposal.width { return CGSize(width: width, height: height + below) }
-        let fitting = uiViewController.host.sizeThatFits(in: CGSize(width: proposal.width ?? .infinity, height: .infinity))
+        let width = proposal.width ?? .infinity
+        let fitting = uiViewController.host.sizeThatFits(in: CGSize(width: width, height: .infinity))
+        if let proposedWidth = proposal.width, fitting.height > 0 {
+            return CGSize(width: proposedWidth, height: fitting.height + below)
+        }
+        if let height, let proposedWidth = proposal.width { return CGSize(width: proposedWidth, height: height + below) }
         return CGSize(width: fitting.width, height: fitting.height + below)
     }
 

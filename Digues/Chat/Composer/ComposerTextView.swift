@@ -152,7 +152,9 @@ struct ComposerTextView: UIViewRepresentable {
         let fitting = view.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
         let font = Self.font(context.environment.dynamicTypeSize)
         let maxHeight = Self.maxHeight(font)
-        return CGSize(width: width, height: max(Self.singleLineHeight(font), min(ceil(fitting), ceil(maxHeight))))
+        let height = max(Self.singleLineHeight(font), min(ceil(fitting), ceil(maxHeight)))
+        context.coordinator.lastMeasuredHeight = height
+        return CGSize(width: width, height: height)
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -161,6 +163,7 @@ struct ComposerTextView: UIViewRepresentable {
         var parent: ComposerTextView
         let noKeyboard = UIView()
         var appliedInsert: UUID?
+        var lastMeasuredHeight: CGFloat = 0
         /// Set on touch-down while the panel shows: that tap only brings the keyboard back, without the caret's menu.
         private var tapLeavesPanel = false
 
@@ -185,9 +188,26 @@ struct ComposerTextView: UIViewRepresentable {
 
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
-            // Field growth animates with a 0.1 s ease-in-out layout transition.
-            let animates = !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
-            withAnimation(animates ? .easeInOut(duration: 0.1) : nil) { parent.text = view.text }
+            // Only animate layout when the field's line count changes, so ordinary keystrokes don't leak transactions.
+            let width = view.bounds.width
+            let newHeight: CGFloat
+            if width > 0, let input = view as? InputView {
+                let fitting = input.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+                let font = input.baseFont
+                newHeight = max(
+                    ComposerTextView.singleLineHeight(font), min(ceil(fitting), ceil(ComposerTextView.maxHeight(font))))
+            } else {
+                newHeight = lastMeasuredHeight
+            }
+            let heightChanged = lastMeasuredHeight > 0 && abs(newHeight - lastMeasuredHeight) > 0.5
+            lastMeasuredHeight = newHeight
+            let animates =
+                heightChanged && !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
+            if animates {
+                withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
+            } else {
+                parent.text = view.text
+            }
             updateMention(view)
         }
 

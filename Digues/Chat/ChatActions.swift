@@ -102,6 +102,8 @@ import SwiftUI
     var viewVCardContacts: (ChatMessage, VCardMessageData) -> Void = { _, _ in }
     /// This is the sender's newest live location message: older ones read as ended.
     var isLatestLiveStart: (ChatMessage) -> Bool = { _ in false }
+    /// Timestamp of the last bubble tap action (opening media, etc.) so `dismissTap` doesn't race it.
+    var lastBubbleActionAt: CFTimeInterval = 0
 
     nonisolated init() {}
 }

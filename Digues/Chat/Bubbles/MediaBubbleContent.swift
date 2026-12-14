@@ -17,11 +17,14 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
 
     @State private var entry: BubbleImageCache.Entry?
-    /// Every frame of a GIF, decoded while the bubble is on screen; the cached still shows until then.
-    @State private var animated: UIImage?
+    /// Every frame of a GIF, keyed by file so a reused cell never paints an earlier GIF over another picture.
+    @State private var animated: (file: String, image: UIImage)?
+    /// File whose still arrived asynchronously after the first frame, to crossfade it in over 0.15 s.
+    @State private var asyncLoadedFile: String?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.chatActions) private var actions
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         message: ChatMessage, maxWidth: CGFloat, clip: MediaClipShape, showsHeader: Bool, showsFooter: Bool,
@@ -46,12 +49,24 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
     private var picture: BubbleImageCache.Entry? { BubbleImageCache.entry(entry, for: message.file) }
     private var needsDownload: Bool { message.file == nil || ["Available", "Failure"].contains(message.downloadState ?? "Done") }
 
+    /// Returns the decoded GIF only when it belongs to the currently displayed GIF message.
+    static func animatedImage(
+        for state: (file: String, image: UIImage)?, file: String?, viewType: String
+    ) -> UIImage? {
+        guard viewType == "Gif", let file, let state, state.file == file else { return nil }
+        return state.image
+    }
+
     private var size: CGSize {
         if let tileSize { return tileSize }
         var dims = CGSize(width: message.dimensionsWidth, height: message.dimensionsHeight)
         if dims.width <= 0 || dims.height <= 0, let image = picture?.image { dims = image.size }
-        if dims.width <= 0 || dims.height <= 0, !isVideo, let file = message.file, let pixels = BubbleImageCache.pixelSize(file) {
-            dims = pixels
+        if dims.width <= 0 || dims.height <= 0, let file = message.file {
+            if isVideo, let videoSize = BubbleImageCache.cachedVideoSize(file) {
+                dims = videoSize
+            } else if !isVideo, let pixels = BubbleImageCache.pixelSize(file) {
+                dims = pixels
+            }
         }
         return MediaSizing.size(for: dims, isVideo: isVideo, maxWidth: maxWidth)
     }
@@ -74,17 +89,31 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         }
         .frame(width: size.width)
         .task(id: [message.file, String(playsGifs)]) {
-            guard let file = message.file else { return }
+            guard let file = message.file else {
+                animated = nil
+                return
+            }
+            if animated?.file != file { animated = nil }
             if entry?.file != file {
-                let loaded = await BubbleImageCache.load(file, isVideo: isVideo)
-                guard !Task.isCancelled else { return }  // a cancelled load belongs to an earlier file
-                entry = loaded
+                if let warm = BubbleImageCache.cached(file) {
+                    asyncLoadedFile = nil
+                    entry = warm
+                } else {
+                    let loaded = await BubbleImageCache.load(file, isVideo: isVideo)
+                    guard !Task.isCancelled else { return }  // a cancelled load belongs to an earlier file
+                    if loaded != nil, !reduceMotion, PowerSaving.shared.allows(.interfaceEffects) {
+                        asyncLoadedFile = file
+                    } else {
+                        asyncLoadedFile = nil
+                    }
+                    entry = loaded
+                }
             }
             guard message.viewType == "Gif", playsGifs else { return }
             let frames = await Task.detached(priority: .userInitiated) {
                 UIImage.gallery(contentsOfFile: file, maxFrameSide: 640)
             }.value
-            if !Task.isCancelled, frames?.images != nil { animated = frames }
+            if !Task.isCancelled, let frames, frames.images != nil { animated = (file, frames) }
         }
     }
 
@@ -94,14 +123,13 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         return ZStack {
             theme.bubbles.mediaOverlayPillBackground.opacity(0.4)
             if let image = picture?.image {
-                Image(uiImage: image)
-                    .resizable()
-                    .scaledToFill()
+                FadingStillImage(image: image, fadeIn: asyncLoadedFile == message.file)
                     .frame(width: drawnWidth, height: size.height)
                     .clipped()
+                    .id(message.file)
             }
-            if playsGifs, let animated {
-                AnimatedImageView(image: animated).frame(width: drawnWidth, height: size.height)
+            if playsGifs, let gif = Self.animatedImage(for: animated, file: message.file, viewType: message.viewType) {
+                AnimatedImageView(image: gif).frame(width: drawnWidth, height: size.height)
             }
         }
         .frame(width: drawnWidth, height: size.height)
@@ -138,7 +166,10 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
             }
         }
         .contentShape(clip)
-        .onTapGesture { needsDownload ? actions.download(message) : actions.openMedia(message) }
+        .onTapGesture {
+            actions.lastBubbleActionAt = CACurrentMediaTime()
+            needsDownload ? actions.download(message) : actions.openMedia(message)
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isVideo ? "Video" : message.viewType == "Gif" ? "GIF" : "Photo")
         .accessibilityAddTraits(.isButton)
@@ -169,6 +200,30 @@ struct MediaBubbleContent<Header: View, Footer: View>: View {
         ]
         let text = parts.compactMap { $0 }.joined(separator: " · ")
         return text.isEmpty ? nil : text
+    }
+}
+
+/// Draws a still image immediately when warm, or fades only its opacity in over 0.15 s when decoded asynchronously.
+private struct FadingStillImage: View {
+    let image: UIImage
+    let fadeIn: Bool
+    @State private var visible: Bool
+
+    init(image: UIImage, fadeIn: Bool) {
+        self.image = image
+        self.fadeIn = fadeIn
+        _visible = State(initialValue: !fadeIn)
+    }
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .opacity(visible ? 1 : 0)
+            .onAppear {
+                guard fadeIn, !visible else { return }
+                withAnimation(.easeInOut(duration: 0.15)) { visible = true }
+            }
     }
 }
 
@@ -243,7 +298,10 @@ struct StickerContent: View {
             .opacity(entrance?.metaHidden == true ? 0 : 1)
         }
         .contentShape(Rectangle())
-        .onTapGesture { actions.addSticker(message) }
+        .onTapGesture {
+            actions.lastBubbleActionAt = CACurrentMediaTime()
+            actions.addSticker(message)
+        }
         .task(id: [message.file, String(animates)]) {
             guard let file = message.file, !message.isLottieSticker else { return }
             if entry?.file != file {

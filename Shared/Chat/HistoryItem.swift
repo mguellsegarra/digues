@@ -126,6 +126,39 @@ enum HistoryItem: Identifiable, Equatable {
         !a.isInfo && !b.isInfo && a.fromId == b.fromId && calendar.isDate(a.sortDate, inSameDayAs: b.sortDate)
             && abs(b.date.timeIntervalSince(a.date)) < DiguesMetrics.Bubble.mergeTimeWindow
     }
+
+    /// False when two versions of the same row only differ in non-layout metadata (e.g. delivery checkmarks moving
+    /// from sending -> sent -> delivered -> read), so the list can reconfigure the cell without invalidating layout.
+    static func needsRelayout(from previous: HistoryItem, to current: HistoryItem) -> Bool {
+        switch (previous, current) {
+        case let (.message(l, lp, ln, la, lg, _, lm), .message(r, rp, rn, ra, rg, _, rm)):
+            guard lp == rp, ln == rn, la == ra, lg == rg, lm.count == rm.count else { return true }
+            guard sameLayout(l, r) else { return true }
+            return zip(lm, rm).contains { !sameLayout($0, $1) }
+        case let (.day(l, _), .day(r, _)):
+            return l != r
+        case let (.service(_, l), .service(_, r)):
+            return l != r
+        case (.unread, .unread):
+            return false
+        default:
+            return true
+        }
+    }
+
+    private static func sameLayout(_ l: ChatMessage, _ r: ChatMessage) -> Bool {
+        // Failed state (24) can show an error/retry affordance and change row geometry.
+        if (l.state == 24) != (r.state == 24) { return false }
+        return l.text == r.text && l.viewType == r.viewType && l.file == r.file
+            && l.dimensionsWidth == r.dimensionsWidth && l.dimensionsHeight == r.dimensionsHeight
+            && l.quote == r.quote && l.reactions == r.reactions && l.isEdited == r.isEdited
+            && l.isForwarded == r.isForwarded && l.sender == r.sender && l.isOutgoing == r.isOutgoing
+            && l.timestamp == r.timestamp && l.fileName == r.fileName && l.fileBytes == r.fileBytes
+            && l.fileMime == r.fileMime && l.overrideSenderName == r.overrideSenderName
+            && l.duration == r.duration && l.downloadState == r.downloadState && l.isInfo == r.isInfo
+            && l.error == r.error && l.hasLocation == r.hasLocation
+            && l.systemMessageType == r.systemMessageType
+    }
 }
 
 extension ChatMessage {

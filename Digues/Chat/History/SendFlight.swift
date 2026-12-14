@@ -6,7 +6,8 @@ import UIKit
 /// into the quote. It flies twice, over the composer and under it, and passes from one to the other halfway.
 /// The row shows again when it lands.
 @MainActor enum SendFlight {
-    private static var flight: (copies: [UIView], id: String, row: UIView, landing: Task<Void, Never>)?
+    private static var flight: (copies: [UIView], id: String, row: UIView, generation: Int)?
+    private static var flightGeneration = 0
     private static var source: Source?
 
     /// Pure flight geometry, computed from window rects so unit tests can verify every case.
@@ -158,16 +159,22 @@ import UIKit
         clip.clipsToBounds = true
         clip.isUserInteractionEnabled = false
         window.addSubview(clip)
+        flightGeneration += 1
+        let currentGeneration = flightGeneration
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated {
+                guard flight?.generation == currentGeneration else { return }
+                land()
+            }
+        }
         let above = flightCopy(0, in: clip, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
         let below = flightCopy(1, in: host, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
         // Over the composer it fades out from 0.14 s while the copy under its glass fades in from 0.12 s.
         fade(above.layer, from: 1, to: 0, duration: 0.14, delay: 0.14)
         fade(below.layer, from: 0.01, to: 1, duration: 0.1, delay: 0.12)
-        let landing = Task {
-            do { try await Task.sleep(for: .seconds(DiguesHistoryMotion.sendDuration)) } catch { return }
-            land()
-        }
-        flight = ([above, below], cell.item?.id ?? "", cell, landing)
+        flight = ([above, below], cell.item?.id ?? "", cell, currentGeneration)
+        CATransaction.commit()
         return true
     }
 
@@ -354,7 +361,6 @@ import UIKit
     static func land() {
         guard let current = flight else { return }
         flight = nil
-        current.landing.cancel()
         current.row.layer.removeAnimation(forKey: hiddenKey)
         for copy in current.copies {
             if let clip = copy.superview as? Clip { clip.removeFromSuperview() }

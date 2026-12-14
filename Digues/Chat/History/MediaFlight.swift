@@ -11,6 +11,7 @@ import UIKit
     }
 
     private struct Flight {
+        let token: Int
         let copy: UIView
         let content: UIView
         let picture: UIView
@@ -28,7 +29,7 @@ import UIKit
     /// The picker the pictures were taken from: hidden when they start to fly, shown again if the send fails.
     private static weak var sheet: UIView?
     private static var flights: [Flight] = []
-    private static var landing: Task<Void, Never>?
+    private static var flightToken = 0
     private static let hiddenKey = "media.hidden"
 
     /// Takes the picture of each sent asset's thumbnail on screen, in send order; call it right before the send, while
@@ -144,14 +145,21 @@ import UIKit
 
     /// Shows the rows and drops the copies; safe to call when nothing flies.
     static func land() {
-        landing?.cancel()
-        landing = nil
         for flight in flights {
             flight.row.layer.removeAnimation(forKey: hiddenKey)
             flight.row.setHiddenAlbumTiles([])
             flight.copy.removeFromSuperview()
         }
         flights = []
+    }
+
+    private static func finish(token: Int) {
+        guard let index = flights.firstIndex(where: { $0.token == token }) else { return }
+        let flight = flights.remove(at: index)
+        flight.copy.removeFromSuperview()
+        let rest = flights.filter { $0.row === flight.row }
+        if !rest.contains(where: \.wholeRow) { flight.row.layer.removeAnimation(forKey: hiddenKey) }
+        flight.row.setHiddenAlbumTiles(Set(rest.filter { !$0.wholeRow }.map(\.messageId)))
     }
 
     /// Drops the copies whose flight ended before the landing fired and shows what they stood in for. True when it
@@ -249,19 +257,14 @@ import UIKit
     ) {
         // The reference closes the picker as the pictures leave it.
         sheet?.alpha = 0
+        flightToken += 1
+        let token = flightToken
         let copy = UIView(frame: target)
         copy.isUserInteractionEnabled = false
         window.addSubview(copy)
-        // The reference client moves y on the horizontal curve and x on the vertical one.
-        curve(copy.layer, "position.y", from: source.midY - target.midY, duration, DiguesHistoryMotion.sendHorizontal)
-        curve(copy.layer, "position.x", from: source.midX - target.midX, duration, DiguesHistoryMotion.sendVertical)
-
         content.frame = copy.bounds
         copy.addSubview(content)
         let scale = CGSize(width: source.width / target.width, height: source.height / target.height)
-        scaleAnimation(content.layer, from: scale, to: CGSize(width: 1, height: 1), duration)
-        fade(content.layer, from: contentOpacity, to: 1, duration: 0.1)
-
         let picture = UIImageView(image: image)
         picture.contentMode = .scaleAspectFill
         picture.clipsToBounds = true
@@ -270,20 +273,24 @@ import UIKit
         copy.addSubview(picture)
         let grown = CGSize(width: 1 / scale.width, height: 1 / scale.height)
         picture.layer.transform = CATransform3DMakeScale(grown.width, grown.height, 1)
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            MainActor.assumeIsolated { finish(token: token) }
+        }
+        // The reference client moves y on the horizontal curve and x on the vertical one.
+        curve(copy.layer, "position.y", from: source.midY - target.midY, duration, DiguesHistoryMotion.sendHorizontal)
+        curve(copy.layer, "position.x", from: source.midX - target.midX, duration, DiguesHistoryMotion.sendVertical)
+        scaleAnimation(content.layer, from: scale, to: CGSize(width: 1, height: 1), duration)
+        fade(content.layer, from: contentOpacity, to: 1, duration: 0.1)
         scaleAnimation(picture.layer, from: CGSize(width: 1, height: 1), to: grown, duration)
         fade(picture.layer, from: pictureOpacity, to: 0, duration: 0.12)
-
         let ends = CACurrentMediaTime() + duration
         flights.append(
             Flight(
-                copy: copy, content: content, picture: picture, image: image, id: id, messageId: messageId,
+                token: token, copy: copy, content: content, picture: picture, image: image, id: id, messageId: messageId,
                 wholeRow: wholeRow, row: row, ends: ends))
-        landing?.cancel()
-        let last = flights.map(\.ends).max() ?? ends
-        landing = Task {
-            do { try await Task.sleep(for: .seconds(last - CACurrentMediaTime())) } catch { return }
-            land()
-        }
+        CATransaction.commit()
     }
 
     // MARK: Pieces

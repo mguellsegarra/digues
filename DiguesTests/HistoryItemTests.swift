@@ -1,6 +1,8 @@
 import Chatmail
 import Foundation
+import SwiftUI
 import Testing
+import UIKit
 
 @testable import Digues
 
@@ -8,10 +10,10 @@ import Testing
 struct HistoryItemTests {
     private func message(
         _ id: Int, from: Int = 12, at seconds: Int64, sort: Int64? = nil, info: Bool = false, system: String = "Unknown",
-        viewType: String = "Text", text: String? = nil
+        viewType: String = "Text", text: String? = nil, state: Int = 10
     ) throws -> ChatMessage {
         let json = """
-            {"id":\(id),"chatId":10,"fromId":\(from),"text":"\(text ?? "m\(id)")","state":10,"timestamp":\(seconds),
+            {"id":\(id),"chatId":10,"fromId":\(from),"text":"\(text ?? "m\(id)")","state":\(state),"timestamp":\(seconds),
              "sortTimestamp":\(sort ?? seconds),"receivedTimestamp":\(seconds),
              "sender":{"id":\(from),"displayName":"Laia","address":"laia@example.org","color":"#876492"},
              "viewType":"\(viewType)","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":\(info),"systemMessageType":"\(system)"}
@@ -123,5 +125,37 @@ struct HistoryItemTests {
             for b in tiles[(i + 1)...] { #expect(!a.frame.insetBy(dx: 0.5, dy: 0.5).intersects(b.frame)) }
         }
         #expect(tiles.last?.edges.contains([.bottom, .right]) == true)
+    }
+
+    @Test func deliveryStateChangeDoesNotRequireRelayout() throws {
+        let t: Int64 = 1_795_000_000
+        let sending = HistoryItem.message(
+            try message(1, from: 1, at: t, text: "hello", state: 20), position: .standalone, showsName: false,
+            showsAvatar: false, groupColumn: false, key: 1)
+        let sent = HistoryItem.message(
+            try message(1, from: 1, at: t, text: "hello", state: 26), position: .standalone, showsName: false,
+            showsAvatar: false, groupColumn: false, key: 1)
+        let delivered = HistoryItem.message(
+            try message(1, from: 1, at: t, text: "hello", state: 28), position: .standalone, showsName: false,
+            showsAvatar: false, groupColumn: false, key: 1)
+        let failed = HistoryItem.message(
+            try message(1, from: 1, at: t, text: "hello", state: 24), position: .standalone, showsName: false,
+            showsAvatar: false, groupColumn: false, key: 1)
+        let edited = HistoryItem.message(
+            try message(1, from: 1, at: t, text: "hello world", state: 26), position: .standalone, showsName: false,
+            showsAvatar: false, groupColumn: false, key: 1)
+        #expect(!HistoryItem.needsRelayout(from: sending, to: sent))
+        #expect(!HistoryItem.needsRelayout(from: sent, to: delivered))
+        #expect(HistoryItem.needsRelayout(from: sent, to: failed))
+        #expect(HistoryItem.needsRelayout(from: sent, to: edited))
+    }
+
+    @Test func mediaBubbleAnimatedImageOnlyMatchesCurrentGifFile() {
+        let gif = UIImage()
+        let state = (file: "/tmp/a.gif", image: gif)
+        #expect(MediaBubbleContent<EmptyView, EmptyView>.animatedImage(for: state, file: "/tmp/a.gif", viewType: "Gif") === gif)
+        #expect(MediaBubbleContent<EmptyView, EmptyView>.animatedImage(for: state, file: "/tmp/b.gif", viewType: "Gif") == nil)
+        #expect(MediaBubbleContent<EmptyView, EmptyView>.animatedImage(for: state, file: "/tmp/a.gif", viewType: "Image") == nil)
+        #expect(MediaBubbleContent<EmptyView, EmptyView>.animatedImage(for: state, file: nil, viewType: "Gif") == nil)
     }
 }

@@ -129,24 +129,26 @@ struct HistoryScrollTests {
                 list.visibleCells.compactMap { $0 as? HistoryMessageCell }.first { $0.item == .unread })
             return cell.convert(cell.bounds, to: window).minY
         }
+        // The list overscans above the view, so its inset counts from there.
+        func barBottom() -> CGFloat { list.contentInset.bottom + list.frame.minY }
         // Applied before the list has a height, as SwiftUI may do on the first update.
         controller.apply(
             HistoryItem.build(Array(messages.prefix(30)), isGroup: false, unreadBoundary: 11), unreadBoundary: 11,
             jumpTarget: .constant(nil))
         controller.setInsets(top: 80, bottom: 60)
-        #expect(list.bounds.height == 0)
+        #expect(controller.view.bounds.height == 0)
         show(controller, list)
-        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)  // the bar inset: 80 + gap
+        #expect(abs(try separatorTop() - barBottom()) <= 1)  // the bar inset: 80 + gap
         #expect(list.contentOffset.y > -list.contentInset.top + 100)
 
         controller.apply(
             HistoryItem.build(messages, isGroup: false, unreadBoundary: 11), unreadBoundary: 11,
             jumpTarget: .constant(nil))
-        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)
+        #expect(abs(try separatorTop() - barBottom()) <= 1)
 
         // The bar settles taller after the opening.
         controller.setInsets(top: 120, bottom: 60)
-        #expect(abs(try separatorTop() - list.contentInset.bottom) <= 1)
+        #expect(abs(try separatorTop() - barBottom()) <= 1)
 
         // Nothing read yet: no separator, the chat opens at its first message.
         let (fresh, freshList) = try makeList()
@@ -278,5 +280,19 @@ struct HistoryScrollTests {
             let moved = try #require(after[id])
             #expect(abs(moved - top) < 0.5)
         }
+    }
+
+    @Test func insetChangeWhilePinnedKeepsOffsetAtNewest() throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.apply(try makeItems(ids: Array(1...30)), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        #expect(abs(list.contentOffset.y - (-list.contentInset.top)) <= 2)
+
+        controller.setInsets(top: 80, bottom: 396)
+        #expect(abs(list.contentOffset.y - (-list.contentInset.top)) <= 2)
+
+        controller.setInsets(top: 80, bottom: 60)
+        #expect(abs(list.contentOffset.y - (-list.contentInset.top)) <= 2)
     }
 }

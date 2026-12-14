@@ -4,6 +4,7 @@ import SwiftUI
 
 public struct CheckmarksView: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.historyRowId) private var historyRowId
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
@@ -62,6 +63,7 @@ public struct CheckmarksView: View {
         // The list gives every status a 24pt slot before the date, so a check ends 4pt short of it.
         .frame(width: isList ? 24 : receiptWidth, height: isList ? 17 : failedDiameter, alignment: isList ? .center : .leading)
         .animation(.easeInOut(duration: DiguesMotion.checkmarkCrossfadeDuration), value: status)
+        .id(historyRowId)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
     }

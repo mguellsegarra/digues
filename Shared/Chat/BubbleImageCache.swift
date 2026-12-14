@@ -11,15 +11,23 @@ enum BubbleImageCache {
         let durationSeconds: Int?
     }
 
-    // NSCache is thread-safe.
-    nonisolated(unsafe) private static let cache = NSCache<NSString, Box>()
+    // NSCache is thread-safe. Cap scales with device memory (128-256 MB) so albums stay warm on iPhone and Mac.
+    nonisolated(unsafe) private static let cache: NSCache<NSString, Box> = {
+        let cache = NSCache<NSString, Box>()
+        let cap = min(ProcessInfo.processInfo.physicalMemory / 16, 256 * 1024 * 1024)
+        cache.totalCostLimit = Int(max(128 * 1024 * 1024, cap))
+        return cache
+    }()
     private final class Box { let entry: Entry; init(_ entry: Entry) { self.entry = entry } }
+    nonisolated(unsafe) private static let videoSizes = NSCache<NSString, SizeBox>()
+    private final class SizeBox { let size: CGSize; init(_ size: CGSize) { self.size = size } }
 
     /// The cached paths, so files rewritten in place can be dropped; NSCache can't list them.
     // shortcut: paths NSCache evicted stay listed (a few bytes each), prune them if a session ever holds many thousands.
     private static let paths = Mutex<Set<String>>([])
 
     static func cached(_ path: String) -> Entry? { cache.object(forKey: path as NSString)?.entry }
+    static func cachedVideoSize(_ path: String) -> CGSize? { videoSizes.object(forKey: path as NSString)?.size }
 
     /// Drops pictures of files whose bytes were replaced (a sticker pack update).
     static func forget(pathsStartingWith prefix: String) {
@@ -48,6 +56,7 @@ enum BubbleImageCache {
             generator.maximumSize = CGSize(width: 900, height: 900)
             guard let frame = try? await generator.image(at: .zero).image else { return nil }
             pixels = frame
+            videoSizes.setObject(SizeBox(CGSize(width: frame.width, height: frame.height)), forKey: path as NSString)
             duration = (try? await asset.load(.duration)).flatMap { wholeSeconds($0.seconds) }
         } else {
             guard let frame = still(path) else { return nil }
