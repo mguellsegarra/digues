@@ -63,17 +63,21 @@ struct StickerCatalog: Equatable, Sendable {
     let topCount: Int
     let suggest: [String]
     let initialView: InitialView
+    /// The bot's whole index (v2): only that one is worth searching in.
+    let isFullIndex: Bool
 
     init(
         entries: [Entry],
         topCount: Int? = nil,
         suggest: [String] = [],
-        initialView: InitialView = .top
+        initialView: InitialView = .top,
+        isFullIndex: Bool = false
     ) {
         self.entries = entries
         self.topCount = max(0, min(topCount ?? entries.count, entries.count))
         self.suggest = suggest
         self.initialView = initialView
+        self.isFullIndex = isFullIndex
     }
 
     nonisolated var topEntries: [Entry] { Array(entries.prefix(topCount)) }
@@ -286,7 +290,8 @@ struct StickerCatalogUpdate: Decodable, Sendable {
         // Top rows show a strip: stop at the first entry that lost its strip (a dropped or broken item).
         let topCount = entries.prefix(max(0, raw.top ?? 5)).prefix { $0.preview.count > 1 }.count
         return StickerCatalog(
-            entries: entries, topCount: topCount, suggest: suggest, initialView: initialView(in: archive))
+            entries: entries, topCount: topCount, suggest: suggest, initialView: initialView(in: archive),
+            isFullIndex: true)
     }
 
     private nonisolated static func parseV1(in archive: StickerPackArchive) -> StickerCatalog? {

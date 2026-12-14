@@ -139,7 +139,16 @@ struct StickerCatalogSheet: View {
 
     private var topHeader: some View {
         HStack(spacing: 8) {
-            searchField
+            if currentCatalog.isFullIndex {
+                searchField
+            } else {
+                headerTitle
+                    .font(DiguesTypography.stageTitle)
+                    .foregroundStyle(theme.list.primaryText)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+            }
             Button {
                 dismiss()
             } label: {
@@ -166,6 +175,15 @@ struct StickerCatalogSheet: View {
             )
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
+        }
+    }
+
+    /// Smaller shelves show their title where the full index has its search field.
+    @ViewBuilder private var headerTitle: some View {
+        if isSearching {
+            Text(verbatim: "“\(trimmedQuery)”")
+        } else if !currentCatalog.topEntries.isEmpty {
+            Text("Top Stickers")
         }
     }
 
@@ -211,7 +229,7 @@ struct StickerCatalogSheet: View {
                     suggestionChips
                         .padding(.bottom, 16)
                 }
-                if !topEntries.isEmpty {
+                if !topEntries.isEmpty, currentCatalog.isFullIndex {
                     Text("Top Stickers")
                         .font(DiguesTypography.stageTitle)
                         .foregroundStyle(theme.list.primaryText)
@@ -219,6 +237,8 @@ struct StickerCatalogSheet: View {
                         .padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
 
+                }
+                if !topEntries.isEmpty {
                     ForEach(Array(topEntries.enumerated()), id: \.element.id) { index, entry in
                         richRow(entry, showsTopSeparator: index > 0)
                             .task(id: "\(currentMessage.id)/\(entry.id)") { await ensurePreviews(for: entry) }
@@ -832,22 +852,20 @@ private struct StickerPackLoadingSheet: View {
                         Color.clear.aspectRatio(1, contentMode: .fit).overlay { StickerSkeletonView().padding(4) }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(12)
             }
             .scrollIndicators(.hidden)
             .accessibilityHidden(true)
         }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             Button {
             } label: {
                 Text("Add \(entry.count) Stickers")
             }
-            .buttonStyle(.primary)
+            .buttonStyle(StickerActionButtonStyle())
             .disabled(true)
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(.regularMaterial)
     }
 }

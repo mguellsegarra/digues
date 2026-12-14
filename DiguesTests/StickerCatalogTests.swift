@@ -101,6 +101,7 @@ struct StickerCatalogTests {
         #expect(catalog.suggest == ["Cat", "Bunny", "😂", "❤️", "Dog", "Fox", "Duck", "Bear"])
         #expect(catalog.initialView == .search("fox"))
         #expect(catalog.searchText == "fox")
+        #expect(catalog.isFullIndex)
     }
 
     @Test func fallsBackToV1PacksAndShelfJSON() throws {
@@ -113,6 +114,7 @@ struct StickerCatalogTests {
         #expect(search.restEntries.isEmpty)
         #expect(search.initialView == .search("cat"))
         #expect(search.searchText == "cat")
+        #expect(!search.isFullIndex)
 
         let lucky = try #require(
             Self.v1Catalog(shelf: #"{"v":1,"kind":"lucky","title":"Lucky Stickers","from":1,"to":10,"hasMore":false}"#))
