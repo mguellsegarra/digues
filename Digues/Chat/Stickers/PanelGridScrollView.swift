@@ -673,9 +673,16 @@ final class PanelSearchHostView: UIView {}
             } else {
                 imageView.image = nil
                 loadTask = Task { [weak self] in
-                    let loaded = await BubbleImageCache.load(path, isVideo: false)
+                    var loaded = await BubbleImageCache.load(path, isVideo: false)
+                    if loaded == nil {
+                        // One retry for a file still being written (a pack copied in while the panel opens).
+                        do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                        loaded = await BubbleImageCache.load(path, isVideo: false)
+                    }
                     guard !Task.isCancelled, let self, self.currentPath == path else { return }
                     self.imageView.image = loaded?.image
+                    // Still nothing: forget the path so the next layout pass tries again.
+                    if loaded == nil { self.currentPath = nil }
                 }
             }
         }

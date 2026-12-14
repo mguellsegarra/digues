@@ -221,6 +221,16 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     func path(_ sticker: Sticker) -> String { directory.appending(path: sticker.fileName).path }
 
+    /// Decodes the still stickers the panel shows first (recents, then the first packs), one at a time.
+    func warmPanel(limit: Int = 32) async {
+        let first = (recentStickers + packs.flatMap(\.stickers)).prefix(limit)
+        for sticker in first where !sticker.fileName.lowercased().hasSuffix(".\(Self.lottieExtension)") {
+            let path = path(sticker)
+            guard !Task.isCancelled else { return }
+            if BubbleImageCache.cached(path) == nil { _ = await BubbleImageCache.load(path, isVideo: false) }
+        }
+    }
+
     @discardableResult
     func reload() -> Task<Void, Never> {
         reloads.run { [weak self] in

@@ -362,9 +362,11 @@ struct ComposerBar: View {
             expandPanel(false)
         }
         .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
-        .onAppear {
-            StickerLibrary.shared.reload()
-            appeared = true
+        .onAppear { appeared = true }
+        // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
+        .task {
+            await StickerLibrary.shared.reload().value
+            await StickerLibrary.shared.warmPanel()
         }
         // Loaded with the chat, so the panel has them in its first frame.
         .task { chatStickers = await loadChatStickers() }
