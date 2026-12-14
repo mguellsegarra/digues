@@ -965,9 +965,8 @@ private struct GifPage: View {
         }
         let flight = flights.remove(at: index)
         if let player = flight.copy as? LottieFramesPlayer {
-            let started = player.playbackStarted
-            LottieFramesPlayer.recordHandoff(started: started, for: flight.key)
-            syncLottiePlayers(in: flight.row.contentView, started: started)
+            LottieFramesPlayer.recordHandoff(from: player, for: flight.key)
+            adoptStandIn(player, in: flight.row.contentView)
             player.stop()
         }
         flight.snapshot?.layer.removeAllAnimations()
@@ -980,12 +979,10 @@ private struct GifPage: View {
         }
     }
 
-    private func syncLottiePlayers(in view: UIView, started: CFTimeInterval) {
-        if let player = view as? LottieFramesPlayer {
-            player.syncPlayback(started: started)
-        }
+    private func adoptStandIn(_ standIn: LottieFramesPlayer, in view: UIView) {
+        (view as? LottieFramesPlayer)?.adopt(standIn)
         for child in view.subviews {
-            syncLottiePlayers(in: child, started: started)
+            adoptStandIn(standIn, in: child)
         }
     }
 

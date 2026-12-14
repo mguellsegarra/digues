@@ -167,6 +167,19 @@ struct LottieStickerTests {
         #expect((LottieSticker.parseJSON(json) != nil) == fits)
     }
 
+    @Test func aLandedCellKeepsTheFrameOfItsFlyingStandIn() throws {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        let frame = try #require(context.makeImage())
+        let standIn = LottieFramesPlayer()
+        standIn.layer.contents = frame
+        let cell = LottieFramesPlayer()
+        cell.adopt(standIn)
+        #expect(cell.layer.contents as AnyObject? === frame)
+    }
+
     @Test(arguments: [
         (0.0, 60.0, 60, LottieFramesPlayer.Playback.loop, 0),
         (0.5, 60.0, 60, LottieFramesPlayer.Playback.loop, 30),

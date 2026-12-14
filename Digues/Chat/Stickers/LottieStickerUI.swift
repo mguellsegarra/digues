@@ -183,22 +183,24 @@ private struct LottieFramesView: UIViewRepresentable {
     private var generation = 0
     private var registered = false
 
-    /// Carries the flying stand-in's phase over to the real chat cell on landing (consumed once per key).
-    private static var handoffStarted: [String: (started: CFTimeInterval, at: CFTimeInterval)] = [:]
+    /// Carries the flying stand-in's phase and frame over to a chat cell built after landing (consumed once per key).
+    private static var handoffs: [String: (started: CFTimeInterval, shown: Int, contents: Any?, at: CFTimeInterval)] = [:]
 
-    static func recordHandoff(started: CFTimeInterval, for key: String) {
+    static func recordHandoff(from standIn: LottieFramesPlayer, for key: String) {
         let now = CACurrentMediaTime()
-        handoffStarted = handoffStarted.filter { now - $0.value.at < 2 }
-        handoffStarted[key] = (started, now)
+        handoffs = handoffs.filter { now - $0.value.at < 2 }
+        handoffs[key] = (standIn.started, standIn.shown, standIn.layer.contents, now)
     }
 
-    private static func takeHandoff(for key: String) -> CFTimeInterval? {
-        guard let entry = handoffStarted.removeValue(forKey: key), CACurrentMediaTime() - entry.at < 2 else { return nil }
-        return entry.started
+    private func takeHandoff() -> Bool {
+        guard let entry = Self.handoffs.removeValue(forKey: key), CACurrentMediaTime() - entry.at < 2 else { return false }
+        started = entry.started
+        shown = entry.shown
+        if let contents = entry.contents { layer.contents = contents }
+        return true
     }
 
     var targetFPS: Double { frames?.fps ?? tier.maxFPS }
-    var playbackStarted: CFTimeInterval { started }
 
     /// Elapsed playback time in seconds (fps-independent), so a grid player (30 fps) hands off cleanly to chat (60 fps).
     var currentElapsed: CFTimeInterval? {
@@ -206,11 +208,13 @@ private struct LottieFramesView: UIViewRepresentable {
         return max(0, CACurrentMediaTime() - started)
     }
 
-    /// Adopts a flying stand-in's timeline on landing so the revealed chat cell continues on the exact same phase.
-    func syncPlayback(started: CFTimeInterval) {
-        self.started = started
-        shown = -1
-        nextFrame = nil
+    /// Takes over a flying stand-in on landing: its timeline and the frame it shows, so the revealed chat cell never
+    /// shows a frame of its own earlier phase while the next one decodes.
+    func adopt(_ standIn: LottieFramesPlayer) {
+        pauseInFlightWork()
+        started = standIn.started
+        shown = standIn.shown
+        if let contents = standIn.layer.contents { layer.contents = contents }
         if registered {
             present(at: CACurrentMediaTime())
         }
@@ -304,16 +308,14 @@ private struct LottieFramesView: UIViewRepresentable {
             pauseInFlightWork()
             frames = LottieFrames.shared(animation, key: key, side: side, maxFPS: maxFPS, highPriority: tier.highPriority)
             let now = CACurrentMediaTime()
+            started = now
+            shown = -1
             if let elapsed = pendingElapsed {
                 pendingElapsed = nil
                 started = now - max(0, elapsed)
-            } else if tier == .chat, let handoff = Self.takeHandoff(for: key) {
-                started = handoff
-            } else {
-                started = now
-            }
-            shown = -1
-            if let first = frames?.firstFrame.withLock({ $0 }) {
+            } else if tier == .chat, takeHandoff() {
+                // The stand-in's frame stays until this view decodes the next one.
+            } else if let first = frames?.firstFrame.withLock({ $0 }) {
                 nextFrame = (0, first)
             }
         }
