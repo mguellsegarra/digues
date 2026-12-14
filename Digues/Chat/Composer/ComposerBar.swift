@@ -177,35 +177,38 @@ struct ComposerBar: View {
                     ComposerLinkPreview(url: linkPreviewURL, preview: linkPreview) { dismissedLinkURL = typedURL }
                         .transition(.opacity)
                 }
-                HStack(alignment: .bottom, spacing: 0) {
-                    // Bottom: the recording bar stays level with the outer mic when a long draft makes the card taller.
-                    ZStack(alignment: .bottom) {
-                        // Keep the text view's keyboard and the microphone at their touch-down height.
-                        HStack(alignment: .bottom, spacing: 0) {
-                            field
-                            emojiToggle
-                                .padding(.bottom, rowLift)
-                        }
-                        // The card takes the attach button's slot while active; the hidden field keeps its width.
-                        .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
-                        .opacity(panelActive ? 0 : 1)
-                        .allowsHitTesting(!panelActive)
-                        .accessibilityHidden(panelActive)
-
-                        if panelActive {
-                            RecordingPanel(recording: recording, dictation: dictation, keyboardPresented: keyboardPresented)
-                                .frame(minHeight: fieldRow)
-                                .disabled(recording.phase == .sending)
-                        }
+                // Bottom: the recording bar stays level with the outer mic when a long draft makes the card taller.
+                ZStack(alignment: .bottom) {
+                    // Keep the text view's keyboard and the microphone at their touch-down height.
+                    HStack(alignment: .bottom, spacing: 0) {
+                        field
+                        emojiToggle
+                            .padding(.bottom, rowLift)
                     }
+                    // The card takes the attach button's slot while active; the hidden field keeps its width.
+                    .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
+                    .opacity(panelActive ? 0 : 1)
+                    .allowsHitTesting(!panelActive)
+                    .accessibilityHidden(panelActive)
+
+                    if panelActive {
+                        RecordingPanel(recording: recording, dictation: dictation, keyboardPresented: keyboardPresented)
+                            .frame(minHeight: fieldRow)
+                            .disabled(recording.phase == .sending)
+                    }
+                }
+                // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
+                .padding(.trailing, showSend ? Self.sendSlotWidth : 0)
+                .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)
                     } else if showSend {
-                        sendButton.transition(reduceMotion ? .opacity : .offset(x: -22, y: 18).combined(with: .opacity))
+                        sendButton.transition(ComposerSendEntrance(reduceMotion: reduceMotion))
                     }
                 }
                 .background(SendSourceMarker(kind: .field))
             }
+            .clipShape(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
             .background { ComposerCardGlass(tint: theme.chrome.glassPanelTint, radius: fieldRadius) }
             .contentShape(RoundedRectangle(cornerRadius: fieldRadius, style: .continuous))
             // Over the history, so it doesn't move; it leaves at once when a search is picked.
@@ -232,15 +235,17 @@ struct ComposerBar: View {
                 toggleMode: toggleVoiceMode,
                 complete: completeRecording
             )
-            .offset(x: showSend ? 56 : 0)
             .opacity(hideOuterMic ? 0 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
+            .offset(x: showSend ? 56 : 0)
             .allowsHitTesting(!hideOuterMic)
             .accessibilityHidden(hideOuterMic)
         }
         .overlay(alignment: .bottomTrailing) {
             if panelShown, !showSend, !panelActive { expandButton.transition(.opacity) }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: hideOuterMic)
+        .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: showSend)
+        .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: panelShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: panelActive)
         .padding(.horizontal, insets.horizontal)
         // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
@@ -404,8 +409,10 @@ struct ComposerBar: View {
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
-    /// The sticker toggle (32 + 4) and, when shown, the send or clear button (40 + 2 × 3).
-    private var trailingButtonsWidth: CGFloat { 36 + (showSend ? 46 : 0) }
+    /// The send or clear button's slot inside the card (40 + 2 × 3).
+    static let sendSlotWidth: CGFloat = 46
+    /// Constant overlap for the sticker toggle (32 + 4) plus the send slot (46) so the text never reflows.
+    static let trailingButtonsWidth: CGFloat = 36 + sendSlotWidth
 
     private var field: some View {
         ComposerTextView(
@@ -419,9 +426,9 @@ struct ComposerBar: View {
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
             onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
-            trailingOverlap: trailingButtonsWidth
+            trailingOverlap: Self.trailingButtonsWidth
         )
-        .padding(.trailing, -trailingButtonsWidth)
+        .padding(.trailing, -Self.trailingButtonsWidth)
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
             Text("Message")
@@ -520,7 +527,8 @@ struct ComposerBar: View {
             label: voicePreview
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
-            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow
+            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow,
+            animateEntrance: appeared && !reduceMotion
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }

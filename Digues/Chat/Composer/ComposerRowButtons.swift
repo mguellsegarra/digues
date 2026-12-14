@@ -428,6 +428,7 @@ struct ComposerSendButton: UIViewRepresentable {
     let color: Color
     let background: Color
     let height: CGFloat
+    let animateEntrance: Bool
     let action: () -> Void
 
     private var size: CGSize { CGSize(width: 46, height: height) }
@@ -436,6 +437,8 @@ struct ComposerSendButton: UIViewRepresentable {
         let capsule = UIView()
         let icon = UIImageView()
         var editing: Bool?
+        var animateEntrance = false
+        private var didAnimateEntrance = false
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -446,6 +449,13 @@ struct ComposerSendButton: UIViewRepresentable {
             for view in [capsule, icon] { content.addSubview(view) }
         }
 
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !didAnimateEntrance else { return }
+            didAnimateEntrance = true
+            if animateEntrance { ComposerSendEntrance.animateIconEntrance(on: icon.layer) }
+        }
+
         override func layoutSubviews() {
             super.layoutSubviews()
             capsule.frame = bounds.insetBy(dx: 3, dy: 3)
@@ -453,10 +463,15 @@ struct ComposerSendButton: UIViewRepresentable {
         }
     }
 
-    func makeUIView(context: Context) -> Control { Control(frame: CGRect(origin: .zero, size: size)) }
+    func makeUIView(context: Context) -> Control {
+        let control = Control(frame: CGRect(origin: .zero, size: size))
+        control.animateEntrance = animateEntrance
+        return control
+    }
 
     func updateUIView(_ control: Control, context: Context) {
         control.onTap = action
+        control.animateEntrance = animateEntrance
         control.icon.tintColor = UIColor(color)
         control.capsule.backgroundColor = UIColor(background)
         let enabled = enabled && context.environment.isEnabled

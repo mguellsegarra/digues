@@ -32,9 +32,23 @@ import SwiftUI
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var release: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// Last keyboard frame reported in screen space, kept across inactive states to reconcile on activation.
+    @ObservationIgnored private var announcedEnd: CGRect?
+    @ObservationIgnored private let center: NotificationCenter
+    @ObservationIgnored private let isActive: @MainActor () -> Bool
+    @ObservationIgnored private let resolveWindow: @MainActor () -> UIWindow?
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
 
-    init() {
-        let center = NotificationCenter.default
+    init(
+        center: NotificationCenter = .default,
+        isActive: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .active },
+        window: @escaping @MainActor () -> UIWindow? = { KeyboardHold.currentWindow() },
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.center = center
+        self.isActive = isActive
+        self.resolveWindow = window
+        self.sleep = sleep
         let on = { (name: Notification.Name, handle: @escaping @MainActor (CGRect?) -> Void) in
             center.addObserver(forName: name, object: nil, queue: .main) { note in
                 let end = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
@@ -43,28 +57,12 @@ import SwiftUI
         }
         observers = [
             on(UIResponder.keyboardWillChangeFrameNotification) { [weak self] end in
-                guard let self, UIApplication.shared.applicationState == .active, let screenEnd = end,
-                    let window = UIApplication.shared.activeWindow
-                else { return }
-                let end = window.convert(screenEnd, from: window.screen.coordinateSpace)
-                keyboard = max(0, window.bounds.maxY - end.minY - window.safeAreaInsets.bottom)
-                // Only a system keyboard on screen: the panel's own input view is empty.
-                let system = end.height > 100 && end.minY < window.bounds.maxY
-                fullKeyboard = system
-                if system {
-                    resize(to: window.bounds.size)
-                    // While the panel shows it keeps its height; the keyboard takes over the room below.
-                    if panelShown { arrivingHeight = end.height } else { Self.panelHeights[landscape] = end.height }
-                }
-                // A keyboard coming over the panel, also one slow to load or tapped up while the panel slides away,
-                // takes its room on the way up; `keyboardShown` finishes the handover.
-                if system, panelShown, !pinned {
-                    if !handover { generation += 1 }
-                    handover = true
-                    release?.cancel()
-                    if held != keyboard { withPanelMotion { held = keyboard } }
-                }
-                updatePresented()
+                guard let self, let end else { return }
+                applyFrame(end, allowHide: isActive(), isWillChange: true)
+            },
+            on(UIResponder.keyboardDidChangeFrameNotification) { [weak self] end in
+                guard let self, let end else { return }
+                applyFrame(end, allowHide: isActive(), isWillChange: false)
             },
             on(UIApplication.willResignActiveNotification) { [weak self] _ in
                 guard let self, keyboard > 0, !pinned else { return }
@@ -72,23 +70,80 @@ import SwiftUI
                 held = keyboard
             },
             on(UIApplication.didBecomeActiveNotification) { [weak self] _ in
-                guard let self, held != nil, !pinned, !panelShown else { return }
-                release?.cancel()
-                // A keyboard that doesn't come back (a resign elsewhere) would leave the room empty for good.
-                release = Task { [weak self] in
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                    self?.held = nil
+                guard let self else { return }
+                if let announcedEnd { applyFrame(announcedEnd, allowHide: false, isWillChange: false) }
+                guard !pinned, !panelShown else { return }
+                if held != nil {
+                    release?.cancel()
+                    // A keyboard that doesn't come back (a resign elsewhere) would leave the room empty for good.
+                    let sleep = self.sleep
+                    release = Task { [weak self] in
+                        do { try await sleep(.seconds(1)) } catch { return }
+                        guard let self, !Task.isCancelled, !self.pinned, !self.panelShown else { return }
+                        self.held = nil
+                        if let announcedEnd = self.announcedEnd {
+                            self.applyFrame(announcedEnd, allowHide: true, isWillChange: false)
+                        }
+                    }
+                } else if let announcedEnd {
+                    applyFrame(announcedEnd, allowHide: true, isWillChange: false)
                 }
             },
-            on(UIResponder.keyboardDidShowNotification) { [weak self] _ in self?.keyboardShown() },
-            on(UIResponder.keyboardDidHideNotification) { [weak self] _ in self?.letGo() },
+            on(UIResponder.keyboardDidShowNotification) { [weak self] end in
+                guard let self else { return }
+                if let end = end ?? announcedEnd { applyFrame(end, allowHide: false, isWillChange: false) }
+                keyboardShown()
+            },
+            on(UIResponder.keyboardDidHideNotification) { [weak self] end in
+                guard let self else { return }
+                if let end = end ?? announcedEnd { applyFrame(end, allowHide: isActive(), isWillChange: false) }
+                letGo()
+            },
         ]
     }
 
     isolated deinit {
         if panelShown { Self.anyPanel.shown = false }
         release?.cancel()
-        observers.forEach(NotificationCenter.default.removeObserver)
+        observers.forEach(center.removeObserver)
+    }
+
+    private static func currentWindow() -> UIWindow? {
+        UIApplication.shared.activeWindow
+            ?? UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }?
+            .windows.first
+    }
+
+    private func applyFrame(_ screenEnd: CGRect, allowHide: Bool, isWillChange: Bool) {
+        announcedEnd = screenEnd
+        guard let window = resolveWindow() else { return }
+        let end = screenEnd.isEmpty ? CGRect.zero : window.convert(screenEnd, from: window.screen.coordinateSpace)
+        let nextKeyboard = screenEnd.isEmpty ? 0 : max(0, window.bounds.maxY - end.minY - window.safeAreaInsets.bottom)
+        // Only a system keyboard on screen: the panel's own input view is empty.
+        let system = !screenEnd.isEmpty && end.height > 100 && end.minY < window.bounds.maxY
+        // Ignore hides while inactive so the app-switcher snapshot keeps the keyboard room; always accept shows.
+        if nextKeyboard == 0, !allowHide { return }
+        keyboard = nextKeyboard
+        fullKeyboard = system
+        if system {
+            resize(to: window.bounds.size)
+            // While the panel shows it keeps its height; the keyboard takes over the room below.
+            if panelShown { arrivingHeight = end.height } else { Self.panelHeights[landscape] = end.height }
+        }
+        // A keyboard coming over the panel, also one slow to load or tapped up while the panel slides away,
+        // takes its room on the way up; `keyboardShown` finishes the handover.
+        if isWillChange, system, panelShown, !pinned {
+            if !handover { generation += 1 }
+            handover = true
+            release?.cancel()
+            if held != keyboard { withPanelMotion { held = keyboard } }
+        } else if held != nil, !pinned, !panelShown, nextKeyboard > 0, held != nextKeyboard {
+            // A keyboard returning taller (predictive bar, emoji) must not overlap the held room before didShow.
+            held = nextKeyboard
+        }
+        updatePresented()
     }
 
     /// The sticker panel opens (true) in the keyboard's room, or closes (false): the room slides away, or, when the
@@ -100,7 +155,7 @@ import SwiftUI
         generation += 1
         handover = false
         if pinned {
-            if let window = UIApplication.shared.activeWindow { resize(to: window.bounds.size) }
+            if let window = resolveWindow() { resize(to: window.bounds.size) }
             panelShown = true
             // Over a keyboard the room is already there: the keyboard slides away above the panel.
             if fullKeyboard, keyboard > 0 { held = keyboard } else { withPanelMotion { held = panelRoom } }
@@ -161,14 +216,14 @@ import SwiftUI
     /// How far the panel sits below the composer: as the room closes it sinks by the home indicator's height, so it
     /// leaves the screen with the room instead of stopping above the indicator.
     var panelSink: CGFloat {
-        let safeBottom = UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0
+        let safeBottom = resolveWindow()?.safeAreaInsets.bottom ?? 0
         let room = panelRoom
         guard panelShown, room > 0 else { return safeBottom }
         return safeBottom * (1 - min(1, (held ?? 0) / room))
     }
 
     private var panelRoom: CGFloat {
-        max(0, panelHeight - (UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0))
+        max(0, panelHeight - (resolveWindow()?.safeAreaInsets.bottom ?? 0))
     }
 
     private func updatePresented() {
@@ -208,7 +263,7 @@ import SwiftUI
     }
 
     private func letGo() {
-        guard held != nil, !pinned, !panelShown, UIApplication.shared.applicationState == .active else { return }
+        guard held != nil, !pinned, !panelShown, isActive() else { return }
         release?.cancel()
         held = nil
     }

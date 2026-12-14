@@ -186,7 +186,8 @@ struct ComposerTextView: UIViewRepresentable {
         func textViewDidChange(_ view: UITextView) {
             (view as? InputView)?.restyle()
             // Field growth animates with a 0.1 s ease-in-out layout transition.
-            withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
+            let animates = !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
+            withAnimation(animates ? .easeInOut(duration: 0.1) : nil) { parent.text = view.text }
             updateMention(view)
         }
 
