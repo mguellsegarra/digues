@@ -922,13 +922,23 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         defer { if sent { SendFlight.forget() } }
         var flew = false
         var nonFlyingInserted: [HistoryMessageCell] = []
-        var existing: [HistoryMessageCell] = []
-        for cell in cells {
-            guard let id = cell.item?.id else { continue }
-            if !inserted.contains(id) {
-                existing.append(cell)
-                continue
+        let existing = cells.filter { cell in cell.item.map { !inserted.contains($0.id) } == true }
+        func moveExisting(flying: Bool) {
+            for cell in existing {
+                let move =
+                    flying
+                    ? DiguesHistoryMotion.curve(
+                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
+                        timing: DiguesHistoryMotion.sendVertical)
+                    : DiguesHistoryMotion.listSpring(
+                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.insertionDuration)
+                cell.layer.add(move, forKey: key + ".y")
             }
+        }
+        // Before the flights: their pictures commit the list, which showed the older rows already moved for a frame.
+        moveExisting(flying: sent)
+        for cell in cells {
+            guard let id = cell.item?.id, inserted.contains(id) else { continue }
             let isOutgoing = cell.message?.isOutgoing == true
             if let frame = cell.bubbleFrame, actions.stickerFlight.fly(cell: cell, frame: frame) {
                 // The stand-in over the window carries the sticker until it lands.
@@ -963,20 +973,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             layer.add(fade, forKey: key + ".alpha")
             cell.pinAvatar(in: view, newAvatar: cell.message?.sender.id != avatarSender)
         }
-        for cell in existing {
-            let layer = cell.layer
-            if flew {
-                layer.add(
-                    DiguesHistoryMotion.curve(
-                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.sendDuration,
-                        timing: DiguesHistoryMotion.sendVertical), forKey: key + ".y")
-            } else {
-                layer.add(
-                    DiguesHistoryMotion.listSpring(
-                        keyPath: "position.y", from: -shift, duration: DiguesHistoryMotion.insertionDuration),
-                    forKey: key + ".y")
-            }
-        }
+        if flew != sent { moveExisting(flying: flew) }
     }
 
     /// The composer resized while a sent bubble flies (the field emptied, the reply bar closed): the rows follow
