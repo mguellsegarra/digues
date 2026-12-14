@@ -132,8 +132,13 @@ python3 scripts/check-strings.py
   concurrency, architecture and dead-code review playbook in `PRE_TESTFLIGHT_REVIEW.md`.
 - **Release notes ("What to Test"):** always write them in English, short, informal and human-sounding (no AI filler,
   no intro sentence, no marketing tone, no bold labels, no emojis, no trailing periods, straight ASCII quotes and
-  apostrophes). Cover only user-visible changes since the last `chore: prepare iOS ... for TestFlight` commit, one
-  brief bullet per change.
+  apostrophes). One brief bullet per change.
+- **Never repeat a note.** Before writing, do both:
+  1. Read the `en-US` `whatsNew` of the last 3 uploaded builds (`GET /v1/builds?filter[app]=6840887960&sort=-uploadedDate`,
+     then `/v1/builds/{id}/betaBuildLocalizations`) and drop anything they already say.
+  2. Start the commit range at the `DiguesCommit` in the last uploaded archive's `Info.plist`
+     (`build/Digues-<version>-<build>.xcarchive`), **not** at the `prepare iOS` commit: commits made between the bump and
+     the archive already shipped. Include only what will be in the next archive, never uncommitted work.
 - **Make sure the notes arrive in the TestFlight email:** Apple sends tester emails with an empty "What to Test" if
   distribution or notifications fire before `whatsNew` is saved. Always follow this exact order:
   1. Wait until the uploaded build reaches `processingState == "VALID"` (never set `betaBuildLocalizations` while
