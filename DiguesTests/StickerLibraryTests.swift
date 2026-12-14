@@ -151,22 +151,26 @@ struct StickerLibraryTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // 👍 plus 99 faces: one short of the minimum without the thumb, which also has a second, later sticker.
-        let faces = (0x1F600..<0x1F663).compactMap(Unicode.Scalar.init).map { String(Character($0)) }
+        let faces = (0x1F600..<0x1F700).compactMap(Unicode.Scalar.init).filter(\.properties.isEmojiPresentation).prefix(99)
+            .map { String(Character($0)) }
         for (i, emoji) in (["👍"] + faces).enumerated() {
             try Data([1]).write(to: root.appending(path: "Anim__\(emoji)__\(String(format: "%03d", i)).tgs"))
         }
         try Data([1]).write(to: root.appending(path: "Anim__👍__999.tgs"))
+        // A free-text tag neither counts towards the minimum nor turns "1" into a sticker.
+        try Data([1]).write(to: root.appending(path: "Anim__1__tag.tgs"))
         try Data([1]).write(to: root.appending(path: "Cats__😀__a.webp"))
         let defaults = try Self.defaults()
         let library = StickerLibrary(directory: root, defaults: defaults)
         await library.reload().value
-        #expect(library.animatedEmojiPacks.map(\.name) == ["Anim"])
+        #expect(library.packs.filter(StickerLibrary.isAnimatedEmojiPack).map(\.name) == ["Anim"])
         #expect(library.animatedEmojiPath(for: "👍") == nil)
 
         library.setAnimatedEmojiPack("Anim")
         #expect(library.animatedEmojiPath(for: " 👍🏽 ") == root.appending(path: "Anim__👍__000.tgs").path)
         #expect(library.animatedEmojiPath(for: "👍👍") == nil)
         #expect(library.animatedEmojiPath(for: "ok") == nil)
+        #expect(library.animatedEmojiPath(for: "1") == nil)
 
         let pack = try #require(library.packs.first { $0.name == "Anim" })
         await library.rename(pack, to: "Moving")
@@ -184,6 +188,7 @@ struct StickerLibraryTests {
         let moved = try #require(library.packs.first { $0.name == "Moving" })
         await library.remove(moved)
         #expect(library.animatedEmoji.isEmpty)
+        #expect(library.animatedEmojiPack == nil)
         #expect(library.animatedEmojiPath(for: "👍") == nil)
     }
 

@@ -269,7 +269,7 @@ struct StickerSettingsView: View {
     }
 
     private var animatedEmojiRow: some View {
-        let name = library.animatedEmojiPack.flatMap { name in library.packs.contains { $0.name == name } ? name : nil }
+        let name = library.animatedEmojiPack
         return SettingsValueRow(
             title: "Animated Emoji", value: largeEmoji ? name ?? String(localized: "Off") : String(localized: "Off"))
     }

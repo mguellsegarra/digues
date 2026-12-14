@@ -111,9 +111,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         return packs.flatMap(\.stickers).filter { sticker in sticker.emoji.contains { Self.emojiKey(String($0)) == key } }
     }
 
-    /// Packs with enough animated stickers tagged with distinct emoji to stand in for them.
-    var animatedEmojiPacks: [StickerPack] { packs.filter { Self.isAnimatedEmojiPack($0) } }
-
+    /// Whether a pack has enough animated stickers tagged with distinct emoji to stand in for them.
     nonisolated static func isAnimatedEmojiPack(_ pack: StickerPack) -> Bool {
         animatedEmojiIndex(pack).count >= animatedEmojiMinimum
     }
@@ -122,7 +120,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func animatedEmojiPath(for text: String) -> String? {
         guard !animatedEmoji.isEmpty else { return nil }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count == 1, let name = animatedEmoji[Self.emojiKey(trimmed)] else { return nil }
+        guard trimmed.count == 1, BubbleContentKind.isLargeEmoji(trimmed), let name = animatedEmoji[Self.emojiKey(trimmed)]
+        else { return nil }
         let path = directory.appending(path: name).path
         // A sticker that can't be drawn keeps the plain emoji instead of an empty square.
         return LottieSticker.isRefused(path) ? nil : path
@@ -148,7 +147,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     }
 
     private func forgetAnimatedEmoji(ofPack name: String) {
-        if animatedEmojiPack == name, !packs.contains(where: { $0.name == name }) { storeAnimatedEmoji([:]) }
+        if animatedEmojiPack == name, !packs.contains(where: { $0.name == name }) { setAnimatedEmojiPack(nil) }
     }
 
     private func storeAnimatedEmoji(_ index: [String: String]) {
@@ -162,7 +161,9 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     nonisolated static func animatedEmojiIndex(_ pack: StickerPack) -> [String: String] {
         var index: [String: String] = [:]
         for sticker in pack.stickers where sticker.fileName.lowercased().hasSuffix(".\(lottieExtension)") {
-            for emoji in sticker.emoji where index[emojiKey(String(emoji))] == nil {
+            // Free-text tags ("1", spaces) would otherwise turn ordinary characters into stickers.
+            for emoji in sticker.emoji where DiguesAvatarPalette.isEmojiCharacter(emoji) && index[emojiKey(String(emoji))] == nil
+            {
                 index[emojiKey(String(emoji))] = sticker.fileName
             }
         }
@@ -287,18 +288,16 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func rename(_ pack: StickerPack, to name: String) async {
         guard name != pack.name else { return }
         defaults.set(storedOrder.map { $0 == pack.name ? name : $0 }, forKey: Self.orderKey)
-        // Only the name: the index keeps working until the reload below rebuilds it from the moved files.
-        if animatedEmojiPack == pack.name {
-            animatedEmojiPack = name
-            defaults.set(name, forKey: Self.animatedEmojiPackKey)
-        }
         // shortcut: recents are file names, so renamed stickers leave Recently Used; map them if that gets noticed.
         for sticker in pack.stickers {
             await Self.move(sticker, to: [name, sticker.emoji, sticker.displayName], in: directory)
         }
         // After the moves: a pack whose move failed keeps its name and can still be updated.
         await reload().value
-        if !packs.contains(where: { $0.name == pack.name }) { forgetSources(ofPack: pack.name) }
+        if !packs.contains(where: { $0.name == pack.name }) {
+            forgetSources(ofPack: pack.name)
+            if animatedEmojiPack == pack.name { setAnimatedEmojiPack(name) }
+        }
     }
 
     /// The emoji the sticker stands for; empty clears it.
