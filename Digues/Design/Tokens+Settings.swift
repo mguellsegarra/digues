@@ -15,6 +15,10 @@ extension DiguesMetrics {
         static let listTopMargin: CGFloat = -39
         /// Profiles list: 36pt avatar, the row takes the list's own padding around it.
         static let profileRowAvatarSize: CGFloat = 36
+        /// Small Minai mascot above the version line at the bottom of Settings.
+        static let footerMascotHeight: CGFloat = 60
+        /// Clearance below the Settings footer so it breathes above the floating tab bar.
+        static let footerBottomPadding: CGFloat = 24
     }
 }
 

@@ -14,6 +14,7 @@ struct SettingsView: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.tabRouter) private var router
+    @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
     @State private var editing = false
     @State private var draftName = ""
@@ -298,11 +299,43 @@ struct SettingsView: View {
             }
         } header: {
             Text("General")
-        } footer: {
-            Text(verbatim: SettingsProfile.versionLine)
-                .frame(maxWidth: .infinity)
-                .padding(.top, 24)
         }
+        Section {
+            SettingsExternalLinkRow(title: "Report a Problem", icon: "ladybug.fill", color: .red) {
+                if let url = Self.bugReportURL { openURL(url) }
+            }
+            SettingsExternalLinkRow(title: "Star on GitHub", icon: "star.fill", color: .orange) {
+                openURL(Self.repositoryURL)
+            }
+            SettingsExternalLinkRow(title: "Rate on the App Store", icon: "star.bubble.fill", color: .indigo) {
+                openURL(Self.reviewURL)
+            }
+            ShareLink(item: Self.websiteURL) {
+                SettingsRow(title: "Share Digues", icon: "square.and.arrow.up", color: .blue)
+            }
+            .buttonStyle(.plain)
+        } header: {
+            Text("About")
+        } footer: {
+            SettingsVersionFooter()
+        }
+    }
+
+    private static let websiteURL = URL(string: "https://digues.me")!
+    private static let repositoryURL = URL(string: "https://github.com/mguellsegarra/digues")!
+    private static let reviewURL = URL(string: "https://apps.apple.com/app/id6840887960?action=write-review")!
+
+    private static var bugReportURL: URL? {
+        var components = URLComponents(string: "https://github.com/mguellsegarra/digues/issues/new")
+        let body = """
+            **App:** \(SettingsProfile.versionLine)
+            **System:** iOS \(UIDevice.current.systemVersion)
+
+            **What happened:**
+
+            """
+        components?.queryItems = [URLQueryItem(name: "body", value: body)]
+        return components?.url
     }
 
     private var attachmentBarValue: String {
@@ -516,6 +549,75 @@ struct SettingsRow: View {
 
     private func detailText(_ detail: String) -> some View {
         Text(detail).font(DiguesTypography.listRowDetail).foregroundStyle(theme.list.secondaryText)
+    }
+}
+
+/// Settings row that opens an external URL, with a subtle trailing arrow instead of a disclosure chevron.
+private struct SettingsExternalLinkRow: View {
+    let title: LocalizedStringResource
+    let icon: String
+    let color: SettingsIconColor
+    let action: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                SettingsRow(title: title, icon: icon, color: color)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(theme.list.disclosureChevron)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Small Minai mascot and tappable version line at the bottom of Settings.
+private struct SettingsVersionFooter: View {
+    @State private var copied = false
+    @State private var resetTask: Task<Void, Never>?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Image(decorative: "SettingsMinaiMail")
+                .resizable()
+                .scaledToFit()
+                .frame(height: DiguesMetrics.Settings.footerMascotHeight)
+            Button {
+                copyVersion()
+            } label: {
+                Text(copied ? String(localized: "Copied") : SettingsProfile.versionLine)
+                    .multilineTextAlignment(.center)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 12)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(copied ? Text("Copied") : Text(verbatim: SettingsProfile.versionLine))
+            .accessibilityHint(Text("Copies the version to the clipboard"))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 20)
+        .padding(.bottom, DiguesMetrics.Settings.footerBottomPadding)
+        .onDisappear {
+            resetTask?.cancel()
+            resetTask = nil
+        }
+    }
+
+    private func copyVersion() {
+        SystemActions.copy(SettingsProfile.versionLine)
+        DiguesHaptics.tap()
+        copied = true
+        resetTask?.cancel()
+        resetTask = Task {
+            do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+            copied = false
+        }
     }
 }
 
