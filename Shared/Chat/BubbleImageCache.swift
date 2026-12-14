@@ -29,6 +29,15 @@ enum BubbleImageCache {
     static func cached(_ path: String) -> Entry? { cache.object(forKey: path as NSString)?.entry }
     static func cachedVideoSize(_ path: String) -> CGSize? { videoSizes.object(forKey: path as NSString)?.size }
 
+    /// Seeds `destinationPath` from `sourcePath`'s cached image so a newly copied sticker blob knows its exact aspect
+    /// ratio and image on frame 0.
+    static func alias(from sourcePath: String, to destinationPath: String) {
+        guard sourcePath != destinationPath, cached(destinationPath) == nil, let source = cached(sourcePath) else { return }
+        let aliased = Entry(file: destinationPath, image: source.image, durationSeconds: source.durationSeconds)
+        cache.setObject(Box(aliased), forKey: destinationPath as NSString)
+        paths.withLock { _ = $0.insert(destinationPath) }
+    }
+
     /// Drops pictures of files whose bytes were replaced (a sticker pack update).
     static func forget(pathsStartingWith prefix: String) {
         let dropped = paths.withLock { paths in

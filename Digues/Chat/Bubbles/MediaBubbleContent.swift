@@ -281,7 +281,7 @@ struct StickerContent: View {
         Group {
             if message.isLottieSticker, let file = message.file {
                 LottieStickerView(path: file)
-            } else if animates, let animated, animated.file == message.file {
+            } else if animates, entrance?.metaHidden != true, let animated, animated.file == message.file {
                 AnimatedImageView(image: animated.image, contentMode: .scaleAspectFit)
             } else if let image = picture?.image {
                 Image(uiImage: image).resizable().scaledToFit()

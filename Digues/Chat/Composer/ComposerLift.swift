@@ -395,6 +395,15 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             }
         }
 
+        private func isInsideHorizontalStrip(_ touched: UIView?) -> Bool {
+            var next = touched
+            while let view = next, view !== self.view {
+                if view is PanelStripScrollView || view is PanelSearchHostView { return true }
+                next = view.superview
+            }
+            return false
+        }
+
         /// Whether a drag in this direction may move the panel: on a scroll view only down from its top, as dragging
         /// otherwise scrolls it; on a text view that scrolls, never.
         private func pullAllowed(on touched: UIView?, down: Bool) -> Bool {
@@ -456,7 +465,10 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                 let velocity = drag.velocity(in: view)
                 // Expanded it only goes down, collapsed only up.
                 let down = velocity.y > 0
-                return abs(velocity.y) > abs(velocity.x) && down == (lift > 0) && pullAllowed(on: pullTouch, down: down)
+                let onHorizontalStrip = isInsideHorizontalStrip(pullTouch)
+                let verticalEnough =
+                    onHorizontalStrip ? abs(velocity.y) > abs(velocity.x) * 1.6 : abs(velocity.y) > abs(velocity.x)
+                return verticalEnough && down == (lift > 0) && pullAllowed(on: pullTouch, down: down)
             }
             let velocity = drag.velocity(in: window)
             guard abs(velocity.y) > abs(velocity.x) else { return false }

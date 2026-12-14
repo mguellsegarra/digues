@@ -45,11 +45,6 @@ import UIKit
         activateMenu()
     }
 
-    func handleTap(_ action: () -> Void) {
-        guard !heldOpen, sticker == nil else { return }
-        action()
-    }
-
     func press(_ sticker: Sticker, _ isPressing: Bool, environment: EnvironmentValues) {
         pressing?.cancel()
         guard isPressing else {
@@ -68,6 +63,28 @@ import UIKit
             DiguesHaptics.impact(.medium)
             activateMenu()
         }
+    }
+
+    /// Starts the held preview after a UIKit `UILongPressGestureRecognizer` has already passed its 0.4 s threshold.
+    func beginLongPress(_ sticker: Sticker, source: CGRect, environment: EnvironmentValues) {
+        pressing?.cancel()
+        heldOpen = false
+        guard self.sticker == nil else { return }
+        frames[sticker.id] = source
+        open(sticker, environment: environment)
+        guard self.sticker != nil else { return }
+        heldOpen = true
+        DiguesHaptics.tap()
+        pressing = Task {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            DiguesHaptics.impact(.medium)
+            activateMenu()
+        }
+    }
+
+    func endLongPress() {
+        pressing?.cancel()
+        if heldOpen, !showsMenu { close() }
     }
 
     /// Idempotent; `action` runs at once, while the sticker goes back.
@@ -124,18 +141,15 @@ import UIKit
 }
 
 extension View {
-    /// A grid cell that opens `sticker` in `peek` on a tap (default) or runs `onTap` when not handled by a held press.
-    func stickerPeek(
-        _ peek: StickerPeek, id: String, onTap: (() -> Void)? = nil, sticker: @escaping () -> StickerPeek.Sticker
-    ) -> some View {
-        modifier(StickerPeekCell(peek: peek, id: id, onTap: onTap, sticker: sticker))
+    /// A grid cell that opens `sticker` in `peek` on a tap or held press.
+    func stickerPeek(_ peek: StickerPeek, id: String, sticker: @escaping () -> StickerPeek.Sticker) -> some View {
+        modifier(StickerPeekCell(peek: peek, id: id, sticker: sticker))
     }
 }
 
 private struct StickerPeekCell: ViewModifier {
     let peek: StickerPeek
     let id: String
-    let onTap: (() -> Void)?
     let sticker: () -> StickerPeek.Sticker
     @Environment(\.self) private var environment
 
@@ -143,11 +157,7 @@ private struct StickerPeekCell: ViewModifier {
         content
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }, action: { peek.frames[id] = $0 })
             .onTapGesture {
-                if let onTap {
-                    peek.handleTap(onTap)
-                } else {
-                    peek.tap(sticker(), environment: environment)
-                }
+                peek.tap(sticker(), environment: environment)
             }
             .accessibilityAddTraits(.isButton)
             // Held, not recognized: a scroll cancels it, and lifting the finger ends the preview.

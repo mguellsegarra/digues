@@ -91,6 +91,20 @@ enum LottieSticker {
         animationCache.get(cacheKey(path))
     }
 
+    /// Seeds `destinationPath` from `sourcePath`'s parsed animation so a newly copied blob renders on frame 0.
+    nonisolated static func alias(from sourcePath: String, to destinationPath: String) {
+        guard sourcePath != destinationPath, let animation = animationCache.get(cacheKey(sourcePath)) else { return }
+        animationCache.set(animation, for: cacheKey(destinationPath))
+    }
+
+    /// Seeds `destinationPath`'s poster frame from `sourcePath` so a newly sent sticker shows no skeleton flash.
+    @MainActor static func aliasPoster(from sourcePath: String, to destinationPath: String) {
+        guard sourcePath != destinationPath, LottieFrames.poster(destinationPath) == nil,
+            let poster = LottieFrames.poster(sourcePath)
+        else { return }
+        LottieFrames.remember(poster, for: destinationPath)
+    }
+
     /// The parsed animation, from the cache when it was read before; nil when the file isn't a Lottie sticker.
     /// `packed` gives the bytes of a sticker that has no file yet (a pack being previewed); `path` then only names it.
     @concurrent static func animation(_ path: String, packed: Data? = nil) async -> Animation? {

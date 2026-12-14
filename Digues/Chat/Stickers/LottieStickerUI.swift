@@ -47,9 +47,9 @@ struct StickerSkeletonView: View {
 
 /// A Lottie sticker.
 struct LottieStickerView: View {
-    /// `chat` loops at up to 60 fps (or plays once when sticker animations are off); `grid` and `strip` loop at 30 fps
-    /// (or hold frame 0); `still` always holds frame 0.
-    enum Motion { case chat, grid, strip, still }
+    /// `chat` loops at up to 60 fps (or plays once when sticker animations are off); `grid` loops at 30 fps
+    /// (or holds frame 0); `still` always holds frame 0.
+    enum Motion { case chat, grid, still }
 
     let path: String
     var motion = Motion.chat
@@ -76,14 +76,13 @@ struct LottieStickerView: View {
         let playback: LottieFramesPlayer.Playback =
             switch motion {
             case .chat: animates ? .loop : .once
-            case .grid where animates, .strip where animates: .loop
-            case .grid, .strip, .still: .still
+            case .grid where animates: .loop
+            case .grid, .still: .still
             }
         let tier: LottieFramesPlayer.Tier =
             switch motion {
             case .chat: .chat
             case .grid: .grid
-            case .strip: .strip
             case .still: .still
             }
         // A view reused for another sticker reads the warm cache too, so it never shows an empty frame.
@@ -177,13 +176,45 @@ private struct LottieFramesView: UIViewRepresentable {
     private var frames: LottieFrames?
     private var started: CFTimeInterval = 0
     private var shown = -1
+    private var pendingElapsed: CFTimeInterval?
     private var nextFrame: (index: Int, image: CGImage)?
     private var inFlightToken: StickerCancelToken?
     /// Bumped whenever the sticker, its playback or its size changes, so a frame drawn for the old one is dropped.
     private var generation = 0
     private var registered = false
 
+    /// Carries the flying stand-in's phase over to the real chat cell on landing (consumed once per key).
+    private static var handoffStarted: [String: (started: CFTimeInterval, at: CFTimeInterval)] = [:]
+
+    static func recordHandoff(started: CFTimeInterval, for key: String) {
+        let now = CACurrentMediaTime()
+        handoffStarted = handoffStarted.filter { now - $0.value.at < 2 }
+        handoffStarted[key] = (started, now)
+    }
+
+    private static func takeHandoff(for key: String) -> CFTimeInterval? {
+        guard let entry = handoffStarted.removeValue(forKey: key), CACurrentMediaTime() - entry.at < 2 else { return nil }
+        return entry.started
+    }
+
     var targetFPS: Double { frames?.fps ?? tier.maxFPS }
+    var playbackStarted: CFTimeInterval { started }
+
+    /// Elapsed playback time in seconds (fps-independent), so a grid player (30 fps) hands off cleanly to chat (60 fps).
+    var currentElapsed: CFTimeInterval? {
+        guard registered, started > 0 else { return nil }
+        return max(0, CACurrentMediaTime() - started)
+    }
+
+    /// Adopts a flying stand-in's timeline on landing so the revealed chat cell continues on the exact same phase.
+    func syncPlayback(started: CFTimeInterval) {
+        self.started = started
+        shown = -1
+        nextFrame = nil
+        if registered {
+            present(at: CACurrentMediaTime())
+        }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -208,7 +239,10 @@ private struct LottieFramesView: UIViewRepresentable {
         readyIndex == targetIndex || (readyIndex != shownIndex && shownIndex != targetIndex)
     }
 
-    func show(_ animation: LottieSticker.Animation, key: String, playback: Playback, tier: Tier) {
+    func show(
+        _ animation: LottieSticker.Animation, key: String, playback: Playback, tier: Tier,
+        startingElapsed: CFTimeInterval? = nil
+    ) {
         let contentChanged = key != self.key || animation.contentHash != self.animation?.contentHash
         guard contentChanged || playback != self.playback || tier != self.tier else { return }
         if contentChanged {
@@ -221,6 +255,7 @@ private struct LottieFramesView: UIViewRepresentable {
         }
         self.playback = playback
         self.tier = tier
+        pendingElapsed = startingElapsed
         stop()
         started = CACurrentMediaTime()
         shown = -1
@@ -268,7 +303,15 @@ private struct LottieFramesView: UIViewRepresentable {
         if frames?.side != side || frames?.maxFPS != maxFPS {
             pauseInFlightWork()
             frames = LottieFrames.shared(animation, key: key, side: side, maxFPS: maxFPS, highPriority: tier.highPriority)
-            started = CACurrentMediaTime()
+            let now = CACurrentMediaTime()
+            if let elapsed = pendingElapsed {
+                pendingElapsed = nil
+                started = now - max(0, elapsed)
+            } else if tier == .chat, let handoff = Self.takeHandoff(for: key) {
+                started = handoff
+            } else {
+                started = now
+            }
             shown = -1
             if let first = frames?.firstFrame.withLock({ $0 }) {
                 nextFrame = (0, first)

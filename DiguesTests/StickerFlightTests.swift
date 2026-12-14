@@ -83,6 +83,8 @@ import Testing
         let standInScale = try #require((standIn.layer.animation(forKey: "scale") as? CABasicAnimation)?.fromValue as? CGFloat)
         #expect(abs(standInScale - 60 / MediaSizing.stickerMaxSide) < 0.001)
         #expect(standIn.layer.animation(forKey: "fade") == nil)
+        #expect(standIn.layer.animation(forKey: "scale")?.isRemovedOnCompletion == false)
+        #expect(standIn.layer.animation(forKey: "scale")?.fillMode == .both)
 
         // Re-binding the flight to another cell restores the old cell so reuse cannot leave it hidden.
         let replacement = HistoryMessageCell()
@@ -153,5 +155,40 @@ import Testing
     @Test(arguments: [(1, 94.0), (2, 78.0), (3, 64.0)])
     func standaloneEmojiSize(count: Int, size: CGFloat) {
         #expect(DiguesTypography.standaloneEmoji(count: count) == Font.system(size: size))
+    }
+
+    @Test func cacheAliasingBridgesLibraryPathToSentBlobPath() async throws {
+        let dir = FileManager.default.temporaryDirectory
+        let sourceTgs = dir.appendingPathComponent("\(UUID()).tgs")
+        let destTgs = dir.appendingPathComponent("\(UUID()).tgs")
+        defer {
+            try? FileManager.default.removeItem(at: sourceTgs)
+            try? FileManager.default.removeItem(at: destTgs)
+        }
+        try LottieStickerTests.redSquare.write(to: sourceTgs)
+        await LottieSticker.prepareForChat(sourceTgs.path)
+        #expect(LottieSticker.cached(destTgs.path) == nil)
+        #expect(LottieSticker.poster(destTgs.path) == nil)
+
+        LottieSticker.alias(from: sourceTgs.path, to: destTgs.path)
+        LottieSticker.aliasPoster(from: sourceTgs.path, to: destTgs.path)
+        #expect(LottieSticker.cached(destTgs.path) != nil)
+        #expect(LottieSticker.poster(destTgs.path) != nil)
+
+        let sourcePng = dir.appendingPathComponent("\(UUID()).png")
+        let destPng = dir.appendingPathComponent("\(UUID()).png")
+        defer {
+            try? FileManager.default.removeItem(at: sourcePng)
+            try? FileManager.default.removeItem(at: destPng)
+        }
+        try UIGraphicsImageRenderer(size: CGSize(width: 100, height: 50)).pngData { ctx in
+            UIColor.systemGreen.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+        }.write(to: sourcePng)
+        _ = await BubbleImageCache.load(sourcePng.path, isVideo: false)
+        #expect(BubbleImageCache.cached(destPng.path) == nil)
+        BubbleImageCache.alias(from: sourcePng.path, to: destPng.path)
+        let aliased = try #require(BubbleImageCache.cached(destPng.path))
+        #expect(aliased.file == destPng.path)
     }
 }

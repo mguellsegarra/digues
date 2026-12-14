@@ -1,10 +1,27 @@
 import SwiftUI
 
+/// Paging scroll view that never steals horizontal drags starting inside the top pack strip or search mood bar.
+private final class StickerPagesScrollView: UIScrollView {
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer === panGestureRecognizer {
+            let point = gestureRecognizer.location(in: self)
+            var current = hitTest(point, with: nil)
+            while let view = current, view !== self {
+                if view is PanelStripScrollView || view is PanelSearchHostView {
+                    return false
+                }
+                current = view.superview
+            }
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+}
+
 /// The sticker panel's pages side by side in a paging scroll view, each in its own host, built the first time it shows.
 /// Every layout pass gives them the panel's size, so a resize reaches them at once. Only the pages on screen are in the
-/// view tree, so a page swiped away or a closed panel disappears and reopens at its top.
+/// view tree, so a closed panel reopens at its top while tab swipes keep each page's scroll position.
 final class StickerPages: UIViewController, UIScrollViewDelegate {
-    private let scroll = UIScrollView()
+    private let scroll = StickerPagesScrollView()
     private var hosts: [ComposerPanelTab: UIHostingController<StickerPanel>] = [:]
     private var panel: StickerPanel?
     /// The page the pager rests on, or the one a tap scrolls to.
@@ -13,11 +30,17 @@ final class StickerPages: UIViewController, UIScrollViewDelegate {
     private var pageWidth: CGFloat = 0
     /// A tab tap's scroll is passing over the pages between, which stay out.
     private var passing = false
+    /// Incremented each time the panel opens so pages reset to the top on reopen, not on tab swipes.
+    private var openGeneration = 0
     var shown = false {
         didSet {
             guard shown != oldValue else { return }
             if shown {
+                openGeneration += 1
                 reopen()
+                if let panel {
+                    for (tab, host) in hosts { host.rootView = page(tab, panel) }
+                }
                 view.setNeedsLayout()
             } else {
                 // Now: a hidden view may get no layout pass, and the page must disappear to reopen at its top.
@@ -152,6 +175,7 @@ final class StickerPages: UIViewController, UIScrollViewDelegate {
     private func page(_ tab: ComposerPanelTab, _ panel: StickerPanel) -> StickerPanel {
         var page = panel
         page.part = .page(tab)
+        page.resetToken = openGeneration
         return page
     }
 }

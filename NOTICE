@@ -66,6 +66,19 @@ See LICENSE for the full license text.
 - License in Digues: elected under GPL-3.0-or-later
 - Local changes (2026-12-14): adapted the send button scale, blur, opacity and additive icon entrance transition to a SwiftUI `Transition` and Core Animation helper.
 
+### Sticker and Emoji Panel (`Digues/Chat/Stickers/PanelGridLayout.swift`, `Digues/Chat/Stickers/PanelSectionStripView.swift`, `Digues/Chat/Stickers/PanelGridScrollView.swift`, `Digues/Chat/Stickers/StickerPanel.swift`)
+
+- Upstream: Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS)
+- Revision: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+- Upstream paths:
+  - `submodules/TelegramUI/Components/EntityKeyboard/Sources/EmojiPagerContentComponent.swift`
+  - `submodules/TelegramUI/Components/EntityKeyboard/Sources/EntityKeyboardTopPanelComponent.swift`
+  - `submodules/TelegramUI/Components/Chat/ChatMessageStickerItemNode/Sources/ChatMessageStickerItemNode.swift`
+  - `submodules/TelegramUI/Sources/Chat/ChatMessageTransitionNode.swift`
+- Upstream license: GPL-2.0-or-later (https://telegram.org/apps#telegram-for-ios)
+- License in Digues: elected under GPL-3.0-or-later
+- Local changes (2026-12-14): adapted the precomputed section/item grid layout, spring-animated `scrollToItemGroup` jump, sliding top-strip highlight with two-neighbor `scrollRectToVisible`, and sticker send flight snapshot crossfade and source-cell pop-back onto UIKit views without AsyncDisplayKit or ComponentFlow.
+
 ### ThorVG (`Packages/ThorVG`)
 
 - Upstream: ThorVG (https://github.com/thorvg/thorvg)
