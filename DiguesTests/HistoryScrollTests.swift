@@ -7,22 +7,22 @@ import UIKit
 
 @MainActor
 struct HistoryScrollTests {
-    private func makeMessage(id: Int, outgoing: Bool) throws -> ChatMessage {
+    private func makeMessage(id: Int, outgoing: Bool, spacing: Int = 60) throws -> ChatMessage {
         let fromId = outgoing ? 1 : 12
         let state = outgoing ? 26 : 10
         let data = Data(
             #"""
             {"id":\#(id),"chatId":10,"fromId":\#(fromId),"text":"Message \#(id) with enough text to occupy vertical space",
-             "state":\#(state),"timestamp":\#(1_700_000_000 + id * 60),"sortTimestamp":\#(1_700_000_000 + id * 60),
-             "receivedTimestamp":\#(1_700_000_000 + id * 60),
+             "state":\#(state),"timestamp":\#(1_700_000_000 + id * spacing),
+             "sortTimestamp":\#(1_700_000_000 + id * spacing),"receivedTimestamp":\#(1_700_000_000 + id * spacing),
              "sender":{"id":\#(fromId),"displayName":"User","address":"u@example.org","color":"#876492"},
              "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
             """#.utf8)
         return try JSONDecoder().decode(ChatMessage.self, from: data)
     }
 
-    private func makeItems(ids: [Int], outgoing: Set<Int> = []) throws -> [HistoryItem] {
-        let messages = try ids.map { try makeMessage(id: $0, outgoing: outgoing.contains($0)) }
+    private func makeItems(ids: [Int], outgoing: Set<Int> = [], spacing: Int = 60) throws -> [HistoryItem] {
+        let messages = try ids.map { try makeMessage(id: $0, outgoing: outgoing.contains($0), spacing: spacing) }
         return HistoryItem.build(messages, isGroup: false)
     }
 
@@ -224,5 +224,59 @@ struct HistoryScrollTests {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(abs(collectionView.contentOffset.y - updatedNewestOffset) <= 2)
+    }
+
+    @Test(
+        arguments: [
+            (0.0, false, false, false, false), (8000.0, true, false, true, false), (100.0, false, true, false, true),
+            (2000.0, true, true, false, false),
+        ] as [(CGFloat, Bool, Bool, Bool, Bool)])
+    func aScrollAsksForThePageEndsItNears(offset: CGFloat, hasOlder: Bool, hasNewer: Bool, older: Bool, newer: Bool) {
+        // A 10 000 pt page in a 600 pt viewport: the older end is the bottom of the flipped content.
+        let near = ChatHistoryViewController.pageEdges(
+            offset: offset, contentHeight: 10_000, height: 600, newestInset: 60, hasOlder: hasOlder, hasNewer: hasNewer)
+        #expect(near.older == older)
+        #expect(near.newer == newer)
+    }
+
+    @Test func aShortPageAsksForBothEnds() {
+        let near = ChatHistoryViewController.pageEdges(
+            offset: 0, contentHeight: 2000, height: 600, newestInset: 60, hasOlder: true, hasNewer: true)
+        #expect(near.older && near.newer)
+    }
+
+    /// Older rows arrive and the newest ones are trimmed away, as a page loads while the reader scrolls up. A day apart,
+    /// every message has its own date row, which needs no measuring.
+    @Test(arguments: [Array(1...200), Array(1...150)], [60, 86_400])
+    func aNewPageKeepsTheRowOnScreen(next ids: [Int], spacing: Int) async throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.apply(try makeItems(ids: Array(101...200), spacing: spacing), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+        // Past the newest 50 rows, which the trimmed page drops.
+        list.contentOffset.y = list.contentSize.height * 0.7
+        list.layoutIfNeeded()
+        func visibleRows() -> [String: CGFloat] {
+            Dictionary(
+                list.visibleCells.compactMap { cell in
+                    (cell as? HistoryMessageCell)?.item.map { ($0.id, cell.convert(cell.bounds, to: controller.view).minY) }
+                }, uniquingKeysWith: { first, _ in first })
+        }
+        let before = visibleRows()
+        try #require(!before.isEmpty)
+        let shown = list.numberOfItems(inSection: 0)
+        controller.apply(try makeItems(ids: ids, spacing: spacing), hasNewer: ids.last != 200, jumpTarget: .constant(nil))
+        // The page's rows are measured a few per frame before it is applied.
+        let deadline = ContinuousClock.now + .seconds(10)
+        while list.numberOfItems(inSection: 0) <= shown, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        list.layoutIfNeeded()
+        #expect(list.numberOfItems(inSection: 0) > shown)
+        let after = visibleRows()
+        for (id, top) in before {
+            let moved = try #require(after[id])
+            #expect(abs(moved - top) < 0.5)
+        }
     }
 }

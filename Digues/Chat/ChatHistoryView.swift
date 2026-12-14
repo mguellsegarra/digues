@@ -17,6 +17,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     @Binding var jumpTarget: Int?
     /// The items stop short of the newest message (a jump into older history).
     var hasNewer = false
+    var hasOlder = false
     var unreadBoundary: Int?
     /// Incremented when the user sends a new message so the list scrolls back to the newest end.
     var scrollToNewestRevision = 0
@@ -33,6 +34,9 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     var onReachEnd: () -> Void = {}
     /// The scroll-to-newest button was tapped.
     var onShowNewest: () -> Void = {}
+    /// A user scroll came within three screens of the loaded page's older (true) or newer (false) end, with the message
+    /// ids on screen, which a trim must keep.
+    var onReachPageEdge: (_ older: Bool, _ visible: Set<Int>) -> Void = { _, _ in }
     @AppStorage(MediaPreferences.largeEmoji) private var showsLargeEmoji = true
     @AppStorage(PastedLinkCleaner.receivedKey) private var cleansReceivedLinks = false
     var messageAppearance = MessageAppearanceStore.shared.appearance
@@ -49,6 +53,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
 
     static func dismantleUIViewController(_ controller: ChatHistoryViewController, coordinator: Void) {
         controller.cancelNewestScroll()
+        controller.cancelPremeasure()
         controller.removeMessageMenu()
     }
 
@@ -66,6 +71,8 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.appOpenURL = context.environment.openURL
         controller.onReachEnd = onReachEnd
         controller.onShowNewest = onShowNewest
+        controller.onReachPageEdge = onReachPageEdge
+        controller.hasOlder = hasOlder
         controller.onToggleSelection = onToggleSelection
         controller.onSetSelection = onSetSelection
         controller.setSelection(selectedIds, animated: !context.environment.accessibilityReduceMotion)
@@ -124,6 +131,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var lastScrollToNewestRevision = 0
     var onReachEnd: () -> Void = {}
     var onShowNewest: () -> Void = {}
+    var onReachPageEdge: (_ older: Bool, _ visible: Set<Int>) -> Void = { _, _ in }
+    var hasOlder = false
+    /// The page ends asked for in this drag, so a failed load isn't asked again on every scroll step.
+    private var requestedEdges: (older: String?, newer: String?)
+    /// A page that arrived while the reader is away from the newest end waits until its rows are measured a few per
+    /// frame: measuring a whole page in one pass stalls the scroll for several frames.
+    private var premeasure: (link: CADisplayLink, pending: [HistoryItem], apply: () -> Void)?
+    private static let rowsMeasuredInline = 12
+    /// What each row measured ahead of its page was measured with, to drop the height if the row changes meanwhile.
+    private var premeasured: [String: HistoryItem] = [:]
     var onToggleSelection: ([Int]) -> Void = { _ in }
     var onSetSelection: ([Int], Bool) -> Void = { _, _ in }
     private var selectedIds: Set<Int>?
@@ -226,6 +243,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         view.addSubview(collectionView)
 
         collectionView.willScrollForAccessibility = { [weak self] in self?.releaseUnreadOpening() }
+        collectionView.didScrollForAccessibility = { [weak self] in self?.requestPageEdge(userScroll: true) }
         collectionView.didLayout = { [weak self] in
             self?.restoreAnchor()
             self?.updateStickyDate()
@@ -308,6 +326,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Keep the scroll anchor in the collection while the results list owns the screen.
         if hidden {
             cancelNewestScroll()
+            cancelPremeasure()
             if collectionView.superview != nil { collectionView.removeFromSuperview() }
         } else if collectionView.superview == nil {
             collectionView.frame = view.bounds
@@ -344,10 +363,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         guard orderedIds.indices.contains(indexPath.item), let item = itemsById[orderedIds[indexPath.item]] else {
             return CGSize(width: width, height: 1)
         }
-        if let height = rowHeights[item.id] { return CGSize(width: width, height: height) }
+        return CGSize(width: width, height: height(of: item, geometry: geometry))
+    }
+
+    private func height(of item: HistoryItem, geometry: RowGeometry) -> CGFloat {
+        if let height = rowHeights[item.id] { return height }
         // Date rows have a fixed outer frame, regardless of the label or content size category.
-        if case .day = item { return CGSize(width: width, height: DiguesMetrics.Pills.dateRowHeight) }
-        if case .unread = item { return CGSize(width: width, height: UnreadSeparator.rowHeight) }
+        if case .day = item { return DiguesMetrics.Pills.dateRowHeight }
+        if case .unread = item { return UnreadSeparator.rowHeight }
+        let width = geometry.width
         let measurement = HistoryRowMeasurement(width: width)
         let config = UIHostingConfiguration {
             measurement {
@@ -369,7 +393,44 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             verticalFittingPriority: .fittingSizeLevel)
         let height = max(1, Self.pixelHeight(measurement.contentHeight ?? fit?.height ?? 1, scale: geometry.scale))
         rowHeights[item.id] = height
-        return CGSize(width: width, height: height)
+        return height
+    }
+
+    /// Measures `items` a few per frame, then runs `apply`; a newer page replaces the one still being measured.
+    private func measureLater(_ items: [HistoryItem], then apply: @escaping () -> Void) {
+        if let premeasure {
+            self.premeasure = (premeasure.link, items, apply)
+            return
+        }
+        let link = CADisplayLink(target: self, selector: #selector(stepPremeasure))
+        premeasure = (link, items, apply)
+        link.add(to: .main, forMode: .common)
+    }
+
+    @objc private func stepPremeasure() {
+        guard let pending = premeasure?.pending, collectionView.bounds.width > 0 else { return }
+        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
+        if measuredGeometry != geometry {
+            rowHeights.removeAll()
+            measuredGeometry = geometry
+        }
+        // About a third of a 60 Hz frame, so scrolling keeps its frame rate.
+        let deadline = CACurrentMediaTime() + 0.005
+        var measured = 0
+        for item in pending.reversed() where CACurrentMediaTime() < deadline || measured == 0 {
+            _ = height(of: item, geometry: geometry)
+            premeasured[item.id] = item
+            measured += 1
+        }
+        premeasure?.pending.removeLast(measured)
+        guard premeasure?.pending.isEmpty == true, let apply = premeasure?.apply else { return }
+        cancelPremeasure()
+        apply()
+    }
+
+    fileprivate func cancelPremeasure() {
+        premeasure?.link.invalidate()
+        premeasure = nil
     }
 
     /// Media with unknown dimensions can acquire a new intrinsic height after its thumbnail loads.
@@ -565,6 +626,31 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         matchedIds: Set<Int> = [], searchJump: ChatHistoryView.SearchJump? = nil,
         jumpTarget: Binding<Int?>
     ) {
+        for item in items {
+            guard let measured = premeasured[item.id], refreshPresentation || !item.matches(measured) else { continue }
+            rowHeights.removeValue(forKey: item.id)
+            premeasured.removeValue(forKey: item.id)
+        }
+        let unmeasured = items.filter { item in
+            switch item {
+            case .day, .unread: false
+            default: itemsById[item.id] == nil && rowHeights[item.id] == nil
+            }
+        }
+        if unmeasured.count > Self.rowsMeasuredInline, didInitialApply, view.window != nil,
+            collectionView.superview != nil, !isAtNewest, !returningToNewest, !refreshPresentation,
+            jumpTarget.wrappedValue == nil, searchJump == nil, scrollToNewestRevision == lastScrollToNewestRevision
+        {
+            measureLater(unmeasured) { [weak self] in
+                self?.apply(
+                    items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
+                    scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery, matchedIds: matchedIds,
+                    searchJump: searchJump, jumpTarget: jumpTarget)
+            }
+            return
+        }
+        cancelPremeasure()
+        premeasured.removeAll()
         let requestedNewest = didInitialApply && scrollToNewestRevision != lastScrollToNewestRevision
         lastScrollToNewestRevision = scrollToNewestRevision
         if requestedNewest {
@@ -876,6 +962,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         flashAfterScroll = nil
         centeredSearchRow = nil
         readingAnchor = nil
+        requestedEdges = (nil, nil)
         cancelNewestScroll()
         returningToNewest = false
         holdStickyDate(for: nil)
@@ -1075,6 +1162,38 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateStickyDate(animated: true)
         updateNewestButton()
+        requestPageEdge()
+    }
+
+    /// `userScroll`: a VoiceOver page scroll, which neither drags nor decelerates.
+    private func requestPageEdge(userScroll: Bool = false) {
+        guard userScroll || collectionView.isDragging || collectionView.isDecelerating, !scrollingToNewest else { return }
+        let near = Self.pageEdges(
+            offset: collectionView.contentOffset.y, contentHeight: collectionView.contentSize.height,
+            height: collectionView.bounds.height, newestInset: collectionView.contentInset.top, hasOlder: hasOlder,
+            hasNewer: hasNewer)
+        let older: Bool
+        if near.older, let edge = orderedIds.last, requestedEdges.older != edge {
+            requestedEdges.older = edge
+            older = true
+        } else if near.newer, let edge = orderedIds.first, requestedEdges.newer != edge {
+            requestedEdges.newer = edge
+            older = false
+        } else {
+            return
+        }
+        let visible = collectionView.visibleCells.compactMap { ($0 as? HistoryMessageCell)?.item?.messageIds }.joined()
+        onReachPageEdge(older, Set(visible))
+    }
+
+    /// Which ends of the loaded page a scroll has come within three screens of. Flipped: the older end is the bottom
+    /// of the content, the newer end its top. Three screens, so the page is read, measured a few rows per frame and
+    /// applied before a fling gets there.
+    nonisolated static func pageEdges(
+        offset: CGFloat, contentHeight: CGFloat, height: CGFloat, newestInset: CGFloat, hasOlder: Bool, hasNewer: Bool
+    ) -> (older: Bool, newer: Bool) {
+        let reach = 3 * height
+        return (hasOlder && contentHeight - offset - height < reach, hasNewer && offset + newestInset < reach)
     }
 
     private func updateNewestButton() {
@@ -1628,9 +1747,13 @@ private final class HistoryCollectionView: UICollectionView {
     var didLayout: (() -> Void)?
     var willScrollForAccessibility: (() -> Void)?
 
+    var didScrollForAccessibility: (() -> Void)?
+
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
         willScrollForAccessibility?()
-        return super.accessibilityScroll(direction)
+        let scrolled = super.accessibilityScroll(direction)
+        didScrollForAccessibility?()
+        return scrolled
     }
 
     /// Rows would otherwise take the status bar's safe area as they cross it and shift their content.

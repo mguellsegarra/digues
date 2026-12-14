@@ -125,13 +125,18 @@ private struct ChatScreenContent: View {
             ChatHistoryView(
                 items: store.historyItems,
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
-                actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, unreadBoundary: store.unreadBoundaryId,
+                actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, hasOlder: store.hasOlder,
+                unreadBoundary: store.unreadBoundaryId,
                 scrollToNewestRevision: store.scrollToNewestRevision,
                 searchQuery: search.map { $0.filter.isEmpty ? "" : $0.resolved?.query ?? "" },
                 matchedIds: search?.matchedIds ?? [], searchJump: searchJump,
                 showsSearchList: listPhase == .visible && search?.showsList == true && jumpTarget == nil,
                 keepsSearchPosition: search == nil && departingSearch != nil,
                 onReachEnd: { [store] in store.reachedEnd() }, onShowNewest: { [store] in store.showNewest() },
+                onReachPageEdge: { [store] older, visible in
+                    store.protectVisible(visible)
+                    if older { store.loadOlder() } else { store.loadNewer() }
+                },
                 mentions: mentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
                 saveLinks: store.saveLinks,
                 selectedIds: selectedMessageIds,
