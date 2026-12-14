@@ -391,4 +391,20 @@ struct ChatFolderTests {
             ChatFolderPagerController.targetPage(
                 startIndex: 0, translationX: -120, velocityX: 0, width: width, pageCount: 3, cancelled: false) == 0)
     }
+
+    @Test func cloudMergeKeepsAMatchingCopySoItsOwnWriteDoesNotLoop() {
+        var local = ChatFolderSnapshot.empty
+        local.updatedAt = Date(timeIntervalSinceReferenceDate: 1000)
+        local.folders = [ChatFolder(title: "Família")]
+        var older = local
+        older.updatedAt = Date(timeIntervalSinceReferenceDate: 500)
+        var newer = local
+        newer.updatedAt = Date(timeIntervalSinceReferenceDate: 2000)
+
+        #expect(ChatFolderStore.merge(local: local, remote: local) == .keep)
+        #expect(ChatFolderStore.merge(local: local, remote: older) == .push)
+        #expect(ChatFolderStore.merge(local: local, remote: newer) == .pull)
+        #expect(ChatFolderStore.merge(local: local, remote: nil) == .push)
+        #expect(ChatFolderStore.merge(local: .empty, remote: older) == .pull)
+    }
 }

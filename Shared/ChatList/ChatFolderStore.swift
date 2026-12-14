@@ -50,7 +50,7 @@ final class ChatFolderStore {
     private var suppressSave = false
     private var syncTask: Task<Void, Never>?
     private var metadataQuery: NSMetadataQuery?
-    private var queryObserver: NSObjectProtocol?
+    private var queryObservers: [NSObjectProtocol] = []
 
     init(
         accountId: Int,
@@ -274,7 +274,9 @@ final class ChatFolderStore {
         updatedAt = Date()
         let snap = snapshot
         let url = localFileURL
-        let shouldSync = syncWithICloud
+        // Push only over a cloud copy we have read; otherwise the next reconcile carries this edit.
+        let shouldSync: Bool
+        if syncWithICloud, case .synced = cloudStatus { shouldSync = true } else { shouldSync = false }
         let cloudKey = cloudFileName
         let provider = cloudDirectoryProvider
         Task {
@@ -323,8 +325,11 @@ final class ChatFolderStore {
             case .pushed(let date):
                 cloudStatus = .synced(date)
                 startCloudQuery()
+            case .downloading:
+                startCloudQuery()
             case .failed(let message):
                 cloudStatus = .failed(message)
+                startCloudQuery()
             }
         }
     }
@@ -337,6 +342,7 @@ final class ChatFolderStore {
         switch outcome {
         case .pushed(let date): cloudStatus = .synced(date)
         case .unavailable: cloudStatus = .unavailable
+        case .downloading: break
         case .failed(let message): cloudStatus = .failed(message)
         case .pulled: break
         }
@@ -347,11 +353,12 @@ final class ChatFolderStore {
         let query = NSMetadataQuery()
         query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
         query.predicate = NSPredicate(format: "%K LIKE '*.json'", NSMetadataItemFSNameKey)
-        queryObserver = NotificationCenter.default.addObserver(
-            forName: .NSMetadataQueryDidUpdate, object: query, queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.syncNow()
+        // The first gather also reports a download that landed before the query started.
+        queryObservers = [Notification.Name.NSMetadataQueryDidUpdate, .NSMetadataQueryDidFinishGathering].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: query, queue: .main) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.syncNow()
+                }
             }
         }
         query.start()
@@ -361,10 +368,8 @@ final class ChatFolderStore {
     private func stopCloudQuery() {
         syncTask?.cancel()
         syncTask = nil
-        if let queryObserver {
-            NotificationCenter.default.removeObserver(queryObserver)
-            self.queryObserver = nil
-        }
+        queryObservers.forEach(NotificationCenter.default.removeObserver)
+        queryObservers = []
         metadataQuery?.stop()
         metadataQuery = nil
     }
@@ -373,7 +378,20 @@ final class ChatFolderStore {
         case unavailable
         case pulled(ChatFolderSnapshot)
         case pushed(Date)
+        /// The cloud copy is still downloading; the metadata query syncs again when it lands.
+        case downloading
         case failed(String)
+    }
+
+    enum CloudMerge: Equatable {
+        case pull, push, keep
+    }
+
+    /// What to do with a cloud copy that was read. `keep` when both match, so our own write doesn't trigger another.
+    nonisolated static func merge(local: ChatFolderSnapshot, remote: ChatFolderSnapshot?) -> CloudMerge {
+        guard let remote else { return .push }
+        if remote.updatedAt > local.updatedAt || (local.folders.isEmpty && !remote.folders.isEmpty) { return .pull }
+        return remote.updatedAt == local.updatedAt ? .keep : .push
     }
 
     @concurrent private static func writeLocal(_ snap: ChatFolderSnapshot, to url: URL) async {
@@ -413,20 +431,35 @@ final class ChatFolderStore {
     ) async -> CloudOutcome {
         guard let directory = provider() else { return .unavailable }
         let target = directory.appendingPathComponent(fileName)
-        var coordinatorError: NSError?
-        var remoteData: Data?
-        let coordinator = NSFileCoordinator()
-        if FileManager.default.fileExists(atPath: target.path) {
-            try? FileManager.default.startDownloadingUbiquitousItem(at: target)
-            coordinator.coordinate(readingItemAt: target, options: [], error: &coordinatorError) { url in
-                remoteData = try? Data(contentsOf: url)
+        let placeholder = directory.appendingPathComponent(".\(fileName).icloud")
+        let fileManager = FileManager.default
+        var remote: ChatFolderSnapshot?
+        if fileManager.fileExists(atPath: target.path) {
+            // A failed read is not an empty cloud: never overwrite what we could not read.
+            var coordinatorError: NSError?
+            var readError: (any Error)?
+            var remoteData: Data?
+            NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &coordinatorError) { url in
+                do { remoteData = try Data(contentsOf: url) } catch { readError = error }
             }
+            if let error = readError ?? coordinatorError { return .failed(error.localizedDescription) }
+            do {
+                remote = try JSONDecoder().decode(ChatFolderSnapshot.self, from: remoteData ?? Data())
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+        } else if fileManager.fileExists(atPath: placeholder.path) {
+            do {
+                try fileManager.startDownloadingUbiquitousItem(at: target)
+            } catch {
+                return .failed(error.localizedDescription)
+            }
+            return .downloading
         }
-        if let remoteData, let remote = try? JSONDecoder().decode(ChatFolderSnapshot.self, from: remoteData) {
-            // Remote wins if strictly newer, or if local has never been modified.
-            if remote.updatedAt > local.updatedAt || (local.folders.isEmpty && !remote.folders.isEmpty) {
-                return .pulled(remote)
-            }
+        switch merge(local: local, remote: remote) {
+        case .pull: if let remote { return .pulled(remote) }
+        case .keep: return .pushed(local.updatedAt)
+        case .push: break
         }
         return await writeCloud(local, fileName: fileName, provider: provider)
     }

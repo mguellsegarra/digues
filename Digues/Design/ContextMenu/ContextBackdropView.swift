@@ -3,15 +3,11 @@
 import SwiftUI
 import UIKit
 
-/// Shared full-screen blur and Light/Dark dim backdrop for context menus and previews.
-/// Strips the milky white tint layer from `UIBlurEffect(style: .light)` so only `gaussianBlur` + `colorSaturate`
-/// remain (falling back safely to `.systemUltraThinMaterial`), while `dimColor` provides the exact Light/Dark shade.
+/// Shared full-screen blur and Light/Dark dim backdrop for context menus and previews: `.systemUltraThinMaterial`
+/// animated in and out (only public effect API), while `dimColor` provides the exact Light/Dark shade.
 final class ContextBackdropView: UIView {
     private var effectView: UIVisualEffectView?
-    private weak var blurSublayer: CALayer?
-    private var defaultBlurRadius: CGFloat = 20
     private let dimView = UIControl()
-    private var usingFallbackMaterial = false
     private var isVisible = false
 
     var onTap: (() -> Void)?
@@ -67,47 +63,9 @@ final class ContextBackdropView: UIView {
             return
         }
         guard effectView == nil else { return }
-        let blur = UIVisualEffectView(effect: UIBlurEffect(style: .light))
+        let blur = UIVisualEffectView(effect: nil)
         blur.isUserInteractionEnabled = false
         blur.frame = bounds
-        blur.alpha = 1
-
-        var stripped = false
-        for subview in blur.subviews where subview.description.contains("VisualEffectSubview") {
-            subview.isHidden = true
-            stripped = true
-        }
-        if stripped, let sublayer = blur.layer.sublayers?.first, let filters = sublayer.filters, !filters.isEmpty {
-            sublayer.backgroundColor = nil
-            sublayer.isOpaque = false
-            // Keep only gaussianBlur so inputRadius = 0 is a true identity with no saturation flash on open/close.
-            let filtered = filters.filter { filter in
-                guard let object = filter as? NSObject else { return false }
-                return String(describing: object) == "gaussianBlur"
-            }
-            if !filtered.isEmpty {
-                if let gaussian = filtered.first(where: {
-                    ($0 as? NSObject).map { String(describing: $0) == "gaussianBlur" } ?? false
-                }) as? NSObject,
-                    let radius = gaussian.value(forKey: "inputRadius") as? CGFloat, radius > 0
-                {
-                    defaultBlurRadius = radius
-                }
-                sublayer.filters = filtered
-                sublayer.setValue(0 as NSNumber, forKeyPath: "filters.gaussianBlur.inputRadius")
-                blurSublayer = sublayer
-                usingFallbackMaterial = false
-            } else {
-                blur.effect = nil
-                blurSublayer = nil
-                usingFallbackMaterial = true
-            }
-        } else {
-            blur.effect = nil
-            blurSublayer = nil
-            usingFallbackMaterial = true
-        }
-
         insertSubview(blur, at: 0)
         effectView = blur
     }
@@ -116,14 +74,9 @@ final class ContextBackdropView: UIView {
         let wasVisible = isVisible
         effectView?.removeFromSuperview()
         effectView = nil
-        blurSublayer = nil
         if wasVisible {
             ensureBlurView()
-            if usingFallbackMaterial {
-                effectView?.effect = UIBlurEffect(style: .systemUltraThinMaterial)
-            } else {
-                blurSublayer?.setValue(defaultBlurRadius as NSNumber, forKeyPath: "filters.gaussianBlur.inputRadius")
-            }
+            effectView?.effect = UIBlurEffect(style: .systemUltraThinMaterial)
         }
     }
 
@@ -131,29 +84,10 @@ final class ContextBackdropView: UIView {
         guard visible != isVisible || (visible && effectView == nil && usesBlur) else { return }
         isVisible = visible
         if visible { ensureBlurView() }
-        let targetRadius: CGFloat = visible ? defaultBlurRadius : 0
-
-        if !usingFallbackMaterial, let sublayer = blurSublayer {
-            let keyPath = "filters.gaussianBlur.inputRadius"
-            let currentRadius =
-                (sublayer.presentation()?.value(forKeyPath: keyPath) as? CGFloat)
-                ?? (sublayer.value(forKeyPath: keyPath) as? CGFloat)
-                ?? (visible ? 0 : defaultBlurRadius)
-            sublayer.removeAnimation(forKey: keyPath)
-            sublayer.setValue(targetRadius as NSNumber, forKeyPath: keyPath)
-            if animated {
-                let anim = CABasicAnimation(keyPath: keyPath)
-                anim.fromValue = currentRadius as NSNumber
-                anim.toValue = targetRadius as NSNumber
-                anim.duration = duration
-                anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                sublayer.add(anim, forKey: keyPath)
-            }
-        }
 
         let apply = {
             self.dimView.alpha = visible ? 1 : 0
-            if self.usingFallbackMaterial, let effectView = self.effectView {
+            if let effectView = self.effectView {
                 effectView.effect = visible ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
             }
         }

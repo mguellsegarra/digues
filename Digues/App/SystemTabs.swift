@@ -661,11 +661,9 @@ extension UIApplication {
     }
 }
 
-/// How a bar appears or leaves in place during a push or pop: opacity and a 10pt blur on a 0.416s spring with a 0.25
-/// bounce, the values the system's own toolbar glass uses.
+/// How a bar appears or leaves in place during a push or pop: opacity on a 0.416s spring with a 0.25 bounce, the values
+/// the system's own toolbar glass uses (its blur needs private filters, so it is left out).
 @MainActor private enum BarMaterialize {
-    static let blurRadius: CGFloat = 10
-
     /// A still copy of `bar`, fixed in `container` above the sliding screens.
     /// The bar's own mask, which hides it while its copy stands in, is left out: its subviews are copied one by one.
     static func copy(of bar: UIView, in container: UIView, below sibling: UIView, frame: CGRect? = nil) -> UIView? {
@@ -684,31 +682,16 @@ extension UIApplication {
 
     static func animate(_ layer: CALayer, appearing: Bool, completion: (() -> Void)? = nil) {
         guard !UIAccessibility.isReduceMotionEnabled else {
-            // Reduce Motion keeps the swap without the blur, as the system's glass does.
             return fade(layer, appearing: appearing, completion: completion)
         }
-        let blur = blurFilter()
-        layer.filters = blur.map { [$0] }
         CATransaction.begin()
-        CATransaction.setCompletionBlock {
-            if appearing { layer.filters = nil }
-            completion?()
-        }
+        CATransaction.setCompletionBlock { completion?() }
         let opacity = CASpringAnimation(perceptualDuration: 0.416, bounce: 0.25)
         opacity.keyPath = "opacity"
         opacity.fromValue = appearing ? 0 : 1
         opacity.toValue = appearing ? 1 : 0
         layer.opacity = appearing ? 1 : 0
         layer.add(opacity, forKey: "barMaterialize.opacity")
-        if blur != nil {
-            // No bounce on the radius: it would overshoot below zero.
-            let radius = CASpringAnimation(perceptualDuration: 0.416, bounce: 0)
-            radius.keyPath = "filters.gaussianBlur.inputRadius"
-            radius.fromValue = appearing ? blurRadius : 0
-            radius.toValue = appearing ? 0 : blurRadius
-            layer.setValue(appearing ? 0 : blurRadius, forKeyPath: "filters.gaussianBlur.inputRadius")
-            layer.add(radius, forKey: "barMaterialize.blur")
-        }
         CATransaction.commit()
     }
 
@@ -722,15 +705,5 @@ extension UIApplication {
         layer.opacity = appearing ? 1 : 0
         layer.add(opacity, forKey: "barMaterialize.opacity")
         CATransaction.commit()
-    }
-
-    /// Core Animation's gaussian blur filter; nil if the system stops offering it, and the bar then only fades.
-    private static func blurFilter() -> NSObject? {
-        guard let type = NSClassFromString("CAFilter") as? NSObject.Type,
-            let filter = type.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?
-                .takeUnretainedValue() as? NSObject
-        else { return nil }
-        filter.setValue(0, forKey: "inputRadius")
-        return filter
     }
 }
