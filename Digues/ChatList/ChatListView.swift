@@ -437,7 +437,6 @@ struct ChatListContent: View {
 
     private func folderBarOverlay(_ folderStore: ChatFolderStore) -> some View {
         let tabs = folderStore.orderedTabs
-        let yOffset = max(ChatFolderTabBar.pinnedTopInset, SearchPill.bandHeight - scrollOffset + 7)
         return ChatFolderTabBar(
             tabs: tabs,
             folderStore: folderStore,
@@ -454,7 +453,7 @@ struct ChatListContent: View {
                 }
             }
         )
-        .offset(y: yOffset)
+        .offset(y: ChatFolderTabBar.top(scrollOffset: scrollOffset))
         .opacity(editMode?.wrappedValue.isEditing == true ? 0.5 : 1)
         .allowsHitTesting(editMode?.wrappedValue.isEditing != true)
     }

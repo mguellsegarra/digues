@@ -84,6 +84,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private weak var activePeekMenu: ChatPeekMenu?
     /// The pinned fill behind the pinned rows, so a swiped pinned row uncovers it instead of the list's own background.
     private let pinnedBand = UIView()
+    /// Standalone lists only; paged lists get one shared effect from `ChatFolderPagerController`.
+    private let edgeEffectView = HeaderEdgeEffectView()
     private var emptyFolderHost: UIHostingController<AnyView>?
     private var showsEmptyFolderState = false
 
@@ -107,6 +109,9 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         collectionView.delegate = self
         collectionView.backgroundView = UIView()
         collectionView.backgroundView?.addSubview(pinnedBand)
+        edgeEffectView.layer.zPosition = 1000
+        collectionView.addSubview(edgeEffectView)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in self.updateEdgeEffect() }
         configureContextGesture()
         view = collectionView
 
@@ -305,6 +310,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         super.viewDidLayoutSubviews()
         emptyFolderHost?.view.frame = collectionView.bounds
         padShortList()
+        updateEdgeEffect()
         let frames = rows.lazy.filter(looksPinned).compactMap { [self] row in
             dataSource.indexPath(for: .row(row.id)).flatMap { collectionView.layoutAttributesForItem(at: $0)?.frame }
         }
@@ -322,6 +328,24 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         pinnedBand.frame = CGRect(
             x: 0, y: minY, width: collectionView.bounds.width, height: bottom - collectionView.contentOffset.y - minY)
         onLayout?()
+    }
+
+    /// Pinned to the viewport top, so rows scrolling under the bar fade into the header colour.
+    private func updateEdgeEffect() {
+        edgeEffectView.isHidden = !fillsHeaderAbovePinned
+        guard fillsHeaderAbovePinned else { return }
+        let inset = collectionView.adjustedContentInset.top
+        let searchBottom = showsSearchBand ? topBandBottom - 3 : 0
+        let height = HeaderEdgeEffectView.height(
+            controlsBottom: max(inset, searchBottom),
+            searchShown: HeaderEdgeEffectView.searchShown(scrollOffset: currentScrollOffset, showsSearchBand: showsSearchBand))
+        edgeEffectView.frame = CGRect(x: 0, y: collectionView.contentOffset.y, width: collectionView.bounds.width, height: height)
+        edgeEffectView.backgroundColor = ChatFolderPagerController.blendColor(
+            UIColor(theme.chatList.background),
+            with: UIColor(theme.chatList.pinnedBackground),
+            fraction: pinnedHeaderFraction,
+            traitCollection: traitCollection
+        )
     }
 
     /// Share of the header area covered by top pinned rows (0 without top pins or once scrolled past, 1 at rest).

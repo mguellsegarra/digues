@@ -51,6 +51,11 @@ struct ChatFolderTabBar: View {
     /// Room reserved below the search band: 7pt extra gap (10pt total below the search pill) + 40pt capsule + 7pt below.
     nonisolated static let bandHeight: CGFloat = capsuleHeight + 14
 
+    /// The capsule's top below the navigation bar: under the search band at rest, pinned 2pt under the bar once scrolled.
+    nonisolated static func top(scrollOffset: CGFloat) -> CGFloat {
+        max(pinnedTopInset, SearchPill.bandHeight - scrollOffset + 7)
+    }
+
     private var items: [FolderTabItem] {
         tabs.map { tab in
             let title: String

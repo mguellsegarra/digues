@@ -34,6 +34,17 @@ See LICENSE for the full license text.
 - License in Digues: elected under GPL-3.0-or-later
 - Local changes (2026-12-13): adapted press-squeeze gesture, spring curves, tintless blur backdrop with Light/Dark dim colours, controller-preview context overlay, and staggered reaction strip entrance onto UIKit views without AsyncDisplayKit.
 
+### Header edge effect (`Digues/Design/HeaderEdgeEffectView.swift`, `Digues/ChatList/ChatFolderPager.swift`)
+
+- Upstream: Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS)
+- Revision: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+- Upstream paths:
+  - `submodules/TelegramUI/Components/EdgeEffect/Sources/EdgeEffect.swift`
+  - `submodules/TelegramUI/Components/ChatListHeaderComponent/Sources/ChatListNavigationBar.swift`
+- Upstream license: GPL-2.0-or-later (https://telegram.org/apps#telegram-for-ios)
+- License in Digues: elected under GPL-3.0-or-later
+- Local changes (2026-12-14): the chat list header's tinted fade (0.85 alpha, 54pt edge, 14pt below the folder tabs, pinned-colour blend) as a plain UIView mask with the upstream gradient curve resampled to 22 stops, without the variable blur.
+
 ### Notifications (`Shared/App/MessageNotification.swift`, `Shared/App/NotificationNames.swift`, `Shared/App/NotificationAvatarRenderer.swift`)
 
 - Upstream: Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS)

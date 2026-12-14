@@ -43,12 +43,14 @@ struct ChatFolderPager: UIViewControllerRepresentable {
 
 final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private let headerBackgroundView = UIView()
+    private let edgeEffectView = HeaderEdgeEffectView()
     private let scrollView = UIScrollView()
     private var pagerPan: FolderPagerPanGestureRecognizer!
     private var tabs: [ChatFolderTabId] = []
     private var pages: [ChatFolderTabId: ChatListCollectionController] = [:]
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
     private var theme = DiguesTheme.classic
+    private var showsSearchBand = false
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
@@ -90,6 +92,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         scrollView.delegate = self
         scrollView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         container.addSubview(scrollView)
+        container.addSubview(edgeEffectView)
 
         let pan = FolderPagerPanGestureRecognizer(target: self, action: #selector(handlePagerPan(_:)))
         pan.delegate = self
@@ -135,6 +138,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     ) {
         self.pager = pager
         self.theme = environment.diguesTheme
+        self.showsSearchBand = showsSearchBand
         self.onActiveScrollOffset = onActiveScrollOffset
         pagerPan.isEnabled = !isEditing && newTabs.count > 1
 
@@ -263,6 +267,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private func updateHeaderBackground() {
         guard isViewLoaded, !tabs.isEmpty else {
             headerBackgroundView.frame = .zero
+            edgeEffectView.frame = .zero
             return
         }
         let progress: CGFloat =
@@ -274,13 +279,23 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         let fractions = tabs.map { pages[$0]?.pinnedHeaderFraction ?? 0 }
         let bottoms = tabs.map { pages[$0]?.topBandBottom ?? 0 }
         let header = Self.interpolatedHeader(progress: progress, fractions: fractions, bottoms: bottoms)
-        headerBackgroundView.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: header.height)
-        headerBackgroundView.backgroundColor = Self.blendColor(
+        let color = Self.blendColor(
             UIColor(theme.chatList.background),
             with: UIColor(theme.chatList.pinnedBackground),
             fraction: header.pinnedFraction,
             traitCollection: traitCollection
         )
+        headerBackgroundView.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: header.height)
+        headerBackgroundView.backgroundColor = color
+        // Rows passing under the bar and the folder tabs fade into the header colour, down to just below the tabs.
+        let activeOffset = pages[pager?.selectedTab ?? currentTab]?.currentScrollOffset ?? 0
+        let tabsBottom =
+            view.safeAreaInsets.top + ChatFolderTabBar.top(scrollOffset: activeOffset) + ChatFolderTabBar.capsuleHeight
+        let searchShown = HeaderEdgeEffectView.searchShown(scrollOffset: activeOffset, showsSearchBand: showsSearchBand)
+        edgeEffectView.frame = CGRect(
+            x: 0, y: 0, width: view.bounds.width,
+            height: HeaderEdgeEffectView.height(controlsBottom: tabsBottom, searchShown: searchShown))
+        edgeEffectView.backgroundColor = color
     }
 
     static func interpolatedHeader(
