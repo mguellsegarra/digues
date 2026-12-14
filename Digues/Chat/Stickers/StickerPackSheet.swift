@@ -9,7 +9,9 @@ struct StickerPackSheet: View {
     @State private var pack: StickerPackInstall.Pack?
     @State private var peek = StickerPeek()
     @State private var openedAsAdded: Bool
+    @State private var dismissTask: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let install = StickerPackInstall.shared
 
     init(message: ChatMessage, actions: ChatActions) {
@@ -28,7 +30,7 @@ struct StickerPackSheet: View {
             header
             grid
         }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             VStack(spacing: 8) {
                 if case .addFailed = state {
                     Text("Couldn’t add these stickers. Make sure you have enough free storage.").font(.subheadline)
@@ -38,12 +40,17 @@ struct StickerPackSheet: View {
                 Button {
                     if openedAsAdded { dismiss() } else { actions.addStickerPack(message) }
                 } label: {
-                    Text(openedAsAdded ? "Done" : StickerPackInstall.title(for: state))
+                    HStack(spacing: 8) {
+                        if !openedAsAdded, case .added = state {
+                            Image(systemName: "checkmark").accessibilityHidden(true)
+                        }
+                        Text(openedAsAdded ? "Done" : StickerPackInstall.title(for: state))
+                    }
                 }
-                .buttonStyle(.primary)
+                .buttonStyle(StickerActionButtonStyle(isBusy: isBusy))
                 .disabled(!openedAsAdded && state?.canAdd != true)
+                .animation(.easeInOut(duration: 0.15), value: state)
             }
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
         .task {
             guard let pack else { return }
@@ -52,26 +59,36 @@ struct StickerPackSheet: View {
         .onChange(of: state) { _, next in
             switch next {
             case .added:
-                if !openedAsAdded { dismiss() }
+                guard !openedAsAdded else { return }
+                DiguesHaptics.success()
+                // A short beat on "Stickers Added" before the sheet goes.
+                dismissTask?.cancel()
+                dismissTask = Task {
+                    if !reduceMotion {
+                        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                    }
+                    dismiss()
+                }
             case .addFailed, .failed:
                 DiguesHaptics.error()
             default: break
             }
         }
         .onDisappear {
+            dismissTask?.cancel()
             peek.close()
             install.clearPreviews(accountId: actions.accountId, messageId: message.id)
             LottieSticker.dropFrames(keysStartingWith: "\(actions.accountId)/\(message.id)/")
         }
-        .onChange(of: state) { oldState, newState in
-            if case .added = newState, case .adding = oldState {
-                dismiss()
-            } else if case .added = newState, case .updating = oldState {
-                dismiss()
-            }
-        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+    }
+
+    private var isBusy: Bool {
+        switch state {
+        case .adding, .updating: true
+        default: false
+        }
     }
 
     private var header: some View {
@@ -108,7 +125,7 @@ struct StickerPackSheet: View {
                     }
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(12)
         }
         .scrollIndicators(.hidden)
         .overlay {

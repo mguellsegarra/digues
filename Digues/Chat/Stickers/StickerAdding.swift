@@ -202,12 +202,12 @@ struct OwnedStickerPackSheet: View {
                             .stickerPeek(peek, id: sticker.id) { peeked(sticker) }
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(12)
             }
             .scrollIndicators(.hidden)
         }
         .onDisappear { peek.close() }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             Button(role: .destructive) {
                 Task {
                     await library.remove(pack)
@@ -215,15 +215,12 @@ struct OwnedStickerPackSheet: View {
                     dismiss()
                 }
             } label: {
-                Text("Remove \(pack.stickers.count) Stickers").frame(maxWidth: .infinity).foregroundStyle(.red)
+                Text("Remove \(pack.stickers.count) Stickers").foregroundStyle(.red)
             }
-            .buttonStyle(.glass)
-            .controlSize(.large)
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
+            .buttonStyle(StickerActionButtonStyle(kind: .secondary))
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(.regularMaterial)
     }
 
     private func peeked(_ sticker: Sticker) -> StickerPeek.Sticker {
@@ -294,9 +291,7 @@ private struct RemoteStickerPackSheet: View {
     @State private var checkTask: Task<Void, Never>?
     @State private var commandCleanup = StickerPackCommandCleanup()
     @State private var botName: String
-    @State private var shimmerPhase = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(AppModel.self) private var model
 
     private static let placeholderCount = 15
@@ -331,63 +326,44 @@ private struct RemoteStickerPackSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .presentationBackground(.regularMaterial)
     }
 
     private var fetchingBody: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 2) {
-                Text(target.packTitle).font(DiguesTypography.navTitle)
-                Text("Loading Pack…").font(DiguesTypography.navSubtitle).foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .padding(EdgeInsets(top: 20, leading: 16, bottom: 12, trailing: 16))
-            .frame(maxWidth: .infinity)
-            .overlay(alignment: .bottom) { Divider() }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            Text(target.packTitle).font(DiguesTypography.navTitle).lineLimit(1)
+                .padding(EdgeInsets(top: 20, leading: 16, bottom: 12, trailing: 16))
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottom) { Divider() }
+                .accessibilityAddTraits(.isHeader)
 
             ScrollView {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 0) {
                     ForEach(0..<Self.placeholderCount, id: \.self) { _ in
-                        Color.clear.aspectRatio(1, contentMode: .fit)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                    .fill(Color.secondary.opacity(shimmerPhase ? 0.16 : 0.08))
-                                    .padding(8)
-                            }
+                        Color.clear.aspectRatio(1, contentMode: .fit).overlay { StickerSkeletonView().padding(4) }
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
+                .padding(12)
             }
             .scrollIndicators(.hidden)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                    shimmerPhase = true
-                }
-            }
+            .accessibilityHidden(true)
         }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             VStack(spacing: 8) {
                 Button {
                 } label: {
                     Text("Loading Pack…")
                 }
-                .buttonStyle(.primary)
+                .buttonStyle(StickerActionButtonStyle(isBusy: true))
                 .disabled(true)
 
                 Button {
                     addSingle()
                     dismiss()
                 } label: {
-                    Text("Add This Sticker").frame(maxWidth: .infinity)
+                    Text("Add This Sticker")
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
+                .buttonStyle(StickerActionButtonStyle(kind: .secondary))
             }
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
     }
 
@@ -433,7 +409,7 @@ private struct RemoteStickerPackSheet: View {
             }
             .scrollIndicators(.hidden)
         }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             VStack(spacing: 8) {
                 switch phase {
                 case .confirmBot:
@@ -442,13 +418,13 @@ private struct RemoteStickerPackSheet: View {
                     } label: {
                         Text("Get Full Pack")
                     }
-                    .buttonStyle(.primary)
+                    .buttonStyle(StickerActionButtonStyle())
                 case .connecting:
                     Button {
                     } label: {
                         Text("Connecting…")
                     }
-                    .buttonStyle(.primary)
+                    .buttonStyle(StickerActionButtonStyle(isBusy: true))
                     .disabled(true)
                 case .timedOut(let botChatId):
                     Button {
@@ -458,14 +434,14 @@ private struct RemoteStickerPackSheet: View {
                     } label: {
                         Text("Open Bot Chat")
                     }
-                    .buttonStyle(.primary)
+                    .buttonStyle(StickerActionButtonStyle())
                 case .failed:
                     Button {
                         connectAndRequest()
                     } label: {
                         Text("Try Again")
                     }
-                    .buttonStyle(.primary)
+                    .buttonStyle(StickerActionButtonStyle())
                 case .fetching, .ready:
                     EmptyView()
                 }
@@ -474,12 +450,10 @@ private struct RemoteStickerPackSheet: View {
                     addSingle()
                     dismiss()
                 } label: {
-                    Text("Add This Sticker").frame(maxWidth: .infinity)
+                    Text("Add This Sticker")
                 }
-                .buttonStyle(.glass)
-                .controlSize(.large)
+                .buttonStyle(StickerActionButtonStyle(kind: .secondary))
             }
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
         }
     }
 
@@ -650,15 +624,14 @@ private struct NamedStickerSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityLabel(Text("Sticker"))
         }
-        .safeAreaInset(edge: .bottom) {
+        .stickerSheetFooter {
             Button {
                 add()
                 dismiss()
             } label: {
                 Text("Add to Stickers")
             }
-            .buttonStyle(.primary)
-            .padding(EdgeInsets(top: 8, leading: 30, bottom: 8, trailing: 30))
+            .buttonStyle(StickerActionButtonStyle())
         }
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
