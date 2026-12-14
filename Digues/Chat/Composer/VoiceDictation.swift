@@ -112,6 +112,9 @@ final class VoiceDictation {
 struct DictationWaveform: View {
     let levels: [CGFloat]
     let color: Color
+    var accent: Color? = nil
+    /// Sweeps a soft accent highlight across the bars from 0 to 1 while transcribing.
+    var shimmerPhase: CGFloat? = nil
 
     nonisolated static let barWidth: CGFloat = 2
     nonisolated static let pitch: CGFloat = 4.5
@@ -127,14 +130,24 @@ struct DictationWaveform: View {
         Canvas { context, size in
             let slots = Self.slots(levels, width: size.width)
             let leading = (size.width - (CGFloat(slots.count - 1) * Self.pitch + Self.barWidth)) / 2
+            let span = max(1, slots.count - 1)
             for (slot, value) in slots.enumerated() {
                 let height = value.map { max(3, (size.height - 2) * $0) } ?? 3
                 let rect = CGRect(
                     x: leading + CGFloat(slot) * Self.pitch, y: (size.height - height) / 2, width: Self.barWidth,
                     height: height)
-                let opacity = value.map { 0.35 + 0.55 * $0 } ?? 0.2
-                context.fill(
-                    Path(roundedRect: rect, cornerRadius: Self.barWidth / 2), with: .color(color.opacity(opacity)))
+                let baseOpacity = value.map { 0.35 + 0.55 * $0 } ?? 0.2
+                let bar = Path(roundedRect: rect, cornerRadius: Self.barWidth / 2)
+                if let accent, let phase = shimmerPhase {
+                    let position = CGFloat(slot) / CGFloat(span)
+                    let focus = max(0, 1 - abs(position - phase) * 3.2)
+                    context.fill(bar, with: .color(color.opacity(baseOpacity * (0.45 + 0.3 * focus))))
+                    if focus > 0 {
+                        context.fill(bar, with: .color(accent.opacity(0.85 * focus)))
+                    }
+                } else {
+                    context.fill(bar, with: .color(color.opacity(baseOpacity)))
+                }
             }
         }
     }

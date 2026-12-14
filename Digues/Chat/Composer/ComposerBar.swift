@@ -85,6 +85,7 @@ struct ComposerBar: View {
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
         botCommands: [BotCommand] = [],
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
+        dictation: VoiceDictation = VoiceDictation(),
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.aboveMinimizedApp = aboveMinimizedApp
@@ -93,6 +94,7 @@ struct ComposerBar: View {
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
+        _dictation = State(initialValue: dictation)
         self.onSendText = onSendText
         self.onAttach = onAttach
         self.onSendVoice = onSendVoice
@@ -116,6 +118,8 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var dictationActive: Bool { dictation.phase != .idle }
     private var panelActive: Bool { recordingVisible || dictationActive }
+    /// While recording, the pill expands into the attach slot; while transcribing, the cancel circle takes that slot.
+    private var hidesLeadingButton: Bool { recordingVisible && !dictationActive }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
     private var showSend: Bool { voicePreview || (!panelActive && (!trimmed.isEmpty || isEditing)) }
     /// While the panel is up, the expand button takes the microphone's place.
@@ -153,7 +157,11 @@ struct ComposerBar: View {
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
-            if !panelActive {
+            if dictationActive {
+                ComposerCancelButton(color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint) {
+                    dictation.cancel()
+                }
+            } else if !recordingVisible {
                 ComposerAttachButton(
                     enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
                     discardedAt: discardedAt, reduceMotion: reduceMotion
@@ -180,15 +188,16 @@ struct ComposerBar: View {
                 // Bottom: the recording bar stays level with the outer mic when a long draft makes the card taller.
                 ZStack(alignment: .bottom) {
                     // Keep the text view's keyboard and the microphone at their touch-down height.
+                    // Never toggle `.allowsHitTesting` on the text view: `isUserInteractionEnabled = false` resigns first responder.
                     HStack(alignment: .bottom, spacing: 0) {
                         field
                         emojiToggle
                             .padding(.bottom, rowLift)
+                            .allowsHitTesting(!panelActive)
                     }
-                    // The card takes the attach button's slot while active; the hidden field keeps its width.
-                    .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
+                    // The card takes the attach button's slot while recording; the hidden field keeps its width.
+                    .padding(.leading, hidesLeadingButton ? 40 + DiguesMetrics.Composer.elementGap : 0)
                     .opacity(panelActive ? 0 : 1)
-                    .allowsHitTesting(!panelActive)
                     .accessibilityHidden(panelActive)
 
                     if panelActive {

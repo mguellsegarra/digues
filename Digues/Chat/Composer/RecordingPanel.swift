@@ -10,10 +10,12 @@ struct RecordingPanel: View {
 
     var body: some View {
         let transcribing = dictation.phase == .transcribing
-        let isDictation = transcribing || recording.purpose == .dictation
-        let isLocked = recording.phase == .locked || transcribing
+        let isDictation = recording.purpose == .dictation
+        let isLocked = recording.phase == .locked
         HStack(spacing: 8) {
-            if !transcribing && (recording.phase == .preview || recording.phase == .sending) {
+            if transcribing {
+                transcribingStatus
+            } else if recording.phase == .preview || recording.phase == .sending {
                 Button {
                     recording.discard()
                 } label: {
@@ -23,18 +25,14 @@ struct RecordingPanel: View {
                 .accessibilityLabel("Discard voice message")
                 RecordingTrimPreview(recording: recording)
             } else {
-                let travel = transcribing ? 0 : max(0, -recording.slide.width - 8)
-                let nudge = !transcribing && travel == 0 && !reduceMotion ? 3 - 3 * cos(.pi * recording.elapsed) : 0
+                let travel = max(0, -recording.slide.width - 8)
+                let nudge = travel == 0 && !reduceMotion ? 3 - 3 * cos(.pi * recording.elapsed) : 0
                 RecordingStatusLayout(slide: isLocked ? 0 : nudge - travel / 2) {
                     if isDictation {
-                        DictationWaveform(
-                            levels: transcribing ? dictation.levels : recording.levels,
-                            color: theme.composer.inputText
-                        )
-                        .frame(width: 88, height: 22)
-                        .opacity(transcribing ? 0.45 : 1)
-                        .padding(.leading, 16)
-                        .accessibilityHidden(true)
+                        DictationWaveform(levels: recording.levels, color: theme.composer.inputText)
+                            .frame(width: 88, height: 22)
+                            .padding(.leading, 16)
+                            .accessibilityHidden(true)
                     } else {
                         HStack(spacing: keyboardPresented ? 7 : 25) {
                             Circle().fill(Color(hex: 0xFF2D55))
@@ -52,13 +50,11 @@ struct RecordingPanel: View {
                     }
                     ZStack {
                         if isLocked {
-                            Button("Cancel") {
-                                if transcribing { dictation.cancel() } else { recording.discard() }
-                            }
-                            .font(DiguesFont(size: 17))
-                            .foregroundStyle(theme.accent)
-                            .frame(minHeight: 40)
-                            .transition(.offset(y: 22).combined(with: .scale(scale: 0.25)).combined(with: .opacity))
+                            Button("Cancel") { recording.discard() }
+                                .font(DiguesFont(size: 17))
+                                .foregroundStyle(theme.accent)
+                                .frame(minHeight: 40)
+                                .transition(.offset(y: 22).combined(with: .scale(scale: 0.25)).combined(with: .opacity))
                         } else {
                             cancelHint
                                 .opacity(max(0, min(1, (100 - travel) / 20)))
@@ -71,6 +67,34 @@ struct RecordingPanel: View {
         .frame(minHeight: 40)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLocked)
         .buttonStyle(.plain)
+    }
+
+    private var transcribingStatus: some View {
+        HStack(spacing: 10) {
+            if reduceMotion {
+                DictationWaveform(levels: dictation.levels, color: theme.composer.inputText)
+                    .frame(width: 48, height: 20)
+                    .opacity(0.65)
+                    .accessibilityHidden(true)
+            } else {
+                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                    let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
+                    DictationWaveform(
+                        levels: dictation.levels, color: theme.composer.inputText,
+                        accent: theme.accent, shimmerPhase: CGFloat(cycle * 1.4 - 0.2)
+                    )
+                    .frame(width: 48, height: 20)
+                }
+                .accessibilityHidden(true)
+            }
+            Text("Transcribing…")
+                .font(DiguesFont(size: 15))
+                .foregroundStyle(theme.composer.inputText.opacity(0.78))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+        }
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, minHeight: 40)
     }
 
     private var cancelHint: some View {

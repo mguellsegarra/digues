@@ -96,6 +96,7 @@ struct ComposerTextView: UIViewRepresentable {
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
         view.onPasteMedia = onPasteMedia
+        view.inputPaused = inputPaused
         let font = Self.font(context.environment.dynamicTypeSize)
         view.tintColor = tint
         var inset = Self.insets
@@ -264,9 +265,15 @@ struct ComposerTextView: UIViewRepresentable {
         var markupColor: UIColor = .label
         var accentColor: UIColor = .tintColor
         var inlineSearch = false
+        var inputPaused = false
         var mentions = MentionRoster()
         /// The plain text font at the current text size; `font` reads back whatever the markup left at the start.
         var baseFont = UIFont.systemFont(ofSize: DiguesTypography.defaultBaseSize)
+
+        /// Keeps first responder (and the keyboard) while the recording bar covers the field, unlike `isUserInteractionEnabled = false`.
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            !inputPaused && super.point(inside: point, with: event)
+        }
 
         /// Restyles the markup; skipped while the keyboard is composing (marked text), which a restyle would break.
         func restyle() {

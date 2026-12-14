@@ -340,6 +340,37 @@ struct ComposerAttachButton: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
 }
 
+/// The circular glass cancel button beside the transcribing pill, occupying the attach button's slot.
+struct ComposerCancelButton: UIViewRepresentable {
+    let color: Color
+    let glassTint: Color?
+    let action: () -> Void
+
+    static let size = CGSize(width: 40, height: 40)
+
+    final class Box: ComposerGlassCircle {
+        let icon = UIImageView(
+            image: UIImage(
+                systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+
+        init() {
+            super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerCancelButton.size)))
+            control.content.addSubview(icon)
+        }
+    }
+
+    func makeUIView(context: Context) -> Box { Box() }
+
+    func updateUIView(_ box: Box, context: Context) {
+        box.control.onTap = action
+        box.icon.tintColor = UIColor(color)
+        box.setGlass(tint: glassTint)
+        box.control.accessibilityLabel = String(localized: "Cancel")
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
+}
+
 /// The microphone's resting glass; `MicrophoneTouch` above it takes the touches. Swaps between voice note and dictation
 /// icons with a scale-and-fade spring without rebuilding the glass effect.
 struct ComposerMicrophoneGlyph: UIViewRepresentable {
