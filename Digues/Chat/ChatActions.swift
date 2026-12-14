@@ -66,6 +66,8 @@ import SwiftUI
     /// Reads a `.stickers.xdc` manifest for its count (StickerPackInstall).
     var loadStickerPack: (ChatMessage) async -> Void = { _ in }
     var addStickerPack: (ChatMessage) -> Void = { _ in }
+    /// Confirms a sticker or pack kept from this chat with a toast above the composer.
+    var showStickerToast: (StickerPackToast) -> Void = { _ in }
     /// Shows a checked pack's stickers before they are added.
     var previewStickerPack: (ChatMessage) -> Void = { _ in }
     /// Reads a sticker catalog webxdc's `packs.json` so it can open natively.

@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// Confirmation shown above the composer after a sticker pack is added or updated.
+/// Confirmation shown above the composer after a sticker pack is added or updated, or one sticker is kept.
 struct StickerPackToast: Equatable, Identifiable {
     enum Kind: Equatable {
         case added
         case updated
+        /// One sticker kept in a local pack; the toast shows that sticker's file.
+        case sticker(file: String)
     }
 
     let id = UUID()
@@ -18,6 +20,7 @@ struct StickerPackToast: Equatable, Identifiable {
         switch kind {
         case .added: "Stickers Added"
         case .updated: "Stickers Updated"
+        case .sticker: "Sticker Added"
         }
     }
 
@@ -25,7 +28,12 @@ struct StickerPackToast: Equatable, Identifiable {
         switch kind {
         case .added: String(localized: "Stickers Added, \(title)")
         case .updated: String(localized: "Stickers Updated, \(title)")
+        case .sticker: String(localized: "Sticker Added, \(title)")
         }
+    }
+
+    static func sticker(file: String, pack: String, accountId: Int, messageId: Int) -> Self {
+        Self(accountId: accountId, messageId: messageId, title: pack, hasAnimatedCover: false, kind: .sticker(file: file))
     }
 
     static func make(
@@ -68,6 +76,14 @@ struct StickerPackToastView: View {
     }
 
     @ViewBuilder private var thumbnail: some View {
+        if case .sticker(let file) = toast.kind {
+            StickerThumbnail(path: file)
+        } else {
+            packThumbnail
+        }
+    }
+
+    @ViewBuilder private var packThumbnail: some View {
         let cover = StickerPackInstall.coverKey(accountId: toast.accountId, messageId: toast.messageId)
         if toast.hasAnimatedCover, LottieSticker.cached(cover) != nil {
             LottieStickerView(path: cover, motion: .grid)

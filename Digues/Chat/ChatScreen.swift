@@ -850,6 +850,27 @@ private struct ChatScreenContent: View {
         let stickerToastBinding = $stickerToast
         let stickerToastDismissalBinding = $stickerToastDismissal
         let stickerInstallTasksBinding = $stickerInstallTasks
+        let showStickerToast: (StickerPackToast) -> Void = { toast in
+            // An add that finishes after leaving the chat would otherwise leave a stale toast for the return.
+            guard appearedBinding.wrappedValue else { return }
+            DiguesHaptics.success()
+            stickerToastDismissalBinding.wrappedValue?.cancel()
+            withAnimation(DiguesMotion.standardSpring) { stickerToastBinding.wrappedValue = toast }
+            stickerToastDismissalBinding.wrappedValue = Task {
+                // Let any sheet dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
+                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+                if appearedBinding.wrappedValue {
+                    UIAccessibility.post(notification: .announcement, argument: toast.announcement)
+                }
+                do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
+                withAnimation(DiguesMotion.standardSpring) {
+                    if stickerToastBinding.wrappedValue?.id == toast.id {
+                        stickerToastBinding.wrappedValue = nil
+                    }
+                }
+            }
+        }
+        actions.showStickerToast = showStickerToast
         actions.addStickerPack = { [accountId = store.accountId] message in
             guard
                 let task = StickerPackInstall.shared.install(
@@ -875,22 +896,7 @@ private struct ChatScreenContent: View {
                     if previewingStickerPack.wrappedValue?.id == message.id {
                         previewingStickerPack.wrappedValue = nil
                     }
-                    DiguesHaptics.success()
-                    stickerToastDismissalBinding.wrappedValue?.cancel()
-                    withAnimation(DiguesMotion.standardSpring) { stickerToastBinding.wrappedValue = toast }
-                    stickerToastDismissalBinding.wrappedValue = Task {
-                        // Let any sheet dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
-                        do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                        if appearedBinding.wrappedValue {
-                            UIAccessibility.post(notification: .announcement, argument: toast.announcement)
-                        }
-                        do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
-                        withAnimation(DiguesMotion.standardSpring) {
-                            if stickerToastBinding.wrappedValue?.id == toast.id {
-                                stickerToastBinding.wrappedValue = nil
-                            }
-                        }
-                    }
+                    showStickerToast(toast)
                 }
             )
         }

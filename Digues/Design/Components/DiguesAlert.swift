@@ -58,10 +58,9 @@ struct DiguesAlertAction: Identifiable {
     init(
         verbatim title: String,
         style: DiguesAlertActionStyle = .generic,
-        id: String? = nil,
         action: @escaping () -> Void = {}
     ) {
-        self.id = id ?? "\(title)-\(style)"
+        self.id = "\(title)-\(style)"
         self.title = title
         self.style = style
         self.handler = action

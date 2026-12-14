@@ -24,9 +24,7 @@ private struct StickerAdding: ViewModifier {
     @Binding var browsingCatalog: StickerCatalogTarget?
     let session: CoreSession
     let actions: ChatActions
-    @State private var choosingPack: ChatMessage?
-    @State private var namingPack: ChatMessage?
-    @State private var newPack = ""
+    @State private var choosingPack: PackChoice?
     @State private var error: String?
     /// A pack already holding the tapped sticker: shown with its remove button instead of the add menu.
     @State private var ownedPack: StickerPack?
@@ -89,10 +87,8 @@ private struct StickerAdding: ViewModifier {
                             knownBotName: knownBotName)
                     } else if let file, let packTitle {
                         namedSticker = NamedSticker(message: message, file: file, pack: packTitle)
-                    } else if library.packs.isEmpty {
-                        name(message)
-                    } else {
-                        choosingPack = message
+                    } else if let file {
+                        choosingPack = PackChoice(message: message, file: file)
                     }
                 }
             }
@@ -111,29 +107,7 @@ private struct StickerAdding: ViewModifier {
             .sheet(item: $namedSticker) { named in
                 NamedStickerSheet(sticker: named) { add(named.message, to: named.pack) }
             }
-            .diguesAlert(item: $choosingPack) { message in
-                var actions = library.packs.map { pack in
-                    DiguesAlertAction(verbatim: pack.name, id: "pack-\(pack.name)") { add(message, to: pack.name) }
-                }
-                actions.append(DiguesAlertAction("New Pack…", style: .default) { name(message) })
-                actions.append(.cancel())
-                return DiguesAlertModel(
-                    title: String(localized: "Add to Stickers"),
-                    message: nil,
-                    layout: .vertical,
-                    actions: actions
-                )
-            }
-            .alert(
-                "New Pack", isPresented: Binding(get: { namingPack != nil }, set: { if !$0 { namingPack = nil } }),
-                presenting: namingPack
-            ) { message in
-                TextField("Pack name", text: $newPack)
-                Button("Cancel", role: .cancel) {}
-                Button("Add") {
-                    if let pack = Sticker.sanitizedPack(newPack) { add(message, to: pack) }
-                }
-            }
+            .sheet(item: $choosingPack) { StickerPackPickerSheet(choice: $0, actions: actions) }
             .alert("Stickers", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") { error = nil }
             } message: {
@@ -141,16 +115,14 @@ private struct StickerAdding: ViewModifier {
             }
     }
 
-    private func name(_ message: ChatMessage) {
-        newPack = ""
-        namingPack = message
-    }
-
     private func add(_ message: ChatMessage, to pack: String) {
         guard let file = message.file else { return }
         Task {
             do {
-                if try await library.add(file: file, to: pack) == false {
+                if try await library.add(file: file, to: pack) {
+                    actions.showStickerToast(
+                        .sticker(file: file, pack: pack, accountId: actions.accountId, messageId: message.id))
+                } else {
                     error = String(localized: "This sticker is already in \(pack).")
                 }
             } catch {
@@ -168,6 +140,244 @@ private struct StickerAdding: ViewModifier {
             !contact.isBlocked, contact.isBot
         else { return nil }
         return contact.displayName.isEmpty ? address : contact.displayName
+    }
+}
+
+private struct PackChoice: Identifiable {
+    let message: ChatMessage
+    let file: String
+    var id: Int { message.id }
+}
+
+/// Keeps a received sticker in one of the local packs, or in a new one named in the same sheet.
+private struct StickerPackPickerSheet: View {
+    let choice: PackChoice
+    let actions: ChatActions
+    @State private var naming: Bool
+    @State private var name = ""
+    @State private var error: String?
+    @State private var isAdding = false
+    @State private var isClosed = false
+    @State private var detent: PresentationDetent
+    /// The size the list had before New Pack, restored by Back.
+    @State private var listDetent = PresentationDetent.medium
+    @FocusState private var nameFocused: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
+    private let library = StickerLibrary.shared
+    /// False when the sheet opened on naming because there were no packs: no list to go back to.
+    private let canGoBack: Bool
+
+    private static let rowIconSize: CGFloat = 36
+    private static let cardRadius: CGFloat = 24
+
+    init(choice: PackChoice, actions: ChatActions) {
+        self.choice = choice
+        self.actions = actions
+        let startsNaming = StickerLibrary.shared.packs.isEmpty
+        canGoBack = !startsNaming
+        _naming = State(initialValue: startsNaming)
+        _detent = State(initialValue: startsNaming ? .large : .medium)
+    }
+
+    // A dark sheet sits on a black chat, so it steps up one level, as grouped lists do in system sheets.
+    private var sheetBackground: Color { colorScheme == .dark ? theme.list.blockCardBackground : theme.list.blocksBackground }
+    private var cardBackground: Color { colorScheme == .dark ? theme.list.modalCardBackground : theme.list.blockCardBackground }
+
+    /// The name the new pack would get; nil while it is empty.
+    private var newPack: String? { Sticker.sanitizedPack(name) }
+    /// A local pack with the typed name, which the sticker joins instead of a new pack.
+    private var existingPack: String? { newPack.flatMap { name in library.packs.first { $0.name == name }?.name } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollView {
+                VStack(spacing: 20) {
+                    StickerThumbnail(path: choice.file, motion: .chat)
+                        .frame(width: 120, height: 120)
+                        .accessibilityLabel(Text("Sticker"))
+                        .accessibilityAddTraits(.isImage)
+                    // Above the list, so it shows even when the tapped pack sits below the fold.
+                    if let error {
+                        Text(error)
+                            .font(DiguesTypography.listSectionFooter)
+                            .foregroundStyle(theme.list.destructive)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity)
+                    }
+                    if naming { nameField } else { packList }
+                }
+                .padding(EdgeInsets(top: 20, leading: 16, bottom: 16, trailing: 16))
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.never)
+        }
+        .stickerSheetFooter {
+            if naming {
+                Button(action: create) {
+                    if let existingPack { Text("Add to \(existingPack)") } else { Text("Create Pack") }
+                }
+                .buttonStyle(StickerActionButtonStyle(isBusy: isAdding))
+                .disabled(newPack == nil || isAdding)
+            }
+        }
+        // Naming keeps the large size: at medium the keyboard leaves no room for the field and its button.
+        .presentationDetents(naming ? [.large] : [.medium, .large], selection: $detent)
+        .presentationDragIndicator(.visible)
+        // Opaque, so the chat and its stickers don't show through the pack rows.
+        .presentationBackground(sheetBackground)
+        .onDisappear { isClosed = true }
+    }
+
+    private var header: some View {
+        Text(naming ? LocalizedStringKey("New Pack") : "Add to Stickers")
+            .font(DiguesTypography.navTitle)
+            .lineLimit(1)
+            .padding(EdgeInsets(top: 20, leading: 56, bottom: 12, trailing: 56))
+            .frame(maxWidth: .infinity)
+            .accessibilityAddTraits(.isHeader)
+            .overlay(alignment: .leading) {
+                if naming, canGoBack {
+                    Button {
+                        nameFocused = false
+                        error = nil
+                        naming = false
+                        detent = listDetent
+                    } label: {
+                        Image(systemName: "chevron.left")
+                            .font(.system(size: 17, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.pressDim)
+                    .foregroundStyle(theme.accent)
+                    .padding(.leading, 6)
+                    .padding(.top, 8)
+                    .accessibilityLabel(Text("Back"))
+                    .disabled(isAdding)
+                }
+            }
+            .overlay(alignment: .bottom) { Divider() }
+    }
+
+    private var packList: some View {
+        LazyVStack(spacing: 0) {
+            Button {
+                error = nil
+                name = ""
+                listDetent = detent
+                naming = true
+                detent = .large
+            } label: {
+                row {
+                    Image(systemName: "plus")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.accent)
+                        .frame(width: Self.rowIconSize, height: Self.rowIconSize)
+                        .background(theme.accent.opacity(0.15), in: Circle())
+                        .accessibilityHidden(true)
+                } text: {
+                    Text("New Pack").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                }
+            }
+            ForEach(library.packs) { pack in
+                Divider().padding(.leading, 16 + Self.rowIconSize + 12)
+                Button {
+                    add(to: pack.name)
+                } label: {
+                    row {
+                        StickerThumbnail(path: pack.stickers.first.map(library.path))
+                            .frame(width: Self.rowIconSize, height: Self.rowIconSize)
+                            .accessibilityHidden(true)
+                    } text: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: pack.name)
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.list.primaryText)
+                            Text("^[\(pack.stickers.count) sticker](inflect: true)")
+                                .font(DiguesTypography.contactSubtitle)
+                                .foregroundStyle(theme.list.secondaryText)
+                        }
+                        .lineLimit(1)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.pressDim)
+        .disabled(isAdding)
+        .background(cardBackground, in: RoundedRectangle(cornerRadius: Self.cardRadius))
+    }
+
+    private func row(@ViewBuilder icon: () -> some View, @ViewBuilder text: () -> some View) -> some View {
+        HStack(spacing: 12) {
+            icon()
+            text().frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+    }
+
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Pack name", text: $name)
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(theme.list.primaryText)
+                .focused($nameFocused)
+                // Set here, not with the step change: focus asked for before the field exists is dropped.
+                .onAppear { nameFocused = true }
+                .onChange(of: name) { error = nil }
+                .submitLabel(.done)
+                .onSubmit(create)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .background(cardBackground, in: RoundedRectangle(cornerRadius: Self.cardRadius))
+            Text("You already have a pack with this name.")
+                .font(DiguesTypography.listSectionFooter)
+                .foregroundStyle(theme.list.secondaryText)
+                .padding(.horizontal, 16)
+                // Kept in the layout so the field doesn't jump when the name starts or stops matching.
+                .opacity(existingPack == nil ? 0 : 1)
+                .accessibilityHidden(existingPack == nil)
+        }
+    }
+
+    private func fail(_ message: String) {
+        DiguesHaptics.error()
+        error = message
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    private func create() {
+        guard let newPack else { return }
+        add(to: newPack)
+    }
+
+    private func add(to pack: String) {
+        guard !isAdding else { return }
+        isAdding = true
+        error = nil
+        Task {
+            defer { isAdding = false }
+            do {
+                let added = try await library.add(file: choice.file, to: pack)
+                // Swiped away meanwhile: a success still gets its toast, a failure has nowhere to show.
+                guard added || !isClosed else { return }
+                if added {
+                    actions.showStickerToast(
+                        .sticker(file: choice.file, pack: pack, accountId: actions.accountId, messageId: choice.message.id))
+                    dismiss()
+                } else {
+                    fail(String(localized: "This sticker is already in \(pack)."))
+                }
+            } catch {
+                guard !isClosed else { return }
+                // The sheet stays open so the user can try again or pick another pack.
+                fail(error.localizedDescription)
+            }
+        }
     }
 }
 
