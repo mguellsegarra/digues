@@ -24,6 +24,7 @@ final class PeerInfoViewController: NSViewController {
     var onDeleted: (() -> Void)?
     var onClose: (() -> Void)?
     var onOpenChat: ((Int, Int?) -> Void)?
+    var onOpenProfile: ((Int) -> Void)?
     var onChatLeft: (() -> Void)?
 
     // Header
@@ -650,7 +651,7 @@ final class PeerInfoViewController: NSViewController {
         row.addSubview(labels)
 
         let openButton = PeerMemberActionButton(member: member) { [weak self] contact in
-            self?.openMemberChat(contact)
+            self?.openMemberProfile(contact)
         }
         openButton.translatesAutoresizingMaskIntoConstraints = false
         row.addSubview(openButton)
@@ -1118,14 +1119,14 @@ final class PeerInfoViewController: NSViewController {
         }
     }
 
-    private func openMemberChat(_ member: PeerContact) {
-        guard member.id != 1 else { return }
+    private func openMemberProfile(_ member: PeerContact) {
+        guard member.id > 9 else { return }
         Task { [weak self] in
             guard let self else { return }
             if let chatId = try? await self.session.client.request(
                 "create_chat_by_contact_id", [self.accountId, member.id], as: Int.self)
             {
-                self.onOpenChat?(chatId, nil)
+                self.onOpenProfile?(chatId)
             }
         }
     }

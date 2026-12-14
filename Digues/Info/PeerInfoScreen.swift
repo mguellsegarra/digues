@@ -10,7 +10,8 @@ struct PeerInfoScreen: View {
     let chatStore: ChatStore
     /// Pops back to the chat and scrolls to a message.
     let onJump: (Int) -> Void
-    let onSearch: () -> Void
+    /// nil when the profile isn't the chat underneath: a message button takes the search slot.
+    let onSearch: (() -> Void)?
 
     @State private var store: PeerInfoStore
     @State private var selectedPane: PeerInfoPane?
@@ -60,7 +61,7 @@ struct PeerInfoScreen: View {
     /// `store` is the profile's store when the chat already loaded it (pushed complete from the first frame).
     init(
         session: CoreSession, chatStore: ChatStore, store: PeerInfoStore? = nil, photo: PeerInfoPhoto? = nil,
-        onSearch: @escaping () -> Void, onJump: @escaping (Int) -> Void
+        onSearch: (() -> Void)?, onJump: @escaping (Int) -> Void
     ) {
         self.session = session
         let currentPhoto = photo.flatMap { $0.path == PeerInfoPhoto.path(chat: chatStore.chat, peer: chatStore.peer) ? $0 : nil }
@@ -504,8 +505,17 @@ struct PeerInfoScreen: View {
                     .buttonStyle(.pressDim)
                 }
             }
-            actionButton(
-                String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
+            if let onSearch {
+                actionButton(
+                    String(localized: "search"), icon: "magnifyingglass", expansion: expansion, height: height, action: onSearch)
+            } else {
+                actionButton(
+                    String(localized: "Message").localizedLowercase, icon: "bubble.left.fill", expansion: expansion,
+                    height: height
+                ) {
+                    Task { await model.openChat(accountId: chatStore.accountId, chatId: chatStore.chatId) }
+                }
+            }
             if let chat {
                 Menu {
                     if !chat.isDeviceChat {
@@ -1011,14 +1021,19 @@ struct PeerInfoScreen: View {
                 }
                 ForEach(store.members, id: \.id) { member in
                     if canEditGroup || member.id != store.members.first?.id { memberSeparator }
-                    memberRow(member)
-                        .contextMenu {
-                            if canEditGroup, member.id != 1 {
-                                Button("Remove from Group", systemImage: "person.badge.minus", role: .destructive) {
-                                    confirmation = .remove(member)
-                                }
+                    Button {
+                        openProfile(contactId: member.id)
+                    } label: {
+                        memberRow(member)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        if canEditGroup, member.id != 1 {
+                            Button("Remove from Group", systemImage: "person.badge.minus", role: .destructive) {
+                                confirmation = .remove(member)
                             }
                         }
+                    }
                 }
                 if !store.pastMembers.isEmpty {
                     if canEditGroup || !store.members.isEmpty { memberSeparator }
@@ -1053,7 +1068,7 @@ struct PeerInfoScreen: View {
                         ForEach(store.pastMembers, id: \.id) { member in
                             memberSeparator
                             Button {
-                                openPrivateChat(contactId: member.id)
+                                openProfile(contactId: member.id)
                             } label: {
                                 memberRow(member, isPast: true)
                             }
@@ -1133,6 +1148,38 @@ struct PeerInfoScreen: View {
         .frame(minHeight: 56)
         .background(theme.list.blockCardBackground)
         .accessibilityElement(children: .combine)
+    }
+
+    private func openProfile(contactId: Int) {
+        openChatTask?.cancel()
+        openChatTask = Task {
+            await Self.pushProfile(
+                contactId: contactId, session: session, accountId: chatStore.accountId, router: router, model: model)
+        }
+    }
+
+    /// Pushes a contact's own profile. The header reads name and photo from the chat store, so it gets that 1:1 chat's.
+    static func pushProfile(contactId: Int, session: CoreSession, accountId: Int, router: TabRouter?, model: AppModel) async {
+        // Ids up to 9 are core's own contacts, the user included. Errors leave the user where they were.
+        guard contactId > 9,
+            let chatId = try? await session.client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self),
+            !Task.isCancelled
+        else { return }
+        let chatStore = await ChatPreload.load(session.client, accountId: accountId, chatId: chatId)
+        let info = PeerInfoStore(client: session.client, accountId: accountId, chatId: chatId)
+        let peerId = chatStore.peer?.id
+        await ChatPreload.run { await info.loadNow(isGroup: false, peerId: peerId) }
+        let photo = await PeerInfoPhoto.load(
+            path: PeerInfoPhoto.path(chat: chatStore.chat, peer: chatStore.peer),
+            width: UIApplication.shared.activeWindow?.bounds.width ?? 0)
+        guard !Task.isCancelled else { return }
+        let key = AppearanceSettings.chatKey(accountId: accountId, chatId: chatId)
+        router?.push(
+            PeerInfoScreen(session: session, chatStore: chatStore, store: info, photo: photo, onSearch: nil) { messageId in
+                Task { await model.openChat(accountId: accountId, chatId: chatId, messageId: messageId) }
+            }
+            .coreEvents(session.events) { chatStore.handle($0) }
+            .appearanceTheme(chat: key))
     }
 
     private func openPrivateChat(contactId: Int) {

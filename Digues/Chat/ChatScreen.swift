@@ -590,33 +590,10 @@ private struct ChatScreenContent: View {
                 await model.openChat(accountId: accountId, chatId: privateChatId)
             }
         }
-        actions.openSenderProfile = {
-            [
-                session, tabRouter, navigationTask, accountId = store.accountId, store, actions,
-                openSearch = { self.openSearch(focusReady: false) }, setSearchFocus = { self.searchFocusReady = true },
-                setJumpTarget = { self.jumpTarget = $0 }
-            ] contactId in
-            guard contactId > 9 else { return }
+        actions.openSenderProfile = { [session, model, tabRouter, navigationTask, accountId = store.accountId] contactId in
             navigationTask.replace {
-                guard
-                    let privateChatId = try? await session.client.request(
-                        "create_chat_by_contact_id", [accountId, contactId], as: Int.self),
-                    !Task.isCancelled
-                else { return }
-                let info = PeerInfoStore(client: session.client, accountId: accountId, chatId: privateChatId)
-                tabRouter?.push(
-                    PeerInfoScreen(
-                        session: session, chatStore: store, store: info, photo: nil,
-                        onSearch: {
-                            openSearch()
-                            tabRouter?.returnHere { setSearchFocus() }
-                        }
-                    ) { id in
-                        setJumpTarget(id)
-                        tabRouter?.returnHere()
-                    }.environment(\.chatActions, actions)
-                        .appearanceTheme(chat: AppearanceSettings.chatKey(accountId: accountId, chatId: privateChatId)),
-                    zoomFrom: .title, needsInitials: true)
+                await PeerInfoScreen.pushProfile(
+                    contactId: contactId, session: session, accountId: accountId, router: tabRouter, model: model)
             }
         }
         actions.react = { [weak store] message, emoji in

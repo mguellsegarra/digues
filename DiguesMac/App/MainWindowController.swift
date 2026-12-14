@@ -603,6 +603,7 @@ private final class MainWorkspaceViewController: NSViewController {
             self?.split.findInChat()
         }
         next.onChatLeft = { [weak self] in self?.hidePeerInfo() }
+        next.onOpenProfile = { [weak self] in self?.togglePeerInfo(chatId: $0) }
         next.onDeleted = { [weak self] in
             self?.hidePeerInfo(); self?.split.chatWasDeleted(chatId)
         }
