@@ -183,6 +183,43 @@ struct VoiceTranscriptionTests {
         #expect(settings.dictationStyle == .casual)
     }
 
+    @Test(
+        arguments: [
+            ("https://Host.example/v1", "https://host.example"),
+            ("http://10.0.0.2:8000/v1/audio/transcriptions", "http://10.0.0.2:8000"),
+            ("", nil),
+            ("host.example/v1", nil),
+        ] as [(String, String?)])
+    func serverOrigin(url: String, expected: String?) {
+        #expect(TranscriptionSettings.origin(of: url) == expected)
+    }
+
+    @MainActor
+    @Test(
+        arguments: [
+            ("https://a.example/v1", "https://b.example/v1", nil, ""),
+            ("https://a.example/v1", "https://a.example/other", nil, "old"),
+            ("https://a.example/v1", "http://a.example/v1", nil, ""),
+            ("https://a.example/v1", "https://b.example/v1", "new", "new"),
+        ] as [(String, String, String?, String)])
+    func scannedQRKeepsTheKeyOnlyForTheSameServer(current: String, scanned: String, key: String?, expected: String) {
+        let suite = "dev.ondori.Digues.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = TranscriptionSettings(
+            defaults: defaults, keychainService: "dev.ondori.Digues.test.transcription.\(UUID().uuidString)")
+        defer { _ = settings.setAPIKey("") }
+        settings.serverURL = current
+        settings.setAPIKey("old")
+
+        let config = TranscriptionSettings.QRConfig(serverURL: scanned, model: nil, language: nil, apiKey: key)
+        let message = settings.confirmationMessage(for: config)
+        #expect(message.contains(TranscriptionSettings.origin(of: scanned) ?? "-"))
+        #expect(message.contains(TranscriptionSettings.plainHTTPWarning) == scanned.hasPrefix("http://"))
+        settings.apply(config)
+        #expect(settings.apiKey() == expected)
+    }
+
     @Test(arguments: [
         ("Hola, Marc. Ja soc aquí.", "hola, marc. ja soc aquí"),
         ("L'app ja funciona.", "l'app ja funciona"),

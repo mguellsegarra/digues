@@ -275,13 +275,47 @@ final class TranscriptionSettings {
             apiKey: snap.apiKey.isEmpty ? nil : snap.apiKey)
     }
 
+    /// "scheme://host[:port]", lowercased; nil when the URL has no scheme or host.
+    nonisolated static func origin(of serverURL: String) -> String? {
+        guard let components = URLComponents(string: serverURL.trimmingCharacters(in: .whitespacesAndNewlines)),
+            let scheme = components.scheme?.lowercased(), let host = components.encodedHost?.lowercased(), !host.isEmpty
+        else { return nil }
+        return "\(scheme)://\(host)" + (components.port.map { ":\($0)" } ?? "")
+    }
+
+    nonisolated static func isPlainHTTP(_ serverURL: String) -> Bool {
+        origin(of: serverURL)?.hasPrefix("http://") == true
+    }
+
+    static var plainHTTPWarning: String {
+        String(localized: "This server uses plain HTTP. Audio and the API key travel unencrypted.")
+    }
+
+    /// A QR without a key that points to another origin must not take the stored key with it.
+    func dropsAPIKey(_ config: QRConfig) -> Bool {
+        config.apiKey == nil && Self.origin(of: serverURL) != Self.origin(of: config.serverURL)
+    }
+
+    func confirmationMessage(for config: QRConfig) -> String {
+        let origin = Self.origin(of: config.serverURL) ?? config.serverURL
+        var lines = [String(localized: "Voice messages and dictation will be sent to \(origin).")]
+        if hasAPIKey && dropsAPIKey(config) { lines.append(String(localized: "Your saved API key will be removed.")) }
+        if Self.isPlainHTTP(config.serverURL) { lines.append(Self.plainHTTPWarning) }
+        return lines.joined(separator: "\n\n")
+    }
+
     func apply(_ config: QRConfig) {
+        let dropsKey = dropsAPIKey(config)
         engine = .customServer
         dictationEnabled = true
         serverURL = config.serverURL
         if let model = config.model { self.model = model }
         if let language = config.language { self.language = language }
-        if let apiKey = config.apiKey { _ = setAPIKey(apiKey) }
+        if let apiKey = config.apiKey {
+            setAPIKey(apiKey)
+        } else if dropsKey {
+            setAPIKey("")
+        }
     }
 
     func snapshot() -> Snapshot {
@@ -336,8 +370,8 @@ final class TranscriptionSettings {
 
     private nonisolated static func writeSecret(_ value: String, account: String, service: String) -> Bool {
         var item = keychainItem(account: account, service: service)
-        SecItemDelete(item as CFDictionary)
-        guard !value.isEmpty else { return true }
+        let deleted = SecItemDelete(item as CFDictionary)
+        guard !value.isEmpty else { return deleted == errSecSuccess || deleted == errSecItemNotFound }
         item[kSecValueData as String] = Data(value.utf8)
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess

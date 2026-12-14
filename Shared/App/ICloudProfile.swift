@@ -151,12 +151,12 @@ nonisolated enum ICloudProfile {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return try keys.enumerated().map { index, key in
             let file = directory.appendingPathComponent("key-\(index).asc")
-            try key.write(to: file, atomically: true, encoding: .utf8)
+            try Data(key.utf8).write(to: file, options: [.atomic, .completeFileProtection])
             return file
         }
     }
 
-    /// Runs `body` with a fresh temporary directory and deletes it afterwards: the keys in it are not locked.
+    /// Runs `body` with a fresh temporary directory and deletes it afterwards.
     private static func withKeyDirectory<T: Sendable>(_ body: (URL) async throws -> T) async throws -> T {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-keys-\(UUID().uuidString)")
         do {

@@ -15,7 +15,6 @@ import WebKit
     var onExternalLink: ((URL) -> Void)?
     var onFinish: (() -> Void)?
     var onFailure: ((any Error) -> Void)?
-    private var allowsInternet = false
     private var bridgeScript = ""
     private var stopped = false
     private var eventToken: UUID?
@@ -83,8 +82,7 @@ import WebKit
         webView.loadHTMLString("", baseURL: nil)
     }
 
-    func load(info: WebxdcInfo, href: String? = nil, allowsInternet: Bool) async throws {
-        self.allowsInternet = allowsInternet
+    func load(info: WebxdcInfo, href: String? = nil) async throws {
         files.removeAll()
         filesSize = 0
         let name = await selfName()
@@ -92,16 +90,13 @@ import WebKit
         guard !stopped else { throw CancellationError() }
         bridgeScript = WebxdcBridge.script(info: info, selfName: name)
         let content = webView.configuration.userContentController
-        if !allowsInternet {
-            let rules = try await WKContentRuleListStore.default().compileContentRuleList(
-                forIdentifier: "WebxdcBlockAll", encodedContentRuleList: Self.blockRules)
-            try Task.checkCancellation()
-            guard !stopped, let rules else { throw CancellationError() }
-            content.removeAllContentRuleLists()
-            content.add(rules)
-        } else {
-            content.removeAllContentRuleLists()
-        }
+        // No maps integration yet: an app never gets the network, whatever the core allows.
+        let rules = try await WKContentRuleListStore.default().compileContentRuleList(
+            forIdentifier: "WebxdcBlockAll", encodedContentRuleList: Self.blockRules)
+        try Task.checkCancellation()
+        guard !stopped, let rules else { throw CancellationError() }
+        content.removeAllContentRuleLists()
+        content.add(rules)
         let url = Self.resolveURL(href: href, host: archiveHost)
         webView.load(URLRequest(url: url))
     }
@@ -204,13 +199,11 @@ import WebKit
             // A stopped task must not be answered.
             guard !Task.isCancelled else { return }
             var headers = ["Content-Type": type, "Content-Length": "\(data?.count ?? 0)"]
-            if !allowsInternet {
-                headers["Content-Security-Policy"] = """
-                    default-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; \
-                    script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' data: blob:; \
-                    img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'
-                    """
-            }
+            headers["Content-Security-Policy"] = """
+                default-src 'self'; style-src 'self' 'unsafe-inline' blob:; font-src 'self' data: blob:; \
+                script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; connect-src 'self' data: blob:; \
+                img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'
+                """
             guard
                 let response = HTTPURLResponse(
                     url: url, statusCode: data == nil ? 404 : 200, httpVersion: "HTTP/1.1", headerFields: headers)

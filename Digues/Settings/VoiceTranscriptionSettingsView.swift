@@ -10,6 +10,8 @@ struct VoiceTranscriptionSettingsView: View {
     @State private var scanningQR = false
     @State private var sharingQR = false
     @State private var invalidQR = false
+    @State private var scannedQR: String?
+    @State private var pendingQR: TranscriptionSettings.QRConfig?
     @FocusState private var focusedField: Field?
 
     private enum Field {
@@ -149,10 +151,15 @@ struct VoiceTranscriptionSettingsView: View {
                 } header: {
                     Text("Server")
                 } footer: {
-                    if case .failed(let message) = testState {
-                        Text(message).foregroundStyle(.red)
-                    } else {
-                        Text("API keys stay in the Keychain on this device.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        if TranscriptionSettings.isPlainHTTP(settings.serverURL) {
+                            Text(TranscriptionSettings.plainHTTPWarning).foregroundStyle(.orange)
+                        }
+                        if case .failed(let message) = testState {
+                            Text(message).foregroundStyle(.red)
+                        } else {
+                            Text("API keys stay in the Keychain on this device.")
+                        }
                     }
                 }
 
@@ -231,15 +238,21 @@ struct VoiceTranscriptionSettingsView: View {
             testTask?.cancel()
             testTask = nil
         }
-        .fullScreenCover(isPresented: $scanningQR) {
-            QRScannerView(scansInvites: false) { code in
+        .fullScreenCover(
+            isPresented: $scanningQR,
+            onDismiss: {
+                // An alert asked for while the cover is still dismissing never shows.
+                guard let code = scannedQR else { return }
+                scannedQR = nil
                 if let config = TranscriptionSettings.QRConfig.parse(code) {
-                    settings.apply(config)
-                    apiKey = settings.apiKey()
-                    testState = .idle
+                    pendingQR = config
                 } else {
                     invalidQR = true
                 }
+            }
+        ) {
+            QRScannerView(scansInvites: false) { code in
+                scannedQR = code
             }
         }
         .sheet(isPresented: $sharingQR) {
@@ -249,6 +262,20 @@ struct VoiceTranscriptionSettingsView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Scan a Digues transcription server QR code.")
+        }
+        .alert(
+            "Use This Transcription Server?",
+            isPresented: Binding(get: { pendingQR != nil }, set: { if !$0 { pendingQR = nil } }),
+            presenting: pendingQR
+        ) { config in
+            Button("Use Server") {
+                settings.apply(config)
+                apiKey = settings.apiKey()
+                testState = .idle
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { config in
+            Text(settings.confirmationMessage(for: config))
         }
     }
 

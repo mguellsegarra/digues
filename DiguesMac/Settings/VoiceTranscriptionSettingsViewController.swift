@@ -16,6 +16,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     private let testStatus = NSTextField(wrappingLabelWithString: "")
     private let languagePopup = NSPopUpButton()
     private var serverViews: [NSView] = []
+    private let httpNote = NSTextField(wrappingLabelWithString: TranscriptionSettings.plainHTTPWarning)
     private var ttsViews: [NSView] = []
     private var testTask: Task<Void, Never>?
 
@@ -91,8 +92,13 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         keyNote.textColor = .secondaryLabelColor
         keyNote.preferredMaxLayoutWidth = 540
 
+        httpNote.font = .preferredFont(forTextStyle: .subheadline)
+        httpNote.textColor = .systemOrange
+        httpNote.preferredMaxLayoutWidth = 540
+
         serverViews = [urlRow, modelRow, keyRow, testRow, keyNote]
         for row in serverViews { form.addArrangedSubview(row) }
+        form.insertArrangedSubview(httpNote, at: form.arrangedSubviews.firstIndex(of: urlRow).map { $0 + 1 } ?? 0)
         form.addArrangedSubview(scanQRButton)
 
         let ttsHeading = NSTextField(labelWithString: String(localized: "Read Aloud"))
@@ -150,6 +156,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         let hasValidURL = settings.snapshot().endpointURL() != nil
         for row in serverViews { row.isHidden = !showServer }
         for row in ttsViews { row.isHidden = !showServer }
+        httpNote.isHidden = !showServer || !TranscriptionSettings.isPlainHTTP(settings.serverURL)
         testButton.isEnabled = showServer && hasValidURL
         shareQRButton.isEnabled = showServer && hasValidURL
     }
@@ -204,19 +211,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         let scanner = QRScannerViewController { [weak self] code in
             guard let self else { return }
             if let config = TranscriptionSettings.QRConfig.parse(code) {
-                settings.apply(config)
-                enginePopup.selectItem(at: 1)
-                urlField.stringValue = settings.serverURL
-                modelField.stringValue = settings.model
-                apiKeyField.stringValue = settings.apiKey()
-                if let idx = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
-                    languagePopup.selectItem(at: idx + 1)
-                } else {
-                    languagePopup.selectItem(at: 0)
-                }
-                testStatus.stringValue = ""
-                updateServerVisibility()
-                updateStyleState()
+                confirmScanned(config)
             } else if let window = view.window {
                 let alert = NSAlert()
                 alert.messageText = String(localized: "Not a Transcription QR Code")
@@ -225,6 +220,32 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
             }
         }
         presentAsSheet(scanner)
+    }
+
+    private func confirmScanned(_ config: TranscriptionSettings.QRConfig) {
+        guard let window = view.window else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Use This Transcription Server?")
+        alert.informativeText = settings.confirmationMessage(for: config)
+        alert.alertStyle = TranscriptionSettings.isPlainHTTP(config.serverURL) ? .warning : .informational
+        alert.addButton(withTitle: String(localized: "Use Server"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        alert.beginSheetModal(for: window) { [weak self] response in
+            guard let self, response == .alertFirstButtonReturn else { return }
+            settings.apply(config)
+            enginePopup.selectItem(at: 1)
+            urlField.stringValue = settings.serverURL
+            modelField.stringValue = settings.model
+            apiKeyField.stringValue = settings.apiKey()
+            if let idx = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
+                languagePopup.selectItem(at: idx + 1)
+            } else {
+                languagePopup.selectItem(at: 0)
+            }
+            testStatus.stringValue = ""
+            updateServerVisibility()
+            updateStyleState()
+        }
     }
 
     @objc private func showShareQR() {

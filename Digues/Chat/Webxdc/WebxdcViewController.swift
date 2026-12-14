@@ -184,7 +184,7 @@ import WebKit
             guard !Task.isCancelled, let info = store.info(accountId: accountId, messageId: messageId) else { return }
             model.info = info
             model.icon = store.icon(accountId: accountId, messageId: messageId)
-            try? await page.load(info: info, href: href, allowsInternet: info.internetAccess)
+            try? await page.load(info: info, href: href)
         }
     }
 

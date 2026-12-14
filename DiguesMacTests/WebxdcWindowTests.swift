@@ -69,7 +69,7 @@ import WebKit
             name: "Counter", icon: "", document: nil, summary: nil, sourceCodeUrl: nil,
             internetAccess: true, selfAddr: "test", isAppSender: true, isBroadcast: false,
             sendUpdateInterval: 0, sendUpdateMaxSize: 1024)
-        try await page.load(info: info, allowsInternet: false)
+        try await page.load(info: info)
         let update = try #require(await updates.next())
         let json = try #require(JSONSerialization.jsonObject(with: Data(update.utf8)) as? [String: String])
         #expect(json == ["payload": "saved:undefined", "blocked": "connect-src"])
@@ -86,7 +86,7 @@ import WebKit
             name: "Counter", icon: "", document: nil, summary: nil, sourceCodeUrl: nil,
             internetAccess: false, selfAddr: "test", isAppSender: true, isBroadcast: false,
             sendUpdateInterval: 0, sendUpdateMaxSize: 1024)
-        try await page.load(info: info, allowsInternet: false)
+        try await page.load(info: info)
         var load = loaded.makeAsyncIterator()
         try #require(await load.next() != nil)
         _ = try await page.webView.evaluateJavaScript(

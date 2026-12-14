@@ -78,7 +78,7 @@ import WebKit
                 }
                 try Task.checkCancellation()
                 self?.window?.title = info.name
-                try await page.load(info: info, allowsInternet: false)
+                try await page.load(info: info)
             } catch {
                 if !Task.isCancelled { page.onFailure?(error) }
             }
