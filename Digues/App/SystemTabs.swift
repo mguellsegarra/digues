@@ -86,8 +86,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let settings: UINavigationController
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
-    private var barTracking: CADisplayLink?
-    private weak var arrivingScreen: UIView?
+    /// Counts bar swaps, so a late one does not show the tab's bar during the next.
+    private var barSwaps = 0
+    /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
+    private var poppingToRoot = false
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
         keyOptions: .weakMemory, valueOptions: .strongMemory)
     private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
@@ -218,56 +220,93 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         if controller === root, animated, !isNavigationBarHidden, let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== root
         {
-            hideBarMovingWith(from, coordinator: coordinator)
+            swapBarsLeaving(from, coordinator: coordinator)
+        } else if controller !== root, poppingToRoot {
+            // A cancelled back swipe calls willShow for the screen it stays on.
+            return
         } else if controller !== root, animated, isNavigationBarHidden, let coordinator = transitionCoordinator {
-            showBarMovingIn(coordinator: coordinator)
+            swapBarsArriving(coordinator: coordinator)
         } else {
             setNavigationBarHidden(controller === root, animated: animated)
         }
     }
 
-    /// An animated hide lets iOS slide the back button and the title apart. A still copy of the bar rides on the
-    /// leaving screen instead, which keeps its layout by holding the bar's height as extra safe area.
-    private func hideBarMovingWith(_ from: UIViewController, coordinator: UIViewControllerTransitionCoordinator) {
-        guard let copy = navigationBar.snapshotView(afterScreenUpdates: false) else {
-            setNavigationBarHidden(true, animated: true)
-            return
-        }
-        copy.frame = from.view.convert(navigationBar.bounds, from: navigationBar)
-        from.view.addSubview(copy)
-        let inset = from.additionalSafeAreaInsets
-        from.additionalSafeAreaInsets.top += navigationBar.frame.height
-        setNavigationBarHidden(true, animated: false)
-        coordinator.animate(alongsideTransition: nil) { [weak self] context in
-            copy.removeFromSuperview()
-            from.additionalSafeAreaInsets = inset
-            if context.isCancelled { self?.setNavigationBarHidden(false, animated: false) }
-        }
-    }
+    /// The bar of the tab shown under the stack's first screen.
+    private var tabBarOfRoot: UINavigationBar? { (tabs.selectedViewController as? UINavigationController)?.navigationBar }
 
-    /// The bar tracks the arriving screen every frame, so the back button stays on it. An alongside animation runs
-    /// on its own curve: it trails the screen and snaps the back button and title in the last frames.
-    private func showBarMovingIn(coordinator: UIViewControllerTransitionCoordinator) {
+    /// Between a tab and the screen it opens, both bars stay where they are while the screens slide below them: the
+    /// tab's bar dematerializes in place and the screen's materializes, on their own clock.
+    private func swapBarsArriving(coordinator: UIViewControllerTransitionCoordinator) {
+        barSwaps += 1
+        let swap = barSwaps
+        let tabBar = tabBarOfRoot
+        if let tabBar, let copy = BarMaterialize.copy(of: tabBar, in: view, below: navigationBar) {
+            tabBar.mask = UIView()
+            BarMaterialize.animate(copy.layer, appearing: false) { copy.removeFromSuperview() }
+        }
         setNavigationBarHidden(false, animated: false)
-        arrivingScreen = coordinator.view(forKey: .to) ?? coordinator.viewController(forKey: .to)?.view
-        navigationBar.transform = CGAffineTransform(translationX: navigationBar.bounds.width, y: 0)
-        barTracking?.invalidate()
-        let link = CADisplayLink(target: self, selector: #selector(followArrivingScreen))
-        link.add(to: .main, forMode: .common)
-        barTracking = link
+        BarMaterialize.animate(navigationBar.layer, appearing: true)
         coordinator.animate(alongsideTransition: nil) { [weak self] context in
-            guard let self else { return }
-            barTracking?.invalidate()
-            barTracking = nil
-            navigationBar.transform = .identity
-            // A cancelled back swipe also calls willShow for the screen it stays on; that one keeps its bar.
+            guard let self, barSwaps == swap else { return }
+            tabBar?.mask = nil
             if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
         }
     }
 
-    @objc private func followArrivingScreen() {
-        guard let screen = arrivingScreen?.layer.presentation(), let container = view.layer.presentation() else { return }
-        navigationBar.transform = CGAffineTransform(translationX: screen.convert(CGPoint.zero, to: container).x, y: 0)
+    /// Back to a tab: a still copy of the screen's bar dematerializes in place, and the leaving screen keeps its layout by
+    /// holding the bar's height as extra safe area. A back swipe keeps the screen's bar until it is let go.
+    private func swapBarsLeaving(_ from: UIViewController, coordinator: UIViewControllerTransitionCoordinator) {
+        guard let leaving = BarMaterialize.copy(of: navigationBar, in: view, below: navigationBar) else {
+            setNavigationBarHidden(true, animated: true)
+            return
+        }
+        let inset = from.additionalSafeAreaInsets
+        from.additionalSafeAreaInsets.top += navigationBar.frame.height
+        setNavigationBarHidden(true, animated: false)
+        barSwaps += 1
+        let swap = barSwaps
+        poppingToRoot = true
+        let tabBar = tabBarOfRoot
+        tabBar?.mask = UIView()
+        // The tab's bar comes back when both its copy has materialized and the screens have settled.
+        var pending = 2
+        let settle = { [weak self] in
+            pending -= 1
+            if pending == 0, self?.barSwaps == swap { tabBar?.mask = nil }
+        }
+        let dematerialize = { BarMaterialize.animate(leaving.layer, appearing: false) { leaving.removeFromSuperview() } }
+        let materialize = { [weak self] in
+            // Copied where it rests once the tab's screen settles, not where the screen starts sliding from.
+            guard let self, let tabBar,
+                let arriving = BarMaterialize.copy(
+                    of: tabBar, in: view, below: navigationBar, frame: root.view.convert(tabBar.bounds, from: tabBar))
+            else { return settle() }
+            BarMaterialize.animate(arriving.layer, appearing: true) {
+                arriving.removeFromSuperview()
+                settle()
+            }
+        }
+        if coordinator.isInteractive {
+            coordinator.notifyWhenInteractionChanges { context in
+                guard !context.isCancelled else { return }
+                dematerialize()
+                materialize()
+            }
+        } else {
+            dematerialize()
+            // The tab's screen joins the hierarchy as the transition starts; its bar can be copied once it has drawn.
+            coordinator.animate(alongsideTransition: { _ in DispatchQueue.main.async { materialize() } }, completion: nil)
+        }
+        coordinator.animate(alongsideTransition: nil) { [weak self] context in
+            from.additionalSafeAreaInsets = inset
+            if self?.barSwaps == swap { self?.poppingToRoot = false }
+            guard context.isCancelled else { return settle() }
+            // The real bar draws its items a frame after it shows; its copy stays until then.
+            DispatchQueue.main.async { leaving.removeFromSuperview() }
+            guard let self, barSwaps == swap else { return }
+            tabBar?.mask = nil
+            setNavigationBarHidden(false, animated: false)
+        }
     }
 
     /// Tapping the tab already shown scrolls its list to the top, like a tap on the status bar.
@@ -619,5 +658,79 @@ extension UIApplication {
         var top = activeWindow?.rootViewController
         while let presented = top?.presentedViewController { top = presented }
         return top
+    }
+}
+
+/// How a bar appears or leaves in place during a push or pop: opacity and a 10pt blur on a 0.416s spring with a 0.25
+/// bounce, the values the system's own toolbar glass uses.
+@MainActor private enum BarMaterialize {
+    static let blurRadius: CGFloat = 10
+
+    /// A still copy of `bar`, fixed in `container` above the sliding screens.
+    /// The bar's own mask, which hides it while its copy stands in, is left out: its subviews are copied one by one.
+    static func copy(of bar: UIView, in container: UIView, below sibling: UIView, frame: CGRect? = nil) -> UIView? {
+        let copy = UIView()
+        for subview in bar.subviews where !subview.isHidden {
+            guard let part = subview.snapshotView(afterScreenUpdates: false) else { continue }
+            part.frame = subview.frame
+            copy.addSubview(part)
+        }
+        guard !copy.subviews.isEmpty else { return nil }
+        copy.frame = frame ?? container.convert(bar.bounds, from: bar)
+        copy.isUserInteractionEnabled = false
+        container.insertSubview(copy, belowSubview: sibling)
+        return copy
+    }
+
+    static func animate(_ layer: CALayer, appearing: Bool, completion: (() -> Void)? = nil) {
+        guard !UIAccessibility.isReduceMotionEnabled else {
+            // Reduce Motion keeps the swap without the blur, as the system's glass does.
+            return fade(layer, appearing: appearing, completion: completion)
+        }
+        let blur = blurFilter()
+        layer.filters = blur.map { [$0] }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock {
+            if appearing { layer.filters = nil }
+            completion?()
+        }
+        let opacity = CASpringAnimation(perceptualDuration: 0.416, bounce: 0.25)
+        opacity.keyPath = "opacity"
+        opacity.fromValue = appearing ? 0 : 1
+        opacity.toValue = appearing ? 1 : 0
+        layer.opacity = appearing ? 1 : 0
+        layer.add(opacity, forKey: "barMaterialize.opacity")
+        if blur != nil {
+            // No bounce on the radius: it would overshoot below zero.
+            let radius = CASpringAnimation(perceptualDuration: 0.416, bounce: 0)
+            radius.keyPath = "filters.gaussianBlur.inputRadius"
+            radius.fromValue = appearing ? blurRadius : 0
+            radius.toValue = appearing ? 0 : blurRadius
+            layer.setValue(appearing ? 0 : blurRadius, forKeyPath: "filters.gaussianBlur.inputRadius")
+            layer.add(radius, forKey: "barMaterialize.blur")
+        }
+        CATransaction.commit()
+    }
+
+    private static func fade(_ layer: CALayer, appearing: Bool, completion: (() -> Void)?) {
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { completion?() }
+        let opacity = CABasicAnimation(keyPath: "opacity")
+        opacity.fromValue = appearing ? 0 : 1
+        opacity.toValue = appearing ? 1 : 0
+        opacity.duration = 0.25
+        layer.opacity = appearing ? 1 : 0
+        layer.add(opacity, forKey: "barMaterialize.opacity")
+        CATransaction.commit()
+    }
+
+    /// Core Animation's gaussian blur filter; nil if the system stops offering it, and the bar then only fades.
+    private static func blurFilter() -> NSObject? {
+        guard let type = NSClassFromString("CAFilter") as? NSObject.Type,
+            let filter = type.perform(NSSelectorFromString("filterWithType:"), with: "gaussianBlur")?
+                .takeUnretainedValue() as? NSObject
+        else { return nil }
+        filter.setValue(0, forKey: "inputRadius")
+        return filter
     }
 }

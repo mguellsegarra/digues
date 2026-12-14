@@ -73,7 +73,6 @@ private struct ChatScreenContent: View {
     @State private var stickerInstallTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
     /// The newest message when an app opened, so closing it shows what arrived meanwhile (a pack the app asked for).
     @State private var newestAtAppOpen: Int?
-    @State private var headerShown = false
     @State private var actions = ChatActions()
     @State private var navigationTask = CancellableTask()
     /// A group's members, for `@` suggestions and mention links.
@@ -1206,11 +1205,7 @@ private struct ChatScreenContent: View {
         .contentShape(Capsule())
         .diguesGlassPill(.panel, interactive: true)
         .background { ProfileZoomSource(router: tabRouter, kind: .title) }
-        // The bar slides the title in from the trailing edge; it materializes on the way so it never sits
-        // crisp over the previous screen's trailing button.
-        .opacity(headerShown && tabRouter?.profileSources.inFlight != true ? 1 : 0)
-        .blur(radius: headerShown ? 0 : 6)
-        .onAppear { withAnimation(.easeOut(duration: 0.16).delay(0.07)) { headerShown = true } }
+        .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
     }
 
     private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
