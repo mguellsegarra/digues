@@ -35,6 +35,27 @@ struct StickerSettingsView: View {
                     SettingsRowText("Large Emoji", detail: "Show emoji-only messages bigger")
                 }
                 .tint(theme.list.switchOn)
+                Group {
+                    if isSheet {
+                        NavigationLink {
+                            AnimatedEmojiChoiceView()
+                        } label: {
+                            animatedEmojiRow
+                        }
+                    } else {
+                        TabNavigationLink {
+                            AnimatedEmojiChoiceView()
+                        } label: {
+                            animatedEmojiRow
+                        }
+                    }
+                }
+                .disabled(!largeEmoji)
+            } footer: {
+                Text(
+                    "Single-emoji messages show as a sticker from the pack you choose. Other people still receive the regular emoji"
+                )
+                .font(DiguesTypography.listSectionFooter)
             }
             Section {
                 ForEach(library.packs) { pack in
@@ -247,6 +268,12 @@ struct StickerSettingsView: View {
         .font(DiguesTypography.listRowTitle)
     }
 
+    private var animatedEmojiRow: some View {
+        let name = library.animatedEmojiPack.flatMap { name in library.packs.contains { $0.name == name } ? name : nil }
+        return SettingsValueRow(
+            title: "Animated Emoji", value: largeEmoji ? name ?? String(localized: "Off") : String(localized: "Off"))
+    }
+
     private func row(_ pack: StickerPack) -> some View {
         HStack(spacing: 12) {
             StickerThumbnail(path: pack.stickers.first.map(library.path))
@@ -265,5 +292,22 @@ struct StickerSettingsView: View {
             Button("Delete") { deletePrompt = .single(pack) }
                 .tint(theme.list.destructive)
         }
+    }
+}
+
+/// Reads the library in `body`, so packs that finish loading after the push still appear.
+private struct AnimatedEmojiChoiceView: View {
+    private let library = StickerLibrary.shared
+
+    var body: some View {
+        // The chosen pack stays listed even if it no longer qualifies, so the checkmark matches what chats show.
+        let packs = library.packs.filter { StickerLibrary.isAnimatedEmojiPack($0) || $0.name == library.animatedEmojiPack }
+            .map(\.name)
+        SettingsChoiceView(
+            title: "Animated Emoji", choices: Array(0...packs.count),
+            selected: { library.animatedEmojiPack.flatMap { packs.firstIndex(of: $0) }.map { $0 + 1 } ?? 0 },
+            label: { $0 == 0 ? String(localized: "Off") : packs[$0 - 1] },
+            footer: packs.isEmpty ? "No sticker pack supports animated emoji yet. Compatible packs appear here" : nil,
+            pick: { library.setAnimatedEmojiPack($0 == 0 ? nil : packs[$0 - 1]) })
     }
 }

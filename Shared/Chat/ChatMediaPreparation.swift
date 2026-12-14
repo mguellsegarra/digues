@@ -11,7 +11,11 @@ extension ChatStore {
         await withTaskGroup(of: Void.self) { group in
             var running = 0
             for message in messages {
-                guard let file = message.file, message.downloadState ?? "Done" == "Done" else {
+                // A single emoji drawn as a sticker warms like one, so it never shows the skeleton first.
+                let emojiSticker =
+                    message.file == nil && BubbleContentKind(message) == .emoji
+                    ? StickerLibrary.shared.animatedEmojiPath(for: message.text) : nil
+                guard let file = message.file ?? emojiSticker, message.downloadState ?? "Done" == "Done" else {
                     // Only plain text rows get a card; a picture still downloading doesn't.
                     if LinkPreviewStore.isEnabled, message.viewType == "Text", !message.text.isEmpty,
                         let url = MessageLinks.firstWebURL(
@@ -28,7 +32,7 @@ extension ChatStore {
                     running -= 1
                 }
                 switch BubbleContentKind(message) {
-                case .sticker where message.isLottieSticker:
+                case .sticker where message.isLottieSticker, .emoji:
                     if LottieSticker.cached(file) == nil || LottieSticker.posterFrame(file) == nil {
                         group.addTask { await LottieSticker.prepareForChat(file) }
                         running += 1
@@ -45,7 +49,7 @@ extension ChatStore {
                         group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
                         running += 1
                     }
-                case .text, .file, .emoji, .call, .location:
+                case .text, .file, .call, .location:
                     break
                 }
             }

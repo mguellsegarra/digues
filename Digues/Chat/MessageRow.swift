@@ -284,22 +284,39 @@ struct MessageRow: View {
 
     // MARK: Bubble kinds
 
+    /// Large emoji, no bubble, the date pill under it.
+    private var largeEmoji: some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            let emoji = shownText.filter { !$0.isWhitespace }
+            AttributedString(emoji).markingSearch(searchQuery)
+                .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
+                .font(DiguesTypography.standaloneEmoji(count: emoji.count))
+            MediaTimestampPill(
+                date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
+        }
+        // Lines up with the bubble bodies, past the tail gutter.
+        .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+    }
+
     @ViewBuilder private var bubble: some View {
         switch kind {
         case .sticker:
             StickerContent(message: message, status: status)
         case .emoji:
-            // Large emoji, no bubble, the date pill under it.
-            VStack(alignment: .trailing, spacing: 2) {
-                let emoji = shownText.filter { !$0.isWhitespace }
-                AttributedString(emoji).markingSearch(searchQuery)
-                    .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
-                    .font(DiguesTypography.standaloneEmoji(count: emoji.count))
-                MediaTimestampPill(
-                    date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
+            if let path = StickerLibrary.shared.animatedEmojiPath(for: shownText) {
+                let side = MediaSizing.stickerMaxSide
+                LottieStickerView(path: path)
+                    .accessibilityElement()
+                    .accessibilityLabel(Text(verbatim: shownText.trimmingCharacters(in: .whitespacesAndNewlines)))
+                    .frame(width: side, height: side)
+                    .overlay(alignment: .bottomTrailing) {
+                        MediaTimestampPill(
+                            date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved,
+                            isBlurred: true)
+                    }
+            } else {
+                largeEmoji
             }
-            // Lines up with the bubble bodies, past the tail gutter.
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
         case .media where album.count > 1:
             let showsFooter = !shownText.isEmpty || (!reactions.isEmpty && !reactionsOutsideBubble)
             let hidesBackground = hidesMediaBackground(showsFooter: showsFooter)

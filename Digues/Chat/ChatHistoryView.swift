@@ -62,6 +62,7 @@ struct ChatHistoryView: UIViewControllerRepresentable {
         controller.actions = actions
         controller.theme = context.environment.diguesTheme
         controller.showsLargeEmoji = showsLargeEmoji
+        controller.animatedEmojiRevision = StickerLibrary.shared.animatedEmojiRevision
         controller.cleansReceivedLinks = cleansReceivedLinks
         controller.filterRevision = TrackingFilterStore.shared.revision
         controller.messageAppearance = messageAppearance
@@ -160,6 +161,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
+    }
+    /// Single-emoji rows drawn as stickers change size.
+    var animatedEmojiRevision = 0 {
+        didSet { if animatedEmojiRevision != oldValue { refreshPresentation = true } }
     }
     /// Cleaned received text changes the rows' text and height.
     var cleansReceivedLinks = false {

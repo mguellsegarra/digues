@@ -145166,6 +145166,382 @@
           }
         }
       }
+    },
+    "Animated Emoji" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emojis animats"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Animierte Emojis"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emojis animados"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji animatuak"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Émojis animés"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emojis animados"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji animate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動く絵文字"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "움직이는 이모지"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emojis animadi"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji animados"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emojiuri animate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анимированные эмодзи"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Анімовані емодзі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "动态表情符号"
+          }
+        }
+      }
+    },
+    "No sticker pack supports animated emoji yet. Compatible packs appear here" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encara no hi ha cap paquet d'adhesius que admeti emojis animats. Els paquets compatibles apareixeran aquí"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch unterstützt kein Stickerpaket animierte Emojis. Kompatible Pakete werden hier angezeigt"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay paquetes de stickers compatibles con los emojis animados. Los paquetes compatibles aparecerán aquí"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oraindik ez dago emoji animatuak onartzen dituen eranskailu-sortarik. Sorta bateragarriak hemen agertuko dira"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun pack d’autocollants ne prend encore en charge les émojis animés. Les packs compatibles s’afficheront ici"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aínda non hai paquetes de adhesivos compatibles cos emojis animados. Os paquetes compatibles aparecerán aquí"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nessun pacchetto di sticker supporta ancora le emoji animate. I pacchetti compatibili appariranno qui"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動く絵文字に対応したステッカーパックはまだありません。対応するパックがここに表示されます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "아직 움직이는 이모지를 지원하는 스티커 팩이 없습니다. 이 기능을 지원하는 팩은 여기에 표시됩니다"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Encara non i a cap paquet d'adesius compatible damb es emojis animadi. Es paquets compatibles apareisheràn ací"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ainda não há pacotes de autocolantes compatíveis com emoji animados. Os pacotes compatíveis aparecerão aqui"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niciun pachet de stickere nu acceptă încă emojiuri animate. Pachetele compatibile vor apărea aici"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пока ни один набор стикеров не поддерживает анимированные эмодзи. Совместимые наборы появятся здесь"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поки що жоден набір наліпок не підтримує анімовані емодзі. Сумісні набори з’являться тут"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "目前还没有支持动态表情符号的贴纸包。兼容的贴纸包会显示在这里"
+          }
+        }
+      }
+    },
+    "Single-emoji messages show as a sticker from the pack you choose. Other people still receive the regular emoji" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Si un missatge només té un emoji, el veuràs com un adhesiu del paquet que triïs. Els altres continuaran rebent l'emoji de sempre"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichten mit nur einem Emoji werden als Sticker aus dem ausgewählten Paket angezeigt. Andere erhalten weiterhin das normale Emoji"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes con un solo emoji se muestran como un sticker del paquete que elijas. Los demás siguen recibiendo el emoji de siempre"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emoji bakarra duten mezuak aukeratutako sortako eranskailu gisa agertzen dira. Besteek betiko emojia jasotzen dute"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les messages composés d’un seul émoji s’affichent sous forme d’autocollants du pack choisi. Les autres reçoivent toujours l’émoji habituel"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As mensaxes cun único emoji amósanse como un adhesivo do paquete que escollas. As demais persoas seguen recibindo o emoji habitual"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I messaggi con una sola emoji vengono mostrati come sticker del pacchetto che scegli. Gli altri continuano a ricevere l’emoji normale"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "絵文字1つだけのメッセージは、選んだパックのステッカーで表示されます。相手には通常の絵文字が届きます"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이모지 하나만 있는 메시지는 선택한 팩의 스티커로 표시됩니다. 상대방에게는 일반 이모지로 전달됩니다"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Es messatges damb un solet emoji se mòstren coma un adesiu deth paquet que trigues. Es auti contunhen de recéber er emoji de tostemp"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As mensagens com um único emoji aparecem como um autocolante do pacote que escolher. As outras pessoas continuam a receber o emoji habitual"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesajele cu un singur emoji sunt afișate ca un sticker din pachetul ales. Ceilalți primesc în continuare emojiul obișnuit"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщения из одного эмодзи отображаются как стикер из выбранного набора. Собеседники по-прежнему получают обычный эмодзи"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повідомлення з одного емодзі відображаються як наліпка з вибраного набору. Інші й надалі отримують звичайний емодзі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "仅含一个表情符号的消息会显示为所选贴纸包中的贴纸。对方收到的仍是普通表情符号"
+          }
+        }
+      }
+    },
+    "Use for Animated Emoji" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fes-lo servir per als emojis animats"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für animierte Emojis verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar para los emojis animados"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erabili emoji animatuetarako"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utiliser pour les émojis animés"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar para os emojis animados"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usa per le emoji animate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "動く絵文字に使用"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "움직이는 이모지에 사용"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilizar entàs emojis animadi"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Usar para emoji animados"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folosește pentru emojiuri animate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Использовать для анимированных эмодзи"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Використовувати для анімованих емодзі"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用于动态表情符号"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

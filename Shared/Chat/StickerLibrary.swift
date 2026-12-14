@@ -64,12 +64,24 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     /// Where the selected profile's recents are stored; the bare key until a profile is selected.
     @ObservationIgnored private var recentKey = StickerLibrary.recentKey
     static let recentLimit = 20
+    /// The pack that draws single-emoji messages, device-wide like the packs; nil when off.
+    static let animatedEmojiPackKey = "animatedEmojiPack"
+    /// Emoji key to sticker file name, stored so the first history frame already has it.
+    static let animatedEmojiIndexKey = "animatedEmojiIndex"
+    /// A pack with one sticker per emoji covers hundreds; ordinary packs tag a few dozen.
+    nonisolated static let animatedEmojiMinimum = 100
+    private(set) var animatedEmojiPack: String?
+    private(set) var animatedEmoji: [String: String]
+    /// Bumped when `animatedEmoji` changes, so the history can compare one number.
+    private(set) var animatedEmojiRevision = 0
 
     init(directory: URL, defaults: UserDefaults = .standard, bundledDirectory: URL? = nil) {
         self.directory = directory
         self.defaults = defaults
         self.bundledDirectory = bundledDirectory
         recent = defaults.stringArray(forKey: recentKey) ?? []
+        animatedEmojiPack = defaults.string(forKey: Self.animatedEmojiPackKey)
+        animatedEmoji = defaults.dictionary(forKey: Self.animatedEmojiIndexKey)?.compactMapValues { $0 as? String } ?? [:]
     }
 
     static func recentKey(_ accountId: Int) -> String { "\(recentKey).\(accountId)" }
@@ -97,6 +109,64 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         guard trimmed.count == 1, BubbleContentKind.isLargeEmoji(trimmed) else { return [] }
         let key = Self.emojiKey(trimmed)
         return packs.flatMap(\.stickers).filter { sticker in sticker.emoji.contains { Self.emojiKey(String($0)) == key } }
+    }
+
+    /// Packs with enough animated stickers tagged with distinct emoji to stand in for them.
+    var animatedEmojiPacks: [StickerPack] { packs.filter { Self.isAnimatedEmojiPack($0) } }
+
+    nonisolated static func isAnimatedEmojiPack(_ pack: StickerPack) -> Bool {
+        animatedEmojiIndex(pack).count >= animatedEmojiMinimum
+    }
+
+    /// The animated sticker drawn for a message that is exactly one emoji; skin tones aside.
+    func animatedEmojiPath(for text: String) -> String? {
+        guard !animatedEmoji.isEmpty else { return nil }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count == 1, let name = animatedEmoji[Self.emojiKey(trimmed)] else { return nil }
+        let path = directory.appending(path: name).path
+        // A sticker that can't be drawn keeps the plain emoji instead of an empty square.
+        return LottieSticker.isRefused(path) ? nil : path
+    }
+
+    func setAnimatedEmojiPack(_ name: String?) {
+        animatedEmojiPack = name
+        defaults.set(name, forKey: Self.animatedEmojiPackKey)
+        updateAnimatedEmoji()
+    }
+
+    /// A pack missing from a scan keeps the setting and its index, so a failed read doesn't turn it off; deleting the
+    /// pack clears it (`forgetAnimatedEmoji`).
+    private func updateAnimatedEmoji() {
+        let index: [String: String]
+        if let name = animatedEmojiPack {
+            guard let pack = packs.first(where: { $0.name == name }) else { return }
+            index = Self.animatedEmojiIndex(pack)
+        } else {
+            index = [:]
+        }
+        storeAnimatedEmoji(index)
+    }
+
+    private func forgetAnimatedEmoji(ofPack name: String) {
+        if animatedEmojiPack == name, !packs.contains(where: { $0.name == name }) { storeAnimatedEmoji([:]) }
+    }
+
+    private func storeAnimatedEmoji(_ index: [String: String]) {
+        guard index != animatedEmoji else { return }
+        animatedEmoji = index
+        animatedEmojiRevision += 1
+        defaults.set(index, forKey: Self.animatedEmojiIndexKey)
+    }
+
+    /// Each emoji's first Lottie sticker by file name.
+    nonisolated static func animatedEmojiIndex(_ pack: StickerPack) -> [String: String] {
+        var index: [String: String] = [:]
+        for sticker in pack.stickers where sticker.fileName.lowercased().hasSuffix(".\(lottieExtension)") {
+            for emoji in sticker.emoji where index[emojiKey(String(emoji))] == nil {
+                index[emojiKey(String(emoji))] = sticker.fileName
+            }
+        }
+        return index
     }
 
     nonisolated private static func emojiKey(_ emoji: String) -> String {
@@ -170,6 +240,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             let scanned = await Self.scan(directory)
             recent = defaults.stringArray(forKey: recentKey) ?? []
             packs = Self.ordered(scanned, by: storedOrder)
+            updateAnimatedEmoji()
         }
     }
 
@@ -200,6 +271,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         await Self.delete(directory.appending(path: sticker.fileName))
         await reload().value
         if !packs.contains(where: { $0.name == sticker.pack }) { forgetSources(ofPack: sticker.pack) }
+        forgetAnimatedEmoji(ofPack: sticker.pack)
     }
 
     /// Deletes every sticker of a pack, which removes the pack.
@@ -207,6 +279,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         forgetSources(ofPack: pack.name)
         for sticker in pack.stickers { await Self.delete(directory.appending(path: sticker.fileName)) }
         await reload().value
+        forgetAnimatedEmoji(ofPack: pack.name)
     }
 
     /// Renames a pack. A sticker the destination already holds is the same file (names are content hashes), so the
@@ -214,6 +287,11 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func rename(_ pack: StickerPack, to name: String) async {
         guard name != pack.name else { return }
         defaults.set(storedOrder.map { $0 == pack.name ? name : $0 }, forKey: Self.orderKey)
+        // Only the name: the index keeps working until the reload below rebuilds it from the moved files.
+        if animatedEmojiPack == pack.name {
+            animatedEmojiPack = name
+            defaults.set(name, forKey: Self.animatedEmojiPackKey)
+        }
         // shortcut: recents are file names, so renamed stickers leave Recently Used; map them if that gets noticed.
         for sticker in pack.stickers {
             await Self.move(sticker, to: [name, sticker.emoji, sticker.displayName], in: directory)

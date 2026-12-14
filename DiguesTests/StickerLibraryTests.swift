@@ -146,6 +146,47 @@ struct StickerLibraryTests {
         #expect(library.source(ofPart: second) == nil)
     }
 
+    @Test func animatedEmojiComesFromTheChosenPackAndSurvivesARenameAndARelaunch() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // 👍 plus 99 faces: one short of the minimum without the thumb, which also has a second, later sticker.
+        let faces = (0x1F600..<0x1F663).compactMap(Unicode.Scalar.init).map { String(Character($0)) }
+        for (i, emoji) in (["👍"] + faces).enumerated() {
+            try Data([1]).write(to: root.appending(path: "Anim__\(emoji)__\(String(format: "%03d", i)).tgs"))
+        }
+        try Data([1]).write(to: root.appending(path: "Anim__👍__999.tgs"))
+        try Data([1]).write(to: root.appending(path: "Cats__😀__a.webp"))
+        let defaults = try Self.defaults()
+        let library = StickerLibrary(directory: root, defaults: defaults)
+        await library.reload().value
+        #expect(library.animatedEmojiPacks.map(\.name) == ["Anim"])
+        #expect(library.animatedEmojiPath(for: "👍") == nil)
+
+        library.setAnimatedEmojiPack("Anim")
+        #expect(library.animatedEmojiPath(for: " 👍🏽 ") == root.appending(path: "Anim__👍__000.tgs").path)
+        #expect(library.animatedEmojiPath(for: "👍👍") == nil)
+        #expect(library.animatedEmojiPath(for: "ok") == nil)
+
+        let pack = try #require(library.packs.first { $0.name == "Anim" })
+        await library.rename(pack, to: "Moving")
+        #expect(library.animatedEmojiPack == "Moving")
+        let relaunched = StickerLibrary(directory: root, defaults: defaults)
+        #expect(relaunched.animatedEmojiPath(for: "👍") == root.appending(path: "Moving__👍__000.tgs").path)
+
+        // A scan that can't read the folder keeps the index; deleting the pack clears it.
+        let aside = root.deletingLastPathComponent().appending(path: "\(root.lastPathComponent)-aside")
+        try FileManager.default.moveItem(at: root, to: aside)
+        await library.reload().value
+        #expect(library.animatedEmoji.count == 100)
+        try FileManager.default.moveItem(at: aside, to: root)
+        await library.reload().value
+        let moved = try #require(library.packs.first { $0.name == "Moving" })
+        await library.remove(moved)
+        #expect(library.animatedEmoji.isEmpty)
+        #expect(library.animatedEmojiPath(for: "👍") == nil)
+    }
+
     /// A fresh store per test, so hosted tests never read or write the app's own pack order and recents.
     private static func defaults() throws -> UserDefaults {
         let name = "StickerLibraryTests-\(UUID().uuidString)"

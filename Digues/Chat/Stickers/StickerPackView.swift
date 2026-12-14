@@ -8,6 +8,7 @@ struct StickerPackView: View {
     @State private var newName = ""
     @State private var choosingEmoji: Sticker?
     @State private var emoji = ""
+    @AppStorage(MediaPreferences.largeEmoji) private var largeEmoji = true
     @Environment(\.diguesTheme) private var theme
     private let library = StickerLibrary.shared
 
@@ -17,6 +18,27 @@ struct StickerPackView: View {
 
     var body: some View {
         ScrollView {
+            if let pack = library.packs.first(where: { $0.name == name }),
+                library.animatedEmojiPack == name || StickerLibrary.isAnimatedEmojiPack(pack)
+            {
+                Toggle(
+                    isOn: Binding(
+                        get: { library.animatedEmojiPack == name },
+                        set: { library.setAnimatedEmojiPack($0 ? name : nil) })
+                ) {
+                    Text("Use for Animated Emoji").font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
+                .tint(theme.list.switchOn)
+                .disabled(!largeEmoji)
+                .padding(.horizontal, DiguesMetrics.List.insetGroupedMargin)
+                .frame(minHeight: DiguesMetrics.List.rowMinHeight)
+                .background(
+                    theme.list.blockCardBackground,
+                    in: .rect(cornerRadius: DiguesMetrics.List.insetGroupedCardRadius)
+                )
+                .padding([.horizontal, .top], DiguesMetrics.List.insetGroupedMargin)
+            }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 4), spacing: 12) {
                 ForEach(stickers) { sticker in
                     Menu {
