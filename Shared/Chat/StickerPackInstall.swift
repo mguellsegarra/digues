@@ -51,10 +51,10 @@ import UniformTypeIdentifiers
         var cover: String?
         /// The manifest's `rev`; a pack without one is the first revision.
         var revision = 1
-        /// The manifest's `id`, matching the Stickers bot's part id when present.
+        /// The manifest's `id`: the sender's id for this part, when present.
         var id: String?
 
-        /// The library's key for this part of the pack. The Stickers bot keeps a part's first sticker across revisions;
+        /// The library's key for this part of the pack. A sender keeps a part's first sticker across revisions;
         /// a revision that changes it is a new part, added rather than offered as an update.
         nonisolated var partKey: String? { stickers.first.flatMap { StickerLibrary.partKey(firstSticker: $0.fileName) } }
     }
@@ -86,7 +86,7 @@ import UniformTypeIdentifiers
         let cover: String?
         /// A malformed `rev` counts as missing instead of refusing the whole pack.
         let rev: Int?
-        /// Optional part id set by the Stickers bot.
+        /// Optional part id set by the sender.
         let id: String?
 
         init(from decoder: any Decoder) throws {
