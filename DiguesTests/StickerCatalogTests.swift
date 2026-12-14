@@ -23,141 +23,180 @@ struct StickerCatalogTests {
         #expect(whole.packTitle == "Duck")
     }
 
-    @Test func encodesShelfCommandsAndDecodesBotStatusUpdates() throws {
+    @Test func encodesGetCommandAndDecodesBotStatusUpdates() throws {
         let encoded = try #require(StickerCatalogStore.getUpdateJSON(packId: "duck"))
         #expect(encoded == #"{"payload":{"get":"duck"}}"#)
-        #expect(StickerCatalogStore.updateJSON(for: .top) == #"{"payload":{"go":"top"}}"#)
-        #expect(StickerCatalogStore.updateJSON(for: .lucky) == #"{"payload":{"go":"lucky"}}"#)
-        #expect(StickerCatalogStore.updateJSON(for: .more) == #"{"payload":{"go":"more"}}"#)
-        #expect(StickerCatalogStore.updateJSON(for: .search("  cat ")) == #"{"payload":{"q":"cat"}}"#)
-        #expect(StickerCatalogStore.updateJSON(for: .search("   ")) == nil)
-        let long = try #require(StickerCatalogStore.updateJSON(for: .search(String(repeating: "🦆", count: 100))))
-        #expect(long.utf8.count < 200)
 
         let json = """
             [
               {"serial":1,"payload":{"queued":["duck"],"sent":["duck"]}},
               {"serial":2,"payload":{"later":["pack-c"],"reason":"paused"}},
-              {"serial":3,"payload":{"go":"top"}},
-              {"serial":4,"payload":{"notice":"No more packs."}}
+              {"serial":3,"payload":{"failed":["missing"]}}
             ]
             """
         let updates = StickerCatalogStore.decodeUpdates(json)
-        #expect(updates.count == 4)
-        #expect(updates[3].payload?.notice == "No more packs.")
+        #expect(updates.count == 3)
         #expect(updates[0].payload?.sent == ["duck"])
         #expect(updates[1].payload?.later == ["pack-c"])
         #expect(updates[1].payload?.reason == "paused")
+        #expect(updates[2].payload?.failed == ["missing"])
     }
 
-    @Test func readsShelfJSON() throws {
-        let catalog = try #require(
-            Self.catalog(
+    @Test func parsesV2IndexWithTopStripsCompactCoversSuggestionsAndInitialView() throws {
+        let indexJSON = """
+            {
+              "v": 2,
+              "top": 1,
+              "suggest": ["Cat", "Bunny", "Cat", "😂", "❤️", "Dog", "Fox", "Duck", "Bear", "Extra"],
+              "packs": [
+                {
+                  "id": "quacking-along",
+                  "title": "Quacking Along",
+                  "count": 40,
+                  "rev": 3,
+                  "cover": "previews/quacking-along/004.tgs",
+                  "preview": [
+                    "previews/quacking-along/004.tgs",
+                    "previews/quacking-along/000.tgs",
+                    "previews/quacking-along/001.tgs"
+                  ],
+                  "emojis": ["🦆", "😂"]
+                },
+                {
+                  "id": "arctic-fox",
+                  "title": "Arctic Fox Moods",
+                  "count": 32,
+                  "rev": 1,
+                  "cover": "previews/arctic-fox/000.tgs",
+                  "emojis": ["🦊", "❤️"]
+                },
+                {
+                  "id": "missing-cover",
+                  "title": "Broken",
+                  "count": 10,
+                  "cover": "previews/missing/000.tgs"
+                }
+              ]
+            }
+            """
+        let shelfJSON = #"{"v":1,"kind":"top","view":"search","query":"fox","from":1,"to":1,"total":2,"hasMore":false}"#
+        let files = [
+            StickerPackInstallTests.File(name: "index.json", data: Data(indexJSON.utf8)),
+            StickerPackInstallTests.File(name: "shelf.json", data: Data(shelfJSON.utf8)),
+            StickerPackInstallTests.File(name: "previews/quacking-along/004.tgs", data: Data([1, 2, 3])),
+            StickerPackInstallTests.File(name: "previews/quacking-along/000.tgs", data: Data([1, 2, 3])),
+            StickerPackInstallTests.File(name: "previews/quacking-along/001.tgs", data: Data([1, 2, 3])),
+            StickerPackInstallTests.File(name: "previews/arctic-fox/000.tgs", data: Data([1, 2, 3])),
+        ]
+        let archive = try #require(StickerPackArchive(StickerPackInstallTests.zip(files)))
+        let catalog = try #require(StickerCatalogStore.parse(in: archive))
+
+        #expect(catalog.entries.map(\.id) == ["quacking-along", "arctic-fox"])
+        #expect(catalog.topCount == 1)
+        #expect(catalog.topEntries.map(\.id) == ["quacking-along"])
+        #expect(catalog.topEntries[0].preview.count == 3)
+        #expect(catalog.restEntries.map(\.id) == ["arctic-fox"])
+        #expect(catalog.restEntries[0].cover == "previews/arctic-fox/000.tgs")
+        #expect(catalog.restEntries[0].preview == ["previews/arctic-fox/000.tgs"])
+        #expect(catalog.suggest == ["Cat", "Bunny", "😂", "❤️", "Dog", "Fox", "Duck", "Bear"])
+        #expect(catalog.initialView == .search("fox"))
+        #expect(catalog.searchText == "fox")
+    }
+
+    @Test func fallsBackToV1PacksAndShelfJSON() throws {
+        let search = try #require(
+            Self.v1Catalog(
                 shelf: #"{"v":1,"kind":"search","title":"Search cat","query":"cat","from":11,"to":20,"total":37,"hasMore":true}"#
             ))
-        #expect(catalog.entries.map(\.id) == ["duck"])
-        let shelf = try #require(catalog.shelf)
-        #expect(shelf.kind == .search)
-        #expect(shelf.query == "cat")
-        #expect(catalog.searchText == "cat")
-        #expect(shelf.from == 11 && shelf.to == 20 && shelf.total == 37)
-        #expect(shelf.hasMore)
+        #expect(search.entries.map(\.id) == ["duck"])
+        #expect(search.topCount == 1)
+        #expect(search.restEntries.isEmpty)
+        #expect(search.initialView == .search("cat"))
+        #expect(search.searchText == "cat")
 
         let lucky = try #require(
-            Self.catalog(shelf: #"{"v":1,"kind":"lucky","title":"Lucky Stickers","from":1,"to":10,"hasMore":false}"#)?.shelf)
-        #expect(lucky.kind == .lucky && lucky.total == nil && lucky.to == 10 && !lucky.hasMore)
+            Self.v1Catalog(shelf: #"{"v":1,"kind":"lucky","title":"Lucky Stickers","from":1,"to":10,"hasMore":false}"#))
+        #expect(lucky.initialView == .lucky)
+        #expect(lucky.searchText == "")
     }
 
-    @Test(arguments: [
-        #"{"kind":"top","query":"cat","from":1,"to":10,"total":20,"hasMore":true}"#,
-        #"{"kind":"lucky","from":1,"to":10,"hasMore":false}"#,
-    ])
-    func searchFieldIsEmptyOutsideASearch(_ shelf: String) throws {
-        #expect(try #require(Self.catalog(shelf: shelf)).searchText == "")
-        #expect(try #require(Self.catalog(shelf: nil)).searchText == "")
+    @Test(arguments: [nil, "not json", #"{"kind":"top","query":"cat"}"#, #"{"view":"search","query":"   "}"#])
+    func defaultsInitialViewToTop(_ shelf: String?) throws {
+        let catalog = try #require(Self.v1Catalog(shelf: shelf))
+        #expect(catalog.initialView == .top)
+        #expect(catalog.searchText == "")
     }
 
-    @Test func keepsTheRangeAndMoreOfAnUnknownKindWithoutATitle() throws {
-        let shelf = try #require(
-            Self.catalog(shelf: #"{"kind":"new","title":"New","from":1,"to":10,"total":30,"hasMore":true}"#)?.shelf)
-        #expect(shelf.kind == nil)
-        #expect(shelf.total == 30 && shelf.hasMore)
+    @Test func localSearchFoldsDiacriticsMatchesMultiwordIdAndEmoji() {
+        let entries = [
+            StickerCatalog.Entry(
+                id: "cafe-cat", title: "Café Bell Cat", count: 28, rev: 1,
+                cover: "c/1.tgs", preview: ["c/1.tgs"], emojis: ["🐱", "❤️"]),
+            StickerCatalog.Entry(
+                id: "quacking-along", title: "Quacking Along", count: 40, rev: 2,
+                cover: "c/2.tgs", preview: ["c/2.tgs"], emojis: ["🦆", "😂"]),
+            StickerCatalog.Entry(
+                id: "blue-cat-cool", title: "Blue Cat Cool", count: 18, rev: 1,
+                cover: "c/3.tgs", preview: ["c/3.tgs"], emojis: ["😎", "❤"]),
+        ]
+        let catalog = StickerCatalog(entries: entries, topCount: 1)
+
+        // NFKD + combining marks + case + whitespace collapse, preserving Top order.
+        #expect(catalog.search("  CAFÉ   bell ").map(\.id) == ["cafe-cat"])
+        #expect(catalog.search("Cat").map(\.id) == ["cafe-cat", "blue-cat-cool"])
+
+        // Multiword matches when every word is in the title, even out of order.
+        #expect(catalog.search("cool blue").map(\.id) == ["blue-cat-cool"])
+        #expect(catalog.search("cat duck").isEmpty)
+
+        // ID match.
+        #expect(catalog.search("quacking-along").map(\.id) == ["quacking-along"])
+
+        // Emoji match ignores U+FE0F variation selector on both query and index.
+        #expect(catalog.search("❤️").map(\.id) == ["cafe-cat", "blue-cat-cool"])
+        #expect(catalog.search("❤").map(\.id) == ["cafe-cat", "blue-cat-cool"])
+        #expect(catalog.search("😂").map(\.id) == ["quacking-along"])
+
+        // Empty or whitespace returns all entries in Top order.
+        #expect(catalog.search("   ").map(\.id) == ["cafe-cat", "quacking-along", "blue-cat-cool"])
     }
 
-    @Test(arguments: [nil, "not json"])
-    func keepsPacksWithoutAValidShelf(_ shelf: String?) throws {
-        let catalog = try #require(Self.catalog(shelf: shelf))
-        #expect(catalog.entries.count == 1)
-        #expect(catalog.shelf == nil)
+    @Test func luckyShufflePreservesExactSetOfEntries() {
+        let entries = (1...12).map { i in
+            StickerCatalog.Entry(id: "pack-\(i)", title: "Pack \(i)", count: 20, rev: 1, preview: ["c/\(i).tgs"])
+        }
+        var rng = SeededGenerator(seed: 42)
+        let shuffled = StickerCatalog.shuffled(entries, using: &rng)
+        #expect(shuffled.count == entries.count)
+        #expect(Set(shuffled.map(\.id)) == Set(entries.map(\.id)))
+        #expect(shuffled != entries)
+
+        let single = [entries[0]]
+        #expect(StickerCatalog.shuffled(single, using: &rng) == single)
     }
 
-    @Test func dropsAnInconsistentShelfRange() throws {
-        let shelf = try #require(
-            Self.catalog(shelf: #"{"kind":"top","title":"Top Stickers","from":11,"to":5,"total":3,"hasMore":true}"#)?.shelf)
-        #expect(shelf.from == nil && shelf.to == nil && shelf.total == nil)
-        #expect(shelf.hasMore)
+    @Test func packCommandCleanupDeletesOnlyDiguesSentMessageOnceInItsProfile() {
+        var cleanup = StickerPackCommandCleanup()
+        // Never deletes anything when Digues did not send a `/pack` message.
+        #expect(cleanup.takeMessageToDelete() == nil)
+
+        cleanup.recordSent(accountId: 1, messageId: 0)
+        cleanup.recordSent(accountId: 1, messageId: -5)
+        #expect(cleanup.takeMessageToDelete() == nil)
+
+        cleanup.recordSent(accountId: 3, messageId: 42)
+        #expect(cleanup.takeMessageToDelete() == .init(accountId: 3, messageId: 42))
+        // Idempotent: a second cleanup does nothing.
+        #expect(cleanup.takeMessageToDelete() == nil)
     }
 
-    @Test func anyNewerShelfEndsTheWaitAfterQuickTaps() {
-        var requests = StickerShelfRequests(newestSeen: 10)
-        let top = requests.send()
-        let secondTap = requests.send()
-        #expect(top != nil)
-        #expect(secondTap == nil)  // a second tap while pending is not sent
-        #expect(requests.isPending)
-
-        // A shelf sent before the command (still being parsed) neither ends the wait nor shows.
-        let older = requests.shelfArrived(messageId: 9)
-        #expect(!older)
-        #expect(requests.isPending)
-
-        let answer = requests.shelfArrived(messageId: 12)
-        #expect(answer)
-        #expect(!requests.isPending)
-        let lateTimeout = requests.giveUp(top ?? 0)
-        #expect(!lateTimeout)
-
-        // With nothing pending, a newer shelf (e.g. /top typed in the chat) still replaces the one on screen.
-        let unasked = requests.shelfArrived(messageId: 13)
-        #expect(unasked)
-    }
-
-    @Test func aShelfSeenBeforeTheCommandDoesNotAnswerIt() {
-        var requests = StickerShelfRequests(newestSeen: 10)
-        requests.saw(messageId: 15)
-        _ = requests.send()
-        let seen = requests.shelfArrived(messageId: 15)
-        let fresh = requests.shelfArrived(messageId: 16)
-        #expect(!seen)
-        #expect(fresh)
-    }
-
-    @Test func aNoticeEndsTheWaitOnlyWhilePending() {
-        var requests = StickerShelfRequests()
-        let replayed = requests.noticeArrived()  // notices replayed on open are not shown
-        _ = requests.send()
-        let answer = requests.noticeArrived()
-        let pendingAfter = requests.isPending
-        let again = requests.noticeArrived()
-        #expect(!replayed)
-        #expect(answer)
-        #expect(!pendingAfter)
-        #expect(!again)
-    }
-
-    @Test func timeoutGivesUpOnlyTheNewestCommand() {
-        var requests = StickerShelfRequests()
-        let first = requests.send() ?? 0
-        let firstTimeout = requests.giveUp(first)
-        let second = requests.send() ?? 0
-        let staleTimeout = requests.giveUp(first)
-        let stillPending = requests.isPending
-        let secondTimeout = requests.giveUp(second)
-        #expect(firstTimeout)
-        #expect(!staleTimeout)
-        #expect(stillPending)
-        #expect(secondTimeout)
-        #expect(!requests.isPending)
+    @Test func emojiSearchMatchesZWJSequencesByTheirBaseLikeTheBot() {
+        let shrug = StickerCatalog.Entry(
+            id: "a", title: "Alpha", count: 1, rev: 0, preview: ["p/a.tgs"], emojis: ["🤷\u{200D}♂️"])
+        let heart = StickerCatalog.Entry(id: "b", title: "Beta", count: 1, rev: 0, preview: ["p/b.tgs"], emojis: ["❤️"])
+        let catalog = StickerCatalog(entries: [shrug, heart])
+        #expect(catalog.search("🤷").map(\.id) == ["a"])
+        #expect(catalog.search("❤").map(\.id) == ["b"])
     }
 
     @Test func requestedEntryMatchesEveryPartOfItsSplitPack() {
@@ -174,7 +213,7 @@ struct StickerCatalogTests {
         #expect(!entry.matches(other))
     }
 
-    private static func catalog(shelf: String?) -> StickerCatalog? {
+    private static func v1Catalog(shelf: String?) -> StickerCatalog? {
         let packs = #"[{"id":"duck","title":"Duck","count":40,"bytes":500,"rev":1,"preview":["p/duck.png"],"emojis":["🦆"]}]"#
         var files = [
             StickerPackInstallTests.File(name: "packs.json", data: Data(packs.utf8)),
@@ -183,5 +222,14 @@ struct StickerCatalogTests {
         if let shelf { files.append(StickerPackInstallTests.File(name: "shelf.json", data: Data(shelf.utf8))) }
         guard let archive = StickerPackArchive(StickerPackInstallTests.zip(files)) else { return nil }
         return StickerCatalogStore.parse(in: archive)
+    }
+}
+
+private struct SeededGenerator: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { self.state = seed }
+    mutating func next() -> UInt64 {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return state
     }
 }

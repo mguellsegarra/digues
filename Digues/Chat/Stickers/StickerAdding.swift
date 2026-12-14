@@ -249,6 +249,30 @@ private struct RemotePackTarget: Identifiable {
     var id: Int { message.id }
 }
 
+/// Tracks a `/pack` message sent by Digues itself so it is deleted for everyone once the pack arrives or the user
+/// retries, without ever touching messages the user typed. Deleting a message still queued cancels its send, so a
+/// timeout or a dismissal keeps it: the pack can still arrive later.
+struct StickerPackCommandCleanup: Equatable, Sendable {
+    struct Sent: Equatable, Sendable {
+        let accountId: Int
+        let messageId: Int
+    }
+
+    private(set) var sent: Sent?
+
+    /// Records the id returned by Digues's own `sendMsg` for `/pack`, with its profile; ignores non-positive ids.
+    mutating func recordSent(accountId: Int, messageId: Int) {
+        guard messageId > 0 else { return }
+        sent = Sent(accountId: accountId, messageId: messageId)
+    }
+
+    /// Returns the Digues-sent message to delete once the pack arrives or the user retries.
+    mutating func takeMessageToDelete() -> Sent? {
+        defer { sent = nil }
+        return sent
+    }
+}
+
 /// Fetches a sticker pack from the bot named in the `.tgs` metadata after one explicit confirmation naming the bot's address.
 private struct RemoteStickerPackSheet: View {
     enum Phase {
@@ -268,6 +292,7 @@ private struct RemoteStickerPackSheet: View {
     @State private var phase: Phase
     @State private var requestTask: Task<Void, Never>?
     @State private var checkTask: Task<Void, Never>?
+    @State private var commandCleanup = StickerPackCommandCleanup()
     @State private var botName: String
     @State private var shimmerPhase = false
     @Environment(\.dismiss) private var dismiss
@@ -459,6 +484,7 @@ private struct RemoteStickerPackSheet: View {
     }
 
     private func connectAndRequest() {
+        deleteSentCommandIfNeeded()
         phase = .connecting
         requestTask?.cancel()
         requestTask = Task {
@@ -523,8 +549,10 @@ private struct RemoteStickerPackSheet: View {
         var lastError: (any Error)?
         for attempt in 0..<2 {
             do {
-                _ = try await session.client.sendMsg(
+                let sentId = try await session.client.sendMsg(
                     accountId: accountId, chatId: chatId, data: MessageData(text: target.ref.command))
+                commandCleanup.recordSent(accountId: accountId, messageId: sentId)
+                if Task.isCancelled { return }
                 lastError = nil
                 break
             } catch {
@@ -546,6 +574,15 @@ private struct RemoteStickerPackSheet: View {
         }
         if case .fetching(let waitingChatId) = phase, waitingChatId == chatId {
             phase = .timedOut(botChatId: chatId)
+        }
+    }
+
+    private func deleteSentCommandIfNeeded() {
+        guard let sent = commandCleanup.takeMessageToDelete() else { return }
+        let client = session.client
+        Task {
+            // Best-effort cleanup of Digues's own `/pack` message; leave it if the core rejects deletion.
+            try? await client.deleteMessagesForAll(accountId: sent.accountId, messageIds: [sent.messageId])
         }
     }
 
@@ -583,6 +620,7 @@ private struct RemoteStickerPackSheet: View {
                 StickerPackInstall.shared.state(accountId: accountId, messageId: found.id)?.pack != nil
             else { return }
             requestTask?.cancel()
+            deleteSentCommandIfNeeded()
             phase = .ready(found)
         }
     }
