@@ -130,6 +130,21 @@ python3 scripts/check-strings.py
   before the archive.
 - Before uploading to external testers (especially after a large batch of commits), run the dual-model security,
   concurrency, architecture and dead-code review playbook in `PRE_TESTFLIGHT_REVIEW.md`.
+- **Release notes ("What to Test"):** always write them in English, short, informal and human-sounding (no AI filler,
+  no intro sentence, no marketing tone, no bold labels, no emojis, no trailing periods, straight ASCII quotes and
+  apostrophes). Cover only user-visible changes since the last `chore: prepare iOS ... for TestFlight` commit, one
+  brief bullet per change.
+- **Make sure the notes arrive in the TestFlight email:** Apple sends tester emails with an empty "What to Test" if
+  distribution or notifications fire before `whatsNew` is saved. Always follow this exact order:
+  1. Wait until the uploaded build reaches `processingState == "VALID"` (never set `betaBuildLocalizations` while
+     `PROCESSING`).
+  2. Set the English notes via `POST`/`PATCH /v1/betaBuildLocalizations` (`locale: "en-US"`, `whatsNew: <notes>`),
+     and read `GET /v1/builds/{id}/betaBuildLocalizations` to confirm `en-US` has the non-empty text saved.
+  3. Only after `whatsNew` is confirmed saved, add the build to the target `betaGroups`, submit for Beta App Review
+     if needed, and trigger notifications (`autoNotifyEnabled: true` / `POST /v1/buildBetaNotifications`).
+  4. Note: because `ITSAppUsesNonExemptEncryption = NO` is set in the project, any internal group with "Enable
+     automatic distribution" turned on in App Store Connect gets emailed the second processing finishes (before the
+     API can attach `whatsNew`), so keep automatic distribution off if internal testers should get the notes by email.
 
 ## Code style
 
