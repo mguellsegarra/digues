@@ -363,12 +363,14 @@ struct ChatStoreTests {
         core.hold("get_message#1")
         let store = ChatStore(client: core, accountId: 1, chatId: 10)
         await store.loadNow()
-        let send = Task { await store.send("hi") }
+        let send = Task { await store.send("m2") }
         try await core.waitUntilHeld("send_msg#1")
-        // Core stored the message and a load showed it before the send returned.
+        let pendingKey = HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id
+        // Core stored the message and a load showed it before the send returned: one row, in the pending row's place.
         core.setIds([1, 2])
         await store.loadNow()
-        #expect(store.messages.map(\.id) == [1, 2, -1])
+        #expect(store.messages.map(\.id) == [1, 2])
+        #expect(HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id == pendingKey)
         core.setIds([1])
         core.release("send_msg#1")
 

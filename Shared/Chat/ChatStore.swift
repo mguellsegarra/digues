@@ -405,6 +405,8 @@ final class ChatStore {
                     text: text, viewtype: image == nil ? nil : "Image", file: image?.file.path,
                     filename: image?.file.lastPathComponent, quotedMessageId: mode?.quoted?.id))
             if hidesLinkPreview { LinkPreviewStore.setHidden(true, accountId: accountId, messageId: id, in: linkPreviewDefaults) }
+            // A load gave the pending row's key to another message with the same text: this one takes it back.
+            if let adopted = sentIds[pendingId], adopted != id { rowKeys[adopted] = nil }
             if messages.contains(where: { $0.id == id }) {
                 // A load already shows the sent message: the pending row goes now, so no two rows share a key.
                 messages.removeAll { $0.id == pendingId }
@@ -420,6 +422,7 @@ final class ChatStore {
         } catch {
             // Nothing reached core, so there is nothing to retry from the row: drop it and let the composer restore the text.
             inFlight[pendingId] = nil
+            sentIds[pendingId] = nil
             localGeneration += 1
             messages.removeAll { $0.id == pendingId }
             self.error = error.localizedDescription
@@ -1070,6 +1073,18 @@ final class ChatStore {
             loadedRevision = revision
             requestedEdge = nil
             failedEdge = nil
+            // Core stores a message before send_msg answers, so this load may hold it already: it takes its pending
+            // row's key instead of showing as a second row until the answer comes.
+            let shown = Set(messages.map(\.id))
+            for pending in inFlight.values.sorted(by: { $0.id > $1.id }) where sentIds[pending.id] == nil {
+                guard
+                    let sent = loaded.first(where: {
+                        $0.isOutgoing && !shown.contains($0.id) && rowKeys[$0.id] == nil && $0.text == pending.text
+                    })
+                else { continue }
+                rowKeys[sent.id] = pending.id
+                sentIds[pending.id] = sent.id
+            }
             // Rows still sending stay at the end until their message is in the list; they follow the newest only.
             let sending =
                 hasNewer
