@@ -75,6 +75,11 @@ class CallCoordinator: NSObject {
         if let call { finish(call, tellCore: true) }
     }
 
+    func loadMessageKeyComparison(for call: Call) async -> MessageKeyComparison.Result? {
+        guard let client else { return nil }
+        return await MessageKeyComparison.load(client: client, accountId: call.accountId, chatId: call.chatId)
+    }
+
     func attach(_ client: any CoreClient, events: EventDispatcher) {
         self.client = client
         events.register { [weak self] in self?.handle($0) }

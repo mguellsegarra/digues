@@ -146012,6 +146012,382 @@
           }
         }
       }
+    },
+    "Ask your contact to open Compare Message Keys. Compare the emojis in order in person or over a separate trusted channel." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demana al teu contacte que obri Compara les claus dels missatges. Compareu els emojis en ordre en persona o per un altre canal de confiança."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bitte deinen Kontakt, „Nachrichtenschlüssel vergleichen“ zu öffnen. Vergleicht die Emojis der Reihe nach persönlich oder über einen anderen vertrauenswürdigen Kanal."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pide a tu contacto que abra Comparar claves de mensajes. Comparad los emojis en orden en persona o por otro canal de confianza."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eskatu zure kontaktuari Alderatu mezu-gakoak irekitzeko. Alderatu emojiak ordenan aurrez aurre edo konfiantzazko beste kanal baten bidez."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demandez à votre contact d’ouvrir Comparer les clés des messages. Comparez les émojis dans l’ordre en personne ou via un autre canal de confiance."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pídelle ao teu contacto que abra Comparar as claves das mensaxes. Comparade os emojis en orde en persoa ou por outra canle de confianza."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiedi al tuo contatto di aprire Confronta le chiavi dei messaggi. Confrontate le emoji in ordine di persona o su un altro canale fidato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "相手に「メッセージ鍵を比較」を開いてもらい、直接会うか別の信頼できる手段で絵文字を順番に比較してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "상대방에게 메시지 키 비교를 열도록 요청하세요. 직접 만나거나 신뢰할 수 있는 다른 채널을 통해 이모지를 순서대로 비교하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demandatz a vòstre contacte de dobrir Comparar las claus dels messatges. Comparatz los emojis dins l’òrdre en persona o per un autre canal de fisança."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Peça ao seu contacto para abrir Comparar chaves das mensagens. Comparem os emojis por ordem pessoalmente ou através de outro canal de confiança."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Roagă-ți contactul să deschidă Compară cheile mesajelor. Comparați emoji-urile în ordine, față în față sau printr-un alt canal de încredere."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросите собеседника открыть «Сравнить ключи сообщений». Сравните эмодзи по порядку лично или по другому доверенному каналу."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Попросіть співрозмовника відкрити «Порівняти ключі повідомлень». Порівняйте емодзі по порядку особисто або через інший надійний канал."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请让对方打开“比较消息密钥”。当面或通过其他可信渠道按顺序核对这些表情符号。"
+          }
+        }
+      }
+    },
+    "Compare Message Keys" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compara les claus dels missatges"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichtenschlüssel vergleichen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar claves de mensajes"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alderatu mezu-gakoak"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparer les clés des messages"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar as claves das mensaxes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confronta le chiavi dei messaggi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージ鍵を比較"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지 키 비교"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar las claus dels messatges"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparar chaves das mensagens"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compară cheile mesajelor"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сравнить ключи сообщений"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Порівняти ключі повідомлень"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "比较消息密钥"
+          }
+        }
+      }
+    },
+    "Encryption keys are unavailable for this chat." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les claus de xifratge no estan disponibles per a aquest xat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für diesen Chat sind keine Verschlüsselungsschlüssel verfügbar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claves de cifrado no están disponibles para este chat."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zifratze-gakoak ez daude eskuragarri txat honetarako."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les clés de chiffrement ne sont pas disponibles pour cette discussion."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As claves de cifrado non están dispoñibles para este chat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le chiavi di crittografia non sono disponibili per questa chat."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このチャットでは暗号化鍵を利用できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 채팅에서는 암호화 키를 사용할 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las claus de chifratge son pas disponiblas per aquesta discussion."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As chaves de encriptação não estão disponíveis para esta conversa."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cheile de criptare nu sunt disponibile pentru această conversație."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключи шифрования недоступны для этого чата."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ключі шифрування недоступні для цього чату."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此聊天没有可用的加密密钥。"
+          }
+        }
+      }
+    },
+    "Full fingerprints" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empremtes digitals completes"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vollständige Fingerabdrücke"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Huellas digitales completas"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hatz-marka osoak"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Empreintes complètes"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pegadas dixitais completas"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impronte digitali complete"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完全なフィンガープリント"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "전체 지문"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Emprentas completas"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impressões digitais completas"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Amprente complete"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Полные отпечатки"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повні відбитки"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "完整指纹"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

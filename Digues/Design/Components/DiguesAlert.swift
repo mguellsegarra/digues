@@ -78,6 +78,8 @@ struct DiguesAlertModel {
     let message: String?
     let layout: DiguesAlertLayout
     let actions: [DiguesAlertAction]
+    /// Extra content under the message, laid out across the full content width.
+    var accessory: AnyView? = nil
 }
 
 extension View {
@@ -381,7 +383,7 @@ private struct DiguesAlertOverlay: View {
     private var hasHeader: Bool {
         let hasTitle = model.title.map { !$0.isEmpty } ?? false
         let hasMessage = model.message.map { !$0.isEmpty } ?? false
-        return hasTitle || hasMessage
+        return hasTitle || hasMessage || model.accessory != nil
     }
 
     private func card(width: CGFloat, maxActionsHeight: CGFloat) -> some View {
@@ -402,6 +404,11 @@ private struct DiguesAlertOverlay: View {
                             .foregroundStyle(theme.list.primaryText)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let accessory = model.accessory {
+                        accessory
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.top, Self.contentSpacing)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

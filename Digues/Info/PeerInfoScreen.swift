@@ -43,6 +43,8 @@ struct PeerInfoScreen: View {
     @State private var addressesExpanded = false
     @AccessibilityFocusState private var focusedAddress: String?
     @State private var showsPastMembers = false
+    @State private var keyComparison: MessageKeyComparisonAlert?
+    @State private var keyComparisonTask: Task<Void, Never>?
     @State private var openChatTask: Task<Void, Never>?
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @Environment(\.tabRouter) private var router
@@ -242,6 +244,7 @@ struct PeerInfoScreen: View {
                 addMembers($0)
             }
         }
+        .compareMessageKeysAlert($keyComparison)
         .alert("Members", isPresented: Binding(get: { memberError != nil }, set: { if !$0 { memberError = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -259,7 +262,10 @@ struct PeerInfoScreen: View {
         .onChange(of: sharedGroupsPeer) {
             store.reload(isGroup: isGroup, hasDescription: hasDescription, peerId: sharedGroupsPeer)
         }
-        .onDisappear { openChatTask?.cancel() }
+        .onDisappear {
+            openChatTask?.cancel()
+            keyComparisonTask?.cancel()
+        }
     }
 
     private var subtitle: String? { chat.flatMap { PeerStatus.subtitle(chat: $0, peer: peer) } }
@@ -946,6 +952,14 @@ struct PeerInfoScreen: View {
                             showEncryption()
                         }
                     }
+                    if sharedGroupsPeer != nil, peer?.e2eeAvail == true {
+                        if showsNotifications || timer != nil || encrypted != nil {
+                            Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
+                        }
+                        settingsRow("Compare Message Keys", value: "") {
+                            compareMessageKeys()
+                        }
+                    }
                 }
                 .background(
                     theme.list.blockCardBackground,
@@ -1217,6 +1231,16 @@ struct PeerInfoScreen: View {
         .frame(minHeight: 56)
         .background(theme.list.blockCardBackground)
         .accessibilityElement(children: .combine)
+    }
+
+    private func compareMessageKeys() {
+        guard let contactId = sharedGroupsPeer, keyComparisonTask == nil else { return }
+        keyComparisonTask = Task {
+            defer { keyComparisonTask = nil }
+            let details = try? await store.encryptionInfo(contactId: contactId)
+            guard !Task.isCancelled else { return }
+            keyComparison = MessageKeyComparisonAlert(details.flatMap(MessageKeyComparison.result(fromEncryptionInfo:)))
+        }
     }
 
     private func openProfile(contactId: Int) {

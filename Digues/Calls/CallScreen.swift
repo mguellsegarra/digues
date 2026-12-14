@@ -5,6 +5,8 @@ import SwiftUI
 struct CallScreen: View {
     let manager: CallManager
     let call: Call
+    @State private var keyComparison: MessageKeyComparisonAlert?
+    @State private var keyComparisonTask: Task<Void, Never>?
 
     var body: some View {
         ZStack {
@@ -29,6 +31,8 @@ struct CallScreen: View {
         }
         .environment(\.colorScheme, .dark)
         .statusBarHidden(remoteVideo != nil)
+        .compareMessageKeysAlert($keyComparison)
+        .onDisappear { keyComparisonTask?.cancel() }
     }
 
     private var remoteVideo: RTCVideoTrack? {
@@ -90,29 +94,45 @@ struct CallScreen: View {
             let connection = call.connection
             let microphone = connection?.isMicrophoneOn ?? true
             let camera = connection?.isCameraOn ?? false
-            HStack(alignment: .top, spacing: 0) {
-                CallButton(title: "Speaker", icon: "speaker.wave.2.fill", isOn: call.isSpeakerOn) {
-                    manager.setSpeaker(!call.isSpeakerOn)
-                }
-                .frame(maxWidth: .infinity)
-                CallButton(title: "Video", icon: camera ? "video.fill" : "video.slash.fill", isOn: camera) {
-                    connection?.setCamera(!camera)
-                }
-                .frame(maxWidth: .infinity)
-                .disabled(connection == nil)
-                if camera {
-                    CallButton(title: "Flip", icon: "camera.rotate.fill") { connection?.flipCamera() }
+            VStack(spacing: 18) {
+                HStack(alignment: .top, spacing: 0) {
+                    CallButton(title: "Speaker", icon: "speaker.wave.2.fill", isOn: call.isSpeakerOn) {
+                        manager.setSpeaker(!call.isSpeakerOn)
+                    }
+                    .frame(maxWidth: .infinity)
+                    CallButton(title: "Video", icon: camera ? "video.fill" : "video.slash.fill", isOn: camera) {
+                        connection?.setCamera(!camera)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .disabled(connection == nil)
+                    if camera {
+                        CallButton(title: "Flip", icon: "camera.rotate.fill") { connection?.flipCamera() }
+                            .frame(maxWidth: .infinity)
+                    }
+                    CallButton(title: "Mute", icon: microphone ? "mic.fill" : "mic.slash.fill", isOn: !microphone) {
+                        manager.setMicrophone(!microphone)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .disabled(connection == nil)
+                    CallButton(title: "End", icon: "phone.down.fill", fill: .red) { manager.end() }
                         .frame(maxWidth: .infinity)
                 }
-                CallButton(title: "Mute", icon: microphone ? "mic.fill" : "mic.slash.fill", isOn: !microphone) {
-                    manager.setMicrophone(!microphone)
+                .padding(.horizontal, 8)
+                Button("Compare Message Keys") {
+                    guard keyComparisonTask == nil else { return }
+                    keyComparisonTask = Task {
+                        defer { keyComparisonTask = nil }
+                        let result = await manager.loadMessageKeyComparison(for: call)
+                        guard !Task.isCancelled else { return }
+                        keyComparison = MessageKeyComparisonAlert(result)
+                    }
                 }
-                .frame(maxWidth: .infinity)
-                .disabled(connection == nil)
-                CallButton(title: "End", icon: "phone.down.fill", fill: .red) { manager.end() }
-                    .frame(maxWidth: .infinity)
+                .font(DiguesTypography.compactButton)
+                .foregroundStyle(.white.opacity(0.85))
+                .buttonStyle(.pressDim)
+                .opacity(call.phase == .active ? 1 : 0)
+                .disabled(call.phase != .active)
             }
-            .padding(.horizontal, 8)
         }
     }
 }
