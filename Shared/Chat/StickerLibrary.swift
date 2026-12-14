@@ -45,7 +45,8 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         bundledDirectory: Bundle.main.resourceURL)
 
     let directory: URL
-    /// Packs in the user's order (new ones last, alphabetically), each sorted by original file name.
+    /// Packs in the user's order (newly added ones first, unnamed ones after them alphabetically), each sorted by
+    /// original file name.
     private(set) var packs: [StickerPack] = []
     /// Sent from the panel, newest first; at most `recentLimit`. Published when the panel opens, not on each send.
     private(set) var recent: [String]
@@ -211,6 +212,19 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         packs = Self.ordered(packs, by: names)
     }
 
+    /// Moves `names` to the front of the stored pack order, keeping existing packs after them.
+    private func prependToOrder(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        let incoming = Set(names)
+        defaults.set(names + storedOrder.filter { !incoming.contains($0) }, forKey: Self.orderKey)
+    }
+
+    private func forgetOrder(ofPack name: String) {
+        let current = storedOrder
+        let kept = current.filter { $0 != name }
+        if kept.count != current.count { defaults.set(kept, forKey: Self.orderKey) }
+    }
+
     /// Packs in `order`; the ones it doesn't name keep their place after them.
     nonisolated static func ordered(_ packs: [StickerPack], by order: [String]) -> [StickerPack] {
         let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
@@ -257,9 +271,10 @@ struct StickerPack: Hashable, Sendable, Identifiable {
 
     /// Copies a sticker file from a chat into `pack`. Returns false when the pack already holds it.
     func add(file: String, to pack: String) async throws -> Bool {
-        let added = try await Self.copy(file, into: directory, pack: pack)
+        let result = try await Self.copy(file, into: directory, pack: pack)
+        if result.added && result.isNewPack { prependToOrder([pack]) }
         await reload().value
-        return added
+        return result.added
     }
 
     /// The pack that holds a copy of this file, compared by size and then bytes; nil when none does.
@@ -281,7 +296,10 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     func remove(_ sticker: Sticker) async {
         await Self.delete(directory.appending(path: sticker.fileName))
         await reload().value
-        if !packs.contains(where: { $0.name == sticker.pack }) { forgetSources(ofPack: sticker.pack) }
+        if !packs.contains(where: { $0.name == sticker.pack }) {
+            forgetSources(ofPack: sticker.pack)
+            forgetOrder(ofPack: sticker.pack)
+        }
         forgetAnimatedEmoji(ofPack: sticker.pack)
     }
 
@@ -290,6 +308,7 @@ struct StickerPack: Hashable, Sendable, Identifiable {
         forgetSources(ofPack: pack.name)
         for sticker in pack.stickers { await Self.delete(directory.appending(path: sticker.fileName)) }
         await reload().value
+        if !packs.contains(where: { $0.name == pack.name }) { forgetOrder(ofPack: pack.name) }
         forgetAnimatedEmoji(ofPack: pack.name)
     }
 
@@ -297,7 +316,14 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     /// source copy is dropped and the packs merge, as in Parla.
     func rename(_ pack: StickerPack, to name: String) async {
         guard name != pack.name else { return }
-        defaults.set(storedOrder.map { $0 == pack.name ? name : $0 }, forKey: Self.orderKey)
+        let destinationExists = packs.contains { $0.name == name }
+        var seen: Set<String> = []
+        let mapped =
+            storedOrder
+            .filter { destinationExists || $0 != name }
+            .map { $0 == pack.name ? name : $0 }
+            .filter { seen.insert($0).inserted }
+        defaults.set(mapped, forKey: Self.orderKey)
         // shortcut: recents are file names, so renamed stickers leave Recently Used; map them if that gets noticed.
         for sticker in pack.stickers {
             await Self.move(sticker, to: [name, sticker.emoji, sticker.displayName], in: directory)
@@ -319,18 +345,20 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     /// Imports image files and folders picked in Files, such as Parla's extracted sticker download. Files named in
     /// Parla's format keep their pack and emoji; others go into `pack`. Returns how many were added.
     func importFiles(_ urls: [URL], into pack: String) async -> Int {
-        let added = await Self.importFiles(urls, into: pack, directory: directory)
+        let result = await Self.importFiles(urls, into: pack, directory: directory)
+        prependToOrder(result.newPacks)
         await reload().value
-        return added
+        return result.added
     }
 
     /// Writes stickers named `<pack>__<emoji>__<name>`; one the pack already holds under its name is kept as it is, or
     /// with `replacing`, gets the new bytes under its existing file name. Returns how many are in the library now,
     /// counting those it already held.
     func install(_ files: [(name: String, data: Data)], replacing: Bool = false) async -> Int {
-        let present = await Self.install(files, replacing: replacing, directory: directory)
+        let result = await Self.install(files, replacing: replacing, directory: directory)
+        prependToOrder(result.newPacks)
         await reload().value
-        return present
+        return result.present
     }
 
     /// Whether every `<pack>__<emoji>__<name>` sticker in `names` is here, matched as `install` matches them.
@@ -389,10 +417,12 @@ struct StickerPack: Hashable, Sendable, Identifiable {
     }
 
     @concurrent private static func install(_ files: [(name: String, data: Data)], replacing: Bool, directory: URL) async
-        -> Int
+        -> (present: Int, newPacks: [String])
     {
         let manager = FileManager.default
         var existing = keys(in: directory)
+        let existingPacks = Set(existing.values.compactMap { Sticker(fileName: $0)?.pack })
+        var newPacks: Set<String> = []
         var present = 0
         for file in files {
             guard let sticker = Sticker(fileName: file.name) else { continue }
@@ -409,19 +439,25 @@ struct StickerPack: Hashable, Sendable, Identifiable {
                 try manager.createDirectory(at: directory, withIntermediateDirectories: true)
                 try file.data.write(to: directory.appending(path: file.name), options: .withoutOverwriting)
                 existing[key(sticker)] = file.name
+                if !existingPacks.contains(sticker.pack) { newPacks.insert(sticker.pack) }
                 present += 1
             } catch {
                 // Skip this sticker; the rest still install.
             }
         }
-        return present
+        return (present, newPacks.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
     }
 
     nonisolated static let lottieExtension = StickerSummary.lottieExtension
     nonisolated static let imageExtensions: Set<String> = ["gif", "webp", "png", "jpg", "jpeg", "heic", lottieExtension]
 
-    @concurrent private static func importFiles(_ urls: [URL], into pack: String, directory: URL) async -> Int {
+    @concurrent private static func importFiles(_ urls: [URL], into pack: String, directory: URL) async -> (
+        added: Int, newPacks: [String]
+    ) {
         let files = FileManager.default
+        let existingPacks = Set(
+            ((try? files.contentsOfDirectory(atPath: directory.path)) ?? []).compactMap { Sticker(fileName: $0)?.pack })
+        var newPacks: Set<String> = []
         var added = 0
         for url in urls {
             let scoped = url.startAccessingSecurityScopedResource()
@@ -432,19 +468,22 @@ struct StickerPack: Hashable, Sendable, Identifiable {
                     .compactMap { $0 as? URL } ?? []) : [url]
             for file in found where imageExtensions.contains(file.pathExtension.lowercased()) && isPlainFile(file) {
                 let name = file.lastPathComponent
-                let target = Sticker(fileName: name)?.fileName ?? [pack, "", name].joined(separator: Sticker.separator)
+                let parsed = Sticker(fileName: name)
+                let target = parsed?.fileName ?? [pack, "", name].joined(separator: Sticker.separator)
                 let destination = directory.appending(path: target)
                 guard !files.fileExists(atPath: destination.path) else { continue }
                 do {
                     try files.createDirectory(at: directory, withIntermediateDirectories: true)
                     try files.copyItem(at: file, to: destination)
                     added += 1
+                    let targetPack = parsed?.pack ?? pack
+                    if !existingPacks.contains(targetPack) { newPacks.insert(targetPack) }
                 } catch {
                     // Skip this file; the rest still import.
                 }
             }
         }
-        return added
+        return (added, newPacks.sorted { $0.localizedStandardCompare($1) == .orderedAscending })
     }
 
     /// A link in a downloaded pack could point at any file of the app, which a sent sticker would then carry.
@@ -483,20 +522,21 @@ struct StickerPack: Hashable, Sendable, Identifiable {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    @concurrent private static func copy(_ file: String, into directory: URL, pack: String) async throws -> Bool {
+    @concurrent private static func copy(_ file: String, into directory: URL, pack: String) async throws -> (
+        added: Bool, isNewPack: Bool
+    ) {
         let displayName = URL(fileURLWithPath: file).lastPathComponent
         let files = FileManager.default
         let existing = (try? files.contentsOfDirectory(atPath: directory.path)) ?? []
-        if existing.contains(where: {
-            guard let sticker = Sticker(fileName: $0) else { return false }
-            return sticker.pack == pack && sticker.displayName == displayName
-        }) {
-            return false
+        let existingStickers = existing.compactMap(Sticker.init(fileName:))
+        if existingStickers.contains(where: { $0.pack == pack && $0.displayName == displayName }) {
+            return (false, false)
         }
+        let isNewPack = !existingStickers.contains { $0.pack == pack }
         try files.createDirectory(at: directory, withIntermediateDirectories: true)
         let name = [pack, "", displayName].joined(separator: Sticker.separator)
         try files.copyItem(atPath: file, toPath: directory.appending(path: name).path)
-        return true
+        return (true, isNewPack)
     }
 
     @concurrent private static func seedBundled(

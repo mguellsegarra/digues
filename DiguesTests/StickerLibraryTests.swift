@@ -60,8 +60,8 @@ struct StickerLibraryTests {
         #expect(try await library.add(file: received.path, to: "Cats"))
         #expect(try await library.add(file: received.path, to: "Cats") == false)
         #expect(try await library.add(file: received.path, to: "Dogs"))
-        #expect(library.packs.map(\.name) == ["Cats", "Dogs"])
-        let sticker = try #require(library.packs.first?.stickers.first)
+        #expect(library.packs.map(\.name) == ["Dogs", "Cats"])
+        let sticker = try #require(library.packs.first { $0.name == "Cats" }?.stickers.first)
         #expect(sticker.fileName == "Cats____ce9401.webp")
         #expect(FileManager.default.fileExists(atPath: received.path))
 
@@ -229,11 +229,63 @@ struct StickerLibraryTests {
         #expect(library.packs.map(\.name) == ["Bees", "Cats", "Ants"])
         #expect(library.recentStickers.map(\.pack) == ["Ants", "Cats"])
 
-        // A new pack goes last; a fresh library reads the same order back.
+        // An unnamed pack on disk goes last; a fresh library reads the same order back.
         try Data([1]).write(to: directory.appending(path: "Aardvarks____d.png"))
         let reopened = StickerLibrary(directory: directory, defaults: defaults)
         await reopened.reload().value
         #expect(reopened.packs.map(\.name) == ["Bees", "Cats", "Ants", "Aardvarks"])
+    }
+
+    @Test func newlyAddedPacksGoFirstWhileExistingAndBundledKeepTheirPlace() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerLibraryTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let directory = root.appending(path: "Stickers")
+        let bundled = root.appending(path: "Bundled")
+        try FileManager.default.createDirectory(at: bundled, withIntermediateDirectories: true)
+        try Data([1]).write(to: bundled.appending(path: "Minai__👋__01-wave.webp"))
+        let defaults = try Self.defaults()
+        let library = StickerLibrary(directory: directory, defaults: defaults, bundledDirectory: bundled)
+        await library.reload().value
+        #expect(library.packs.map(\.name) == ["Minai"])
+
+        let one = root.appending(path: "one.webp")
+        let two = root.appending(path: "two.webp")
+        try Data([1]).write(to: one)
+        try Data([2]).write(to: two)
+
+        #expect(try await library.add(file: one.path, to: "Cats"))
+        #expect(library.packs.map(\.name) == ["Cats", "Minai"])
+
+        // Adding a sticker to an existing pack keeps its place instead of reshuffling.
+        #expect(try await library.add(file: two.path, to: "Minai"))
+        #expect(library.packs.map(\.name) == ["Cats", "Minai"])
+
+        let folder = root.appending(path: "Import")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([3]).write(to: folder.appending(path: "Zebra__🦓__z.png"))
+        try Data([4]).write(to: folder.appending(path: "Cats__😺__c.png"))
+        try Data([5]).write(to: folder.appending(path: "loose.png"))
+        #expect(await library.importFiles([folder], into: "Imported") == 3)
+        #expect(library.packs.map(\.name) == ["Imported", "Zebra", "Cats", "Minai"])
+        #expect(await library.importFiles([folder], into: "Imported") == 0)
+        #expect(library.packs.map(\.name) == ["Imported", "Zebra", "Cats", "Minai"])
+
+        library.movePacks(fromOffsets: [2], toOffset: 0)
+        #expect(library.packs.map(\.name) == ["Cats", "Imported", "Zebra", "Minai"])
+
+        // Removing a pack (or its last sticker) drops it from the saved order.
+        await library.remove(try #require(library.packs.first { $0.name == "Zebra" }))
+        #expect(defaults.stringArray(forKey: StickerLibrary.orderKey)?.contains("Zebra") == false)
+        await library.remove(try #require(library.packs.first { $0.name == "Imported" }?.stickers.first))
+        #expect(defaults.stringArray(forKey: StickerLibrary.orderKey)?.contains("Imported") == false)
+        #expect(library.packs.map(\.name) == ["Cats", "Minai"])
+
+        #expect(try await library.add(file: one.path, to: "Zebra"))
+        #expect(library.packs.map(\.name) == ["Zebra", "Cats", "Minai"])
+
+        let reopened = StickerLibrary(directory: directory, defaults: defaults, bundledDirectory: bundled)
+        await reopened.reload().value
+        #expect(reopened.packs.map(\.name) == ["Zebra", "Cats", "Minai"])
     }
 
     @Test func recentStickersBelongToTheSelectedProfileWhilePacksStayShared() async throws {

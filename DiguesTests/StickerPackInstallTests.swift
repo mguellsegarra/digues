@@ -382,6 +382,46 @@ struct StickerPackInstallTests {
         #expect(library.source(ofPart: try #require(pack.partKey))?.revision == 2)
     }
 
+    @Test func installingANewPackPutsItFirstAndUpdatingKeepsItsPlace() async throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "StickerPackInstallTests-\(UUID().uuidString)")
+        let (defaults, suite) = try Self.freshDefaults()
+        defer {
+            try? FileManager.default.removeItem(at: root)
+            UserDefaults().removePersistentDomain(forName: suite)
+        }
+        let stickers = root.appending(path: "Stickers")
+        try FileManager.default.createDirectory(at: stickers, withIntermediateDirectories: true)
+        for name in ["Ants____a.png", "Bees____b.png"] {
+            try Data([1]).write(to: stickers.appending(path: name))
+        }
+        let library = StickerLibrary(directory: stickers, defaults: defaults)
+        await library.reload().value
+        library.movePacks(fromOffsets: [1], toOffset: 0)
+        #expect(library.packs.map(\.name) == ["Bees", "Ants"])
+
+        let first = try Self.packFile(in: root.appending(path: "first"))
+        let install = StickerPackInstall()
+        await install.load(accountId: 1, chatId: 5, messageId: 9, file: first.path, library: library)
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        #expect(library.packs.map(\.name) == ["Pack", "Bees", "Ants"])
+
+        // User moves the pack down; adding another part or updating must leave it where the user put it.
+        library.movePacks(fromOffsets: [0], toOffset: 3)
+        #expect(library.packs.map(\.name) == ["Bees", "Ants", "Pack"])
+        #expect(await library.install([("Pack____part2.png", Self.png(side: 2))]) == 1)
+        #expect(library.packs.map(\.name) == ["Bees", "Ants", "Pack"])
+        let later = try Self.packFile(in: root.appending(path: "later"), rev: 2, side: 3, extra: true)
+        await install.load(accountId: 1, chatId: 5, messageId: 10, file: later.path, library: library)
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 10, file: later.path, into: library)?.value
+        #expect(library.packs.map(\.name) == ["Bees", "Ants", "Pack"])
+
+        // Removing and re-installing puts it at the front again.
+        await library.remove(try #require(library.packs.first { $0.name == "Pack" }))
+        install.removed(packNamed: "Pack")
+        _ = await install.install(accountId: 1, chatId: 5, messageId: 9, file: first.path, into: library)?.value
+        #expect(library.packs.map(\.name) == ["Pack", "Bees", "Ants"])
+    }
+
     @Test func removingThePackForgetsItsRevision() async throws {
         let root = FileManager.default.temporaryDirectory.appending(path: "StickerPackInstallTests-\(UUID().uuidString)")
         let (defaults, suite) = try Self.freshDefaults()
