@@ -18,12 +18,29 @@ final class VoiceRecording {
     private(set) var trim: VoiceRecordingTrim?
     var error: String?
 
-    private var recorder: AVAudioRecorder?
+    struct Input {
+        let isRecording: () -> Bool
+        let currentTime: () -> TimeInterval
+        let averagePower: () -> Float
+        let stop: () -> Void
+    }
+
+    private var recorder: Input?
     private var locksOnActivation = false
     private var releaseHint: Gesture?
+    @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
+    @ObservationIgnored private let openRecorder: @MainActor (URL, Purpose) async throws -> Input
     @ObservationIgnored private var activation: Task<Void, Never>?
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
+
+    init(
+        requestPermission: @escaping @Sendable () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
+        openRecorder: @escaping @MainActor (URL, Purpose) async throws -> Input = VoiceRecording.liveInput
+    ) {
+        self.requestPermission = requestPermission
+        self.openRecorder = openRecorder
+    }
 
     func press(purpose: Purpose = .voiceNote, accessible: Bool = false, skipArmingDelay: Bool = false) {
         guard phase == .idle else { return }
@@ -31,12 +48,13 @@ final class VoiceRecording {
         levels = []
         locksOnActivation = accessible
         phase = .arming
+        let requestPermission = self.requestPermission
         activation = Task {
             if !accessible && !skipArmingDelay {
                 do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
             }
             guard !Task.isCancelled else { return }
-            let allowed = await AVAudioApplication.requestRecordPermission()
+            let allowed = await requestPermission()
             guard !Task.isCancelled else { return }
             guard allowed else {
                 discard()
@@ -84,6 +102,19 @@ final class VoiceRecording {
         return input
     }
 
+    private static func liveInput(at url: URL, purpose: Purpose) async throws -> Input {
+        let input = try await Self.openInput(at: url, purpose: purpose)
+        return Input(
+            isRecording: { input.isRecording },
+            currentTime: { input.currentTime },
+            averagePower: {
+                input.updateMeters()
+                return input.averagePower(forChannel: 0)
+            },
+            stop: { input.stop() }
+        )
+    }
+
     private func start() async {
         guard !Task.isCancelled, phase == .arming else { return }
         guard !VoicePlayback.shared.recording else {
@@ -104,7 +135,7 @@ final class VoiceRecording {
         activationTimeout = timeout
         defer { timeout.cancel() }
         do {
-            let input = try await Self.openInput(at: url, purpose: activePurpose)
+            let input = try await openRecorder(url, activePurpose)
             if Task.isCancelled {
                 input.stop()
                 throw CancellationError()
@@ -115,13 +146,12 @@ final class VoiceRecording {
             DiguesHaptics.impact(.medium)
             clock = Task {
                 while !Task.isCancelled {
-                    guard input.isRecording else {
+                    guard input.isRecording() else {
                         discard()
                         return
                     }
-                    elapsed = input.currentTime
-                    input.updateMeters()
-                    let power = pow(10, CGFloat(input.averagePower(forChannel: 0)) / 32)
+                    elapsed = input.currentTime()
+                    let power = pow(10, CGFloat(input.averagePower()) / 32)
                     level = min(1, power)
                     if activePurpose == .dictation {
                         levels.append(min(1, max(0.08, power)))
@@ -200,7 +230,7 @@ final class VoiceRecording {
 
     @discardableResult func finish() -> Bool {
         guard let recorder, let file, phase == .holding || phase == .locked else { return false }
-        elapsed = recorder.currentTime
+        elapsed = recorder.currentTime()
         stopInput()
         DiguesHaptics.impact(.medium)
         guard elapsed >= 0.5 else {
@@ -218,7 +248,7 @@ final class VoiceRecording {
     /// Stops a dictation recording and transfers ownership of the WAV file and waveform levels to `VoiceDictation`.
     func takeDictationAudio() -> (url: URL, levels: [CGFloat])? {
         guard purpose == .dictation, let recorder, let file, phase == .holding || phase == .locked else { return nil }
-        let duration = recorder.currentTime
+        let duration = recorder.currentTime()
         let capturedLevels = levels
         stopInput()
         DiguesHaptics.impact(.medium)

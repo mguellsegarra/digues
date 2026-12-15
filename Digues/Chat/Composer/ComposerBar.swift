@@ -85,6 +85,7 @@ struct ComposerBar: View {
         newestMessageId: Int? = nil, aboveMinimizedApp: Bool = false, mentions: MentionRoster = MentionRoster(),
         botCommands: [BotCommand] = [],
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
+        recording: VoiceRecording = VoiceRecording(),
         dictation: VoiceDictation = VoiceDictation(),
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
@@ -94,6 +95,7 @@ struct ComposerBar: View {
         _mode = mode
         self.onLeave = onLeave
         _text = State(initialValue: draft)
+        _recording = State(initialValue: recording)
         _dictation = State(initialValue: dictation)
         self.onSendText = onSendText
         self.onAttach = onAttach

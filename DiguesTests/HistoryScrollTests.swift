@@ -41,7 +41,7 @@ struct HistoryScrollTests {
         return (window, controller, collectionView)
     }
 
-    @Test func sendingWhileScrolledUpScrollsToNewest() async throws {
+    @Test func sendingWhileScrolledUpScrollsToNewest() throws {
         let (window, controller, collectionView) = try makeHostedController()
         defer { window.isHidden = true }
 
@@ -62,12 +62,7 @@ struct HistoryScrollTests {
         // Sending a new outgoing message must scroll back down to the newest end.
         let afterSend = try makeItems(ids: Array(1...31), outgoing: [31])
         controller.apply(afterSend, scrollToNewestRevision: 1, jumpTarget: binding)
-
-        // Wait for the UIKit scroll animation to finish (no animation when Reduce Motion is on).
-        let deadline = ContinuousClock.now + .seconds(2)
-        while abs(collectionView.contentOffset.y - newestOffset) > 2, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(25))
-        }
+        controller.advanceNewestScroll(at: CACurrentMediaTime() + DiguesHistoryMotion.sendDuration + 0.1)
         #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
     }
 
@@ -201,7 +196,7 @@ struct HistoryScrollTests {
         #expect(collectionView.contentOffset.y > newestOffset + 200)
     }
 
-    @Test func insetChangeWhileScrollingToNewestDoesNotCancelScroll() async throws {
+    @Test func insetChangeWhileScrollingToNewestDoesNotCancelScroll() throws {
         let (window, controller, collectionView) = try makeHostedController()
         defer { window.isHidden = true }
 
@@ -221,10 +216,7 @@ struct HistoryScrollTests {
         controller.setInsets(top: 80, bottom: 20)
         let updatedNewestOffset = -collectionView.contentInset.top
 
-        let deadline = ContinuousClock.now + .seconds(2)
-        while abs(collectionView.contentOffset.y - updatedNewestOffset) > 2, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(25))
-        }
+        controller.advanceNewestScroll(at: CACurrentMediaTime() + DiguesHistoryMotion.sendDuration + 0.1)
         #expect(abs(collectionView.contentOffset.y - updatedNewestOffset) <= 2)
     }
 

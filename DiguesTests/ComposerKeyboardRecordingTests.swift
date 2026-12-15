@@ -4,6 +4,7 @@ import UIKit
 
 @testable import Digues
 
+@Suite(.serialized)
 @MainActor
 struct ComposerKeyboardRecordingTests {
     @MainActor @Observable
@@ -12,9 +13,11 @@ struct ComposerKeyboardRecordingTests {
         var keyboardPresented = true
         var panelLift: CGFloat = 0
         let hold = KeyboardHold()
+        let recording: VoiceRecording
         let dictation: VoiceDictation
 
-        init(dictation: VoiceDictation = VoiceDictation()) {
+        init(recording: VoiceRecording = VoiceRecording(), dictation: VoiceDictation = VoiceDictation()) {
+            self.recording = recording
             self.dictation = dictation
         }
     }
@@ -35,6 +38,7 @@ struct ComposerKeyboardRecordingTests {
                         onAttach: { _ in },
                         onSendVoice: { _ in true },
                         panelLift: $harness.panelLift,
+                        recording: harness.recording,
                         dictation: harness.dictation
                     )
                 }
@@ -45,12 +49,19 @@ struct ComposerKeyboardRecordingTests {
     @Test func startingVoiceRecordingKeepsTextViewFirstResponderAndIgnoresFieldTouches() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let harness = Harness()
+        let recording = VoiceRecording(
+            requestPermission: { true },
+            openRecorder: { _, _ in
+                VoiceRecording.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+            }
+        )
+        let harness = Harness(recording: recording)
         let host = UIHostingController(rootView: ComposerHost(harness: harness))
         window.rootViewController = host
         let previous = scene.keyWindow
         window.makeKeyAndVisible()
         defer {
+            recording.discard()
             window.isHidden = true
             previous?.makeKey()
         }
