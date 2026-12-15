@@ -106,6 +106,11 @@ struct PeerInfoScreen: View {
         guard let chat else { return false }
         return (chat.chatType == "Group" || chat.chatType == "OutBroadcast") && chat.canSend != false
     }
+    /// Core makes no invite for unencrypted groups (email threads).
+    private var groupInvite: (() async throws -> String)? {
+        guard chat?.chatType == "OutBroadcast" || store.isEncrypted != false else { return nil }
+        return store.inviteQR
+    }
     /// Members have their own card above the tabs.
     private var mediaPanes: [PeerInfoPane] { store.panes.filter { $0 != .members } }
     private var pane: PeerInfoPane? {
@@ -240,7 +245,10 @@ struct PeerInfoScreen: View {
             )
         }
         .sheet(isPresented: $addingMembers) {
-            AddMembersSheet(session: session, accountId: chatStore.accountId, members: Set(store.members.map(\.id))) {
+            AddMembersSheet(
+                session: session, accountId: chatStore.accountId, members: Set(store.members.map(\.id)),
+                chatName: chat?.name ?? "", inviteQR: groupInvite
+            ) {
                 addMembers($0)
             }
         }
@@ -1530,21 +1538,35 @@ private struct PeerInfoMediaCell: View {
 /// Add Member: the contacts not yet in the group, several at a time.
 private struct AddMembersSheet: View {
     let members: Set<Int>
+    let chatName: String
+    let inviteQR: (() async throws -> String)?
     let add: (Set<PeerContact>) -> Void
     @State private var store: ContactsStore
+    @State private var invitingViaLink = false
     @Environment(\.dismiss) private var dismiss
 
-    init(session: CoreSession, accountId: Int, members: Set<Int>, add: @escaping (Set<PeerContact>) -> Void) {
+    init(
+        session: CoreSession, accountId: Int, members: Set<Int>, chatName: String,
+        inviteQR: (() async throws -> String)?, add: @escaping (Set<PeerContact>) -> Void
+    ) {
         self.members = members
+        self.chatName = chatName
+        self.inviteQR = inviteQR
         self.add = add
         _store = State(initialValue: ContactsStore(client: session.client, accountId: accountId))
     }
 
     var body: some View {
         NavigationStack {
-            NewGroupMembersView(store: store, title: "Add Member", confirm: "Add", excluding: members) {
+            NewGroupMembersView(
+                store: store, title: "Add Member", confirm: "Add", excluding: members,
+                inviteViaLink: inviteQR.map { _ in { invitingViaLink = true } }
+            ) {
                 add($0)
                 dismiss()
+            }
+            .navigationDestination(isPresented: $invitingViaLink) {
+                if let inviteQR { GroupInviteView(chatName: chatName, load: inviteQR) }
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button(role: .close) { dismiss() } }

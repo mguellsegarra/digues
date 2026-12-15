@@ -69,16 +69,23 @@ struct NewGroupMembersView: View {
     var title: LocalizedStringKey = "New Group"
     var confirm: LocalizedStringKey = "Next"
     var excluding: Set<Int> = []
+    /// Set: a first row offers the group's invite link (Add Member).
+    var inviteViaLink: (() -> Void)?
     let next: (Set<PeerContact>) -> Void
     @State private var selection = Set<PeerContact>()
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
-        List(store.contacts.filter { !excluding.contains($0.id) }, id: \.self, selection: $selection) { contact in
-            ContactRow(contact: contact)
-                .listRowInsets(EdgeInsets())
-                .listRowBackground(theme.chatList.background)
-                .listRowSeparatorTint(theme.list.separator)
+        List(selection: $selection) {
+            if let inviteViaLink {
+                ContactActionRow(title: "Invite by Link", systemImage: "link", isFirst: true, action: inviteViaLink)
+            }
+            ForEach(store.contacts.filter { !excluding.contains($0.id) }, id: \.self) { contact in
+                ContactRow(contact: contact)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(theme.chatList.background)
+                    .listRowSeparatorTint(theme.list.separator)
+            }
         }
         .listStyle(.plain)
         .environment(\.editMode, .constant(.active))

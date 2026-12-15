@@ -114,31 +114,22 @@ private enum QRCodeState: Equatable {
     var code: String? { if case .code(let code) = self { code } else { nil } }
 }
 
-/// Add Contact: this profile's QR code and link on top, someone else's code or link below.
-struct AddContactView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    let client: any CoreClient
-    let accountId: Int
+/// Add Member's Invite by Link: the group's QR code and link, to share or copy.
+struct GroupInviteView: View {
+    let chatName: String
+    let load: () async throws -> String
     @State private var state = QRCodeState.loading
-    @State private var scanning = false
-    @State private var pasteError: String?
-    /// Core's own link works in Delta Chat's scanner and on Android; the Digues link suits iPhone and Mac.
     @State private var badge: QRBadge = .digues
-    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        // The three groups share the free height evenly and scroll only when they no longer fit.
         GeometryReader { geometry in
             ScrollView {
                 VStack(spacing: 0) {
                     Spacer(minLength: 16)
-                    myCode
+                    InviteQR(state: state, badge: $badge)
                     Spacer(minLength: 24)
-                    myLinkButtons
-                    Spacer(minLength: 24)
-                    theirCode
+                    InviteLinkButtons(state: state, badge: badge, chatName: chatName)
                     Spacer(minLength: 16)
                 }
                 .padding(.horizontal, DiguesMetrics.List.insetGroupedMargin)
@@ -147,19 +138,25 @@ struct AddContactView: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .background(theme.list.blocksBackground)
-        .navigationTitle("Add Contact")
+        .navigationTitle(Text("Invite to \(chatName)"))
         .navigationBarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
-        // The chat a confirmed invite opens shows in Chats; this screen leaves for it.
-        .onChange(of: model.openChatSequence) { dismiss() }
         .task {
-            do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
-                state = .failed(error.localizedDescription)
+            do { state = .code(try await load()) } catch {
+                // Leaving the screen cancels the load; that isn't an error to show.
+                if !Task.isCancelled { state = .failed(error.localizedDescription) }
             }
         }
     }
+}
 
-    private var myCode: some View {
+/// An invite's format picker, QR code and who it suits.
+private struct InviteQR: View {
+    let state: QRCodeState
+    @Binding var badge: QRBadge
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
         VStack(spacing: 12) {
             QRFormatPicker(selection: $badge)
                 .frame(maxWidth: max(240, DiguesTypography.scaled(220, for: dynamicTypeSize)))
@@ -193,14 +190,68 @@ struct AddContactView: View {
             .fixedSize(horizontal: false, vertical: true)
         }
     }
+}
 
-    private var myLinkButtons: some View {
+/// Share and Copy for an invite link; `chatName` set for a group.
+private struct InviteLinkButtons: View {
+    let state: QRCodeState
+    let badge: QRBadge
+    var chatName: String?
+
+    var body: some View {
         VStack(spacing: 12) {
-            ShareLink(item: InviteLink.message(state.code ?? "", for: badge)) { Text("Share My Link") }
-                .buttonStyle(.primary)
-                .disabled(state.code == nil)
-            CopyButton(title: "Copy My Link", isEnabled: state.code != nil) {
+            ShareLink(item: InviteLink.message(state.code ?? "", for: badge, chatName: chatName)) {
+                Text(chatName == nil ? "Share My Link" : "Share Link")
+            }
+            .buttonStyle(.primary)
+            .disabled(state.code == nil)
+            CopyButton(title: chatName == nil ? "Copy My Link" : "Copy Link", isEnabled: state.code != nil) {
                 if let code = state.code { SystemActions.copy(DeepLink.shareable(code, for: badge)) }
+            }
+        }
+    }
+}
+
+/// Add Contact: this profile's QR code and link on top, someone else's code or link below.
+struct AddContactView: View {
+    let client: any CoreClient
+    let accountId: Int
+    @State private var state = QRCodeState.loading
+    @State private var scanning = false
+    @State private var pasteError: String?
+    /// Core's own link works in Delta Chat's scanner and on Android; the Digues link suits iPhone and Mac.
+    @State private var badge: QRBadge = .digues
+    @Environment(AppModel.self) private var model
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        // The three groups share the free height evenly and scroll only when they no longer fit.
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 16)
+                    InviteQR(state: state, badge: $badge)
+                    Spacer(minLength: 24)
+                    InviteLinkButtons(state: state, badge: badge)
+                    Spacer(minLength: 24)
+                    theirCode
+                    Spacer(minLength: 16)
+                }
+                .padding(.horizontal, DiguesMetrics.List.insetGroupedMargin)
+                .frame(minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(theme.list.blocksBackground)
+        .navigationTitle("Add Contact")
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(isPresented: $scanning) { QRScannerView { model.handleScanned($0) } }
+        // The chat a confirmed invite opens shows in Chats; this screen leaves for it.
+        .onChange(of: model.openChatSequence) { dismiss() }
+        .task {
+            do { state = .code(try await client.getChatSecurejoinQRCode(accountId: accountId)) } catch {
+                state = .failed(error.localizedDescription)
             }
         }
     }

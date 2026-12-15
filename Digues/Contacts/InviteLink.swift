@@ -2,11 +2,14 @@ import SwiftUI
 
 /// The text that goes with a shared invite.
 enum InviteLink {
-    static func message(_ invite: String, for badge: QRBadge = .digues) -> String {
+    /// `chatName` set: the invite is to that group.
+    static func message(_ invite: String, for badge: QRBadge = .digues, chatName: String? = nil) -> String {
         let link = DeepLink.shareable(invite, for: badge)
-        return switch badge {
-        case .digues: String(localized: "Chat with me on Digues: \(link)")
-        case .deltaChat: String(localized: "Chat with me on Delta Chat: \(link)")
+        return switch (badge, chatName) {
+        case (.digues, nil): String(localized: "Chat with me on Digues: \(link)")
+        case (.deltaChat, nil): String(localized: "Chat with me on Delta Chat: \(link)")
+        case (.digues, let name?): String(localized: "Join \(name) on Digues: \(link)")
+        case (.deltaChat, let name?): String(localized: "Join \(name) on Delta Chat: \(link)")
         }
     }
 }
