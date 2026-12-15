@@ -65,19 +65,17 @@ final class ChatFolderStore {
         self.localDirectory = localDirectory
         self.cloudDirectoryProvider = cloudDirectoryProvider
         self.syncWithICloud = defaults.bool(forKey: Self.iCloudSyncKey(accountId))
+        // No cloud sync here: SwiftUI builds throwaway copies of @State stores; the owning view calls `syncNow()`.
         loadLocalSync()
-        if syncWithICloud {
-            startCloudSync()
-        }
     }
+
+    // A started iCloud query outlives its last reference unless it is stopped.
+    isolated deinit { stopCloudQuery() }
 
     func updateProfileAddress(_ address: String?) {
         let cleaned = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard let cleaned, !cleaned.isEmpty, cleaned != profileAddress else { return }
         profileAddress = cleaned
-        if syncWithICloud {
-            startCloudSync()
-        }
     }
 
     static func iCloudSyncKey(_ accountId: Int) -> String { "chatFolders.iCloudSync.\(accountId)" }
@@ -289,10 +287,9 @@ final class ChatFolderStore {
 
     // MARK: Opt-in iCloud Drive Sync
 
+    // nil until the address is known: account ids are only unique on one device, so they can't name a shared file.
     private var cloudFileName: String? {
-        guard let address = profileAddress, !address.isEmpty else {
-            return "profile-\(accountId).json"
-        }
+        guard let address = profileAddress, !address.isEmpty else { return nil }
         let digest = SHA256.hash(data: Data(address.utf8))
         let hex = digest.prefix(16).map { String(format: "%02x", $0) }.joined()
         return "profile-\(hex).json"
@@ -349,10 +346,10 @@ final class ChatFolderStore {
     }
 
     private func startCloudQuery() {
-        guard metadataQuery == nil else { return }
+        guard metadataQuery == nil, let fileName = cloudFileName else { return }
         let query = NSMetadataQuery()
         query.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        query.predicate = NSPredicate(format: "%K LIKE '*.json'", NSMetadataItemFSNameKey)
+        query.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, fileName)
         // The first gather also reports a download that landed before the query started.
         queryObservers = [Notification.Name.NSMetadataQueryDidUpdate, .NSMetadataQueryDidFinishGathering].map { name in
             NotificationCenter.default.addObserver(forName: name, object: query, queue: .main) { [weak self] _ in

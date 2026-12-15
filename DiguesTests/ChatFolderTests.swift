@@ -128,6 +128,22 @@ struct ChatFolderTests {
         #expect(reloaded.showFolderTags)
     }
 
+    @Test(arguments: [nil, "marc@example.org"])
+    func iCloudSyncWaitsForTheOwnerAndTheAddress(address: String?) throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+        defaults.set(true, forKey: ChatFolderStore.iCloudSyncKey(5))
+
+        let store = ChatFolderStore(
+            accountId: 5, profileAddress: address, defaults: defaults, localDirectory: dir,
+            cloudDirectoryProvider: { nil })
+        #expect(store.cloudStatus == .off)
+
+        store.syncNow()
+        #expect(store.cloudStatus == (address == nil ? .off : .syncing))
+    }
+
     @Test func optInICloudSyncPushesAndPullsBetweenDevices() async throws {
         let deviceADir = tempDir()
         let deviceBDir = tempDir()

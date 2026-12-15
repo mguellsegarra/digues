@@ -258,6 +258,7 @@ private struct MainTabView: View {
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
             folders.updateProfileAddress(profile?.address)
+            folders.syncNow()
         }
     }
 
