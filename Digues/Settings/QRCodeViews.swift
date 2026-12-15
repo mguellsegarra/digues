@@ -91,7 +91,7 @@ private struct QRFormatPicker: View {
         .padding(3)
         .background(Color(.tertiarySystemFill), in: Capsule())
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("QR code format")
+        .accessibilityLabel("Invite format")
     }
 
     @ViewBuilder private func badgeIcon(_ badge: QRBadge) -> some View {
@@ -168,7 +168,7 @@ struct AddContactView: View {
             Group {
                 switch state {
                 case .code(let code):
-                    QRCodeImage(text: badge == .deltaChat ? code : DeepLink.shareable(code), badge: badge)
+                    QRCodeImage(text: DeepLink.shareable(code, for: badge), badge: badge)
                 case .failed(let message): Text(message).foregroundStyle(theme.list.destructive)
                 case .loading, .finished:
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
@@ -196,11 +196,11 @@ struct AddContactView: View {
 
     private var myLinkButtons: some View {
         VStack(spacing: 12) {
-            ShareLink(item: InviteLink.message(state.code ?? "")) { Text("Share My Link") }
+            ShareLink(item: InviteLink.message(state.code ?? "", for: badge)) { Text("Share My Link") }
                 .buttonStyle(.primary)
                 .disabled(state.code == nil)
             CopyButton(title: "Copy My Link", isEnabled: state.code != nil) {
-                if let code = state.code { SystemActions.copy(DeepLink.shareable(code)) }
+                if let code = state.code { SystemActions.copy(DeepLink.shareable(code, for: badge)) }
             }
         }
     }

@@ -29,11 +29,24 @@ struct DeepLinkTests {
         let fragment = "ABCDEF&a=bob%40example.org&n=Bob%20B&i=xyz&s=abc"
         let core = "https://i.delta.chat/#\(fragment)"
         #expect(DeepLink.shareable(core) == "https://i.digues.me/#\(fragment)")
+        #expect(DeepLink.shareable(core, for: .digues) == "https://i.digues.me/#\(fragment)")
+        #expect(DeepLink.shareable(core, for: .deltaChat) == core)
         #expect(link("https://i.digues.me/#\(fragment)") == .qr(core))
         #expect(link("HTTPS://I.DIGUES.ME#\(fragment)") == .qr(core))
         #expect(DeepLink.sharedInvite([DeepLink.shareable(core)]) == core)
         #expect(DeepLink.shareable("openpgp4fpr:ABCDEF#a=b") == "openpgp4fpr:ABCDEF#a=b")
+        #expect(DeepLink.shareable("openpgp4fpr:ABCDEF#a=b", for: .deltaChat) == "openpgp4fpr:ABCDEF#a=b")
         #expect(link("digues://invite#\(fragment)") == .qr(core))
+    }
+
+    @Test(arguments: QRBadge.allCases)
+    func inviteMessagesFollowSelectedFormatAndRoundTrip(badge: QRBadge) {
+        let core = "https://i.delta.chat/#\(Self.invite)"
+        let link = DeepLink.shareable(core, for: badge)
+        let message = InviteLink.message(core, for: badge)
+        #expect(message.contains(link))
+        #expect(message.contains(badge.title))
+        #expect(DeepLink.pasted(message) == core)
     }
 
     private static let invite = "0123456789ABCDEF0123456789ABCDEF01234567&a=bob%40example.org&n=Bob&i=xyz&s=abc"

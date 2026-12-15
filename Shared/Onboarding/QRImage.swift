@@ -24,6 +24,13 @@ nonisolated enum QRBadge: CaseIterable, Equatable, Hashable, Sendable {
     var clipsToIconShape: Bool { self == .digues }
 }
 
+extension DeepLink {
+    /// Uses Digues's invite host for `.digues` and keeps core's host for `.deltaChat`.
+    static func shareable(_ invite: String, for badge: QRBadge) -> String {
+        badge == .deltaChat ? invite : shareable(invite)
+    }
+}
+
 /// Encodes and decodes QR codes (invites, second-device transfers, scanned screenshots).
 nonisolated enum QRImage {
     private static let context = CIContext(options: [.cacheIntermediates: false])
