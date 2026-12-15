@@ -48,7 +48,10 @@ final class ChatFolderStore {
     private let localDirectory: URL
     private let cloudDirectoryProvider: @Sendable () -> URL?
     private var suppressSave = false
-    private var syncTask: Task<Void, Never>?
+    private let localWrites = Coalescer()
+    private let cloudWork = Coalescer()
+    /// A local edit made over a cloud copy we have read, waiting to be pushed.
+    private var editPending = false
     private var metadataQuery: NSMetadataQuery?
     private var queryObservers: [NSObjectProtocol] = []
 
@@ -270,19 +273,16 @@ final class ChatFolderStore {
 
     private func persist() {
         updatedAt = Date()
-        let snap = snapshot
-        let url = localFileURL
+        saveLocal()
+        guard syncWithICloud else { return }
         // Push only over a cloud copy we have read; otherwise the next reconcile carries this edit.
-        let shouldSync: Bool
-        if syncWithICloud, case .synced = cloudStatus { shouldSync = true } else { shouldSync = false }
-        let cloudKey = cloudFileName
-        let provider = cloudDirectoryProvider
-        Task {
-            await Self.writeLocal(snap, to: url)
-            if shouldSync, let cloudKey {
-                await pushToCloud(snap, fileName: cloudKey, provider: provider)
-            }
-        }
+        if case .synced = cloudStatus { editPending = true }
+        cloudWork.run { [weak self] in await self?.cloudStep() }
+    }
+
+    /// Writes the latest state; edits made while a write runs collapse into one more.
+    private func saveLocal() {
+        localWrites.run { [self] in await Self.writeLocal(snapshot, to: localFileURL) }
     }
 
     // MARK: Opt-in iCloud Drive Sync
@@ -301,47 +301,47 @@ final class ChatFolderStore {
     }
 
     private func startCloudSync() {
-        syncTask?.cancel()
-        guard let fileName = cloudFileName else { return }
+        guard cloudFileName != nil else { return }
         cloudStatus = .syncing
-        let provider = cloudDirectoryProvider
-        let localSnap = snapshot
-        let localURL = localFileURL
-        syncTask = Task {
-            let outcome = await Self.reconcileWithCloud(
-                local: localSnap, fileName: fileName, provider: provider)
-            guard !Task.isCancelled else { return }
-            switch outcome {
-            case .unavailable:
-                cloudStatus = .unavailable
-            case .pulled(let remote):
-                apply(remote)
-                await Self.writeLocal(remote, to: localURL)
-                cloudStatus = .synced(remote.updatedAt)
-                startCloudQuery()
-            case .pushed(let date):
-                cloudStatus = .synced(date)
-                startCloudQuery()
-            case .downloading:
-                startCloudQuery()
-            case .failed(let message):
-                cloudStatus = .failed(message)
-                startCloudQuery()
-            }
-        }
+        cloudWork.run { [weak self] in await self?.cloudStep() }
     }
 
-    private func pushToCloud(
-        _ snap: ChatFolderSnapshot, fileName: String, provider: @escaping @Sendable () -> URL?
-    ) async {
-        let outcome = await Self.writeCloud(snap, fileName: fileName, provider: provider)
-        guard syncWithICloud else { return }
+    /// One pass of cloud work, run one at a time: pushes a pending edit, otherwise reconciles with the cloud copy.
+    private func cloudStep() async {
+        guard syncWithICloud, let fileName = cloudFileName else { return }
+        let snap = snapshot
+        if editPending {
+            // An explicit push, so deleting the last folder reaches the cloud instead of being pulled back.
+            editPending = false
+            let outcome = await Self.writeCloud(snap, fileName: fileName, provider: cloudDirectoryProvider)
+            guard !Task.isCancelled, syncWithICloud else { return }
+            switch outcome {
+            case .pushed(let date): cloudStatus = .synced(date)
+            case .unavailable: cloudStatus = .unavailable
+            case .failed(let message): cloudStatus = .failed(message)
+            case .downloading, .pulled: break
+            }
+            return
+        }
+        let outcome = await Self.reconcileWithCloud(local: snap, fileName: fileName, provider: cloudDirectoryProvider)
+        // An edit made meanwhile queued another pass, which reconciles it.
+        guard !Task.isCancelled, syncWithICloud, updatedAt == snap.updatedAt else { return }
         switch outcome {
-        case .pushed(let date): cloudStatus = .synced(date)
-        case .unavailable: cloudStatus = .unavailable
-        case .downloading: break
-        case .failed(let message): cloudStatus = .failed(message)
-        case .pulled: break
+        case .unavailable:
+            cloudStatus = .unavailable
+        case .pulled(let remote):
+            apply(remote)
+            saveLocal()
+            cloudStatus = .synced(remote.updatedAt)
+            startCloudQuery()
+        case .pushed(let date):
+            cloudStatus = .synced(date)
+            startCloudQuery()
+        case .downloading:
+            startCloudQuery()
+        case .failed(let message):
+            cloudStatus = .failed(message)
+            startCloudQuery()
         }
     }
 
@@ -363,8 +363,8 @@ final class ChatFolderStore {
     }
 
     private func stopCloudQuery() {
-        syncTask?.cancel()
-        syncTask = nil
+        cloudWork.cancel()
+        editPending = false
         queryObservers.forEach(NotificationCenter.default.removeObserver)
         queryObservers = []
         metadataQuery?.stop()
@@ -412,9 +412,14 @@ final class ChatFolderStore {
             let data = try JSONEncoder().encode(snap)
             var coordinatorError: NSError?
             var writeError: (any Error)?
-            let coordinator = NSFileCoordinator()
-            coordinator.coordinate(writingItemAt: target, options: .forReplacing, error: &coordinatorError) { url in
-                do { try data.write(to: url, options: .atomic) } catch { writeError = error }
+            // A cancelled sync must not leave a thread waiting on iCloud; `cancel()` is documented as thread-safe.
+            nonisolated(unsafe) let coordinator = NSFileCoordinator()
+            await withTaskCancellationHandler {
+                coordinator.coordinate(writingItemAt: target, options: .forReplacing, error: &coordinatorError) { url in
+                    do { try data.write(to: url, options: .atomic) } catch { writeError = error }
+                }
+            } onCancel: {
+                coordinator.cancel()
             }
             if let error = writeError ?? coordinatorError { return .failed(error.localizedDescription) }
             return .pushed(snap.updatedAt)
@@ -436,8 +441,13 @@ final class ChatFolderStore {
             var coordinatorError: NSError?
             var readError: (any Error)?
             var remoteData: Data?
-            NSFileCoordinator().coordinate(readingItemAt: target, options: [], error: &coordinatorError) { url in
-                do { remoteData = try Data(contentsOf: url) } catch { readError = error }
+            nonisolated(unsafe) let coordinator = NSFileCoordinator()
+            await withTaskCancellationHandler {
+                coordinator.coordinate(readingItemAt: target, options: [], error: &coordinatorError) { url in
+                    do { remoteData = try Data(contentsOf: url) } catch { readError = error }
+                }
+            } onCancel: {
+                coordinator.cancel()
             }
             if let error = readError ?? coordinatorError { return .failed(error.localizedDescription) }
             do {

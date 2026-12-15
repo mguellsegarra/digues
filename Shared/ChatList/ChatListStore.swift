@@ -532,19 +532,29 @@ final class ChatListStore {
 final class Coalescer {
     private var running: Task<Void, Never>?
     private var pending = false
+    private var generation = 0
 
     /// The returned task ends once this request, and any made while it runs, has been served.
     @discardableResult
     func run(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
         if let running { pending = true; return running }
+        let started = generation
         let task = Task {
             repeat {
                 pending = false
                 await work()
-            } while pending
-            running = nil
+            } while pending && generation == started
+            if generation == started { running = nil }
         }
         running = task
         return task
+    }
+
+    /// Cancels the running work and drops pending requests; the next `run` starts at once.
+    func cancel() {
+        generation &+= 1
+        running?.cancel()
+        running = nil
+        pending = false
     }
 }
