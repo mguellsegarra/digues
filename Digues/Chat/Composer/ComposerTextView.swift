@@ -107,6 +107,8 @@ struct ComposerTextView: UIViewRepresentable {
         if view.text != text || view.markupColor != textColor || view.baseFont != font
             || view.inlineSearch != inlineSearch || view.accentColor != tint || view.mentions != mentions
         {
+            context.coordinator.isUpdating = true
+            defer { context.coordinator.isUpdating = false }
             if view.text != text || view.baseFont != font {
                 view.baseFont = font
                 view.font = font
@@ -165,6 +167,7 @@ struct ComposerTextView: UIViewRepresentable {
         let noKeyboard = UIView()
         var appliedInsert: UUID?
         var lastMeasuredHeight: CGFloat = 0
+        var isUpdating = false
         /// Set on touch-down while the panel shows: that tap only brings the keyboard back, without the caret's menu.
         private var tapLeavesPanel = false
 
@@ -175,6 +178,7 @@ struct ComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ view: UITextView) {
+            guard !isUpdating else { return }
             let selected = view.selectedRange.length > 0
             if parent.hasSelection != selected { parent.hasSelection = selected }
             updateMention(view)
@@ -182,7 +186,7 @@ struct ComposerTextView: UIViewRepresentable {
 
         private func updateMention(_ view: UITextView) {
             let query =
-                view.markedTextRange == nil && view.selectedRange.length == 0
+                parent.inlineSearch && view.markedTextRange == nil && view.selectedRange.length == 0
                 ? MentionRoster.query(in: view.text, caret: view.selectedRange.location) : nil
             if parent.mention != query { parent.mention = query }
         }

@@ -126,4 +126,11 @@ struct MentionsTests {
         #expect(boldFont == MessageTextStyle.uiFont(.bold, base: 17))
         #expect(measured.attribute(.link, at: 0, effectiveRange: nil) == nil)
     }
+
+    @Test @MainActor func activeMentionDropsStaleQueryAfterProgrammaticTextChange() {
+        let query = MentionRoster.Query(range: NSRange(location: 0, length: 4), text: "Ann")
+        #expect(ComposerBar.activeMention(query, in: "@Ann") == query)
+        #expect(ComposerBar.activeMention(query, in: "") == nil)
+        #expect(ComposerBar.activeMention(query, in: "hello") == nil)
+    }
 }

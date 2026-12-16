@@ -137,12 +137,18 @@ struct ComposerBar: View {
     private var inlineSuggestions: [InlineQuery.Kind] {
         isEditing || panelActive ? [] : InlineQuery.suggestions(for: text)
     }
+    /// Ensures a cached `@query` still matches `text` at its range (e.g. after a programmatic text replacement).
+    static func activeMention(_ mention: MentionRoster.Query?, in text: String) -> MentionRoster.Query? {
+        guard let mention, MentionRoster.query(in: text, caret: NSMaxRange(mention.range)) == mention else { return nil }
+        return mention
+    }
+
     /// Matching searches and members, ranked by usage frequency; `/` lists commands in the bot's own order.
     private var suggestions: [ComposerSuggestion] {
         if isEditing || panelActive { return [] }
         let commands = BotCommands.suggestions(for: text, in: botCommands)
         if !commands.isEmpty { return commands.map(ComposerSuggestion.command) }
-        let members = mention.map { mentions.suggestions(for: $0.text) } ?? []
+        let members = Self.activeMention(mention, in: text).map { mentions.suggestions(for: $0.text) } ?? []
         let all = inlineSuggestions.map(ComposerSuggestion.search) + members.map(ComposerSuggestion.member)
         return all.count > 1 ? rankSuggestions(all) : all
     }
@@ -270,7 +276,10 @@ struct ComposerBar: View {
                     .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .spring(duration: 0.4), value: suggestions)
+        .animation(
+            reduceMotion ? nil : suggestions.isEmpty ? .easeOut(duration: 0.15) : .spring(duration: 0.4),
+            value: suggestions
+        )
         .padding(.bottom, insets.bottom)
     }
 
@@ -316,12 +325,14 @@ struct ComposerBar: View {
             if isSearching {
                 focused = false
                 keyboard = .text
+                mention = nil
                 interruptRecording()
                 dictation.cancel()
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
         .onChange(of: mode, initial: true) { old, new in
+            mention = nil
             if case .edit = old, case .edit = new {
                 text = new?.message.text ?? ""
             } else if case .edit(let message) = new {
@@ -342,12 +353,16 @@ struct ComposerBar: View {
         .onChange(of: captionSent) { _, sent in
             guard let sent else { return }
             captionSent = nil
-            if text == sent, !sent.isEmpty { withTransaction(Transaction(animation: nil)) { text = "" } }
+            if text == sent, !sent.isEmpty {
+                mention = nil
+                withTransaction(Transaction(animation: nil)) { text = "" }
+            }
         }
         .onChange(of: insertedCommand) { _, command in
             guard let command else { return }
             insertedCommand = nil
             if case .edit = mode { return }
+            mention = nil
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 text = command + " "
             } else if text.last?.isWhitespace == true {
@@ -617,6 +632,7 @@ struct ComposerBar: View {
         guard let draft = clearOnArrival else { return }
         clearOnArrival = nil
         guard text == draft else { return }
+        mention = nil
         withTransaction(Transaction(animation: nil)) { text = "" }
         dismissedLinkURL = nil
         // The reply bar leaves with the text; a failed send puts it back.
@@ -657,6 +673,7 @@ struct ComposerBar: View {
         let (typed, context) = (text, mode)
         sendingText = true
         sendingInline = query
+        mention = nil
         withTransaction(Transaction(animation: nil)) { text = "" }
         Task {
             let sent = await onSendInline(result, query.kind)
@@ -675,9 +692,10 @@ struct ComposerBar: View {
         switch suggestion {
         case .search(let kind): pickSuggestion(kind)
         case .member(let member):
-            guard let mention else { return }
+            guard let mention = Self.activeMention(mention, in: text) else { return }
             mentionInsert = MentionInsert(range: mention.range, text: "@\(member.token) ")
         case .command(let command):
+            mention = nil
             withTransaction(Transaction(animation: nil)) { text = "/\(command.name)" }
             sendText()
         }
@@ -685,11 +703,13 @@ struct ComposerBar: View {
 
     /// The command in the field with a space, for its arguments.
     private func fill(_ command: BotCommand) {
+        mention = nil
         withTransaction(Transaction(animation: nil)) { text = "/\(command.name) " }
     }
 
     /// `@gif ` in the field, without animating the list away: it goes in the same frame, as the query starts.
     private func pickSuggestion(_ kind: InlineQuery.Kind) {
+        mention = nil
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) { text = "@\(kind.rawValue) " }
@@ -701,6 +721,7 @@ struct ComposerBar: View {
             systemName: "xmark.circle.fill", pointSize: 19, color: theme.composer.placeholderText,
             label: String(localized: "Clear")
         ) {
+            mention = nil
             withTransaction(Transaction(animation: nil)) { text = "" }
         }
     }

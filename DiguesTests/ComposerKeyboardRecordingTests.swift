@@ -1,3 +1,4 @@
+import Chatmail
 import SwiftUI
 import Testing
 import UIKit
@@ -15,10 +16,15 @@ struct ComposerKeyboardRecordingTests {
         let hold = KeyboardHold()
         let recording: VoiceRecording
         let dictation: VoiceDictation
+        let mentions: MentionRoster
 
-        init(recording: VoiceRecording = VoiceRecording(), dictation: VoiceDictation = VoiceDictation()) {
+        init(
+            recording: VoiceRecording = VoiceRecording(), dictation: VoiceDictation = VoiceDictation(),
+            mentions: MentionRoster = MentionRoster()
+        ) {
             self.recording = recording
             self.dictation = dictation
+            self.mentions = mentions
         }
     }
 
@@ -38,6 +44,7 @@ struct ComposerKeyboardRecordingTests {
                         onAttach: { _ in },
                         onSendVoice: { _ in true },
                         panelLift: $harness.panelLift,
+                        mentions: harness.mentions,
                         recording: harness.recording,
                         dictation: harness.dictation
                     )
@@ -131,6 +138,75 @@ struct ComposerKeyboardRecordingTests {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(dictation.phase == .idle)
+    }
+
+    @Test func switchingModesClearsActiveMentionSuggestions() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let roster = MentionRoster(members: [
+            .init(id: 1, name: "Marc", address: "me@example.org", color: nil, avatarPath: nil),
+            .init(id: 2, name: "Minai", address: "minai@example.org", color: nil, avatarPath: nil),
+        ])
+        let harness = Harness(mentions: roster)
+        let host = UIHostingController(rootView: ComposerHost(harness: harness))
+        window.rootViewController = host
+        let previous = scene.keyWindow
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            previous?.makeKey()
+        }
+        host.view.frame = window.bounds
+        host.view.layoutIfNeeded()
+
+        let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
+        try #require(textView.becomeFirstResponder())
+
+        // Typing `@Min` brings up the mention suggestion panel, which registers a composer touch area.
+        textView.insertText("@Min")
+        for _ in 0..<40 where findTouchAreas(in: host.view).isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(!findTouchAreas(in: host.view).isEmpty)
+
+        // Switching to edit mode dismisses the suggestion panel.
+        let edited = try sampleMessage(id: 10, text: "@Minai original text")
+        harness.mode = .edit(edited)
+        for _ in 0..<40 where !findTouchAreas(in: host.view).isEmpty {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(findTouchAreas(in: host.view).isEmpty)
+
+        // Moving the caret onto `@Minai` while editing and then quoting another message must not resurface suggestions.
+        textView.selectedRange = NSRange(location: 6, length: 0)
+        textView.delegate?.textViewDidChangeSelection?(textView)
+        let quoted = try sampleMessage(id: 11, text: "Quote me")
+        harness.mode = .reply(quoted)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(findTouchAreas(in: host.view).isEmpty)
+    }
+
+    private func sampleMessage(id: Int, text: String) throws -> ChatMessage {
+        let json = """
+            {"id":\(id),"chatId":5,"fromId":1,"text":"\(text)","state":26,"timestamp":\(id),
+             "sortTimestamp":\(id),"receivedTimestamp":\(id),
+             "sender":{"id":1,"displayName":"Marc","address":"me@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """
+        return try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+    }
+
+    private func findTouchAreas(in view: UIView) -> [CGRect] {
+        if let mirror = Mirror(reflecting: view).children.first(where: { $0.label == "touchAreas" }),
+            let areas = mirror.value as? [CGRect]
+        {
+            return areas
+        }
+        for sub in view.subviews {
+            let found = findTouchAreas(in: sub)
+            if !found.isEmpty { return found }
+        }
+        return []
     }
 
     private func findSubview<T: UIView>(of type: T.Type, in view: UIView) -> T? {

@@ -195,7 +195,7 @@ struct InlineSuggestionPanel: View {
     private static let tuck: CGFloat = 20
     /// At most three and a half rows, so a longer list shows it scrolls.
     private var height: CGFloat { InlineSuggestionList.rowHeight * min(CGFloat(items.count), 3.5) }
-    private var rise: AnyTransition { .asymmetric(insertion: .offset(y: height + Self.tuck), removal: .identity) }
+    private var rise: AnyTransition { .asymmetric(insertion: .offset(y: height + Self.tuck), removal: .opacity) }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -221,6 +221,7 @@ struct InlineSuggestionPanel: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .mask(alignment: .top) { Rectangle().frame(height: 400).offset(y: -400) }
         }
+        .allowsHitTesting(!items.isEmpty)
     }
 }
 
