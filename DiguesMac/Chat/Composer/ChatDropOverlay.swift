@@ -3,9 +3,12 @@ import AppKit
 @MainActor
 final class ChatDropOverlay: NSVisualEffectView {
     typealias Mode = ChatAttachmentSource.Mode
-    private let media = Zone(String(localized: "Send as Photo or Video"), symbol: "photo.on.rectangle")
-    private let file = Zone(String(localized: "Send as File"), symbol: "doc")
-    var allowsMedia = true { didSet { needsLayout = true } }
+
+    enum Content: Equatable { case media, mixed, files }
+
+    private let zone = Zone()
+    var content: Content = .media
+    private(set) var selectedMode: Mode = .media
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -14,35 +17,43 @@ final class ChatDropOverlay: NSVisualEffectView {
         material = .sheet
         blendingMode = .withinWindow
         state = .active
-        addSubview(media)
-        addSubview(file)
+        addSubview(zone)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func mode(at point: NSPoint) -> Mode { allowsMedia && point.y < bounds.midY ? .media : .file }
+    func mode(optionPressed: Bool) -> Mode {
+        content == .files || optionPressed ? .file : .media
+    }
 
-    func select(_ mode: Mode, accent: NSColor) {
-        media.show(selected: mode == .media, accent: accent)
-        file.show(selected: mode == .file, accent: accent)
+    var title: String { zone.title }
+
+    func show(optionPressed: Bool, accent: NSColor) {
+        let mode = mode(optionPressed: optionPressed)
+        selectedMode = mode
+        if mode == .file {
+            zone.show(title: String(localized: "Send as File"), symbol: "doc", accent: accent)
+        } else if content == .media {
+            zone.show(title: String(localized: "Send as Photo or Video"), symbol: "photo.on.rectangle", accent: accent)
+        } else {
+            zone.show(title: String(localized: "Send"), symbol: "paperclip", accent: accent)
+        }
     }
 
     override func layout() {
         super.layout()
-        let area = bounds.insetBy(dx: 16, dy: 16)
-        media.isHidden = !allowsMedia
-        let height = max(0, (area.height - 12) / 2)
-        media.frame = CGRect(x: area.minX, y: area.minY, width: area.width, height: height)
-        file.frame = allowsMedia ? media.frame.offsetBy(dx: 0, dy: height + 12) : area
+        zone.frame = bounds.insetBy(dx: 16, dy: 16)
     }
 
     private final class Zone: NSView {
-        private let label: NSTextField
+        private let label = NSTextField(labelWithString: "")
         private let glyph = NSImageView()
+        private var currentSymbol = ""
+        private var currentAccent: NSColor?
+        var title: String { label.stringValue }
 
-        init(_ title: String, symbol: String) {
-            label = NSTextField(labelWithString: title)
-            super.init(frame: .zero)
+        override init(frame: NSRect) {
+            super.init(frame: frame)
             wantsLayer = true
             layer?.cornerRadius = 14
             layer?.cornerCurve = .continuous
@@ -51,7 +62,6 @@ final class ChatDropOverlay: NSVisualEffectView {
             label.alignment = .center
             label.lineBreakMode = .byWordWrapping
             label.maximumNumberOfLines = 2
-            glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
             glyph.symbolConfiguration = .init(pointSize: 28, weight: .regular)
             addSubview(glyph)
             addSubview(label)
@@ -59,12 +69,17 @@ final class ChatDropOverlay: NSVisualEffectView {
 
         required init?(coder: NSCoder) { nil }
 
-        func show(selected: Bool, accent: NSColor) {
-            let color: NSColor = selected ? accent : .secondaryLabelColor
-            glyph.contentTintColor = color
+        func show(title: String, symbol: String, accent: NSColor) {
+            guard label.stringValue != title || currentSymbol != symbol || currentAccent != accent else { return }
+            currentSymbol = symbol
+            currentAccent = accent
+            label.stringValue = title
+            glyph.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            glyph.contentTintColor = accent
             label.textColor = .labelColor
-            layer?.backgroundColor = color.withAlphaComponent(selected ? 0.12 : 0.035).cgColor
-            layer?.borderColor = color.withAlphaComponent(selected ? 0.7 : 0.2).cgColor
+            layer?.backgroundColor = accent.withAlphaComponent(0.12).cgColor
+            layer?.borderColor = accent.withAlphaComponent(0.7).cgColor
+            needsLayout = true
         }
 
         override func layout() {

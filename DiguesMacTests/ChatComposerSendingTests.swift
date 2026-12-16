@@ -28,13 +28,27 @@ struct ChatComposerSendingTests {
         if key == "k" { #expect(try !editor.handleFormatKey(event(.command))) }
     }
 
-    @Test func aDropUsesTheSelectedZoneAndKeepsTheOriginalFileWhenRequested() async throws {
+    @Test func aDropDefaultsToMediaAndOptionKeepsTheOriginalFile() async throws {
         let overlay = ChatDropOverlay(frame: CGRect(x: 0, y: 0, width: 400, height: 500))
-        let top = CGPoint(x: 200, y: 100), bottom = CGPoint(x: 200, y: 400)
-        let photoMode = overlay.mode(at: top), fileMode = overlay.mode(at: bottom)
-        #expect(photoMode == .media && fileMode == .file)
-        overlay.allowsMedia = false
-        #expect(overlay.mode(at: top) == .file)
+        overlay.content = .media
+        overlay.show(optionPressed: false, accent: .controlAccentColor)
+        let photoMode = overlay.selectedMode
+        #expect(photoMode == .media && overlay.title == String(localized: "Send as Photo or Video"))
+
+        overlay.show(optionPressed: true, accent: .controlAccentColor)
+        let fileMode = overlay.selectedMode
+        #expect(fileMode == .file && overlay.title == String(localized: "Send as File"))
+
+        overlay.content = .mixed
+        overlay.show(optionPressed: false, accent: .controlAccentColor)
+        #expect(overlay.selectedMode == .media && overlay.title == String(localized: "Send"))
+        overlay.show(optionPressed: true, accent: .controlAccentColor)
+        #expect(overlay.selectedMode == .file && overlay.title == String(localized: "Send as File"))
+
+        overlay.content = .files
+        overlay.show(optionPressed: false, accent: .controlAccentColor)
+        #expect(overlay.selectedMode == .file && overlay.title == String(localized: "Send as File"))
+
         let original = try #require(NSImage(systemSymbolName: "photo", accessibilityDescription: nil)?.tiffRepresentation)
         let source = ChatAttachmentSource.image(original, extension: "tiff")
         let photo = try await ChatAttachmentSource.stage([source], mode: photoMode)

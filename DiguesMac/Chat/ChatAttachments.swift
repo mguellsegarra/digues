@@ -55,8 +55,16 @@ enum ChatAttachmentSource: Sendable {
                     case .image(let data, let ext):
                         let target = directory.appending(path: "Image." + ext)
                         if mode == .media {
-                            url = try writePhoto(CGImageSourceCreateWithData(data as CFData, nil), to: target)
-                            kind = "Image"
+                            do {
+                                url = try writePhoto(CGImageSourceCreateWithData(data as CFData, nil), to: target)
+                                kind = "Image"
+                            } catch {
+                                try? FileManager.default.removeItem(
+                                    at: target.deletingPathExtension().appendingPathExtension("jpg"))
+                                try data.write(to: target)
+                                url = target
+                                kind = "File"
+                            }
                         } else {
                             try data.write(to: target)
                             url = target
@@ -94,13 +102,31 @@ enum ChatAttachmentSource: Sendable {
         let type = UTType(filenameExtension: picked.pathExtension)
         let target = directory.appending(path: picked.lastPathComponent)
         if mode == .media, type?.conforms(to: .movie) == true {
-            url = target.deletingPathExtension().appendingPathExtension("mp4")
-            try await VideoCompressor.compress(AVURLAsset(url: original), to: url)
-            kind = "Video"
+            let compressed = target.deletingPathExtension().appendingPathExtension("mp4")
+            do {
+                try await VideoCompressor.compress(AVURLAsset(url: original), to: compressed)
+                url = compressed
+                kind = "Video"
+            } catch {
+                // Fall back to the original file when compression fails so the rest of the batch still stages.
+                try? FileManager.default.removeItem(at: compressed)
+                try Task.checkCancellation()
+                try FileManager.default.copyItem(at: original, to: target)
+                url = target
+                kind = "File"
+            }
         } else if mode == .media, type?.conforms(to: .image) == true, type != .gif, type != .jpeg {
             let image = CGImageSourceCreateWithURL(original as CFURL, nil)
-            url = try writePhoto(image, to: target)
-            kind = "Image"
+            do {
+                url = try writePhoto(image, to: target)
+                kind = "Image"
+            } catch {
+                // Formats ImageIO cannot decode (such as SVG) still stage as a plain file.
+                try? FileManager.default.removeItem(at: target.deletingPathExtension().appendingPathExtension("jpg"))
+                try FileManager.default.copyItem(at: original, to: target)
+                url = target
+                kind = "File"
+            }
         } else {
             try FileManager.default.copyItem(at: original, to: target)
             url = target

@@ -101,17 +101,29 @@ final class ChatPaneView: NSView {
         let urls = ChatAttachmentSource.fileURLs(sender.draggingPasteboard)
         let pixels = sender.draggingPasteboard.availableType(from: [.png, .tiff]) != nil
         guard !urls.isEmpty || pixels else { return [] }
-        dropOverlay.allowsMedia = urls.allSatisfy { ChatAttachmentSource.file($0).isMedia }
+        let mediaCount = urls.count { ChatAttachmentSource.file($0).isMedia }
+        if urls.isEmpty || mediaCount == urls.count {
+            dropOverlay.content = .media
+        } else if mediaCount == 0 {
+            dropOverlay.content = .files
+        } else {
+            dropOverlay.content = .mixed
+        }
         dropOverlay.frame = bounds
         dropOverlay.autoresizingMask = [.width, .height]
         addSubview(dropOverlay, positioned: .above, relativeTo: nil)
         return draggingUpdated(sender)
     }
 
+    var canAcceptDrop: Bool { dropOverlay.superview != nil && acceptsFiles?() == true && composer.canStage }
+
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        guard dropOverlay.superview != nil, composer.canStage else { return [] }
-        let point = dropOverlay.convert(sender.draggingLocation, from: nil)
-        dropOverlay.select(dropOverlay.mode(at: point), accent: composer.accent)
+        guard dropOverlay.superview != nil else { return [] }
+        guard composer.canStage else {
+            dropOverlay.removeFromSuperview()
+            return []
+        }
+        dropOverlay.show(optionPressed: NSEvent.modifierFlags.contains(.option), accent: composer.accent)
         return .copy
     }
 
@@ -120,11 +132,10 @@ final class ChatPaneView: NSView {
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         defer { dropOverlay.removeFromSuperview() }
-        guard dropOverlay.superview != nil, acceptsFiles?() == true, composer.canStage else { return false }
+        guard canAcceptDrop else { return false }
         let sources = ChatAttachmentSource.read(sender.draggingPasteboard)
         guard !sources.isEmpty else { return false }
-        let point = dropOverlay.convert(sender.draggingLocation, from: nil)
-        composer.stage(sources, mode: dropOverlay.mode(at: point))
+        composer.stage(sources, mode: dropOverlay.selectedMode)
         return true
     }
 

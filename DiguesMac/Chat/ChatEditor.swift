@@ -66,9 +66,13 @@ final class ChatEditor: NSTextView {
         }
     }
 
+    private var enclosingPane: ChatPaneView? {
+        sequence(first: self as NSView, next: { $0.superview }).first { $0 is ChatPaneView } as? ChatPaneView
+    }
+
     private func attachmentDestination(_ sender: any NSDraggingInfo) -> ChatPaneView? {
         guard sender.draggingPasteboard.availableType(from: [.fileURL, .png, .tiff]) != nil else { return nil }
-        return sequence(first: self as NSView, next: { $0.superview }).first { $0 is ChatPaneView } as? ChatPaneView
+        return enclosingPane
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -80,15 +84,28 @@ final class ChatEditor: NSTextView {
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
-        if let sender, let pane = attachmentDestination(sender) {
-            pane.draggingExited(sender)
+        if let sender {
+            if let pane = attachmentDestination(sender) {
+                pane.draggingExited(sender)
+            } else {
+                super.draggingExited(sender)
+            }
         } else {
-            super.draggingExited(sender)
+            enclosingPane?.draggingExited(nil)
+            super.draggingExited(nil)
+        }
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        if let pane = attachmentDestination(sender) {
+            pane.draggingEnded(sender)
+        } else {
+            super.draggingEnded(sender)
         }
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        if let pane = attachmentDestination(sender) { return pane.draggingUpdated(sender) == .copy }
+        if let pane = attachmentDestination(sender) { return pane.canAcceptDrop }
         return super.prepareForDragOperation(sender)
     }
 

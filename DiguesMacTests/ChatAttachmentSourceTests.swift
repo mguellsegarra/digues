@@ -62,6 +62,53 @@ struct ChatAttachmentSourceTests {
         let source = try #require(CGImageSourceCreateWithURL(item.url as CFURL, nil))
         #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
     }
+
+    @Test func mixedAndUndecodableImagesStageEachItemAppropriately() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let png = folder.appending(path: "photo.png")
+        let context = try #require(
+            CGContext(
+                data: nil, width: 4, height: 4, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let image = try #require(context.makeImage())
+        let destination = try #require(
+            CGImageDestinationCreateWithURL(png as CFURL, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        try #require(CGImageDestinationFinalize(destination))
+
+        let svg = folder.appending(path: "diagram.svg")
+        let svgData = Data("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"10\"/>".utf8)
+        try svgData.write(to: svg)
+
+        let note = folder.appending(path: "notes.txt")
+        let noteData = Data("hello".utf8)
+        try noteData.write(to: note)
+
+        let badMovie = folder.appending(path: "broken.mov")
+        let badMovieData = Data("not a movie".utf8)
+        try badMovieData.write(to: badMovie)
+
+        let badRaw = Data("not a png".utf8)
+
+        let items = try await ChatAttachmentSource.stage([
+            .file(png), .file(svg), .file(note), .file(badMovie), .image(badRaw, extension: "png"),
+        ])
+        defer { Task { await ChatAttachmentSource.discard(items) } }
+
+        #expect(items.count == 5)
+        #expect(items[0].viewtype == "Image" && items[0].filename == "photo.jpg")
+        #expect(items[1].viewtype == "File" && items[1].filename == "diagram.svg")
+        #expect(try Data(contentsOf: items[1].url) == svgData)
+        #expect(items[2].viewtype == "File" && items[2].filename == "notes.txt")
+        #expect(try Data(contentsOf: items[2].url) == noteData)
+        #expect(items[3].viewtype == "File" && items[3].filename == "broken.mov")
+        #expect(try Data(contentsOf: items[3].url) == badMovieData)
+        #expect(items[4].viewtype == "File" && items[4].filename == "Image.png")
+        #expect(try Data(contentsOf: items[4].url) == badRaw)
+    }
 }
 
 @MainActor struct ChatEditorPasteTests {

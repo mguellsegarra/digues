@@ -858,9 +858,9 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         Task { @MainActor [weak self] in self?.stage(sources, mode: mode) }
     }
 
-    func stage(_ sources: [ChatAttachmentSource], mode: ChatAttachmentSource.Mode? = nil) {
+    func stage(_ sources: [ChatAttachmentSource], mode: ChatAttachmentSource.Mode = .media) {
         guard canStage, !sources.isEmpty, let buffer else { return }
-        pendingSources.append((sources, mode ?? (sources.allSatisfy(\.isMedia) ? .media : .file)))
+        pendingSources.append((sources, mode))
         guard incoming == nil else { return }
         incoming = Task { [weak self] in
             guard let self else { return }

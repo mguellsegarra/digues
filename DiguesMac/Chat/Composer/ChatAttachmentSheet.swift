@@ -209,7 +209,7 @@ final class ChatAttachmentSheet: NSWindow, NSTableViewDataSource, NSTableViewDel
             let path = item.url.path
             thumbnail.layer?.backgroundColor = NSColor.quaternaryLabelColor.cgColor
             icon.image = NSWorkspace.shared.icon(for: type)
-            let media = type.conforms(to: .image) || type.conforms(to: .movie)
+            let media = item.viewtype != "File" && (type.conforms(to: .image) || type.conforms(to: .movie))
             thumbnail.layer?.contents = media ? ChatThumbnails.cached(path) : nil
             icon.isHidden = thumbnail.layer?.contents != nil
             guard media, !icon.isHidden else { return }
