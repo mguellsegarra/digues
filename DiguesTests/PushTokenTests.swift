@@ -84,52 +84,54 @@ struct PushTokenTests {
         let core = DirectPushCore()
         let cache = PushToken.DirectTokenCache()
         let token = "webpush:\(PushToken.bridgeURL)\(String(repeating: "a", count: 64))|key|auth"
-        let sent = Mutex<[(String, String, String)]>([])
+        let sent = Mutex<[(String, String, String, String?)]>([])
 
         // Unauthorized, disabled, or offline must never call send.
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: false, enabled: true, offline: false, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return true
         }
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: true, enabled: false, offline: false, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return true
         }
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: true, enabled: true, offline: true, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return true
         }
         #expect(sent.withLock { $0.isEmpty })
 
-        // First attempt fails -> not cached; account 2 (proxy_enabled=1) and nine.testrun.org are skipped.
+        // First attempt fails -> not cached; account 2 (Shadowsocks) and nine.testrun.org are skipped, and
+        // account 3 goes through its SOCKS5 proxy.
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return false
         }
-        #expect(sent.withLock { $0.map(\.0) } == ["me@chat.digues.me"])
+        #expect(sent.withLock { $0.map(\.0) } == ["me@chat.digues.me", "socks@chat.digues.me"])
+        #expect(sent.withLock { $0.map(\.3) } == [nil, "socks5://u:p@proxy.example:1080"])
 
         // Retry succeeds -> cached; third call is deduplicated.
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return true
         }
         await PushToken.syncDirectRelayTokens(
             client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
-        ) { a, p, t in
-            sent.withLock { $0.append((a, p, t)) }
+        ) { a, p, t, proxy in
+            sent.withLock { $0.append((a, p, t, proxy)) }
             return true
         }
-        #expect(sent.withLock { $0.map(\.0) } == ["me@chat.digues.me", "me@chat.digues.me"])
+        #expect(sent.withLock { $0.count } == 4)
     }
 }
 
@@ -140,23 +142,45 @@ private final class DirectPushCore: CoreClient {
         let json: String
         switch method {
         case "get_all_account_ids":
-            json = "[1, 2]"
+            json = "[1, 2, 3]"
         case "is_configured":
             json = "true"
         case "get_config":
             let accountId = params.first as? Int ?? 0
-            json = accountId == 2 ? "\"1\"" : "\"0\""
+            let key = params.dropFirst().first as? String ?? ""
+            // Account 1 never set proxy_enabled: core returns null, which must count as off.
+            switch (accountId, key) {
+            case (2, "proxy_enabled"), (3, "proxy_enabled"): json = "\"1\""
+            case (2, "proxy_url"): json = "\"ss://YWVzLTI1Ni1nY206cGFzcw@proxy.example:8388\""
+            case (3, "proxy_url"): json = "\"socks5://u:p@proxy.example:1080\\nhttp://second.example\""
+            default: json = "null"
+            }
         case "list_transports":
             let accountId = params.first as? Int ?? 0
             if accountId == 1 {
                 json =
                     #"[{"addr":"me@nine.testrun.org","password":"p1"},{"addr":"me@chat.digues.me","password":"p2"}]"#
-            } else {
+            } else if accountId == 2 {
                 json = #"[{"addr":"proxied@chat.digues.me","password":"p3"}]"#
+            } else {
+                json = #"[{"addr":"socks@chat.digues.me","password":"p4"}]"#
             }
         default:
             json = "null"
         }
         return try JSONDecoder().decode(Result.self, from: Data(json.utf8))
     }
+}
+
+@Test(arguments: [
+    ("socks5://u:p@proxy.example:1080", true),
+    ("socks5://proxy.example", true),
+    ("http://proxy.example:3128", true),
+    ("https://proxy.example", true),
+    ("ss://YWVzLTI1Ni1nY206cGFzcw@proxy.example:8388", false),
+    ("ftp://proxy.example:21", false),
+    ("not a url", false),
+])
+func relayProxyTypes(url: String, supported: Bool) {
+    #expect((PushToken.proxyConfiguration(url) != nil) == supported)
 }
