@@ -6,6 +6,7 @@ import Testing
 
 @testable import Digues
 
+@Suite(.serialized)
 struct PushTokenTests {
     @MainActor @Test func legacyHeartbeatsRetryUntilUnsubscribed() async throws {
         let suite = "PushTokenTests-\(UUID())"
@@ -133,6 +134,145 @@ struct PushTokenTests {
         }
         #expect(sent.withLock { $0.count } == 4)
     }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func directRelaySyncFollowUpUsesLatestToken() async {
+        let core = DirectPushCore()
+        let cache = PushToken.DirectTokenCache()
+        let token1 = "webpush:\(PushToken.bridgeURL)\(String(repeating: "a", count: 64))|key1|auth1"
+        let token2 = "webpush:\(PushToken.bridgeURL)\(String(repeating: "b", count: 64))|key2|auth2"
+
+        let firstStarted = AsyncStream<Void>.makeStream()
+        let gate = Mutex<CheckedContinuation<Void, Never>?>(nil)
+        let sent = Mutex<[(String, String)]>([])
+
+        let first = Task { @MainActor in
+            await PushToken.syncDirectRelayTokens(
+                client: core, token: token1, authorized: true, enabled: true, offline: false, cache: cache
+            ) { addr, _, tok, _ in
+                let shouldHold = sent.withLock { list -> Bool in
+                    list.append((addr, tok))
+                    return list.count == 1
+                }
+                if shouldHold {
+                    await withCheckedContinuation { cont in
+                        gate.withLock { $0 = cont }
+                        firstStarted.continuation.yield()
+                        firstStarted.continuation.finish()
+                    }
+                }
+                return true
+            }
+        }
+
+        for await _ in firstStarted.stream { break }
+
+        let second = Task { @MainActor in
+            await PushToken.syncDirectRelayTokens(
+                client: core, token: token2, authorized: true, enabled: true, offline: false, cache: cache
+            ) { addr, _, tok, _ in
+                sent.withLock { $0.append((addr, tok)) }
+                return true
+            }
+        }
+
+        // Lets the second sync queue behind the first before the first finishes.
+        await Task.yield()
+        gate.withLock { $0 }?.resume()
+        await first.value
+        await second.value
+
+        #expect(cache.synced["me@chat.digues.me"] == token2)
+        #expect(cache.synced["socks@chat.digues.me"] == token2)
+        #expect(sent.withLock { $0.contains { $0.0 == "me@chat.digues.me" && $0.1 == token2 } })
+        #expect(sent.withLock { $0.contains { $0.0 == "socks@chat.digues.me" && $0.1 == token2 } })
+    }
+
+    @MainActor @Test func directRelaySyncRechecksOfflineBeforeEachSend() async {
+        let core = DirectPushCore()
+        let cache = PushToken.DirectTokenCache()
+        let token = "webpush:\(PushToken.bridgeURL)\(String(repeating: "c", count: 64))|key|auth"
+        var offline = false
+        let sent = Mutex<[String]>([])
+
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: true, offline: offline, cache: cache
+        ) { addr, _, _, _ in
+            sent.withLock { $0.append(addr) }
+            await MainActor.run { offline = true }
+            return true
+        }
+
+        // Flipping offline after the first account's send stops the second account from sending.
+        #expect(sent.withLock { $0 } == ["me@chat.digues.me"])
+    }
+
+    @MainActor @Test func unregisterOnProfileDeletionDeletesAllPushRelayTransportsWithShortTimeout() async throws {
+        let core = DirectPushCore()
+        let cache = PushToken.DirectTokenCache()
+        let suite = "PushTokenTests-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let token = "webpush:\(PushToken.bridgeURL)\(String(repeating: "d", count: 64))|key|auth"
+        defaults.set(token, forKey: "pushToken")
+        cache.synced["me@chat.digues.me"] = token
+        cache.synced["socks@chat.digues.me"] = token
+
+        let deleted = Mutex<[(String, String, String, String?, TimeInterval)]>([])
+        await PushToken.unregisterDirectRelayTokens(
+            client: core, accountId: 1, defaults: defaults, offline: false, cache: cache
+        ) { addr, pass, tok, proxy, timeout in
+            deleted.withLock { $0.append((addr, pass, tok, proxy, timeout)) }
+            return true
+        }
+
+        let calls = deleted.withLock { $0 }
+        #expect(calls.count == 1)
+        #expect(calls.first?.0 == "me@chat.digues.me")
+        #expect(calls.first?.1 == "p2")
+        #expect(calls.first?.2 == token)
+        #expect(calls.first?.3 == nil)
+        #expect(calls.first?.4 == 5)
+        #expect(cache.synced["me@chat.digues.me"] == nil)
+        #expect(cache.synced["socks@chat.digues.me"] == token)
+    }
+
+    @MainActor @Test func deleteAccountRunsUnregisterHookBeforeRemovingAccount() async throws {
+        let core = DirectPushCore()
+        let suite = "PushTokenTests-\(UUID())"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var events: [String] = []
+        let model = AppModel(
+            client: core,
+            defaults: defaults,
+            withAccountRemoval: { accountId, remove in
+                events.append("remove:\(accountId)")
+                try await remove()
+            },
+            beforeAccountRemoval: { _, accountId in
+                events.append("unregister:\(accountId)")
+            })
+
+        try await model.deleteAccount(1)
+        #expect(events == ["unregister:1", "remove:1"])
+    }
+
+    @Test func proxyParsingValidatesPortsStripsIPv6BracketsAndSupportsUserOnlyCredentials() throws {
+        #expect(PushToken.parseProxy("socks5://proxy.example:99999") == nil)
+        #expect(PushToken.proxyConfiguration("socks5://proxy.example:99999") == nil)
+        #expect(PushToken.parseProxy("socks5://proxy.example:0") == nil)
+        #expect(PushToken.proxyConfiguration("socks5://proxy.example:0") == nil)
+
+        let ipv6 = try #require(PushToken.parseProxy("socks5://[::1]:1080"))
+        #expect(ipv6.host == "::1")
+        #expect(ipv6.port == 1080)
+        #expect(PushToken.proxyConfiguration("socks5://[::1]:1080") != nil)
+
+        let userOnly = try #require(PushToken.parseProxy("socks5://alice@proxy.example:1080"))
+        #expect(userOnly.username == "alice")
+        #expect(userOnly.password == "")
+        #expect(PushToken.proxyConfiguration("socks5://alice@proxy.example:1080") != nil)
+    }
 }
 
 private final class DirectPushCore: CoreClient {
@@ -174,9 +314,13 @@ private final class DirectPushCore: CoreClient {
 
 @Test(arguments: [
     ("socks5://u:p@proxy.example:1080", true),
+    ("socks5://u@proxy.example:1080", true),
+    ("socks5://[::1]:1080", true),
     ("socks5://proxy.example", true),
     ("http://proxy.example:3128", true),
     ("https://proxy.example", true),
+    ("socks5://proxy.example:99999", false),
+    ("socks5://proxy.example:0", false),
     ("ss://YWVzLTI1Ni1nY206cGFzcw@proxy.example:8388", false),
     ("ftp://proxy.example:21", false),
     ("not a url", false),

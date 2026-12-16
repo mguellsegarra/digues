@@ -36,6 +36,9 @@ struct SettingsView: View {
     /// Read here, not in Notifications, so that screen's first frame already has its warnings.
     @State private var notificationsDenied = false
     @State private var pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
+    @State private var pushRelayTransports: [String]?
+    @State private var pushRelayPrimaryAddress: String?
+    @State private var pushRelayRefreshTask: Task<Void, Never>?
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -115,6 +118,25 @@ struct SettingsView: View {
             var loaded = await SettingsProfile.load(client, accountId: accountId)
             loaded.bio = loaded.bio ?? profile.bio
             profile = loaded
+        }
+        .onAppear { startPushRelayRefresh() }
+        .onDisappear { pushRelayRefreshTask?.cancel() }
+    }
+
+    private func startPushRelayRefresh() {
+        pushRelayRefreshTask?.cancel()
+        pushRelayRefreshTask = Task {
+            if let transports = try? await client.listTransports(accountId: accountId), !Task.isCancelled {
+                let addresses = transports.map(\.addr)
+                pushRelayTransports = addresses
+                pushRelayState = ChatmailRelay.pushRelayState(for: addresses)
+            }
+            if let primary = try? await client.getConfig(accountId: accountId, key: "configured_addr"),
+                !Task.isCancelled
+            {
+                let trimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !trimmed.isEmpty { pushRelayPrimaryAddress = trimmed }
+            }
         }
     }
 
@@ -207,7 +229,8 @@ struct SettingsView: View {
             TabNavigationLink {
                 NotificationSettingsView(
                     client: client, accountId: accountId, deniedInSystem: notificationsDenied,
-                    pushRelayState: pushRelayState)
+                    pushRelayState: pushRelayState, pushRelayTransports: pushRelayTransports,
+                    pushRelayPrimaryAddress: pushRelayPrimaryAddress)
             } label: {
                 SettingsRow(
                     title: "Notifications", icon: "bell.badge.fill", color: .red,
@@ -218,9 +241,7 @@ struct SettingsView: View {
                 guard scenePhase == .active else { return }
                 notificationsDenied =
                     await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
-                if let transports = try? await client.listTransports(accountId: accountId) {
-                    pushRelayState = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
-                }
+                startPushRelayRefresh()
             }
             TabNavigationLink {
                 PrivacySettingsView(client: client, accountId: accountId)

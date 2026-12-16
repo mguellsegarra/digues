@@ -48,9 +48,10 @@ final class RelaysStore {
     var error: String?
     private let reloader = Coalescer()
 
-    init(client: any CoreClient, accountId: Int) {
+    init(client: any CoreClient, accountId: Int, initialTransports: [String]? = nil) {
         self.client = client
         self.accountId = accountId
+        self.transports = initialTransports
     }
 
     /// Contacts' relays first, then the curated list, without the ones this profile already uses.
@@ -64,10 +65,6 @@ final class RelaysStore {
     var hasPushRelay: Bool {
         guard let transports else { return false }
         return ChatmailRelay.domainCounts(of: transports).keys.contains(ChatmailRelay.pushDomain)
-    }
-    var pushRelayState: ChatmailRelay.PushRelayState {
-        guard let transports else { return .notNeeded }
-        return ChatmailRelay.pushRelayState(for: transports)
     }
 
     enum ReplaceResult: Equatable {
@@ -182,10 +179,11 @@ final class RelaysStore {
     }
 
     @discardableResult
-    func remove(_ address: String) async -> Bool {
+    func remove(_ address: String, beforeDelete: (@MainActor () async -> Void)? = nil) async -> Bool {
         guard busyDomain == nil else { return false }
         busyDomain = address
         defer { busyDomain = nil }
+        await beforeDelete?()
         var succeeded = false
         do {
             _ = try await client.request("delete_transport", [accountId, address], as: CoreNull.self)

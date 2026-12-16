@@ -42,12 +42,57 @@ enum PushRelayPrompt {
         try? await client.setConfig(accountId: accountId, key: snoozedUntilKey, value: nil)
     }
 
-    @concurrent static func isPushRelayReachable() async -> Bool {
+    /// Records a dismissal only for an automatic prompt that didn't finish and still belongs to the active profile.
+    nonisolated static func shouldRecordDismissal(
+        isAutomatic: Bool,
+        completed: Bool,
+        alreadyRecorded: Bool,
+        activeProfileMatches: Bool
+    ) -> Bool {
+        isAutomatic && !completed && !alreadyRecorded && activeProfileMatches
+    }
+
+    /// Relays that may be replaced: excludes `primaryAddress`, and returns empty when the primary is unknown.
+    nonisolated static func removableRelays(from transports: [String]?, primaryAddress: String?) -> [String] {
+        guard let transports, transports.count > 1,
+            let primary = normalizedAddress(primaryAddress)
+        else { return [] }
+        let filtered = transports.filter { normalizedAddress($0) != primary }
+        return filtered.count < transports.count ? filtered : []
+    }
+
+    /// Fails closed: allows removing `address` only when the primary address is known, still listed, and differs.
+    nonisolated static func canRemove(_ address: String, primaryAddress: String?, in transports: [String]) -> Bool {
+        guard let primary = normalizedAddress(primaryAddress),
+            let candidate = normalizedAddress(address),
+            candidate != primary
+        else { return false }
+        let listed = transports.compactMap { normalizedAddress($0) }
+        return listed.contains(primary) && listed.contains(candidate)
+    }
+
+    private nonisolated static func normalizedAddress(_ address: String?) -> String? {
+        guard let trimmed = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !trimmed.isEmpty
+        else { return nil }
+        return trimmed
+    }
+
+    @concurrent static func isPushRelayReachable(proxy: String? = nil) async -> Bool {
         guard let url = URL(string: "https://\(ChatmailRelay.pushDomain)/") else { return false }
+        let session: URLSession
+        if let proxy {
+            guard let proxyConfig = PushToken.proxyConfiguration(proxy) else { return false }
+            let config = URLSessionConfiguration.ephemeral
+            config.proxyConfigurations = [proxyConfig]
+            session = URLSession(configuration: config)
+        } else {
+            session = .shared
+        }
+        defer { if proxy != nil { session.finishTasksAndInvalidate() } }
         var request = URLRequest(url: url)
         request.httpMethod = "HEAD"
         request.timeoutInterval = 8
-        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        let response = try? await session.data(for: request).1 as? HTTPURLResponse
         guard let code = response?.statusCode else { return false }
         return (200..<500).contains(code)
     }
@@ -63,7 +108,6 @@ struct PushRelaySheet: View {
     let client: RPCClient
     let accountId: Int
     let isAutomatic: Bool
-    var onAdded: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.diguesTheme) private var theme
@@ -83,15 +127,17 @@ struct PushRelaySheet: View {
         client: RPCClient,
         accountId: Int,
         initialState: ChatmailRelay.PushRelayState = .canAdd,
-        isAutomatic: Bool,
-        onAdded: @escaping () -> Void = {}
+        initialTransports: [String]? = nil,
+        initialPrimaryAddress: String? = nil,
+        isAutomatic: Bool
     ) {
         self.client = client
         self.accountId = accountId
         self.isAutomatic = isAutomatic
-        self.onAdded = onAdded
-        _store = State(initialValue: RelaysStore(client: client, accountId: accountId))
+        _store = State(initialValue: RelaysStore(client: client, accountId: accountId, initialTransports: initialTransports))
         _mode = State(initialValue: initialState == .full ? .replace : .add)
+        let trimmedPrimary = initialPrimaryAddress?.trimmingCharacters(in: .whitespacesAndNewlines)
+        _primaryAddress = State(initialValue: trimmedPrimary?.isEmpty == false ? trimmedPrimary : nil)
     }
 
     var body: some View {
@@ -121,13 +167,12 @@ struct PushRelaySheet: View {
             }
         }
         .presentationDetents(mode == .replace ? [.large] : [.medium, .large])
-        .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(isBusy)
+        // The automatic prompt closes only through its buttons, so a dismissal is always the user's choice and
+        // never an app-driven close (opening a notification, switching profiles).
+        .presentationDragIndicator(isAutomatic && mode != .done ? .hidden : .visible)
+        .interactiveDismissDisabled(isBusy || (isAutomatic && mode != .done))
         .task {
             await loadInitialState()
-        }
-        .onDisappear {
-            recordDismissalIfNeeded()
         }
         .alert(
             "Remove \(confirmRemoval ?? "")?",
@@ -143,14 +188,14 @@ struct PushRelaySheet: View {
         }
     }
 
-    /// Excludes the profile's primary address (`configured_addr`), falling back to the first transport only if unread.
+    /// Every listed relay is the main one or can't be removed here, so the user has to free a slot in Settings.
+    private var emptyReplaceMessage: String? {
+        guard store.transports != nil, removableRelays.isEmpty else { return nil }
+        return String(localized: "No relays can be removed here. Remove one in Settings > Relays, then try again.")
+    }
+
     private var removableRelays: [String] {
-        guard let transports = store.transports, transports.count > 1 else { return [] }
-        if let primary = primaryAddress?.lowercased() {
-            let filtered = transports.filter { $0.lowercased() != primary }
-            if filtered.count < transports.count { return filtered }
-        }
-        return Array(transports.dropFirst())
+        PushRelayPrompt.removableRelays(from: store.transports, primaryAddress: primaryAddress)
     }
 
     private var activeProfileMatches: Bool {
@@ -218,11 +263,14 @@ struct PushRelaySheet: View {
                                     .foregroundStyle(theme.list.primaryText)
                                     .lineLimit(1)
                                     .truncationMode(.middle)
-                                if let detail = store.statuses[address]?.detail {
-                                    Text(verbatim: detail)
-                                        .font(DiguesTypography.listSectionFooter)
-                                        .foregroundStyle(theme.list.secondaryText)
-                                }
+                                // Reserve the status line's height before connectivity arrives so rows don't jump.
+                                let detail = store.statuses[address]?.detail
+                                Text(verbatim: detail ?? " ")
+                                    .font(DiguesTypography.listSectionFooter)
+                                    .foregroundStyle(theme.list.secondaryText)
+                                    .lineLimit(1)
+                                    .opacity(detail == nil ? 0 : 1)
+                                    .accessibilityHidden(detail == nil)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: selectedToRemove == address ? "checkmark.circle.fill" : "circle")
@@ -241,7 +289,7 @@ struct PushRelaySheet: View {
                 }
             }
             .background(theme.list.blockCardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            if let errorMessage {
+            if let errorMessage = errorMessage ?? emptyReplaceMessage {
                 Text(verbatim: errorMessage)
                     .font(DiguesTypography.listSectionFooter)
                     .foregroundStyle(theme.list.destructive)
@@ -306,7 +354,7 @@ struct PushRelaySheet: View {
     }
 
     private func loadInitialState() async {
-        primaryAddress = try? await client.getConfig(accountId: accountId, key: "configured_addr")
+        await refreshPrimaryAddress()
         await store.reload()
         guard !Task.isCancelled else { return }
         if !isBusy, mode != .done, !removedOldRelay, let transports = store.transports {
@@ -317,6 +365,14 @@ struct PushRelaySheet: View {
             mode = transports.count >= ChatmailRelay.maxRelays ? .replace : .add
         }
         preselectErrorRelayIfNeeded()
+    }
+
+    private func refreshPrimaryAddress() async {
+        // Keep the last good value on a failed or empty read.
+        if let value = try? await client.getConfig(accountId: accountId, key: "configured_addr") {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { primaryAddress = trimmed }
+        }
     }
 
     private func preselectErrorRelayIfNeeded() {
@@ -332,7 +388,13 @@ struct PushRelaySheet: View {
     }
 
     private func recordDismissalIfNeeded() {
-        guard isAutomatic, mode != .done, !recordedDismissal else { return }
+        guard
+            PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: isAutomatic,
+                completed: mode == .done,
+                alreadyRecorded: recordedDismissal,
+                activeProfileMatches: activeProfileMatches)
+        else { return }
         recordedDismissal = true
         Task { await PushRelayPrompt.recordDismissal(client: client, accountId: accountId) }
     }
@@ -369,26 +431,28 @@ struct PushRelaySheet: View {
         isBusy = true
         errorMessage = nil
         defer { isBusy = false }
-        // Fail closed on proxy config: only probe directly via URLSession when proxy_enabled is confirmed off.
-        let proxyConfirmedOff: Bool
-        do {
-            proxyConfirmedOff = (try await client.getConfig(accountId: accountId, key: "proxy_enabled")) != "1"
-        } catch {
-            proxyConfirmedOff = false
-        }
-        if proxyConfirmedOff, !(await PushRelayPrompt.isPushRelayReachable()) {
+        // Fail closed: require online, a usable route (direct or supported proxy), and a live probe before deleting.
+        guard !SyncPause.shared.isOn,
+            let route = await PushToken.relayRoute(client: client, accountId: accountId),
+            await PushRelayPrompt.isPushRelayReachable(proxy: route.proxy)
+        else {
             errorMessage = String(localized: "Can't reach chat.digues.me right now. Check your connection and try again.")
             return
         }
-        // Re-check current relays and primary address right before mutating (another device may have synced).
-        primaryAddress = try? await client.getConfig(accountId: accountId, key: "configured_addr")
-        await store.reload()
-        guard activeProfileMatches else { return }
-        guard let transports = store.transports else {
+        // Re-read relays and primary right before mutating (another device may have synced); any failed read aborts.
+        let transports: [String]
+        let freshPrimary: String?
+        do {
+            freshPrimary = try await client.getConfig(accountId: accountId, key: "configured_addr")
+            transports = try await client.listTransports(accountId: accountId).map(\.addr)
+        } catch {
             errorMessage = String(localized: "Couldn't remove \(address). Try again.")
             return
         }
-        if store.hasPushRelay {
+        primaryAddress = freshPrimary
+        await store.reload()
+        guard activeProfileMatches, !SyncPause.shared.isOn else { return }
+        if ChatmailRelay.domainCounts(of: transports).keys.contains(ChatmailRelay.pushDomain) {
             await finishAdded()
             return
         }
@@ -401,8 +465,9 @@ struct PushRelaySheet: View {
             }
             return
         }
-        guard address.lowercased() != primaryAddress?.lowercased(), transports.contains(address) else {
+        guard PushRelayPrompt.canRemove(address, primaryAddress: primaryAddress, in: transports) else {
             selectedToRemove = nil
+            errorMessage = String(localized: "Couldn't remove \(address). Try again.")
             return
         }
         let result = await store.replace(address, with: ChatmailRelay.pushDomain)
@@ -421,8 +486,10 @@ struct PushRelaySheet: View {
     private func finishAdded() async {
         model.reconcileIO()
         await PushRelayPrompt.clear(client: client, accountId: accountId)
-        await PushToken.registerCurrentTokenIfNeeded(client: client, authorized: model.notificationsAuthorized)
         mode = .done
-        onAdded()
+        let authorized = model.notificationsAuthorized
+        Task {
+            await PushToken.registerCurrentTokenIfNeeded(client: client, authorized: authorized)
+        }
     }
 }

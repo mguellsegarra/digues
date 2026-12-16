@@ -75,6 +75,16 @@ enum PushToken {
 
     @MainActor private static let directCache = DirectTokenCache()
     @MainActor private static let directSyncCoalescer = Coalescer()
+    @MainActor private static var latestDirectSync: DirectSyncRequest?
+
+    private struct DirectSyncRequest {
+        let client: any CoreClient
+        let token: String
+        let cache: DirectTokenCache
+        let enabled: @MainActor () -> Bool
+        let offline: @MainActor () -> Bool
+        let send: @Sendable (String, String, String, String?) async -> Bool
+    }
 
     /// Registers the current Web Push token directly with `chat.digues.me` for every configured profile that uses it.
     /// Core encrypts IMAP metadata tokens for `notifications.delta.chat`, so our relay can't read them without this.
@@ -83,41 +93,42 @@ enum PushToken {
         client: any CoreClient,
         token: String,
         authorized: Bool,
-        enabled: Bool = NotificationPreferences.isEnabled(),
-        offline: Bool = SyncPause.shared.isOn,
+        enabled: @escaping @MainActor @autoclosure () -> Bool = NotificationPreferences.isEnabled(),
+        offline: @escaping @MainActor @autoclosure () -> Bool = SyncPause.shared.isOn,
         cache: DirectTokenCache? = nil,
         send: @escaping @Sendable (String, String, String, String?) async -> Bool = registerOnPushRelay
     ) async {
-        guard authorized, enabled, !offline, token.hasPrefix("webpush:\(bridgeURL)") else { return }
-        let store = cache ?? directCache
+        guard authorized, enabled(), !offline(), token.hasPrefix("webpush:\(bridgeURL)") else { return }
+        latestDirectSync = DirectSyncRequest(
+            client: client, token: token, cache: cache ?? directCache,
+            enabled: enabled, offline: offline, send: send)
         await directSyncCoalescer.run {
-            await performDirectRelaySync(client: client, token: token, cache: store, send: send)
+            // Coalescer re-runs the first closure on follow-up passes, so read the newest request from stored state.
+            guard let request = latestDirectSync else { return }
+            latestDirectSync = nil
+            await performDirectRelaySync(request)
         }.value
     }
 
-    @MainActor private static func performDirectRelaySync(
-        client: any CoreClient,
-        token: String,
-        cache: DirectTokenCache,
-        send: @Sendable (String, String, String, String?) async -> Bool
-    ) async {
-        guard let ids = try? await client.getAllAccountIds() else { return }
+    @MainActor private static func performDirectRelaySync(_ request: DirectSyncRequest) async {
+        guard !Task.isCancelled, request.enabled(), !request.offline() else { return }
+        guard let ids = try? await request.client.getAllAccountIds() else { return }
         let suffix = "@\(ChatmailRelay.pushDomain)"
         for accountId in ids {
-            guard !Task.isCancelled else { return }
-            guard (try? await client.isConfigured(accountId: accountId)) == true else { continue }
-            guard let route = await relayRoute(client: client, accountId: accountId) else { continue }
+            guard !Task.isCancelled, request.enabled(), !request.offline() else { return }
+            guard (try? await request.client.isConfigured(accountId: accountId)) == true else { continue }
+            guard let route = await relayRoute(client: request.client, accountId: accountId) else { continue }
             guard
-                let transports = try? await client.request(
+                let transports = try? await request.client.request(
                     "list_transports", [accountId], as: [RelayTransportCredential].self)
             else { continue }
             for transport in transports {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, request.enabled(), !request.offline() else { return }
                 let addr = transport.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 guard addr.hasSuffix(suffix), !transport.password.isEmpty else { continue }
-                guard cache.synced[addr] != token else { continue }
-                if await send(addr, transport.password, token, route.proxy) {
-                    cache.synced[addr] = token
+                guard request.cache.synced[addr] != request.token else { continue }
+                if await request.send(addr, transport.password, request.token, route.proxy) {
+                    request.cache.synced[addr] = request.token
                 }
             }
         }
@@ -130,29 +141,33 @@ enum PushToken {
         await syncDirectRelayTokens(client: client, token: token, authorized: authorized)
     }
 
-    /// Best-effort DELETE of the device token from `chat.digues.me` before removing that transport.
-    @MainActor static func unregisterDirectRelayToken(
+    /// Best-effort DELETE of the device token for every `chat.digues.me` transport of `accountId` (or one `address`).
+    @MainActor static func unregisterDirectRelayTokens(
         client: any CoreClient,
         accountId: Int,
-        address: String,
+        address: String? = nil,
         defaults: UserDefaults = .standard,
         offline: Bool = SyncPause.shared.isOn,
         cache: DirectTokenCache? = nil,
-        send: @Sendable (String, String, String, String?) async -> Bool = deleteOnPushRelay
+        timeout: TimeInterval = 5,
+        send: @Sendable (String, String, String, String?, TimeInterval) async -> Bool = deleteOnPushRelay
     ) async {
-        let normalized = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !offline, normalized.hasSuffix("@\(ChatmailRelay.pushDomain)"),
-            let token = defaults.string(forKey: "pushToken"), !token.isEmpty
-        else { return }
+        let suffix = "@\(ChatmailRelay.pushDomain)"
+        let target = address?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if let target, !target.hasSuffix(suffix) { return }
+        guard !offline, let token = defaults.string(forKey: "pushToken"), !token.isEmpty else { return }
         guard let route = await relayRoute(client: client, accountId: accountId),
             let transports = try? await client.request(
-                "list_transports", [accountId], as: [RelayTransportCredential].self),
-            let match = transports.first(where: {
-                $0.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized
-            }), !match.password.isEmpty
+                "list_transports", [accountId], as: [RelayTransportCredential].self)
         else { return }
-        if await send(normalized, match.password, token, route.proxy) {
-            (cache ?? directCache).synced.removeValue(forKey: normalized)
+        let store = cache ?? directCache
+        for transport in transports {
+            let normalized = transport.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard normalized.hasSuffix(suffix), !transport.password.isEmpty else { continue }
+            if let target, normalized != target { continue }
+            // Cleared first so a sync running during the request can't keep a stale entry; a failed DELETE re-registers next sync.
+            store.synced.removeValue(forKey: normalized)
+            _ = await send(normalized, transport.password, token, route.proxy, timeout)
         }
     }
 
@@ -178,21 +193,45 @@ enum PushToken {
         }
     }
 
+    struct ParsedProxy: Equatable, Sendable {
+        let scheme: String
+        let host: String
+        let port: UInt16
+        let username: String?
+        let password: String?
+    }
+
+    nonisolated static func parseProxy(_ url: String) -> ParsedProxy? {
+        guard let parts = URLComponents(string: url), let rawHost = parts.host, !rawHost.isEmpty,
+            let scheme = parts.scheme?.lowercased(), let defaultPort = ["socks5": 1080, "http": 80, "https": 443][scheme],
+            let port = UInt16(exactly: parts.port ?? defaultPort), port > 0
+        else { return nil }
+        let host =
+            if rawHost.hasPrefix("["), rawHost.hasSuffix("]"), rawHost.count > 2 {
+                String(rawHost.dropFirst().dropLast())
+            } else {
+                rawHost
+            }
+        guard !host.isEmpty else { return nil }
+        let hasCredentials = parts.user != nil || parts.password != nil
+        return ParsedProxy(
+            scheme: scheme, host: host, port: port,
+            username: hasCredentials ? (parts.user ?? "") : nil,
+            password: hasCredentials ? (parts.password ?? "") : nil)
+    }
+
     /// SOCKS5, HTTP and HTTPS proxies as core reads them; nil for Shadowsocks and anything else.
     nonisolated static func proxyConfiguration(_ url: String) -> ProxyConfiguration? {
-        guard let parts = URLComponents(string: url), let host = parts.host, !host.isEmpty,
-            let scheme = parts.scheme?.lowercased(), let defaultPort = ["socks5": 1080, "http": 80, "https": 443][scheme],
-            let port = NWEndpoint.Port(rawValue: UInt16(clamping: parts.port ?? defaultPort))
-        else { return nil }
-        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: port)
+        guard let parsed = parseProxy(url), let port = NWEndpoint.Port(rawValue: parsed.port) else { return nil }
+        let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(parsed.host), port: port)
         var config =
-            switch scheme {
+            switch parsed.scheme {
             case "socks5": ProxyConfiguration(socksv5Proxy: endpoint)
             case "http": ProxyConfiguration(httpCONNECTProxy: endpoint)
             default: ProxyConfiguration(httpCONNECTProxy: endpoint, tlsOptions: NWProtocolTLS.Options())
             }
-        if let password = parts.password {
-            config.applyCredential(username: parts.user ?? "", password: password)
+        if let username = parsed.username, let password = parsed.password {
+            config.applyCredential(username: username, password: password)
         }
         config.allowFailover = false
         return config
@@ -201,17 +240,18 @@ enum PushToken {
     @concurrent static func registerOnPushRelay(addr: String, password: String, token: String, proxy: String?) async
         -> Bool
     {
-        await sendPushRelayRequest(method: "POST", addr: addr, password: password, token: token, proxy: proxy)
+        await sendPushRelayRequest(method: "POST", addr: addr, password: password, token: token, proxy: proxy, timeout: 15)
     }
 
-    @concurrent static func deleteOnPushRelay(addr: String, password: String, token: String, proxy: String?) async
-        -> Bool
-    {
-        await sendPushRelayRequest(method: "DELETE", addr: addr, password: password, token: token, proxy: proxy)
+    @concurrent static func deleteOnPushRelay(
+        addr: String, password: String, token: String, proxy: String?, timeout: TimeInterval
+    ) async -> Bool {
+        await sendPushRelayRequest(
+            method: "DELETE", addr: addr, password: password, token: token, proxy: proxy, timeout: timeout)
     }
 
     @concurrent private static func sendPushRelayRequest(
-        method: String, addr: String, password: String, token: String, proxy: String?
+        method: String, addr: String, password: String, token: String, proxy: String?, timeout: TimeInterval
     ) async -> Bool {
         guard let url = URL(string: pushRelayRegisterURL) else { return false }
         let session: URLSession
@@ -226,7 +266,7 @@ enum PushToken {
         defer { if proxy != nil { session.finishTasksAndInvalidate() } }
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 15
+        request.timeoutInterval = timeout
         let credentials = Data("\(addr):\(password)".utf8).base64EncodedString()
         request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
         request.httpBody = Data(token.utf8)

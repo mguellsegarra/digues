@@ -17,18 +17,24 @@ struct NotificationSettingsView: View {
     /// Core's `who_can_call_me`: 0 everybody, 1 contacts, 2 nobody. nil until read.
     @State private var whoCanCall: Int?
     @State private var pushRelayState: ChatmailRelay.PushRelayState
+    @State private var pushRelayTransports: [String]?
+    @State private var pushRelayPrimaryAddress: String?
     @State private var showPushRelaySheet = false
 
     init(
         client: RPCClient,
         accountId: Int,
         deniedInSystem: Bool,
-        pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
+        pushRelayState: ChatmailRelay.PushRelayState = .notNeeded,
+        pushRelayTransports: [String]? = nil,
+        pushRelayPrimaryAddress: String? = nil
     ) {
         self.client = client
         self.accountId = accountId
         _deniedInSystem = State(initialValue: deniedInSystem)
         _pushRelayState = State(initialValue: pushRelayState)
+        _pushRelayTransports = State(initialValue: pushRelayTransports)
+        _pushRelayPrimaryAddress = State(initialValue: pushRelayPrimaryAddress)
     }
 
     var body: some View {
@@ -124,11 +130,21 @@ struct NotificationSettingsView: View {
             await loadWhoCanCall()
             await loadPushRelayState()
         }
-        .sheet(isPresented: $showPushRelaySheet) {
+        .sheet(isPresented: $showPushRelaySheet, onDismiss: { Task { await loadPushRelayState() } }) {
             PushRelaySheet(
-                client: client, accountId: accountId, initialState: pushRelayState, isAutomatic: false
-            ) {
-                pushRelayState = .notNeeded
+                client: client,
+                accountId: accountId,
+                initialState: pushRelayState,
+                initialTransports: pushRelayTransports,
+                initialPrimaryAddress: pushRelayPrimaryAddress,
+                isAutomatic: false
+            )
+        }
+        .onChange(of: enabled) { _, isEnabled in
+            guard isEnabled else { return }
+            Task {
+                await PushToken.registerCurrentTokenIfNeeded(
+                    client: client, authorized: model.notificationsAuthorized)
             }
         }
         // Read again on coming back from iOS Settings.
@@ -162,8 +178,17 @@ struct NotificationSettingsView: View {
     }
 
     private func loadPushRelayState() async {
-        guard let transports = try? await client.listTransports(accountId: accountId), !Task.isCancelled else { return }
-        pushRelayState = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
+        if let transports = try? await client.listTransports(accountId: accountId), !Task.isCancelled {
+            let addresses = transports.map(\.addr)
+            pushRelayTransports = addresses
+            pushRelayState = ChatmailRelay.pushRelayState(for: addresses)
+        }
+        if let primary = try? await client.getConfig(accountId: accountId, key: "configured_addr"),
+            !Task.isCancelled
+        {
+            let trimmed = primary.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { pushRelayPrimaryAddress = trimmed }
+        }
     }
 
     private func openSystemSettings() {

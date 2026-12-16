@@ -1,6 +1,6 @@
 import Foundation
 
-/// Public chatmail relays, same curated list as Parla GTK (src/relay_picker.vala), from https://chatmail.at/relays.
+/// Public chatmail relays, led by Digues's own push-capable relay followed by the curated list from https://chatmail.at/relays.
 /// The first entry is the default.
 struct ChatmailRelay: Identifiable, Hashable {
     let domain: String
@@ -15,7 +15,7 @@ struct ChatmailRelay: Identifiable, Hashable {
 
     static let all: [ChatmailRelay] = [
         .init(
-            domain: "chat.digues.me",
+            domain: pushDomain,
             location: String(localized: "relay.location.default", defaultValue: "Default", comment: "Where a relay server is")),
         .init(domain: "nine.testrun.org", location: String(localized: "Germany", comment: "Where a relay server is")),
         .init(domain: "mehl.cloud", location: String(localized: "Germany", comment: "Where a relay server is")),

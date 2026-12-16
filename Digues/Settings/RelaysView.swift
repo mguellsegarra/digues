@@ -27,10 +27,10 @@ struct RelaysView: View {
         List {
             Section {
                 ForEach(store.transports ?? [], id: \.self) { address in
-                    RelayRow(address: address, status: store.statuses[address])
+                    RelayRow(address: address, status: store.statuses[address], isBusy: store.busyDomain == address)
                         .swipeActions {
                             // Core refuses to remove the last relay.
-                            if store.canRemoveTransport {
+                            if store.canRemoveTransport, store.busyDomain == nil {
                                 Button("Remove", systemImage: "trash", role: .destructive) { pending = .remove(address) }
                             }
                         }
@@ -152,9 +152,7 @@ struct RelaysView: View {
                         guard activeProfileMatches else { return }
                         if await store.add(domain) {
                             if domain == trimmedCustomDomain { customDomain = "" }
-                            model.reconcileIO()
-                            await PushToken.registerCurrentTokenIfNeeded(
-                                client: store.client, authorized: model.notificationsAuthorized)
+                            await finishRelayAdded()
                         }
                     }
                 }
@@ -166,18 +164,22 @@ struct RelaysView: View {
                         defer { addingQR = false }
                         if await store.addQR(relay.qr, label: relay.label) {
                             if clearCustomInput { customDomain = "" }
-                            model.reconcileIO()
-                            await PushToken.registerCurrentTokenIfNeeded(
-                                client: store.client, authorized: model.notificationsAuthorized)
+                            await finishRelayAdded()
                         }
                     }
                 }
             case .remove(let address):
                 Button("Remove", role: .destructive) {
                     Task {
-                        await PushToken.unregisterDirectRelayToken(
-                            client: store.client, accountId: store.accountId, address: address)
-                        await store.remove(address)
+                        guard activeProfileMatches, store.busyDomain == nil else { return }
+                        let removed = await store.remove(address) {
+                            await PushToken.unregisterDirectRelayTokens(
+                                client: store.client, accountId: store.accountId, address: address, timeout: 15)
+                        }
+                        if !removed {
+                            await PushToken.registerCurrentTokenIfNeeded(
+                                client: store.client, authorized: model.notificationsAuthorized)
+                        }
                     }
                 }
             }
@@ -205,6 +207,12 @@ struct RelaysView: View {
     private var activeProfileName: String? { model.profiles.name(of: store.accountId) }
     private var activeProfileMatches: Bool {
         if case .ready(let id) = model.phase { id == store.accountId } else { false }
+    }
+
+    private func finishRelayAdded() async {
+        model.reconcileIO()
+        await PushToken.registerCurrentTokenIfNeeded(
+            client: store.client, authorized: model.notificationsAuthorized)
     }
 
     private func addCustom() {
@@ -241,6 +249,7 @@ struct RelaysView: View {
 private struct RelayRow: View {
     let address: String
     let status: RelayStatus?
+    let isBusy: Bool
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {
@@ -264,7 +273,9 @@ private struct RelayRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if let percent = status?.percent {
+            if isBusy {
+                ProgressView().frame(width: 28, height: 28)
+            } else if let percent = status?.percent {
                 ZStack {
                     Circle().strokeBorder(theme.list.switchOff, lineWidth: Self.ringWidth)
                     Circle().inset(by: Self.ringWidth / 2)

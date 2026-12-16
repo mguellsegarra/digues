@@ -44,6 +44,59 @@ struct ChatmailRelayTests {
         #expect(!PushRelayPrompt.shouldPrompt(snoozedUntil: nil, dismissals: 2, now: now))
     }
 
+    @Test func pushRelayPromptFailsClosedWhenPrimaryAddressIsUnknown() {
+        let transports = ["main@nine.testrun.org", "alt@mehl.cloud", "third@mailchat.pl"]
+
+        // Unknown, empty, or mismatched primary must expose nothing removable and refuse removal.
+        #expect(PushRelayPrompt.removableRelays(from: transports, primaryAddress: nil).isEmpty)
+        #expect(PushRelayPrompt.removableRelays(from: transports, primaryAddress: "   ").isEmpty)
+        #expect(PushRelayPrompt.removableRelays(from: transports, primaryAddress: "other@example.org").isEmpty)
+        #expect(!PushRelayPrompt.canRemove("main@nine.testrun.org", primaryAddress: nil, in: transports))
+        #expect(!PushRelayPrompt.canRemove("alt@mehl.cloud", primaryAddress: nil, in: transports))
+        #expect(!PushRelayPrompt.canRemove("alt@mehl.cloud", primaryAddress: "", in: transports))
+
+        // Known primary excludes itself (case-insensitively) and allows removing non-primary transports.
+        #expect(
+            PushRelayPrompt.removableRelays(from: transports, primaryAddress: "MAIN@nine.testrun.org")
+                == ["alt@mehl.cloud", "third@mailchat.pl"])
+        #expect(!PushRelayPrompt.canRemove("main@nine.testrun.org", primaryAddress: "MAIN@nine.testrun.org", in: transports))
+        #expect(PushRelayPrompt.canRemove("alt@mehl.cloud", primaryAddress: "main@nine.testrun.org", in: transports))
+        #expect(!PushRelayPrompt.canRemove("missing@mehl.cloud", primaryAddress: "main@nine.testrun.org", in: transports))
+        // A primary that isn't listed means the read is stale: remove nothing.
+        #expect(!PushRelayPrompt.canRemove("alt@mehl.cloud", primaryAddress: "other@mehl.cloud", in: transports))
+    }
+
+    @Test func pushRelayPromptRecordsDismissalOnlyForActiveAutomaticSheet() {
+        #expect(
+            PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: true, completed: false, alreadyRecorded: false, activeProfileMatches: true))
+        // Profile switch teardown must not count as a user dismissal.
+        #expect(
+            !PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: true, completed: false, alreadyRecorded: false, activeProfileMatches: false))
+        #expect(
+            !PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: true, completed: true, alreadyRecorded: false, activeProfileMatches: true))
+        #expect(
+            !PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: true, completed: false, alreadyRecorded: true, activeProfileMatches: true))
+        #expect(
+            !PushRelayPrompt.shouldRecordDismissal(
+                isAutomatic: false, completed: false, alreadyRecorded: false, activeProfileMatches: true))
+    }
+
+    @MainActor @Test func removeMarksBusyBeforePreDeleteHook() async {
+        let core = ReplaceRelayCore()
+        let store = RelaysStore(client: core, accountId: 1)
+        var busyDuringHook: String?
+        let removed = await store.remove("old@nine.testrun.org") {
+            busyDuringHook = store.busyDomain
+        }
+        #expect(removed)
+        #expect(busyDuringHook == "old@nine.testrun.org")
+        #expect(store.busyDomain == nil)
+    }
+
     @MainActor @Test func replaceHandlesFailedRemoveAndPartialFailureRetry() async {
         let core = ReplaceRelayCore()
         let store = RelaysStore(client: core, accountId: 1)

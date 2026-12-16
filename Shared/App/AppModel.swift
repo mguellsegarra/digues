@@ -19,7 +19,7 @@ final class AppModel {
         }
     }
     #if os(iOS)
-        @ObservationIgnored var notificationsAuthorized = false
+        var notificationsAuthorized = false
     #endif
     private var activeAccountId: Int? { if case .ready(let id) = phase { id } else { nil } }
     private(set) var session: CoreSession?
@@ -71,6 +71,7 @@ final class AppModel {
     private let notificationTaps = NotificationTaps()
     @ObservationIgnored private let defaults: UserDefaults
     private let withAccountRemoval: @MainActor (Int, () async throws -> Void) async throws -> Void
+    private let beforeAccountRemoval: @MainActor (any CoreClient, Int) async -> Void
 
     /// `defaults` holds what the app keeps per profile; hosted tests pass their own, never the real app's.
     init(
@@ -78,11 +79,18 @@ final class AppModel {
         defaults: UserDefaults = .standard,
         withAccountRemoval: @escaping @MainActor (Int, () async throws -> Void) async throws -> Void = { _, remove in
             try await remove()
-        }
+        },
+        beforeAccountRemoval: (@MainActor (any CoreClient, Int) async -> Void)? = nil
     ) {
         self.client = client
         self.defaults = defaults
         self.withAccountRemoval = withAccountRemoval
+        self.beforeAccountRemoval =
+            beforeAccountRemoval ?? { client, accountId in
+                #if os(iOS)
+                    await PushToken.unregisterDirectRelayTokens(client: client, accountId: accountId, defaults: defaults)
+                #endif
+            }
         if let client { profiles.attach(client) }
         notificationTaps.model = self
         if Self.supportsUserNotifications {
@@ -130,7 +138,14 @@ final class AppModel {
             calls.profileName = { [profiles] in profiles.profiles.count > 1 ? profiles.name(of: $0) : nil }
             calls.onCallChanged = { [weak self] in self?.reconcileIO() }
             SyncPause.shared.onChange = { [weak self] in
-                self?.reconcileIO()
+                guard let self else { return }
+                self.reconcileIO()
+                #if os(iOS)
+                    if !SyncPause.shared.isOn, let client = self.client {
+                        let authorized = self.notificationsAuthorized
+                        Task { await PushToken.registerCurrentTokenIfNeeded(client: client, authorized: authorized) }
+                    }
+                #endif
             }
             LocationSharing.shared.onActivityChanged = { [weak self] in self?.reconcileIO() }
             await LocationSharing.shared.attach(session.client)
@@ -521,10 +536,16 @@ final class AppModel {
             phase = .starting
         }
         do {
+            await beforeAccountRemoval(client, accountId)
             try await withAccountRemoval(accountId) {
                 try await CoreIOLock.holding { try await client.removeAccount(accountId: accountId) }
             }
         } catch {
+            #if os(iOS)
+                // The profile stays, so its push registration comes back.
+                await PushToken.registerCurrentTokenIfNeeded(
+                    client: client, authorized: notificationsAuthorized, defaults: defaults)
+            #endif
             // With the next profile already on screen, the alert reports it; the profile is still listed.
             if wasActive, next == nil { phase = .failed(error.localizedDescription) }
             throw error

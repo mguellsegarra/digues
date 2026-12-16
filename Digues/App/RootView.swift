@@ -162,7 +162,20 @@ private struct MainTabView: View {
     @State private var profile: SettingsProfile?
     @State private var keyboard = KeyboardHold()
     @State private var chatRouter: TabRouter
-    @State private var pushRelayPromptState: ChatmailRelay.PushRelayState?
+    private struct PushRelayPromptKey: Equatable {
+        let accountId: Int
+        let authorized: Bool
+        let scenePhase: ScenePhase?
+    }
+
+    private struct PushRelayPromptPresentation: Identifiable {
+        let id = UUID()
+        let state: ChatmailRelay.PushRelayState
+        let transports: [String]
+        let primaryAddress: String?
+    }
+
+    @State private var pushRelayPrompt: PushRelayPromptPresentation?
     @Environment(\.diguesTheme) private var theme
 
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
@@ -267,18 +280,19 @@ private struct MainTabView: View {
             await PushToken.registerCurrentTokenIfNeeded(
                 client: session.client, authorized: model.notificationsAuthorized)
         }
-        .task(id: "\(chats.accountId)-\(model.notificationsAuthorized)") {
+        .task(
+            id: PushRelayPromptKey(
+                accountId: chats.accountId, authorized: model.notificationsAuthorized, scenePhase: model.scenePhase)
+        ) {
             await checkPushRelayPrompt(accountId: chats.accountId)
         }
-        .sheet(
-            isPresented: Binding(
-                get: { pushRelayPromptState != nil },
-                set: { if !$0 { pushRelayPromptState = nil } })
-        ) {
+        .sheet(item: $pushRelayPrompt) { prompt in
             PushRelaySheet(
                 client: session.client,
                 accountId: chats.accountId,
-                initialState: pushRelayPromptState ?? .canAdd,
+                initialState: prompt.state,
+                initialTransports: prompt.transports,
+                initialPrimaryAddress: prompt.primaryAddress,
                 isAutomatic: true)
         }
     }
@@ -293,16 +307,20 @@ private struct MainTabView: View {
     }
 
     private func checkPushRelayPrompt(accountId: Int) async {
+        guard model.notificationsAuthorized, model.scenePhase == .active else { return }
         // Give the initial UI and sync a moment to settle so we don't interrupt launch or modals.
         do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
         guard canPresentPushRelayPrompt(accountId: accountId) else { return }
         guard let transports = try? await session.client.listTransports(accountId: accountId) else { return }
         guard !Task.isCancelled, canPresentPushRelayPrompt(accountId: accountId) else { return }
-        let state = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
+        let addresses = transports.map(\.addr)
+        let state = ChatmailRelay.pushRelayState(for: addresses)
         guard state != .notNeeded else { return }
         guard await PushRelayPrompt.shouldPrompt(client: session.client, accountId: accountId) else { return }
         guard !Task.isCancelled, canPresentPushRelayPrompt(accountId: accountId) else { return }
-        pushRelayPromptState = state
+        let primary = try? await session.client.getConfig(accountId: accountId, key: "configured_addr")
+        guard !Task.isCancelled, canPresentPushRelayPrompt(accountId: accountId) else { return }
+        pushRelayPrompt = PushRelayPromptPresentation(state: state, transports: addresses, primaryAddress: primary)
     }
 
     private func resolvePendingWebxdc(
