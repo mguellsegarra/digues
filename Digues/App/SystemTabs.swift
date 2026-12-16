@@ -267,44 +267,55 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         let swap = barSwaps
         poppingToRoot = true
         let tabBar = tabBarOfRoot
-        tabBar?.mask = UIView()
-        // The tab's bar comes back when both its copy has materialized and the screens have settled.
-        var pending = 2
-        let settle = { [weak self] in
-            pending -= 1
-            if pending == 0, self?.barSwaps == swap { tabBar?.mask = nil }
-        }
+        tabBar?.alpha = 0
         let dematerialize = { BarMaterialize.animate(leaving.layer, appearing: false) { leaving.removeFromSuperview() } }
-        let materialize = { [weak self] in
-            // Copied where it rests once the tab's screen settles, not where the screen starts sliding from.
-            guard let self, let tabBar,
-                let arriving = BarMaterialize.copy(
-                    of: tabBar, in: view, below: navigationBar, frame: root.view.convert(tabBar.bounds, from: tabBar))
-            else { return settle() }
-            BarMaterialize.animate(arriving.layer, appearing: true) {
-                arriving.removeFromSuperview()
-                settle()
+        let liveRootX = { [weak self] () -> CGFloat in
+            guard let self else { return 0 }
+            let layer = root.view.layer.presentation() ?? root.view.layer
+            let host = view.layer.presentation() ?? view.layer
+            return layer.convert(layer.bounds, to: host).minX
+        }
+        let revealTabBar = { [weak self] (startX: CGFloat) in
+            guard let self, let tabBar, barSwaps == swap else { return }
+            // Keep the live bar stationary while `root.view` slides in, so Liquid Glass renders live instead of from a
+            // darkened snapshot.
+            if abs(startX) > 0.5 {
+                UIView.performWithoutAnimation {
+                    tabBar.transform = CGAffineTransform(translationX: -startX, y: 0)
+                }
             }
+            tabBar.transform = .identity
+            tabBar.alpha = 1
         }
         if coordinator.isInteractive {
             coordinator.notifyWhenInteractionChanges { context in
                 guard !context.isCancelled else { return }
                 dematerialize()
-                materialize()
+                let startX = liveRootX()
+                coordinator.animate(alongsideTransition: { _ in revealTabBar(startX) }, completion: nil)
             }
         } else {
             dematerialize()
-            // The tab's screen joins the hierarchy as the transition starts; its bar can be copied once it has drawn.
-            coordinator.animate(alongsideTransition: { _ in DispatchQueue.main.async { materialize() } }, completion: nil)
+            coordinator.animate(
+                alongsideTransition: { [weak self] _ in
+                    let measured = liveRootX()
+                    let fallback =
+                        (self?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 : -1)
+                        * (self?.view.bounds.width ?? 0) * 0.3
+                    revealTabBar(abs(measured) > 0.5 ? measured : fallback)
+                }, completion: nil)
         }
         coordinator.animate(alongsideTransition: nil) { [weak self] context in
             from.additionalSafeAreaInsets = inset
-            if self?.barSwaps == swap { self?.poppingToRoot = false }
-            guard context.isCancelled else { return settle() }
+            if self?.barSwaps == swap {
+                self?.poppingToRoot = false
+                tabBar?.transform = .identity
+                tabBar?.alpha = 1
+            }
+            guard context.isCancelled else { return }
             // The real bar draws its items a frame after it shows; its copy stays until then.
             DispatchQueue.main.async { leaving.removeFromSuperview() }
             guard let self, barSwaps == swap else { return }
-            tabBar?.mask = nil
             setNavigationBarHidden(false, animated: false)
         }
     }
@@ -686,7 +697,7 @@ extension UIApplication {
         }
         CATransaction.begin()
         CATransaction.setCompletionBlock { completion?() }
-        let opacity = CASpringAnimation(perceptualDuration: 0.416, bounce: 0.25)
+        let opacity = CASpringAnimation(perceptualDuration: 0.32, bounce: 0)
         opacity.keyPath = "opacity"
         opacity.fromValue = appearing ? 0 : 1
         opacity.toValue = appearing ? 1 : 0
