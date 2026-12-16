@@ -90,6 +90,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private var barSwaps = 0
     /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
     private var poppingToRoot = false
+    private var barPinning: CADisplayLink?
+    private weak var pinnedTabBar: UINavigationBar?
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
         keyOptions: .weakMemory, valueOptions: .strongMemory)
     private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
@@ -237,6 +239,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     /// Between a tab and the screen it opens, both bars stay where they are while the screens slide below them: the
     /// tab's bar dematerializes in place and the screen's materializes, on their own clock.
     private func swapBarsArriving(coordinator: UIViewControllerTransitionCoordinator) {
+        stopPinningTabBar()
         barSwaps += 1
         let swap = barSwaps
         let tabBar = tabBarOfRoot
@@ -266,51 +269,32 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         barSwaps += 1
         let swap = barSwaps
         poppingToRoot = true
+        stopPinningTabBar()
         let tabBar = tabBarOfRoot
-        tabBar?.alpha = 0
+        tabBar?.mask = UIView()
         let dematerialize = { BarMaterialize.animate(leaving.layer, appearing: false) { leaving.removeFromSuperview() } }
-        let liveRootX = { [weak self] () -> CGFloat in
-            guard let self else { return 0 }
-            let layer = root.view.layer.presentation() ?? root.view.layer
-            let host = view.layer.presentation() ?? view.layer
-            return layer.convert(layer.bounds, to: host).minX
-        }
-        let revealTabBar = { [weak self] (startX: CGFloat) in
+        let revealTabBar = { [weak self] in
             guard let self, let tabBar, barSwaps == swap else { return }
-            // Keep the live bar stationary while `root.view` slides in, so Liquid Glass renders live instead of from a
-            // darkened snapshot.
-            if abs(startX) > 0.5 {
-                UIView.performWithoutAnimation {
-                    tabBar.transform = CGAffineTransform(translationX: -startX, y: 0)
-                }
-            }
-            tabBar.transform = .identity
-            tabBar.alpha = 1
+            tabBar.mask = nil
+            pinTabBar(tabBar)
+            BarMaterialize.animate(tabBar.layer, appearing: true)
         }
         if coordinator.isInteractive {
             coordinator.notifyWhenInteractionChanges { context in
                 guard !context.isCancelled else { return }
                 dematerialize()
-                let startX = liveRootX()
-                coordinator.animate(alongsideTransition: { _ in revealTabBar(startX) }, completion: nil)
+                revealTabBar()
             }
         } else {
             dematerialize()
-            coordinator.animate(
-                alongsideTransition: { [weak self] _ in
-                    let measured = liveRootX()
-                    let fallback =
-                        (self?.view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? 1 : -1)
-                        * (self?.view.bounds.width ?? 0) * 0.3
-                    revealTabBar(abs(measured) > 0.5 ? measured : fallback)
-                }, completion: nil)
+            coordinator.animate(alongsideTransition: { _ in revealTabBar() }, completion: nil)
         }
         coordinator.animate(alongsideTransition: nil) { [weak self] context in
             from.additionalSafeAreaInsets = inset
             if self?.barSwaps == swap {
                 self?.poppingToRoot = false
-                tabBar?.transform = .identity
-                tabBar?.alpha = 1
+                self?.stopPinningTabBar()
+                tabBar?.mask = nil
             }
             guard context.isCancelled else { return }
             // The real bar draws its items a frame after it shows; its copy stays until then.
@@ -318,6 +302,37 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             guard let self, barSwaps == swap else { return }
             setNavigationBarHidden(false, animated: false)
         }
+    }
+
+    /// Keeps the live tab bar pinned at `x = 0` while `root.view` slides in, so Liquid Glass renders live without
+    /// drifting or snapping on interactive and tap pops.
+    private func pinTabBar(_ tabBar: UINavigationBar) {
+        stopPinningTabBar()
+        pinnedTabBar = tabBar
+        updatePinnedTabBar()
+        let link = CADisplayLink(
+            target: DisplayLinkProxy { [weak self] in
+                guard let self else { return false }
+                updatePinnedTabBar()
+                return true
+            }, selector: #selector(DisplayLinkProxy.tick(_:)))
+        link.add(to: .main, forMode: .common)
+        barPinning = link
+    }
+
+    private func updatePinnedTabBar() {
+        guard let tabBar = pinnedTabBar else { return stopPinningTabBar() }
+        let layer = root.view.layer.presentation() ?? root.view.layer
+        let host = view.layer.presentation() ?? view.layer
+        let offset = layer.convert(layer.bounds, to: host).minX
+        tabBar.transform = abs(offset) > 0.25 ? CGAffineTransform(translationX: -offset, y: 0) : .identity
+    }
+
+    private func stopPinningTabBar() {
+        barPinning?.invalidate()
+        barPinning = nil
+        pinnedTabBar?.transform = .identity
+        pinnedTabBar = nil
     }
 
     /// Tapping the tab already shown scrolls its list to the top, like a tap on the status bar.
@@ -672,12 +687,22 @@ extension UIApplication {
     }
 }
 
-/// How a bar appears or leaves in place during a push or pop: opacity on a 0.416s spring with a 0.25 bounce, the values
-/// the system's own toolbar glass uses (its blur needs private filters, so it is left out).
+@MainActor private final class DisplayLinkProxy {
+    private let action: () -> Bool
+
+    init(_ action: @escaping () -> Bool) { self.action = action }
+
+    @objc func tick(_ link: CADisplayLink) {
+        if !action() { link.invalidate() }
+    }
+}
+
+/// How a bar appears or leaves in place during a push or pop: opacity on a 0.32s spring without bounce
+/// (the system's toolbar glass blur needs private filters, so it is left out).
 @MainActor private enum BarMaterialize {
     /// A still copy of `bar`, fixed in `container` above the sliding screens.
     /// The bar's own mask, which hides it while its copy stands in, is left out: its subviews are copied one by one.
-    static func copy(of bar: UIView, in container: UIView, below sibling: UIView, frame: CGRect? = nil) -> UIView? {
+    static func copy(of bar: UIView, in container: UIView, below sibling: UIView) -> UIView? {
         let copy = UIView()
         for subview in bar.subviews where !subview.isHidden {
             guard let part = subview.snapshotView(afterScreenUpdates: false) else { continue }
@@ -685,7 +710,7 @@ extension UIApplication {
             copy.addSubview(part)
         }
         guard !copy.subviews.isEmpty else { return nil }
-        copy.frame = frame ?? container.convert(bar.bounds, from: bar)
+        copy.frame = container.convert(bar.bounds, from: bar)
         copy.isUserInteractionEnabled = false
         container.insertSubview(copy, belowSubview: sibling)
         return copy
