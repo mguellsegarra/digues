@@ -214,6 +214,9 @@ private struct WelcomeRelayView: View {
             }
             .buttonStyle(.primary)
             .disabled(working || model.isSettingUp)
+            Link("Privacy Policy", destination: SettingsView.privacyPolicyURL)
+                .font(DiguesTypography.listSectionFooter)
+                .foregroundStyle(theme.accent)
         }
     }
 

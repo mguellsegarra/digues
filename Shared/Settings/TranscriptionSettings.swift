@@ -105,9 +105,11 @@ final class TranscriptionSettings {
     private static let modelKey = "transcriptionModel"
     private static let languageKey = "transcriptionLanguage"
     private static let ttsOnServerKey = "transcriptionTTSOnServer"
+    private static let ttsOnServerOriginKey = "transcriptionTTSOnServerOrigin"
     private static let dictationStyleKey = "transcriptionDictationStyle"
     private static let composerVoiceModeKey = "transcriptionComposerVoiceMode"
     private static let apiKeyAccount = "transcriptionServerAPIKey"
+    private static let apiKeyOriginKey = "transcriptionServerAPIKeyOrigin"
 
     static var languages: [(code: String, name: String)] { AppLanguage.all }
 
@@ -128,7 +130,9 @@ final class TranscriptionSettings {
     }
 
     var serverURL: String {
-        didSet { defaults.set(serverURL, forKey: Self.serverURLKey) }
+        didSet {
+            defaults.set(serverURL, forKey: Self.serverURLKey)
+        }
     }
 
     var model: String {
@@ -140,8 +144,21 @@ final class TranscriptionSettings {
         didSet { defaults.set(language, forKey: Self.languageKey) }
     }
 
+    private var ttsOnServerRaw: Bool
+    private var ttsOnServerOrigin: String?
+
+    /// Consent to read messages on the server only applies to the server origin it was granted for.
     var ttsOnServer: Bool {
-        didSet { defaults.set(ttsOnServer, forKey: Self.ttsOnServerKey) }
+        get {
+            guard ttsOnServerRaw, let current = Self.origin(of: serverURL) else { return false }
+            return ttsOnServerOrigin == current
+        }
+        set {
+            ttsOnServerRaw = newValue
+            ttsOnServerOrigin = newValue ? Self.origin(of: serverURL) : nil
+            defaults.set(newValue, forKey: Self.ttsOnServerKey)
+            defaults.set(ttsOnServerOrigin, forKey: Self.ttsOnServerOriginKey)
+        }
     }
 
     var dictationStyle: DictationStyle {
@@ -162,7 +179,13 @@ final class TranscriptionSettings {
         composerVoiceMode = composerVoiceMode == .voice ? .dictation : .voice
     }
 
-    private(set) var hasAPIKey: Bool
+    private var storedHasAPIKey: Bool
+    private var apiKeyOrigin: String?
+
+    var hasAPIKey: Bool {
+        guard storedHasAPIKey, let current = Self.origin(of: serverURL) else { return false }
+        return apiKeyOrigin == current
+    }
 
     init(defaults: UserDefaults = .standard, keychainService: String = TranscriptionSettings.defaultKeychainService) {
         self.defaults = defaults
@@ -170,16 +193,36 @@ final class TranscriptionSettings {
         let dictationEnabled = defaults.bool(forKey: Self.dictationEnabledKey)
         self.dictationEnabled = dictationEnabled
         self.engine = defaults.string(forKey: Self.engineKey).flatMap(Engine.init(rawValue:)) ?? .onDevice
-        self.serverURL = defaults.string(forKey: Self.serverURLKey) ?? ""
+        let savedURL = defaults.string(forKey: Self.serverURLKey) ?? ""
+        self.serverURL = savedURL
         self.model = defaults.string(forKey: Self.modelKey) ?? Self.defaultModel
         self.language = defaults.string(forKey: Self.languageKey) ?? ""
-        self.ttsOnServer = defaults.bool(forKey: Self.ttsOnServerKey)
+        let savedOrigin = Self.origin(of: savedURL)
+        let savedTTS = defaults.bool(forKey: Self.ttsOnServerKey)
+        self.ttsOnServerRaw = savedTTS
+        if let storedTTSOrigin = defaults.string(forKey: Self.ttsOnServerOriginKey) {
+            self.ttsOnServerOrigin = storedTTSOrigin
+        } else if savedTTS {
+            self.ttsOnServerOrigin = savedOrigin
+            defaults.set(savedOrigin, forKey: Self.ttsOnServerOriginKey)
+        } else {
+            self.ttsOnServerOrigin = nil
+        }
         self.dictationStyle =
             defaults.string(forKey: Self.dictationStyleKey).flatMap(DictationStyle.init(rawValue:)) ?? .original
         self.composerVoiceMode =
             defaults.string(forKey: Self.composerVoiceModeKey).flatMap(ComposerVoiceMode.init(rawValue:))
             ?? (dictationEnabled ? .dictation : .voice)
-        self.hasAPIKey = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
+        let hasSecret = !Self.readSecret(account: Self.apiKeyAccount, service: keychainService).isEmpty
+        self.storedHasAPIKey = hasSecret
+        if let storedKeyOrigin = defaults.string(forKey: Self.apiKeyOriginKey) {
+            self.apiKeyOrigin = storedKeyOrigin
+        } else if hasSecret {
+            self.apiKeyOrigin = savedOrigin
+            defaults.set(savedOrigin, forKey: Self.apiKeyOriginKey)
+        } else {
+            self.apiKeyOrigin = nil
+        }
     }
 
     struct QRConfig: Equatable, Sendable {
@@ -305,7 +348,7 @@ final class TranscriptionSettings {
     }
 
     func apply(_ config: QRConfig) {
-        let dropsKey = dropsAPIKey(config)
+        let shouldDropKey = dropsAPIKey(config)
         engine = .customServer
         dictationEnabled = true
         serverURL = config.serverURL
@@ -313,7 +356,7 @@ final class TranscriptionSettings {
         if let language = config.language { self.language = language }
         if let apiKey = config.apiKey {
             setAPIKey(apiKey)
-        } else if dropsKey {
+        } else if shouldDropKey {
             setAPIKey("")
         }
     }
@@ -337,14 +380,19 @@ final class TranscriptionSettings {
     }
 
     func apiKey() -> String {
-        Self.readSecret(account: Self.apiKeyAccount, service: keychainService)
+        guard hasAPIKey else { return "" }
+        return Self.readSecret(account: Self.apiKeyAccount, service: keychainService)
     }
 
     @discardableResult
     func setAPIKey(_ value: String) -> Bool {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         let ok = Self.writeSecret(trimmed, account: Self.apiKeyAccount, service: keychainService)
-        if ok { hasAPIKey = !trimmed.isEmpty }
+        if ok {
+            storedHasAPIKey = !trimmed.isEmpty
+            apiKeyOrigin = trimmed.isEmpty ? nil : Self.origin(of: serverURL)
+            defaults.set(apiKeyOrigin, forKey: Self.apiKeyOriginKey)
+        }
         return ok
     }
 

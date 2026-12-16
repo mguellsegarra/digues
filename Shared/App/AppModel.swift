@@ -506,7 +506,10 @@ final class AppModel {
     }
 
     /// Deletes a profile. If it was active, switches to another configured profile or returns to onboarding.
-    func deleteAccount(_ accountId: Int) async throws {
+    func deleteAccount(
+        _ accountId: Int,
+        deleteOnRelay: (@MainActor (any CoreClient, Int) async throws -> Void)? = nil
+    ) async throws {
         guard let client else { return }
         // Removing stops the profile's network, and replacing the screens would take the call's.
         guard calls.call == nil else {
@@ -516,6 +519,16 @@ final class AppModel {
         defer {
             isSettingUp = false
             handleQueuedLink()
+        }
+        if let deleteOnRelay {
+            // Stop this profile's IMAP/SMTP before deleting on the relay so core doesn't reconnect mid-delete.
+            _ = try? await client.request("stop_io", [accountId], as: CoreNull.self)
+            do {
+                try await deleteOnRelay(client, accountId)
+            } catch {
+                _ = try? await client.request("start_io", [accountId], as: CoreNull.self)
+                throw error
+            }
         }
         let wasActive = activeAccountId == accountId
         // Read while the profile still exists: what the app keeps about its files is keyed by their folder.

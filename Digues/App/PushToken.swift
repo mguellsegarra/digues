@@ -250,10 +250,49 @@ enum PushToken {
             method: "DELETE", addr: addr, password: password, token: token, proxy: proxy, timeout: timeout)
     }
 
-    @concurrent private static func sendPushRelayRequest(
-        method: String, addr: String, password: String, token: String, proxy: String?, timeout: TimeInterval
+    /// Deletes every `chat.digues.me` account of the profile on the relay; throws unless at least one is deleted and none fail.
+    @MainActor static func deleteRelayAccounts(
+        client: any CoreClient,
+        accountId: Int,
+        cache: DirectTokenCache? = nil,
+        send: @Sendable (String, String, String?, TimeInterval) async -> Bool = deleteAccountOnPushRelay
+    ) async throws {
+        let failure = OnboardingError(
+            String(localized: "Couldn't delete the account on the server. Check your connection and try again."))
+        guard let route = await relayRoute(client: client, accountId: accountId),
+            let transports = try? await client.request(
+                "list_transports", [accountId], as: [RelayTransportCredential].self)
+        else { throw failure }
+        let suffix = "@\(ChatmailRelay.pushDomain)"
+        let matching = transports.compactMap { transport -> (addr: String, password: String)? in
+            let addr = transport.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard addr.hasSuffix(suffix) else { return nil }
+            return (addr, transport.password)
+        }
+        guard !matching.isEmpty else { throw failure }
+        let store = cache ?? directCache
+        for target in matching {
+            guard !target.password.isEmpty else { throw failure }
+            store.synced.removeValue(forKey: target.addr)
+            guard await send(target.addr, target.password, route.proxy, 15) else { throw failure }
+        }
+    }
+
+    @concurrent static func deleteAccountOnPushRelay(
+        addr: String, password: String, proxy: String?, timeout: TimeInterval
     ) async -> Bool {
-        guard let url = URL(string: pushRelayRegisterURL) else { return false }
+        await sendPushRelayRequest(
+            method: "DELETE", url: relayAccountURL, addr: addr, password: password, token: nil,
+            proxy: proxy, timeout: timeout)
+    }
+
+    static let relayAccountURL = "https://\(ChatmailRelay.pushDomain)/account"
+
+    @concurrent private static func sendPushRelayRequest(
+        method: String, url: String = pushRelayRegisterURL, addr: String, password: String, token: String?,
+        proxy: String?, timeout: TimeInterval
+    ) async -> Bool {
+        guard let url = URL(string: url) else { return false }
         let session: URLSession
         if let proxy {
             guard let proxyConfig = proxyConfiguration(proxy) else { return false }
@@ -269,7 +308,7 @@ enum PushToken {
         request.timeoutInterval = timeout
         let credentials = Data("\(addr):\(password)".utf8).base64EncodedString()
         request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
-        request.httpBody = Data(token.utf8)
+        request.httpBody = token.map { Data($0.utf8) }
         let response = try? await session.data(for: request).1 as? HTTPURLResponse
         return response?.statusCode == 204
     }

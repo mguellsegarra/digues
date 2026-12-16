@@ -273,6 +273,59 @@ struct PushTokenTests {
         #expect(userOnly.password == "")
         #expect(PushToken.proxyConfiguration("socks5://alice@proxy.example:1080") != nil)
     }
+
+    @Test func deleteRelayAccountsRequiresMatchingTransportAndPasswordAndSupportsRetry() async throws {
+        let core = DeleteRelayCore()
+        // Account 1 has no chat.digues.me transport -> must fail instead of silently succeeding.
+        await #expect(throws: Error.self) {
+            try await PushToken.deleteRelayAccounts(client: core, accountId: 1) { _, _, _, _ in true }
+        }
+        // Account 2 has an empty password -> must fail instead of skipping.
+        await #expect(throws: Error.self) {
+            try await PushToken.deleteRelayAccounts(client: core, accountId: 2) { _, _, _, _ in true }
+        }
+        // Account 3 has two chat.digues.me transports: fail the second, then retry and succeed.
+        let attempts = Mutex<[String]>([])
+        await #expect(throws: Error.self) {
+            try await PushToken.deleteRelayAccounts(client: core, accountId: 3) { addr, _, _, _ in
+                attempts.withLock { $0.append(addr) }
+                return addr == "first@chat.digues.me"
+            }
+        }
+        #expect(attempts.withLock { $0 } == ["first@chat.digues.me", "second@chat.digues.me"])
+
+        attempts.withLock { $0.removeAll() }
+        try await PushToken.deleteRelayAccounts(client: core, accountId: 3) { addr, _, _, _ in
+            attempts.withLock { $0.append(addr) }
+            return true
+        }
+        #expect(attempts.withLock { $0 } == ["first@chat.digues.me", "second@chat.digues.me"])
+    }
+}
+
+private final class DeleteRelayCore: CoreClient {
+    func request<Result: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as type: Result.Type
+    ) async throws -> Result {
+        let json: String
+        switch method {
+        case "get_config":
+            json = "null"
+        case "list_transports":
+            switch params.first as? Int ?? 0 {
+            case 1:
+                json = #"[{"addr":"me@nine.testrun.org","password":"p1"}]"#
+            case 2:
+                json = #"[{"addr":"empty@chat.digues.me","password":""}]"#
+            default:
+                json =
+                    #"[{"addr":"first@chat.digues.me","password":"p1"},{"addr":"second@chat.digues.me","password":"p2"}]"#
+            }
+        default:
+            json = "null"
+        }
+        return try JSONDecoder().decode(Result.self, from: Data(json.utf8))
+    }
 }
 
 private final class DirectPushCore: CoreClient {

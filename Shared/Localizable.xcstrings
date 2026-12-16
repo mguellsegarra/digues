@@ -148289,6 +148289,12 @@
             "value" : "No es pot treure cap relay des d'aquí. Treu-ne un a Ajustos > Retransmissors i torna-ho a provar."
           }
         },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hier kann kein Relay entfernt werden. Entferne eines unter Einstellungen > Relays und versuche es erneut."
+          }
+        },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
@@ -148301,22 +148307,16 @@
             "value" : "Hemen ezin da errelerik kendu. Kendu bat Ezarpenak > Erreleak atalean, eta saiatu berriro."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Non se pode retirar ningún relay aquí. Retira un en Axustes > Servidores de retransmisión e téntao de novo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cap de relai pòt pas èsser levat aquí. Levatz-ne un dins Ajustaments > Servidors de retransmission, puèi tornatz ensajar."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun relais ne peut être retiré ici. Retirez-en un dans Réglages > Relais, puis réessayez."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se pode retirar ningún relay aquí. Retira un en Axustes > Servidores de retransmisión e téntao de novo."
           }
         },
         "it" : {
@@ -148325,10 +148325,22 @@
             "value" : "Nessun relay può essere rimosso qui. Rimuovine uno in Impostazioni > Relay, poi riprova."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Niciun releu nu poate fi eliminat aici. Elimină unul din Configurări > Relee, apoi încearcă din nou."
+            "value" : "ここではリレーを削除できません。設定 > リレー で1つ削除してから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "여기서는 릴레이를 제거할 수 없습니다. 설정 > 릴레이에서 하나를 제거한 뒤 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cap de relai pòt pas èsser levat aquí. Levatz-ne un dins Ajustaments > Servidors de retransmission, puèi tornatz ensajar."
           }
         },
         "pt" : {
@@ -148337,28 +148349,10 @@
             "value" : "Nenhum relay pode ser removido aqui. Remove um em Definições > Retransmissores e tenta novamente."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hier kann kein Relay entfernt werden. Entferne eines unter Einstellungen > Relays und versuche es erneut."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "此处无法移除中继。请前往 设置 > 中继服务器 移除一个，然后重试。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ここではリレーを削除できません。設定 > リレー で1つ削除してから、もう一度お試しください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Тут не можна вилучити жоден релей. Вилучіть один у розділі Параметри > Ретранслятори, потім спробуйте ще раз."
+            "value" : "Niciun releu nu poate fi eliminat aici. Elimină unul din Configurări > Relee, apoi încearcă din nou."
           }
         },
         "ru" : {
@@ -148367,10 +148361,862 @@
             "value" : "Здесь нельзя удалить ни один релей. Удалите один в разделе Настройки > Ретрансляторы, затем попробуйте снова."
           }
         },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Тут не можна вилучити жоден релей. Вилучіть один у розділі Параметри > Ретранслятори, потім спробуйте ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此处无法移除中继。请前往 设置 > 中继服务器 移除一个，然后重试。"
+          }
+        }
+      }
+    },
+    "Couldn't delete the account on the server. Check your connection and try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No s’ha pogut eliminar el compte al servidor. Comprova la connexió i torna-ho a provar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das Konto konnte auf dem Server nicht gelöscht werden. Prüfe deine Verbindung und versuche es erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se ha podido eliminar la cuenta en el servidor. Comprueba la conexión y vuelve a intentarlo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezin izan da kontua zerbitzarian ezabatu. Egiaztatu konexioa eta saiatu berriro."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de supprimer le compte sur le serveur. Vérifiez votre connexion et réessayez."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puido eliminar a conta no servidor. Comproba a conexión e téntao de novo."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile eliminare l’account sul server. Controlla la connessione e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "サーバー上のアカウントを削除できませんでした。接続を確認して、もう一度お試しください。"
+          }
+        },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "여기서는 릴레이를 제거할 수 없습니다. 설정 > 릴레이에서 하나를 제거한 뒤 다시 시도하세요."
+            "value" : "서버에서 계정을 삭제하지 못했습니다. 연결을 확인하고 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non s’a pogut eliminar eth compde en servidor. Verifica era connexion e torna-ac a ensajar."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível apagar a conta no servidor. Verifica a ligação e tenta novamente."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contul nu a putut fi șters de pe server. Verifică conexiunea și încearcă din nou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить аккаунт на сервере. Проверь подключение и попробуй ещё раз."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося видалити обліковий запис на сервері. Перевір з’єднання й спробуй ще раз."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法在服务器上删除账户。请检查网络连接后重试。"
+          }
+        }
+      }
+    },
+    "Delete Account" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina el compte"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Konto löschen"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar cuenta"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezabatu kontua"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le compte"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar conta"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina account"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アカウントを削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "계정 삭제"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar eth compde"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apagar conta"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Șterge contul"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить аккаунт"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити обліковий запис"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "删除账户"
+          }
+        }
+      }
+    },
+    "Privacy Policy" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privadesa"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datenschutzerklärung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privacidad"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pribatutasun-politika"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Politique de confidentialité"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privacidade"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Informativa sulla privacy"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "プライバシーポリシー"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "개인정보 처리방침"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Politica de confidencialitat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Política de privacidade"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Politica de confidențialitate"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Политика конфиденциальности"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Політика конфіденційності"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "隐私政策"
+          }
+        }
+      }
+    },
+    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on %@, so it stops working on your other devices too. Neither can be undone." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Treu el perfil» només l’esborra d’aquest iPhone. «Elimina el compte» també l’esborra de %@, amb els missatges, i deixarà de funcionar als teus altres dispositius. Cap de les dues accions es pot desfer."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Profil entfernen“ löscht es nur von diesem iPhone. „Konto löschen“ löscht es samt Nachrichten auch auf %@, sodass es auch auf deinen anderen Geräten nicht mehr funktioniert. Beides lässt sich nicht rückgängig machen."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Quitar perfil» solo lo borra de este iPhone. «Eliminar cuenta» también lo borra de %@, con sus mensajes, y dejará de funcionar en tus otros dispositivos. Ninguna de las dos acciones se puede deshacer."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Kendu profila» aukerak iPhone honetatik bakarrik ezabatzen du. «Ezabatu kontua» aukerak %@ zerbitzaritik ere ezabatzen du, mezuekin batera, eta zure beste gailuetan ere ez du funtzionatuko. Bi ekintzak ezin dira desegin."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Retirer le profil » le supprime uniquement de cet iPhone. « Supprimer le compte » le supprime aussi de %@, avec ses messages, et il ne fonctionnera plus sur vos autres appareils. Aucune de ces actions n’est réversible."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Retirar perfil» só o borra deste iPhone. «Eliminar conta» tamén o borra de %@, coas súas mensaxes, e deixará de funcionar nos teus outros dispositivos. Ningunha das dúas accións se pode desfacer."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Rimuovi profilo» lo elimina solo da questo iPhone. «Elimina account» lo elimina anche da %@, insieme ai messaggi, e smetterà di funzionare sugli altri tuoi dispositivi. Nessuna delle due azioni si può annullare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「プロフィールを削除」はこのiPhoneからのみ削除します。「アカウントを削除」は%@からもメッセージごと削除するため、ほかのデバイスでも使えなくなります。どちらも元に戻せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'프로필 제거'는 이 iPhone에서만 삭제합니다. '계정 삭제'는 %@에서도 메시지와 함께 삭제하므로 다른 기기에서도 더 이상 사용할 수 없습니다. 둘 다 되돌릴 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Trèir eth perfil» sonque l’esborra d’aguest iPhone. «Eliminar eth compde» tanben l’esborra de %@, damb es messatges, e deisharà de foncionar enes tòns auti dispositius. Cap des dues accions se pòt desfèr."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Remover perfil» apaga-o apenas deste iPhone. «Apagar conta» também o apaga de %@, com as mensagens, e deixará de funcionar nos teus outros dispositivos. Nenhuma das ações pode ser anulada."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Elimină profilul” îl șterge doar de pe acest iPhone. „Șterge contul” îl șterge și de pe %@, împreună cu mesajele, iar pe celelalte dispozitive nu va mai funcționa. Niciuna dintre acțiuni nu poate fi anulată."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Удалить профиль» удаляет его только с этого iPhone. «Удалить аккаунт» также удаляет его вместе с сообщениями на %@, и он перестанет работать на других твоих устройствах. Ни одно из действий нельзя отменить."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Вилучити профіль» видаляє його лише з цього iPhone. «Видалити обліковий запис» також видаляє його з повідомленнями на %@, тож він перестане працювати й на інших твоїх пристроях. Жодну з дій не можна скасувати."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“移除个人资料”只会从此 iPhone 删除它。“删除账户”还会从 %@ 删除它及其消息，它在你的其他设备上也将无法使用。两者都无法撤销。"
+          }
+        }
+      }
+    },
+    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on %@, so it stops working on your other devices too. Neither can be undone. Its copy in iCloud Keychain is removed too, on all your devices." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Treu el perfil» només l’esborra d’aquest iPhone. «Elimina el compte» també l’esborra de %@, amb els missatges, i deixarà de funcionar als teus altres dispositius. Cap de les dues accions es pot desfer. També s’eliminarà la seva còpia del Clauer d’iCloud, a tots els teus dispositius."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Profil entfernen“ löscht es nur von diesem iPhone. „Konto löschen“ löscht es samt Nachrichten auch auf %@, sodass es auch auf deinen anderen Geräten nicht mehr funktioniert. Beides lässt sich nicht rückgängig machen. Die Kopie im iCloud-Schlüsselbund wird ebenfalls auf allen deinen Geräten entfernt."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Quitar perfil» solo lo borra de este iPhone. «Eliminar cuenta» también lo borra de %@, con sus mensajes, y dejará de funcionar en tus otros dispositivos. Ninguna de las dos acciones se puede deshacer. También se eliminará su copia en el Llavero de iCloud, en todos tus dispositivos."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Kendu profila» aukerak iPhone honetatik bakarrik ezabatzen du. «Ezabatu kontua» aukerak %@ zerbitzaritik ere ezabatzen du, mezuekin batera, eta zure beste gailuetan ere ez du funtzionatuko. Bi ekintzak ezin dira desegin. iCloud-eko gako-sortan duen kopia ere ezabatuko da, zure gailu guztietan."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "« Retirer le profil » le supprime uniquement de cet iPhone. « Supprimer le compte » le supprime aussi de %@, avec ses messages, et il ne fonctionnera plus sur vos autres appareils. Aucune de ces actions n’est réversible. Sa copie dans le Trousseau iCloud sera également supprimée, sur tous vos appareils."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Retirar perfil» só o borra deste iPhone. «Eliminar conta» tamén o borra de %@, coas súas mensaxes, e deixará de funcionar nos teus outros dispositivos. Ningunha das dúas accións se pode desfacer. Tamén se eliminará a súa copia no Chaveiro de iCloud, en todos os teus dispositivos."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Rimuovi profilo» lo elimina solo da questo iPhone. «Elimina account» lo elimina anche da %@, insieme ai messaggi, e smetterà di funzionare sugli altri tuoi dispositivi. Nessuna delle due azioni si può annullare. Verrà eliminata anche la sua copia nel Portachiavi iCloud, su tutti i tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「プロフィールを削除」はこのiPhoneからのみ削除します。「アカウントを削除」は%@からもメッセージごと削除するため、ほかのデバイスでも使えなくなります。どちらも元に戻せません。iCloudキーチェーンにあるコピーも、すべてのデバイスから削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "'프로필 제거'는 이 iPhone에서만 삭제합니다. '계정 삭제'는 %@에서도 메시지와 함께 삭제하므로 다른 기기에서도 더 이상 사용할 수 없습니다. 둘 다 되돌릴 수 없습니다. iCloud 키체인에 저장된 사본도 모든 기기에서 삭제됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Trèir eth perfil» sonque l’esborra d’aguest iPhone. «Eliminar eth compde» tanben l’esborra de %@, damb es messatges, e deisharà de foncionar enes tòns auti dispositius. Cap des dues accions se pòt desfèr. Tanben s’eliminarà era sua còpia en Clauèr d’iCloud, en toti es tòi dispositius."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Remover perfil» apaga-o apenas deste iPhone. «Apagar conta» também o apaga de %@, com as mensagens, e deixará de funcionar nos teus outros dispositivos. Nenhuma das ações pode ser anulada. A sua cópia no Porta-chaves do iCloud também será removida, em todos os teus dispositivos."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Elimină profilul” îl șterge doar de pe acest iPhone. „Șterge contul” îl șterge și de pe %@, împreună cu mesajele, iar pe celelalte dispozitive nu va mai funcționa. Niciuna dintre acțiuni nu poate fi anulată. Copia sa din Portchei iCloud va fi și ea eliminată, de pe toate dispozitivele tale."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Удалить профиль» удаляет его только с этого iPhone. «Удалить аккаунт» также удаляет его вместе с сообщениями на %@, и он перестанет работать на других твоих устройствах. Ни одно из действий нельзя отменить. Его копия в Связке ключей iCloud также будет удалена на всех твоих устройствах."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Вилучити профіль» видаляє його лише з цього iPhone. «Видалити обліковий запис» також видаляє його з повідомленнями на %@, тож він перестане працювати й на інших твоїх пристроях. Жодну з дій не можна скасувати. Його копію у Зв’язці ключів iCloud також буде видалено на всіх твоїх пристроях."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“移除个人资料”只会从此 iPhone 删除它。“删除账户”还会从 %@ 删除它及其消息，它在你的其他设备上也将无法使用。两者都无法撤销。它在 iCloud 钥匙串中的副本也会在你的所有设备上被移除。"
+          }
+        }
+      }
+    },
+    "Report" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denuncia"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salatu"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signaler"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnala"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通報"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "신고"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denonciar"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raportează"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пожаловаться"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поскаржитися"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "举报"
+          }
+        }
+      }
+    },
+    "Copy Report" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia la denúncia"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar denuncia"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopiatu salaketa"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar denuncia"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar era denóncia"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier le signalement"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia segnalazione"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiază raportarea"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copiar denúncia"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meldung kopieren"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制举报内容"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通報内容をコピー"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Копіювати скаргу"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Скопировать жалобу"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "신고 내용 복사"
+          }
+        }
+      }
+    },
+    "Report Message" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denuncia el missatge"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar mensaje"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salatu mezua"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar mensaxe"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denonciar eth messatge"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signaler le message"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segnala messaggio"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raportează mesajul"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denunciar mensagem"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachricht melden"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "举报消息"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メッセージを通報"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Поскаржитися на повідомлення"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Пожаловаться на сообщение"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메시지 신고"
+          }
+        }
+      }
+    },
+    "Send this report to abuse@digues.me." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envia aquesta denúncia a abuse@digues.me."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envía esta denuncia a abuse@digues.me."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bidali salaketa hau abuse@digues.me helbidera."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envía esta denuncia a abuse@digues.me."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envia aguesta denóncia a abuse@digues.me."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envoyez ce signalement à abuse@digues.me."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invia questa segnalazione a abuse@digues.me."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trimite această raportare la abuse@digues.me."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Envie esta denúncia para abuse@digues.me."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sende diese Meldung an abuse@digues.me."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将此举报发送至 abuse@digues.me。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この通報を abuse@digues.me に送信してください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Надішліть цю скаргу на abuse@digues.me."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отправьте эту жалобу на abuse@digues.me."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 신고 내용을 abuse@digues.me로 보내세요."
           }
         }
       }

@@ -17,6 +17,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     private let languagePopup = NSPopUpButton()
     private var serverViews: [NSView] = []
     private let httpNote = NSTextField(wrappingLabelWithString: TranscriptionSettings.plainHTTPWarning)
+    private var ttsToggle: SettingsToggle?
     private var ttsViews: [NSView] = []
     private var testTask: Task<Void, Never>?
 
@@ -108,6 +109,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         ) { [settings] on in
             settings.ttsOnServer = on
         }
+        self.ttsToggle = ttsToggle
         let ttsNote = NSTextField(
             wrappingLabelWithString: String(localized: "Uses your server for Speak, with automatic language detection."))
         ttsNote.font = .preferredFont(forTextStyle: .subheadline)
@@ -196,6 +198,8 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         guard let field = obj.object as? NSTextField else { return }
         if field === urlField {
             settings.serverURL = field.stringValue
+            apiKeyField.stringValue = settings.apiKey()
+            ttsToggle?.state = settings.ttsOnServer ? .on : .off
             testStatus.stringValue = ""
             updateServerVisibility()
         } else if field === modelField {
@@ -237,6 +241,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
             urlField.stringValue = settings.serverURL
             modelField.stringValue = settings.model
             apiKeyField.stringValue = settings.apiKey()
+            ttsToggle?.state = settings.ttsOnServer ? .on : .off
             if let idx = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
                 languagePopup.selectItem(at: idx + 1)
             } else {

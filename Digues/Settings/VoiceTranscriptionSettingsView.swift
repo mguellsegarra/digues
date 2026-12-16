@@ -120,7 +120,10 @@ struct VoiceTranscriptionSettingsView: View {
                         .onSubmit { focusedField = nil }
                         .font(DiguesTypography.listRowDetail)
                         .onChange(of: apiKey) { _, newValue in
-                            settings.setAPIKey(newValue)
+                            // Programmatic sync when the URL changes matches settings.apiKey() and must not wipe the Keychain.
+                            if newValue != settings.apiKey() {
+                                settings.setAPIKey(newValue)
+                            }
                         }
                     }
                     Button {
@@ -232,7 +235,10 @@ struct VoiceTranscriptionSettingsView: View {
         .onAppear {
             apiKey = settings.apiKey()
         }
-        .onChange(of: settings.serverURL) { _, _ in testState = .idle }
+        .onChange(of: settings.serverURL) { _, _ in
+            testState = .idle
+            apiKey = settings.apiKey()
+        }
         .onChange(of: settings.model) { _, _ in testState = .idle }
         .onDisappear {
             testTask?.cancel()

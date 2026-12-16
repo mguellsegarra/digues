@@ -219,6 +219,12 @@ final class HistoryMessageMenu: UIViewController {
             addRow(String(localized: "Add to Stickers"), icon: "face.smiling") { [actions, message] in actions.addSticker(message)
             }
         }
+        // Ids up to 9 are core's own senders (device chat, info), never a person to report.
+        if !message.isOutgoing, !message.isInfo, message.fromId > 9, let report = Self.reportPayload(for: message) {
+            addRow(String(localized: "Report"), icon: "exclamationmark.bubble") {
+                Self.openReport(report)
+            }
+        }
         addRow(String(localized: "Delete"), icon: "trash", destructive: true) { [weak self] in self?.confirmDelete() }
         addSectionSeparator()
         addRow(String(localized: "Select"), icon: "checkmark.circle", immediate: true) {
@@ -295,6 +301,50 @@ final class HistoryMessageMenu: UIViewController {
             line.heightAnchor.constraint(equalToConstant: 1),
         ])
         rows.addArrangedSubview(container)
+    }
+
+    /// The report goes by email with what only this device can read: the sender's address and message details.
+    /// Falls back to an alert with a copy action if no mail app is configured.
+    private static func reportPayload(for message: ChatMessage) -> (url: URL, body: String)? {
+        let trimmed = message.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let excerpt = trimmed.count > 2000 ? String(trimmed.prefix(2000)) + "…" : trimmed
+        var lines = [
+            "Sender: \(message.sender.address)",
+            "Type: \(message.viewType) (#\(message.id))",
+        ]
+        if excerpt.isEmpty {
+            lines.append("(Media or attachment without text)")
+        } else {
+            lines.append("")
+            lines.append(excerpt)
+        }
+        let body = lines.joined(separator: "\n")
+        var components = URLComponents()
+        components.scheme = "mailto"
+        components.path = "abuse@digues.me"
+        components.queryItems = [
+            URLQueryItem(name: "subject", value: "Digues report"),
+            URLQueryItem(name: "body", value: body),
+        ]
+        guard let url = components.url else { return nil }
+        return (url, body)
+    }
+
+    private static func openReport(_ report: (url: URL, body: String)) {
+        UIApplication.shared.open(report.url, options: [:]) { opened in
+            guard !opened else { return }
+            let alert = UIAlertController(
+                title: String(localized: "Report Message"),
+                message: String(localized: "Send this report to abuse@digues.me."),
+                preferredStyle: .alert
+            )
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Copy Report"), style: .default) { _ in
+                    UIPasteboard.general.string = "To: abuse@digues.me\n\n\(report.body)"
+                })
+            alert.addAction(UIAlertAction(title: String(localized: "OK"), style: .cancel))
+            UIApplication.shared.topViewController?.present(alert, animated: true)
+        }
     }
 
     @discardableResult

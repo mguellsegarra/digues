@@ -220,6 +220,34 @@ struct VoiceTranscriptionTests {
         #expect(settings.apiKey() == expected)
     }
 
+    @MainActor
+    @Test(
+        arguments: [
+            ("https://b.example/v1", "", false),
+            ("https://a.example/other", "old", true),
+            ("http://a.example/v1", "", false),
+        ] as [(String, String, Bool)])
+    func editingTheServerKeepsKeyAndReadingOnlyForTheSameServer(edited: String, key: String, reads: Bool) {
+        let suite = "dev.ondori.Digues.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let settings = TranscriptionSettings(
+            defaults: defaults, keychainService: "dev.ondori.Digues.test.transcription.\(UUID().uuidString)")
+        defer { _ = settings.setAPIKey("") }
+        settings.serverURL = "https://a.example/v1"
+        settings.setAPIKey("old")
+        settings.ttsOnServer = true
+
+        settings.serverURL = edited
+        #expect(settings.apiKey() == key)
+        #expect(settings.ttsOnServer == reads)
+
+        // Fixing a typo back to the original server keeps the saved key and reading consent intact.
+        settings.serverURL = "https://a.example/v1"
+        #expect(settings.apiKey() == "old")
+        #expect(settings.ttsOnServer == true)
+    }
+
     @Test(arguments: [
         ("Hola, Marc. Ja soc aquí.", "hola, marc. ja soc aquí"),
         ("L'app ja funciona.", "l'app ja funciona"),

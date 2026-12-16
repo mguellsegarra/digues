@@ -31,6 +31,8 @@ struct SettingsView: View {
     /// The profile a swipe asked to remove, until the alert is answered.
     @State private var removal: Profile?
     @State private var removalInICloud = false
+    @State private var removalHasRelayAccount = false
+    @State private var removalCheckTask: Task<Void, Never>?
     @State private var language = AppLanguage.selected()
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
     /// Read here, not in Notifications, so that screen's first frame already has its warnings.
@@ -90,9 +92,28 @@ struct SettingsView: View {
                         try await model.deleteAccount(profile.id)
                     })
             }
+            if removalHasRelayAccount {
+                Button("Delete Account", role: .destructive) {
+                    editing = false
+                    model.run(
+                        LinkPrompt.Action(title: "") { [model] in
+                            try await model.deleteAccount(profile.id) { client, id in
+                                try await PushToken.deleteRelayAccounts(client: client, accountId: id)
+                            }
+                        })
+                }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            if removalInICloud {
+            if removalHasRelayAccount, removalInICloud {
+                Text(
+                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), so it stops working on your other devices too. Neither can be undone. Its copy in iCloud Keychain is removed too, on all your devices."
+                )
+            } else if removalHasRelayAccount {
+                Text(
+                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), so it stops working on your other devices too. Neither can be undone."
+                )
+            } else if removalInICloud {
                 Text(
                     "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back. Its copy in iCloud Keychain is removed too, on all your devices."
                 )
@@ -120,7 +141,10 @@ struct SettingsView: View {
             profile = loaded
         }
         .onAppear { startPushRelayRefresh() }
-        .onDisappear { pushRelayRefreshTask?.cancel() }
+        .onDisappear {
+            pushRelayRefreshTask?.cancel()
+            removalCheckTask?.cancel()
+        }
     }
 
     private func startPushRelayRefresh() {
@@ -140,10 +164,29 @@ struct SettingsView: View {
         }
     }
 
-    /// Reads the Keychain here, once per tap, so the alert's first frame already has its text.
+    private static func isRelayAddress(_ address: String) -> Bool {
+        address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix("@\(ChatmailRelay.pushDomain)")
+    }
+
+    /// Reads the Keychain and transports once per tap so the alert's first frame already has its actions and text.
     private func confirmRemoval(_ profile: Profile) {
-        removalInICloud = !profile.address.isEmpty && ICloudProfile.isSaved(profile.address)
-        removal = profile
+        removalCheckTask?.cancel()
+        let inICloud = !profile.address.isEmpty && ICloudProfile.isSaved(profile.address)
+        if Self.isRelayAddress(profile.address)
+            || (profile.id == accountId && pushRelayTransports?.contains(where: Self.isRelayAddress) == true)
+        {
+            removalInICloud = inICloud
+            removalHasRelayAccount = true
+            removal = profile
+            return
+        }
+        removalCheckTask = Task {
+            let transports = (try? await client.listTransports(accountId: profile.id)) ?? []
+            guard !Task.isCancelled else { return }
+            removalInICloud = inICloud
+            removalHasRelayAccount = transports.contains { Self.isRelayAddress($0.addr) }
+            removal = profile
+        }
     }
 
     // MARK: Header
@@ -331,6 +374,9 @@ struct SettingsView: View {
             SettingsExternalLinkRow(title: "Report a Problem", icon: "ladybug.fill", color: .red) {
                 if let url = Self.bugReportURL { openURL(url) }
             }
+            SettingsExternalLinkRow(title: "Privacy Policy", icon: "hand.raised.fill", color: .gray) {
+                openURL(Self.privacyPolicyURL)
+            }
             SettingsExternalLinkRow(title: "Star on GitHub", icon: "star.fill", color: .orange) {
                 openURL(Self.repositoryURL)
             }
@@ -349,6 +395,7 @@ struct SettingsView: View {
     }
 
     private static let websiteURL = URL(string: "https://digues.me")!
+    static let privacyPolicyURL = URL(string: "https://digues.me/privacy/")!
     private static let repositoryURL = URL(string: "https://github.com/mguellsegarra/digues")!
     private static let reviewURL = URL(string: "https://apps.apple.com/app/id6840887960?action=write-review")!
 
