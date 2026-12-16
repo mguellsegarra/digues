@@ -10,10 +10,14 @@ struct ChatmailRelay: Identifiable, Hashable {
     /// `DCACCOUNT` link that core turns into a new chatmail address on this relay.
     var accountQR: String { "DCACCOUNT:https://\(domain)/new" }
 
+    static let pushDomain = "chat.digues.me"
+    static let maxRelays = 5
+
     static let all: [ChatmailRelay] = [
         .init(
-            domain: "nine.testrun.org",
+            domain: "chat.digues.me",
             location: String(localized: "relay.location.default", defaultValue: "Default", comment: "Where a relay server is")),
+        .init(domain: "nine.testrun.org", location: String(localized: "Germany", comment: "Where a relay server is")),
         .init(domain: "mehl.cloud", location: String(localized: "Germany", comment: "Where a relay server is")),
         .init(domain: "mailchat.pl", location: String(localized: "Poland", comment: "Where a relay server is")),
         .init(domain: "chatmail.woodpeckersnest.space", location: String(localized: "Italy", comment: "Where a relay server is")),
@@ -50,6 +54,27 @@ struct ChatmailRelay: Identifiable, Hashable {
 }
 
 extension ChatmailRelay {
+    enum PushRelayState: Equatable, Sendable {
+        case notNeeded
+        case canAdd
+        case full
+    }
+
+    /// Domains known to be chatmail relays (curated list plus core's built-in candidates), so classic email
+    /// accounts and unknown custom servers aren't prompted to add the push relay.
+    nonisolated static let knownChatmailDomains: Set<String> = Set(all.map(\.domain)).union([
+        "c2.testrun.org", "testrun.org", "chatmail.cat",
+    ])
+
+    /// Whether a profile with these relay addresses needs `pushDomain` added to receive iOS push notifications.
+    nonisolated static func pushRelayState(for addresses: [String]) -> PushRelayState {
+        guard !addresses.isEmpty else { return .notNeeded }
+        let domains = domainCounts(of: addresses)
+        guard !domains.keys.contains(pushDomain) else { return .notNeeded }
+        guard domains.keys.contains(where: { knownChatmailDomains.contains($0) }) else { return .notNeeded }
+        return addresses.count >= maxRelays ? .full : .canAdd
+    }
+
     /// Relay domains from contact addresses with how many contacts use each, like Parla GTK's "Discover from Contacts".
     nonisolated static func domainCounts(of addresses: [String]) -> [String: Int] {
         var counts: [String: Int] = [:]

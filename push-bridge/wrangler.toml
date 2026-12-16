@@ -24,6 +24,6 @@ APNS_TEAM_ID = "6626TRP9F2"
 APNS_TOPIC = "dev.ondori.Digues"
 
 # Secrets (wrangler secret put): APNS_KEY / APNS_KEY_ID (production .p8), APNS_SANDBOX_KEY / APNS_SANDBOX_KEY_ID,
-# BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY. Both APNs keys are limited to the dev.ondori.Digues topic.
+# BRIDGE_PRIVATE_JWK, NOTIFIERS_VAPID_KEY, RELAY_PUSH_SECRET. Both APNs keys are limited to the dev.ondori.Digues topic.
 # All of them are in 1Password (Agents): "Digues APNs Production/Sandbox key", "Digues push bridge key",
-# "Digues notifiers VAPID public key".
+# "Digues notifiers VAPID public key", "Digues relay push secret".

@@ -146870,6 +146870,1416 @@
           }
         }
       }
+    },
+    "Add chat.digues.me for Notifications" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afegeix chat.digues.me per a les notificacions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Añade chat.digues.me para las notificaciones"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gehitu chat.digues.me jakinarazpenetarako"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Engade chat.digues.me para as notificacións"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apondre chat.digues.me per las notificacions"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter chat.digues.me pour les notifications"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aggiungi chat.digues.me per le notifiche"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adaugă chat.digues.me pentru notificări"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adiciona chat.digues.me para notificações"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chat.digues.me für Mitteilungen hinzufügen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "添加 chat.digues.me 以接收通知"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通知用に chat.digues.me を追加"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Додайте chat.digues.me для сповіщень"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Добавьте chat.digues.me для уведомлений"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "알림을 받으려면 chat.digues.me 추가"
+          }
+        }
+      }
+    },
+    "Can't reach chat.digues.me right now. Check your connection and try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ara mateix no es pot connectar amb chat.digues.me. Comprova la connexió i torna-ho a provar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se puede conectar con chat.digues.me ahora mismo. Comprueba tu conexión e inténtalo de nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezin da chat.digues.me zerbitzariarekin konektatu orain. Egiaztatu konexioa eta saiatu berriro."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se pode conectar con chat.digues.me agora mesmo. Comproba a conexión e téntao de novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de jónher chat.digues.me ara meteis. Verificatz vòstra connexion e tornatz ensajar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre chat.digues.me pour le moment. Vérifiez votre connexion et réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile raggiungere chat.digues.me in questo momento. Controlla la connessione e riprova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu se poate contacta chat.digues.me acum. Verifică conexiunea și încearcă din nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não é possível contactar chat.digues.me neste momento. Verifica a ligação e tenta novamente."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chat.digues.me ist gerade nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂时无法连接 chat.digues.me。请检查网络后重试。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在 chat.digues.me に接続できません。接続を確認してもう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Зараз не вдається підключитися до chat.digues.me. Перевірте з'єднання і спробуйте ще раз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сейчас не удаётся подключиться к chat.digues.me. Проверьте соединение и попробуйте снова."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 chat.digues.me에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Contacts will start sending messages through chat.digues.me as their apps update." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els teus contactes començaran a enviar-te missatges per chat.digues.me a mesura que les seves apps s'actualitzin."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus contactos empezarán a enviarte mensajes por chat.digues.me a medida que sus apps se actualicen."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure kontaktuek chat.digues.me bidez bidaliko dizkizute mezuak beren aplikazioak eguneratu ahala."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus contactos comezarán a enviar mensaxes a través de chat.digues.me a medida que se actualicen as súas apps."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòstres contactes començaràn d'enviar de messatges per chat.digues.me a mesura que lors aplicacions se meton a jorn."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos contacts commenceront à envoyer des messages via chat.digues.me à mesure que leurs applications se mettront à jour."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi contatti inizieranno a inviare messaggi tramite chat.digues.me man mano che le loro app si aggiornano."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contactele tale vor începe să trimită mesaje prin chat.digues.me pe măsură ce aplicațiile lor se actualizează."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus contactos vão começar a enviar mensagens através de chat.digues.me à medida que as suas apps atualizarem."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine Kontakte senden Nachrichten über chat.digues.me, sobald sich ihre Apps aktualisieren."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "随着联系人应用更新，他们会开始通过 chat.digues.me 向你发送消息。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "連絡先のアプリが更新されると、chat.digues.me 経由でメッセージが届くようになります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакти почнуть надсилати повідомлення через chat.digues.me, щойно їхні застосунки оновляться."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Контакты начнут отправлять сообщения через chat.digues.me по мере обновления их приложений."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "연락처의 앱이 업데이트되면 chat.digues.me를 통해 메시지가 전송됩니다."
+          }
+        }
+      }
+    },
+    "Couldn't add chat.digues.me. Try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No s'ha pogut afegir chat.digues.me. Torna-ho a provar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo añadir chat.digues.me. Inténtalo de nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezin izan da chat.digues.me gehitu. Saiatu berriro."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puido engadir chat.digues.me. Téntao de novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'apondre chat.digues.me. Tornatz ensajar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible d'ajouter chat.digues.me. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile aggiungere chat.digues.me. Riprova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu s-a putut adăuga chat.digues.me. Încearcă din nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível adicionar chat.digues.me. Tenta novamente."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chat.digues.me konnte nicht hinzugefügt werden. Versuche es erneut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法添加 chat.digues.me。请重试。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chat.digues.me を追加できませんでした。もう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося додати chat.digues.me. Спробуйте ще раз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось добавить chat.digues.me. Попробуйте снова."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "chat.digues.me를 추가할 수 없습니다. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Couldn't remove %@. Try again." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No s'ha pogut eliminar %@. Torna-ho a provar."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo eliminar %@. Inténtalo de nuevo."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ezin izan da %@ kendu. Saiatu berriro."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non se puido eliminar %@. Téntao de novo."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de suprimir %@. Tornatz ensajar."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de supprimer %@. Réessayez."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossibile rimuovere %@. Riprova."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nu s-a putut elimina %@. Încearcă din nou."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível remover %@. Tenta novamente."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ konnte nicht entfernt werden. Versuche es erneut."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除 %@。请重试。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ を削除できませんでした。もう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не вдалося видалити %@. Спробуйте ще раз."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Не удалось удалить %@. Попробуйте снова."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@을(를) 제거할 수 없습니다. 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "Get Notifications on This iPhone" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rep notificacions en aquest iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibe notificaciones en este iPhone"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jaso jakinarazpenak iPhone honetan"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibe notificacións neste iPhone"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recebre de notificacions sus aqueste iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recevoir les notifications sur cet iPhone"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricevi notifiche su questo iPhone"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primește notificări pe acest iPhone"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receber notificações neste iPhone"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitteilungen auf diesem iPhone erhalten"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此 iPhone 上接收通知"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この iPhone で通知を受け取る"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Отримуйте сповіщення на цьому iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Получайте уведомления на этом iPhone"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone에서 알림 받기"
+          }
+        }
+      }
+    },
+    "Messages that haven't been downloaded from this relay may be lost." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els missatges que encara no s'hagin descarregat d'aquest relay es poden perdre."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los mensajes que aún no se hayan descargado de este relay pueden perderse."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errele honetatik oraindik deskargatu ez diren mezuak gal daitezke."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As mensaxes que aínda non se descargaron deste relay poden perderse."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los messatges pas encara telecargats d'aqueste relai se pòdon pèrdre."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les messages qui n'ont pas encore été téléchargés depuis ce relais risquent d'être perdus."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I messaggi non ancora scaricati da questo relay potrebbero andare persi."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesajele care nu au fost descărcate încă de pe acest releu se pot pierde."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "As mensagens que ainda não foram descarregadas deste relay podem perder-se."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nachrichten, die noch nicht von diesem Relay geladen wurden, können verloren gehen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未从此中继下载的消息可能会丢失。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このリレーからまだダウンロードされていないメッセージは失われる可能性があります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Повідомлення, які ще не завантажено з цього релею, можуть бути втрачені."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Сообщения, которые ещё не загружены с этого релея, могут быть потеряны."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 릴레이에서 아직 다운로드하지 않은 메시지는 손실될 수 있습니다."
+          }
+        }
+      }
+    },
+    "Needed to receive push alerts on this iPhone" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessari per rebre avisos push en aquest iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesario para recibir avisos push en este iPhone"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beharrezkoa da iPhone honetan push alertak jasotzeko"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesario para recibir avisos push neste iPhone"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessari per recebre d'alèrtas push sus aqueste iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nécessaire pour recevoir les alertes push sur cet iPhone"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessario per ricevere avvisi push su questo iPhone"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesar pentru a primi alerte push pe acest iPhone"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necessário para receber alertas push neste iPhone"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erforderlich für Push-Mitteilungen auf diesem iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在此 iPhone 上接收推送通知所需"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この iPhone でプッシュ通知を受け取るために必要です"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Потрібно для отримання push-сповіщень на цьому iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Необходимо для получения push-уведомлений на этом iPhone"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 iPhone에서 푸시 알림을 받기 위해 필요합니다"
+          }
+        }
+      }
+    },
+    "Relay Added" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay afegit"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay añadido"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errelea gehituta"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay engadido"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relai apondut"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relais ajouté"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay aggiunto"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Releu adăugat"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay adicionado"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay hinzugefügt"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已添加中继"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーを追加しました"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Релей додано"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Релей добавлен"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "릴레이 추가됨"
+          }
+        }
+      }
+    },
+    "Remove & Replace" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimina i substitueix"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar y sustituir"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kendu eta ordeztu"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar e substituír"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir e remplaçar"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer et remplacer"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuovi e sostituisci"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elimină și înlocuiește"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remover e substituir"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Entfernen & ersetzen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除并替换"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "削除して置き換える"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Видалити й замінити"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Удалить и заменить"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "제거 및 교체"
+          }
+        }
+      }
+    },
+    "Replace Relay" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitueix el relay"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituir relay"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordeztu errelea"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substituír relay"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplaçar lo relai"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer le relais"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisci relay"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Înlocuiește releul"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substituir relay"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relay ersetzen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换中继"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーを置き換える"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замінити релей"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Заменить релей"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "릴레이 교체"
+          }
+        }
+      }
+    },
+    "Replace a Relay" : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitueix un relay"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sustituye un relay"
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordeztu errele bat"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substitúe un relay"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplaçar un relai"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer un relais"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sostituisci un relay"
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Înlocuiește un releu"
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Substituir um relay"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ein Relay ersetzen"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "替换一个中继"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "リレーを置き換える"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замініть релей"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Замените релей"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "릴레이 교체"
+          }
+        }
+      }
+    },
+    "The old relay was removed, but chat.digues.me couldn't be added. Try again to finish setting up notifications." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El relay antic s'ha eliminat, però no s'ha pogut afegir chat.digues.me. Torna-ho a provar per acabar de configurar les notificacions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El relay anterior se ha eliminado, pero no se ha podido añadir chat.digues.me. Inténtalo de nuevo para terminar de configurar las notificaciones."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Errele zaharra kendu da, baina ezin izan da chat.digues.me gehitu. Saiatu berriro jakinarazpenak konfiguratzen amaitzeko."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O relay antigo eliminouse, pero non se puido engadir chat.digues.me. Téntao de novo para rematar de configurar as notificacións."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo relai ancian es estat suprimit, mas impossible d'apondre chat.digues.me. Tornatz ensajar per acabar de configurar las notificacions."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'ancien relais a été supprimé, mais chat.digues.me n'a pas pu être ajouté. Réessayez pour terminer la configuration des notifications."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il vecchio relay è stato rimosso, ma non è stato possibile aggiungere chat.digues.me. Riprova per completare la configurazione delle notifiche."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Releul vechi a fost eliminat, dar chat.digues.me nu a putut fi adăugat. Încearcă din nou pentru a finaliza configurarea notificărilor."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O relay antigo foi removido, mas não foi possível adicionar chat.digues.me. Tenta novamente para concluir a configuração das notificações."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Das alte Relay wurde entfernt, aber chat.digues.me konnte nicht hinzugefügt werden. Versuche es erneut, um die Mitteilungen fertig einzurichten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "旧中继已移除，但无法添加 chat.digues.me。请重试以完成通知设置。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "古いリレーは削除されましたが、chat.digues.me を追加できませんでした。通知の設定を完了するためもう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старий релей видалено, але не вдалося додати chat.digues.me. Спробуйте ще раз, щоб завершити налаштування сповіщень."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Старый релей удалён, но не удалось добавить chat.digues.me. Попробуйте снова, чтобы завершить настройку уведомлений."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "기존 릴레이는 제거되었지만 chat.digues.me를 추가할 수 없습니다. 알림 설정을 완료하려면 다시 시도하세요."
+          }
+        }
+      }
+    },
+    "This profile already has 5 relays, the maximum. Choose one to replace with chat.digues.me. Your main address stays." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aquest perfil ja té 5 relays, el màxim permès. Tria quin vols substituir per chat.digues.me. La teva adreça principal es manté."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este perfil ya tiene 5 relays, el máximo permitido. Elige cuál quieres sustituir por chat.digues.me. Tu dirección principal se mantiene."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil honek baditu 5 errele, gehienezkoa. Aukeratu bat chat.digues.me errelearekin ordezteko. Zure helbide nagusia mantentzen da."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este perfil xa ten 5 relays, o máximo permitido. Escolle un para substituír por chat.digues.me. O teu enderezo principal mantense."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aqueste perfil a ja 5 relais, lo maximum. Causissètz-ne un de remplaçar per chat.digues.me. Vòstra adreça principala demòra."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce profil a déjà 5 relais, le maximum. Choisissez-en un à remplacer par chat.digues.me. Votre adresse principale reste inchangée."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo profilo ha già 5 relay, il massimo consentito. Scegline uno da sostituire con chat.digues.me. Il tuo indirizzo principale rimane."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acest profil are deja 5 relee, maximul permis. Alege unul pe care să îl înlocuiești cu chat.digues.me. Adresa ta principală rămâne."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Este perfil já tem 5 relays, o máximo permitido. Escolhe um para substituir por chat.digues.me. O teu endereço principal mantém-se."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Profil hat bereits das Maximum von 5 Relays. Wähle eines aus, das durch chat.digues.me ersetzt wird. Deine Hauptadresse bleibt erhalten."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此账号已达到 5 个中继的上限。请选择一个替换为 chat.digues.me。你的主地址保持不变。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "このプロフィールは上限の5つのリレーをすでに使用しています。chat.digues.me と置き換えるものを1つ選んでください。メインのアドレスはそのまま残ります。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "У цьому профілі вже 5 релеїв — це максимум. Виберіть один для заміни на chat.digues.me. Ваша основна адреса залишиться."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В этом профиле уже 5 релеев — это максимум. Выберите один для замены на chat.digues.me. Ваш основной адрес сохранится."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로필은 최대 5개의 릴레이를 이미 사용 중입니다. chat.digues.me로 교체할 릴레이를 선택하세요. 기본 주소는 유지됩니다."
+          }
+        }
+      }
+    },
+    "Your current relays can't send push notifications to this iPhone. Add chat.digues.me so new messages alert you again. Your chats and existing addresses stay the same." : {
+      "localizations" : {
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Els teus relays actuals no poden enviar notificacions push a aquest iPhone. Afegeix chat.digues.me perquè els missatges nous et tornin a avisar. Els teus xats i adreces actuals no canvien."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tus relays actuales no pueden enviar notificaciones push a este iPhone. Añade chat.digues.me para que los mensajes nuevos te vuelvan a avisar. Tus chats y direcciones actuales no cambian."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zure uneko erreleek ezin dute push jakinarazpenik bidali iPhone honetara. Gehitu chat.digues.me mezu berriek berriro abisatzeko. Zure txatak eta helbideak berdin mantentzen dira."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus relays actuais non poden enviar notificacións push a este iPhone. Engade chat.digues.me para que as mensaxes novas volvan avisarte. Os teus chats e enderezos actuais non cambian."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòstres relais actuals pòdon pas enviar de notificacions push a aqueste iPhone. Apondètz chat.digues.me per que los messatges novèls vos tornen avisar. Vòstres chats e adreças cambian pas."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vos relais actuels ne peuvent pas envoyer de notifications push à cet iPhone. Ajoutez chat.digues.me pour être à nouveau averti des nouveaux messages. Vos discussions et adresses actuelles restent inchangées."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I tuoi relay attuali non possono inviare notifiche push a questo iPhone. Aggiungi chat.digues.me per ricevere di nuovo gli avvisi dei nuovi messaggi. Le tue chat e gli indirizzi attuali restano invariati."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Releele tale actuale nu pot trimite notificări push pe acest iPhone. Adaugă chat.digues.me pentru a primi din nou alerte la mesaje noi. Chaturile și adresele tale actuale rămân neschimbate."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Os teus relays atuais não conseguem enviar notificações push para este iPhone. Adiciona chat.digues.me para voltares a receber alertas de novas mensagens. As tuas conversas e endereços atuais mantêm-se iguais."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deine aktuellen Relays können keine Push-Mitteilungen an dieses iPhone senden. Füge chat.digues.me hinzu, damit neue Nachrichten wieder melden. Deine Chats und Adressen bleiben unverändert."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你当前的中继无法向此 iPhone 发送推送通知。添加 chat.digues.me 即可重新收到新消息提醒。你的聊天和现有地址保持不变。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在のリレーはこの iPhone にプッシュ通知を送れません。chat.digues.me を追加すると新着メッセージの通知が再び届きます。チャットや現在のアドレスは変わりません。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваші поточні релеї не можуть надсилати push-сповіщення на цей iPhone. Додайте chat.digues.me, щоб знову отримувати сповіщення про нові повідомлення. Ваші чати й адреси залишаться без змін."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ваши текущие релеи не могут отправлять push-уведомления на этот iPhone. Добавьте chat.digues.me, чтобы снова получать уведомления о новых сообщениях. Ваши чаты и адреса останутся прежними."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "현재 릴레이에서는 이 iPhone으로 푸시 알림을 보낼 수 없습니다. 새 메시지 알림을 다시 받으려면 chat.digues.me를 추가하세요. 채팅과 기존 주소는 그대로 유지됩니다."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

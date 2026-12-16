@@ -1,5 +1,7 @@
+import Chatmail
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 
 @testable import Digues
@@ -76,5 +78,85 @@ struct PushTokenTests {
         // Switching back to the build of the other APNs environment reuses its token.
         #expect(try PushToken.webPush(apnsToken: apns, defaults: defaults) == first)
         #expect(try PushToken.webPush(apnsToken: Data(repeating: 8, count: 32), defaults: defaults) == other)
+    }
+
+    @MainActor @Test func directRelayTokenSyncRespectsGuardsAndRetriesFailures() async {
+        let core = DirectPushCore()
+        let cache = PushToken.DirectTokenCache()
+        let token = "webpush:\(PushToken.bridgeURL)\(String(repeating: "a", count: 64))|key|auth"
+        let sent = Mutex<[(String, String, String)]>([])
+
+        // Unauthorized, disabled, or offline must never call send.
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: false, enabled: true, offline: false, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return true
+        }
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: false, offline: false, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return true
+        }
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: true, offline: true, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return true
+        }
+        #expect(sent.withLock { $0.isEmpty })
+
+        // First attempt fails -> not cached; account 2 (proxy_enabled=1) and nine.testrun.org are skipped.
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return false
+        }
+        #expect(sent.withLock { $0.map(\.0) } == ["me@chat.digues.me"])
+
+        // Retry succeeds -> cached; third call is deduplicated.
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return true
+        }
+        await PushToken.syncDirectRelayTokens(
+            client: core, token: token, authorized: true, enabled: true, offline: false, cache: cache
+        ) { a, p, t in
+            sent.withLock { $0.append((a, p, t)) }
+            return true
+        }
+        #expect(sent.withLock { $0.map(\.0) } == ["me@chat.digues.me", "me@chat.digues.me"])
+    }
+}
+
+private final class DirectPushCore: CoreClient {
+    func request<Result: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as type: Result.Type
+    ) async throws -> Result {
+        let json: String
+        switch method {
+        case "get_all_account_ids":
+            json = "[1, 2]"
+        case "is_configured":
+            json = "true"
+        case "get_config":
+            let accountId = params.first as? Int ?? 0
+            json = accountId == 2 ? "\"1\"" : "\"0\""
+        case "list_transports":
+            let accountId = params.first as? Int ?? 0
+            if accountId == 1 {
+                json =
+                    #"[{"addr":"me@nine.testrun.org","password":"p1"},{"addr":"me@chat.digues.me","password":"p2"}]"#
+            } else {
+                json = #"[{"addr":"proxied@chat.digues.me","password":"p3"}]"#
+            }
+        default:
+            json = "null"
+        }
+        return try JSONDecoder().decode(Result.self, from: Data(json.utf8))
     }
 }

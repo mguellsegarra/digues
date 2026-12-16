@@ -51,6 +51,22 @@ export async function decryptToken(sealed, privateKey, info = PUSH_INFO) {
     return { token, sandbox };
 }
 
+// Constant-time check for a shared bearer token used by our own chatmail relay.
+export async function checkBearer(header, secret) {
+    if (!secret || !header) return false;
+    const m = /^bearer\s+(\S+)$/i.exec(header.trim());
+    if (!m) return false;
+    const [a, b] = await Promise.all([
+        crypto.subtle.digest("SHA-256", te.encode(m[1])),
+        crypto.subtle.digest("SHA-256", te.encode(secret)),
+    ]);
+    const va = new Uint8Array(a);
+    const vb = new Uint8Array(b);
+    let diff = 0;
+    for (let i = 0; i < va.length; i++) diff |= va[i] ^ vb[i];
+    return diff === 0;
+}
+
 // RFC 8292: "vapid t=<jwt>, k=<key>" (either order), signed by the key we expect, for our origin, not expired.
 // RFC 8292 also caps exp at 24 hours from now; 5 minutes of slack absorb clock skew. Anything malformed is a rejection.
 export async function checkVapid(header, expectedKey, origin, now = Date.now() / 1000) {
@@ -251,7 +267,9 @@ export default {
         if (request.method !== "POST") return new Response("Digues push bridge\n");
         if (url.pathname === "/register") return register(request, env);
         if (url.pathname === "/unregister") return unregister(request, env);
-        if (!(await checkVapid(request.headers.get("authorization"), env.NOTIFIERS_VAPID_KEY, url.origin))) {
+        const auth = request.headers.get("authorization");
+        if (!(await checkBearer(auth, env.RELAY_PUSH_SECRET)) &&
+            !(await checkVapid(auth, env.NOTIFIERS_VAPID_KEY, url.origin))) {
             // Not a 4xx: notifiers turns those into 410 and the relay would drop a good token if our key were wrong.
             return new Response("unauthorized", { status: 503 });
         }

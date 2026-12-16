@@ -150,7 +150,12 @@ struct RelaysView: View {
                 Button("Add Relay") {
                     Task {
                         guard activeProfileMatches else { return }
-                        if await store.add(domain), domain == trimmedCustomDomain { customDomain = "" }
+                        if await store.add(domain) {
+                            if domain == trimmedCustomDomain { customDomain = "" }
+                            model.reconcileIO()
+                            await PushToken.registerCurrentTokenIfNeeded(
+                                client: store.client, authorized: model.notificationsAuthorized)
+                        }
                     }
                 }
             case .addQR(let relay, let clearCustomInput, _):
@@ -159,10 +164,22 @@ struct RelaysView: View {
                         guard activeProfileMatches else { return }
                         addingQR = true
                         defer { addingQR = false }
-                        if await store.addQR(relay.qr, label: relay.label), clearCustomInput { customDomain = "" }
+                        if await store.addQR(relay.qr, label: relay.label) {
+                            if clearCustomInput { customDomain = "" }
+                            model.reconcileIO()
+                            await PushToken.registerCurrentTokenIfNeeded(
+                                client: store.client, authorized: model.notificationsAuthorized)
+                        }
                     }
                 }
-            case .remove(let address): Button("Remove", role: .destructive) { Task { await store.remove(address) } }
+            case .remove(let address):
+                Button("Remove", role: .destructive) {
+                    Task {
+                        await PushToken.unregisterDirectRelayToken(
+                            client: store.client, accountId: store.accountId, address: address)
+                        await store.remove(address)
+                    }
+                }
             }
         } message: { pending in
             Text(pending.message)

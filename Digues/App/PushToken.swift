@@ -1,3 +1,4 @@
+import Chatmail
 import CryptoKit
 import Foundation
 
@@ -57,6 +58,129 @@ enum PushToken {
 
     static func plaintext(_ apnsToken: Data) -> String {
         environmentPrefix + apnsToken.map { String(format: "%02x", $0) }.joined()
+    }
+
+    static let pushRelayRegisterURL = "https://\(ChatmailRelay.pushDomain)/push-token"
+
+    struct RelayTransportCredential: Decodable, Sendable {
+        let addr: String
+        let password: String
+    }
+
+    /// Remembers which `(addr, token)` pairs were registered on `chat.digues.me` in this launch so we don't re-POST.
+    @MainActor final class DirectTokenCache {
+        var synced: [String: String] = [:]
+    }
+
+    @MainActor private static let directCache = DirectTokenCache()
+    @MainActor private static let directSyncCoalescer = Coalescer()
+
+    /// Registers the current Web Push token directly with `chat.digues.me` for every configured profile that uses it.
+    /// Core encrypts IMAP metadata tokens for `notifications.delta.chat`, so our relay can't read them without this.
+    /// Skips Offline Mode, disabled/unauthorized notifications, and profiles using a proxy (or unreadable proxy config).
+    @MainActor static func syncDirectRelayTokens(
+        client: any CoreClient,
+        token: String,
+        authorized: Bool,
+        enabled: Bool = NotificationPreferences.isEnabled(),
+        offline: Bool = SyncPause.shared.isOn,
+        cache: DirectTokenCache? = nil,
+        send: @escaping @Sendable (String, String, String) async -> Bool = registerOnPushRelay
+    ) async {
+        guard authorized, enabled, !offline, token.hasPrefix("webpush:\(bridgeURL)") else { return }
+        let store = cache ?? directCache
+        await directSyncCoalescer.run {
+            await performDirectRelaySync(client: client, token: token, cache: store, send: send)
+        }.value
+    }
+
+    @MainActor private static func performDirectRelaySync(
+        client: any CoreClient,
+        token: String,
+        cache: DirectTokenCache,
+        send: @Sendable (String, String, String) async -> Bool
+    ) async {
+        guard let ids = try? await client.getAllAccountIds() else { return }
+        let suffix = "@\(ChatmailRelay.pushDomain)"
+        for accountId in ids {
+            guard !Task.isCancelled else { return }
+            guard (try? await client.isConfigured(accountId: accountId)) == true else { continue }
+            // Fail closed: never bypass a profile's proxy or leak IP if proxy_enabled cannot be read.
+            guard let proxyRaw = try? await client.getConfig(accountId: accountId, key: "proxy_enabled"),
+                proxyRaw != "1"
+            else { continue }
+            guard
+                let transports = try? await client.request(
+                    "list_transports", [accountId], as: [RelayTransportCredential].self)
+            else { continue }
+            for transport in transports {
+                guard !Task.isCancelled else { return }
+                let addr = transport.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                guard addr.hasSuffix(suffix), !transport.password.isEmpty else { continue }
+                guard cache.synced[addr] != token else { continue }
+                if await send(addr, transport.password, token) {
+                    cache.synced[addr] = token
+                }
+            }
+        }
+    }
+
+    @MainActor static func registerCurrentTokenIfNeeded(
+        client: any CoreClient, authorized: Bool, defaults: UserDefaults = .standard
+    ) async {
+        guard let token = defaults.string(forKey: "pushToken"), !token.isEmpty else { return }
+        await syncDirectRelayTokens(client: client, token: token, authorized: authorized)
+    }
+
+    /// Best-effort DELETE of the device token from `chat.digues.me` before removing that transport.
+    @MainActor static func unregisterDirectRelayToken(
+        client: any CoreClient,
+        accountId: Int,
+        address: String,
+        defaults: UserDefaults = .standard,
+        offline: Bool = SyncPause.shared.isOn,
+        cache: DirectTokenCache? = nil,
+        send: @Sendable (String, String, String) async -> Bool = deleteOnPushRelay
+    ) async {
+        let normalized = address.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !offline, normalized.hasSuffix("@\(ChatmailRelay.pushDomain)"),
+            let token = defaults.string(forKey: "pushToken"), !token.isEmpty
+        else { return }
+        guard let proxyRaw = try? await client.getConfig(accountId: accountId, key: "proxy_enabled"),
+            proxyRaw != "1"
+        else { return }
+        guard
+            let transports = try? await client.request(
+                "list_transports", [accountId], as: [RelayTransportCredential].self),
+            let match = transports.first(where: {
+                $0.addr.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == normalized
+            }), !match.password.isEmpty
+        else { return }
+        if await send(normalized, match.password, token) {
+            (cache ?? directCache).synced.removeValue(forKey: normalized)
+        }
+    }
+
+    @concurrent static func registerOnPushRelay(addr: String, password: String, token: String) async -> Bool {
+        await sendPushRelayRequest(method: "POST", addr: addr, password: password, token: token)
+    }
+
+    @concurrent static func deleteOnPushRelay(addr: String, password: String, token: String) async -> Bool {
+        await sendPushRelayRequest(method: "DELETE", addr: addr, password: password, token: token)
+    }
+
+    @concurrent private static func sendPushRelayRequest(
+        method: String, addr: String, password: String, token: String
+    ) async -> Bool {
+        guard let url = URL(string: pushRelayRegisterURL) else { return false }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        request.timeoutInterval = 15
+        let credentials = Data("\(addr):\(password)".utf8).base64EncodedString()
+        request.setValue("Basic \(credentials)", forHTTPHeaderField: "Authorization")
+        request.httpBody = Data(token.utf8)
+        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        return response?.statusCode == 204
     }
 
     /// Use the previous installation's token even if notification permission has since been denied.

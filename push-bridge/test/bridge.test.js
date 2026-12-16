@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { b64urlEncode, BUCKETS, checkVapid, day, decryptToken, heartbeat, limiterKey, REGISTER_INFO } from "../src/index.js";
+import worker, { b64urlEncode, BUCKETS, checkBearer, checkVapid, day, decryptToken, heartbeat, limiterKey, REGISTER_INFO } from "../src/index.js";
 
 const te = new TextEncoder();
 const ecdh = { name: "ECDH", namedCurve: "P-256" };
@@ -54,6 +54,20 @@ test("accepts only a valid VAPID header from the expected key", async () => {
     assert.equal(await checkVapid(`vapid k=${k},t=${good}`, k, origin, 1000), true);
     assert.equal(await checkVapid(`VAPID  t = ${good} ,  k = ${k}`, k, origin, 1000), true);
     assert.equal(await checkVapid(`vapid k=${k}`, k, origin, 1000), false);
+});
+
+test("accepts a matching bearer token for our own relay", async () => {
+    const sealed = await encryptToken(HEX, bridge.publicKey);
+    const env = makeEnv({ RELAY_PUSH_SECRET: "s3cr3t-relay-token" });
+    assert.equal(await checkBearer("Bearer s3cr3t-relay-token", "s3cr3t-relay-token"), true);
+    assert.equal(await checkBearer("bearer s3cr3t-relay-token", "s3cr3t-relay-token"), true);
+    assert.equal(await checkBearer("Bearer wrong", "s3cr3t-relay-token"), false);
+    assert.equal(await checkBearer("Bearer s3cr3t-relay-token", undefined), false);
+    assert.equal(await checkBearer(null, "s3cr3t-relay-token"), false);
+    const sent = await webPush(sealed, { env, auth: "Bearer s3cr3t-relay-token" });
+    assert.deepEqual([sent.status, sent.urls], [201, [`https://api.push.apple.com/3/device/${HEX}`]]);
+    assert.equal((await webPush(sealed, { env, auth: "Bearer wrong" })).status, 503);
+    assert.equal((await webPush(sealed, { env: makeEnv(), auth: "Bearer s3cr3t-relay-token" })).status, 503);
 });
 
 test("limits IPv6 clients per /64", () => {

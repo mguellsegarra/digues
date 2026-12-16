@@ -162,6 +162,7 @@ private struct MainTabView: View {
     @State private var profile: SettingsProfile?
     @State private var keyboard = KeyboardHold()
     @State private var chatRouter: TabRouter
+    @State private var pushRelayPromptState: ChatmailRelay.PushRelayState?
     @Environment(\.diguesTheme) private var theme
 
     init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
@@ -253,13 +254,55 @@ private struct MainTabView: View {
             if phase == .active {
                 chats.reload()
                 folders.syncNow()
+                Task {
+                    await PushToken.registerCurrentTokenIfNeeded(
+                        client: session.client, authorized: model.notificationsAuthorized)
+                }
             }
         }
         .task {
             if profile == nil { profile = await SettingsProfile.load(session.client, accountId: chats.accountId) }
             folders.updateProfileAddress(profile?.address)
             folders.syncNow()
+            await PushToken.registerCurrentTokenIfNeeded(
+                client: session.client, authorized: model.notificationsAuthorized)
         }
+        .task(id: "\(chats.accountId)-\(model.notificationsAuthorized)") {
+            await checkPushRelayPrompt(accountId: chats.accountId)
+        }
+        .sheet(
+            isPresented: Binding(
+                get: { pushRelayPromptState != nil },
+                set: { if !$0 { pushRelayPromptState = nil } })
+        ) {
+            PushRelaySheet(
+                client: session.client,
+                accountId: chats.accountId,
+                initialState: pushRelayPromptState ?? .canAdd,
+                isAutomatic: true)
+        }
+    }
+
+    private func canPresentPushRelayPrompt(accountId: Int) -> Bool {
+        model.notificationsAuthorized && NotificationPreferences.isEnabled()
+            && !SyncPause.shared.isOn && model.scenePhase == .active
+            && !model.showsWelcome && model.linkPrompt == nil && model.addProfile == nil
+            && model.calls.call == nil && !model.screens.webxdcDock.showsCards
+            && model.phase == .ready(accountId: accountId)
+            && UIApplication.shared.activeWindow?.rootViewController?.presentedViewController == nil
+    }
+
+    private func checkPushRelayPrompt(accountId: Int) async {
+        // Give the initial UI and sync a moment to settle so we don't interrupt launch or modals.
+        do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+        guard canPresentPushRelayPrompt(accountId: accountId) else { return }
+        guard let transports = try? await session.client.listTransports(accountId: accountId) else { return }
+        guard !Task.isCancelled, canPresentPushRelayPrompt(accountId: accountId) else { return }
+        let state = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
+        guard state != .notNeeded else { return }
+        guard await PushRelayPrompt.shouldPrompt(client: session.client, accountId: accountId) else { return }
+        guard !Task.isCancelled, canPresentPushRelayPrompt(accountId: accountId) else { return }
+        pushRelayPromptState = state
     }
 
     private func resolvePendingWebxdc(

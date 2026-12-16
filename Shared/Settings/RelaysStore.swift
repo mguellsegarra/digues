@@ -36,7 +36,7 @@ final class RelaysStore {
     }
 
     let accountId: Int
-    private let client: any CoreClient
+    let client: any CoreClient
     /// nil until the first successful read, so a failed read never looks like "no relays".
     private(set) var transports: [String]?
     /// Connection and storage per address, from core's connectivity report; empty while IO is stopped.
@@ -61,6 +61,20 @@ final class RelaysStore {
     }
 
     var canRemoveTransport: Bool { (transports?.count ?? 0) > 1 }
+    var hasPushRelay: Bool {
+        guard let transports else { return false }
+        return ChatmailRelay.domainCounts(of: transports).keys.contains(ChatmailRelay.pushDomain)
+    }
+    var pushRelayState: ChatmailRelay.PushRelayState {
+        guard let transports else { return .notNeeded }
+        return ChatmailRelay.pushRelayState(for: transports)
+    }
+
+    enum ReplaceResult: Equatable {
+        case added
+        case removedButAddFailed
+        case failed
+    }
 
     /// Ends once a read that started after this call has finished.
     func reload() async { await reloader.run { await self.load() }.value }
@@ -167,16 +181,27 @@ final class RelaysStore {
         return succeeded
     }
 
-    func remove(_ address: String) async {
-        guard busyDomain == nil else { return }
+    @discardableResult
+    func remove(_ address: String) async -> Bool {
+        guard busyDomain == nil else { return false }
         busyDomain = address
         defer { busyDomain = nil }
+        var succeeded = false
         do {
             _ = try await client.request("delete_transport", [accountId, address], as: CoreNull.self)
+            succeeded = true
         } catch {
             self.error = String(localized: "Couldn't remove \(address): \(error.localizedDescription)")
         }
         await reload()
+        return succeeded
+    }
+
+    /// Removes `address` first (core caps transports at 5), then adds `domain`. If removal succeeds and adding fails,
+    /// returns `.removedButAddFailed` so callers retry only the add.
+    func replace(_ address: String, with domain: String) async -> ReplaceResult {
+        guard await remove(address) else { return .failed }
+        return await add(domain) ? .added : .removedButAddFailed
     }
 
     /// Reads contacts locally on every profile, no network; scans once per visit like Parla GTK.

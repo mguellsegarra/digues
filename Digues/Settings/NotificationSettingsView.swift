@@ -16,11 +16,19 @@ struct NotificationSettingsView: View {
     @State private var deniedInSystem: Bool
     /// Core's `who_can_call_me`: 0 everybody, 1 contacts, 2 nobody. nil until read.
     @State private var whoCanCall: Int?
+    @State private var pushRelayState: ChatmailRelay.PushRelayState
+    @State private var showPushRelaySheet = false
 
-    init(client: RPCClient, accountId: Int, deniedInSystem: Bool) {
+    init(
+        client: RPCClient,
+        accountId: Int,
+        deniedInSystem: Bool,
+        pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
+    ) {
         self.client = client
         self.accountId = accountId
         _deniedInSystem = State(initialValue: deniedInSystem)
+        _pushRelayState = State(initialValue: pushRelayState)
     }
 
     var body: some View {
@@ -31,6 +39,18 @@ struct NotificationSettingsView: View {
                         SettingsRowText(
                             "Notifications Are Off", detail: "Allow them in iOS Settings to get alerts for new messages",
                             titleColor: theme.list.destructive)
+                    }
+                }
+            }
+            if pushRelayState != .notNeeded {
+                Section {
+                    Button {
+                        showPushRelaySheet = true
+                    } label: {
+                        SettingsRowText(
+                            "Add chat.digues.me for Notifications",
+                            detail: "Needed to receive push alerts on this iPhone",
+                            titleColor: theme.accent)
                     }
                 }
             }
@@ -100,7 +120,17 @@ struct NotificationSettingsView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: accountId) { await loadWhoCanCall() }
+        .task(id: accountId) {
+            await loadWhoCanCall()
+            await loadPushRelayState()
+        }
+        .sheet(isPresented: $showPushRelaySheet) {
+            PushRelaySheet(
+                client: client, accountId: accountId, initialState: pushRelayState, isAutomatic: false
+            ) {
+                pushRelayState = .notNeeded
+            }
+        }
         // Read again on coming back from iOS Settings.
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -129,6 +159,11 @@ struct NotificationSettingsView: View {
                     throw error
                 }
             })
+    }
+
+    private func loadPushRelayState() async {
+        guard let transports = try? await client.listTransports(accountId: accountId), !Task.isCancelled else { return }
+        pushRelayState = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
     }
 
     private func openSystemSettings() {

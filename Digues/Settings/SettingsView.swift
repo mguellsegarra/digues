@@ -33,8 +33,9 @@ struct SettingsView: View {
     @State private var removalInICloud = false
     @State private var language = AppLanguage.selected()
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
-    /// Read here, not in Notifications, so that screen's first frame already has its warning.
+    /// Read here, not in Notifications, so that screen's first frame already has its warnings.
     @State private var notificationsDenied = false
+    @State private var pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -204,7 +205,9 @@ struct SettingsView: View {
         }
         Section {
             TabNavigationLink {
-                NotificationSettingsView(client: client, accountId: accountId, deniedInSystem: notificationsDenied)
+                NotificationSettingsView(
+                    client: client, accountId: accountId, deniedInSystem: notificationsDenied,
+                    pushRelayState: pushRelayState)
             } label: {
                 SettingsRow(
                     title: "Notifications", icon: "bell.badge.fill", color: .red,
@@ -215,6 +218,9 @@ struct SettingsView: View {
                 guard scenePhase == .active else { return }
                 notificationsDenied =
                     await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+                if let transports = try? await client.listTransports(accountId: accountId) {
+                    pushRelayState = ChatmailRelay.pushRelayState(for: transports.map(\.addr))
+                }
             }
             TabNavigationLink {
                 PrivacySettingsView(client: client, accountId: accountId)

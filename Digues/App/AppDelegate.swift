@@ -18,6 +18,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         let previous = UserDefaults.standard.string(forKey: "pushToken")
         guard let token = try? PushToken.webPush(apnsToken: deviceToken) else { return }
         session.setPushDeviceToken(token)
+        Task {
+            await PushToken.syncDirectRelayTokens(
+                client: session.client, token: token, authorized: model.notificationsAuthorized)
+        }
         // The inbox may already be idle by the time the first permission prompt is answered.
         if token != previous, model.isIORunning, application.applicationState != .background {
             Task { try? await session.client.maybeNetwork() }

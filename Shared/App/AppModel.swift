@@ -609,7 +609,7 @@ final class AppModel {
     }
 
     /// Network runs only for a ready profile in the foreground. Serialized so quick transitions end in the latest state.
-    private func reconcileIO() {
+    func reconcileIO() {
         guard let client else { return }
         ioReconciler.run { [self] in
             let sharing = !LocationSharing.shared.sessions.isEmpty
