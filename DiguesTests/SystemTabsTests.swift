@@ -150,6 +150,42 @@ struct SystemTabsTests {
         #expect(!stack.isSplit)
         #expect(stack.topViewController === advanced)
     }
+
+    @Test func splittingAnUnfocusedScreenKeepsTheKeyboardDown() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chatRouter = TabRouter(model: model, appearance: appearance)
+        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = stack
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func setRegular(_ regular: Bool) {
+            window.traitOverrides.horizontalSizeClass = regular ? .regular : .compact
+            window.traitOverrides.verticalSizeClass = regular ? .regular : .compact
+            window.layoutIfNeeded()
+        }
+        setRegular(false)
+
+        let chat = UIViewController()
+        let field = UITextView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
+        chat.view.addSubview(field)
+        stack.pushViewController(chat, animated: false)
+        window.layoutIfNeeded()
+
+        // A chat whose field has no focus moves to the pane and back without bringing up the keyboard.
+        // Keeping it when the field had it needs a real fold: this window never shows the pane's screen.
+        setRegular(true)
+        #expect(stack.isSplit)
+        #expect(chat.navigationController !== stack)
+        #expect(!field.isFirstResponder)
+        setRegular(false)
+        #expect(stack.topViewController === chat)
+        #expect(!field.isFirstResponder)
+    }
 }
 
 private struct AppearanceProbe: View {

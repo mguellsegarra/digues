@@ -162,18 +162,39 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             transition.animate(alongsideTransition: nil) { [weak self] _ in self?.updateSplit() }
             return
         }
+        let opened = split ? Array(viewControllers.dropFirst()) : detail.viewControllers.filter { $0 !== emptyDetail }
+        let activeScreen = opened.last
+        // A custom input view is the sticker panel, which closes with the move; focus would bring the keyboard instead.
+        let focused = activeScreen?.viewIfLoaded?.activeFirstResponder.flatMap { $0.inputView == nil ? $0 : nil }
         if split {
-            let opened = Array(viewControllers.dropFirst())
             setViewControllers([root], animated: false)
             setNavigationBarHidden(true, animated: false)
             setDetail(opened.isEmpty ? [emptyDetail] : opened)
         } else {
-            let opened = detail.viewControllers.filter { $0 !== emptyDetail }
             setDetail([emptyDetail])
             setViewControllers([root] + opened, animated: false)
             setNavigationBarHidden(opened.isEmpty, animated: false)
         }
         root.isSplit = split
+        movedFocus = focused
+    }
+
+    /// The field that had the keyboard when its screen moved between the stack and the pane. UIKit resigns it, and the
+    /// screen only returns to the window when the stack shows its new top.
+    private weak var movedFocus: UIView?
+
+    /// Gives the keyboard back once, unless something covers the screen. The call screen is a separate key window.
+    private func restoreMovedFocus() {
+        guard let field = movedFocus else { return }
+        movedFocus = nil
+        // The pane adds its screen on its next layout.
+        view.layoutIfNeeded()
+        detail.view.layoutIfNeeded()
+        guard presentedViewController == nil, detail.presentedViewController == nil,
+            let window = field.window, window === view.window, window.isKeyWindow,
+            window.windowScene?.activationState == .foregroundActive, window.activeFirstResponder == nil
+        else { return }
+        field.becomeFirstResponder()
     }
 
     /// A tab root opens a screen in place of the pane's; a screen in the pane pushes onto it.
@@ -390,6 +411,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     func navigationController(
         _ navigationController: UINavigationController, didShow controller: UIViewController, animated: Bool
     ) {
+        restoreMovedFocus()
         let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
         profileSwipe.update(enabled: canSwipe)
         offersProfileTransitions = canSwipe
@@ -664,6 +686,16 @@ struct TabNavigationLink<Destination: View, Label: View>: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+extension UIView {
+    fileprivate var activeFirstResponder: UIView? {
+        if isFirstResponder { return self }
+        for subview in subviews {
+            if let found = subview.activeFirstResponder { return found }
+        }
+        return nil
     }
 }
 

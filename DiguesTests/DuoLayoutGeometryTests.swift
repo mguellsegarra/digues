@@ -208,4 +208,41 @@ struct DuoLayoutGeometryTests {
         #expect(narrowSize.width <= 140.5)
         #expect(narrowSize.width > 100)
     }
+
+    @Test func pollBubbleFitsNarrowSplitColumnAndKeepsWideMinimum() throws {
+        // Duo inner portrait chat column (349pt) in a group chat leaves 239pt inside the bubble;
+        // ordinary iPhone widths (375..440pt) leave >= 265pt and must keep the 260pt minimum unchanged.
+        #expect(PollBubbleRow<EmptyView>.minimumWidth(for: 239) == 239)
+        #expect(PollBubbleRow<EmptyView>.minimumWidth(for: 210) == 210)
+        #expect(PollBubbleRow<EmptyView>.minimumWidth(for: 265) == 260)
+        #expect(PollBubbleRow<EmptyView>.minimumWidth(for: 320) == 260)
+        #expect(PollBubbleRow<EmptyView>.minimumWidth(for: -10) == 0)
+
+        let message = try makeMessage(id: 50, outgoing: false, text: "", timestamp: 100)
+        let info = WebxdcInfo(
+            name: "Poll", icon: "", document: nil, summary: nil, sourceCodeUrl: nil, internetAccess: false,
+            selfAddr: "me@example.org", isAppSender: false, isBroadcast: false, sendUpdateInterval: 0,
+            sendUpdateMaxSize: 0)
+        let state = PollState(
+            question: "Next stop in Valls?",
+            options: [PollOption(id: "a", text: "Museu Casteller"), PollOption(id: "b", text: "Capella del Roser")],
+            isAnonymous: false, allowsMultipleAnswers: false, isQuiz: false, correctOptionId: nil, explanation: "",
+            creator: "peer@example.org", isClosed: false, votes: [:], voterNames: [:])
+        let narrowHost = UIHostingController(
+            rootView: PollBubbleRow(message: message, info: info, state: state, maxWidth: 239, showsMeta: true) {
+                Text("11:06")
+            }
+        )
+        let narrowSize = narrowHost.sizeThatFits(in: CGSize(width: 239, height: CGFloat.greatestFiniteMagnitude))
+        #expect(narrowSize.width <= 239.5)
+
+        let wideHost = UIHostingController(
+            rootView: PollBubbleRow(message: message, info: info, state: state, maxWidth: 280, showsMeta: true) {
+                Text("11:06")
+            }
+        )
+        let wideSize = wideHost.sizeThatFits(in: CGSize(width: 280, height: CGFloat.greatestFiniteMagnitude))
+        #expect(wideSize.width >= 259.5)
+        #expect(wideSize.width <= 280.5)
+    }
 }

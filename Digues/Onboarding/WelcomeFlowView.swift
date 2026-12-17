@@ -73,24 +73,39 @@ private struct WelcomeNameView: View {
     @Binding var name: String
     @Binding var photoPath: String?
     let next: () -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var item: PhotosPickerItem?
+    @State private var picksPhoto = false
     @FocusState private var focused: Bool
+
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         // The field takes the keyboard on appear; centring would move the content while it slides in.
         WelcomeStep(centred: false) {
             WelcomeProgress(step: 1)
         } content: {
-            PhotosPicker(selection: $item, matching: .images) { [name, photoPath] in
-                WelcomeAvatar(name: name, photoPath: photoPath)
+            if isCompactHeight {
+                HStack(spacing: 12) {
+                    avatarButton(size: 48)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Your profile")
+                            .font(DiguesTypography.onboardingTitle)
+                        Text("Choose a name and an optional photo. People you chat with will see them.")
+                            .font(DiguesTypography.onboardingSubtitle)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else {
+                avatarButton(size: 96)
+                Text("Your profile")
+                    .font(DiguesTypography.onboardingTitle)
+                Text("Choose a name and an optional photo. People you chat with will see them.")
+                    .font(DiguesTypography.onboardingSubtitle)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             }
-            .accessibilityLabel("Choose Photo")
-            Text("Your profile")
-                .font(DiguesTypography.onboardingTitle)
-            Text("Choose a name and an optional photo. People you chat with will see them.")
-                .font(DiguesTypography.onboardingSubtitle)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
             TextField("Name", text: $name)
                 .font(DiguesTypography.listRowTitle)
                 .textContentType(.name)
@@ -98,19 +113,31 @@ private struct WelcomeNameView: View {
                 .submitLabel(.continue)
                 .focused($focused)
                 .onSubmit { if canContinue { next() } }
-                .padding(14)
+                .padding(.horizontal, isCompactHeight ? 12 : 14)
+                .padding(.vertical, isCompactHeight ? 9 : 14)
                 .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .padding(.top, 8)
+                .padding(.top, isCompactHeight ? 0 : 8)
         } buttons: {
             Button("Continue", action: next)
                 .buttonStyle(.primary)
                 .disabled(!canContinue)
         }
         .onAppear { focused = true }
+        // On the whole step, so rotating while it is open keeps it.
+        .photosPicker(isPresented: $picksPhoto, selection: $item, matching: .images)
         .onChange(of: item) { _, picked in
             guard let picked else { return }
             Task { await load(picked) }
         }
+    }
+
+    private func avatarButton(size: CGFloat) -> some View {
+        Button {
+            picksPhoto = true
+        } label: {
+            WelcomeAvatar(name: name, photoPath: photoPath, size: size)
+        }
+        .accessibilityLabel("Choose Photo")
     }
 
     private var canContinue: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -129,7 +156,12 @@ private struct WelcomeNameView: View {
 private struct WelcomeAvatar: View {
     let name: String
     let photoPath: String?
+    let size: CGFloat
     @Environment(\.diguesTheme) private var theme
+
+    private var glyphSize: CGFloat { size == 96 ? 40 : (size * 40 / 96).rounded() }
+    private var badgeSize: CGFloat { size == 96 ? 30 : 22 }
+    private var badgeGlyphSize: CGFloat { size == 96 ? 13 : 10 }
 
     var body: some View {
         ZStack {
@@ -138,19 +170,19 @@ private struct WelcomeAvatar: View {
             } else {
                 theme.accent
                 if let initial = name.trimmingCharacters(in: .whitespaces).first {
-                    Text(String(initial).uppercased()).font(.system(size: 40, weight: .semibold)).foregroundStyle(.white)
+                    Text(String(initial).uppercased()).font(.system(size: glyphSize, weight: .semibold)).foregroundStyle(.white)
                 } else {
-                    Image(systemName: "person.fill").font(.system(size: 40)).foregroundStyle(.white)
+                    Image(systemName: "person.fill").font(.system(size: glyphSize)).foregroundStyle(.white)
                 }
             }
         }
-        .frame(width: 96, height: 96)
+        .frame(width: size, height: size)
         .clipShape(Circle())
         .overlay(alignment: .bottomTrailing) {
             Image(systemName: "camera.fill")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: badgeGlyphSize, weight: .semibold))
                 .foregroundStyle(theme.accent)
-                .frame(width: 30, height: 30)
+                .frame(width: badgeSize, height: badgeSize)
                 .background(Color(.systemBackground), in: Circle())
                 .overlay { Circle().strokeBorder(Color(.separator)) }
         }
@@ -504,6 +536,7 @@ struct WelcomeDoneView: View {
 private struct WelcomeProgress: View {
     let step: Int
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         HStack(spacing: 4) {
@@ -511,7 +544,7 @@ private struct WelcomeProgress: View {
                 Capsule().fill(index <= step ? theme.accent : Color(.systemFill)).frame(height: 4)
             }
         }
-        .padding(.top, 8)
+        .padding(.top, verticalSizeClass == .compact ? 0 : 8)
         .accessibilityElement()
         .accessibilityLabel("Step \(step) of 4")
     }
@@ -602,23 +635,26 @@ private struct WelcomeSecondaryLink<Destination: View>: View {
 /// The spacers shrink first on small screens.
 private struct WelcomeStep<Top: View, Content: View, Buttons: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     var centred = true
     var buttonSpacing: CGFloat = 8
     @ViewBuilder var top: Top
     @ViewBuilder var content: Content
     @ViewBuilder var buttons: Buttons
 
+    private var isCompactHeight: Bool { verticalSizeClass == .compact }
+
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: isCompactHeight ? 6 : 12) {
             top
             if centred {
                 Spacer(minLength: 0)
-                VStack(spacing: 12) { content }
+                VStack(spacing: isCompactHeight ? 6 : 12) { content }
                 Spacer(minLength: 0)
             } else {
                 ScrollView {
-                    VStack(spacing: 12) { content }
-                        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 24)
+                    VStack(spacing: isCompactHeight ? 6 : 12) { content }
+                        .padding(.top, dynamicTypeSize.isAccessibilitySize || isCompactHeight ? 0 : 24)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             }
@@ -627,6 +663,6 @@ private struct WelcomeStep<Top: View, Content: View, Buttons: View>: View {
         .frame(maxWidth: 500)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 24)
-        .padding(.bottom, 8)
+        .padding(.bottom, isCompactHeight ? 4 : 8)
     }
 }

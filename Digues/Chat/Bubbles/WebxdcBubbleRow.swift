@@ -4,6 +4,7 @@ import SwiftUI
 /// A webxdc app in a chat: its icon, name and summary, and the button that opens it.
 struct WebxdcBubbleRow<Meta: View>: View {
     let message: ChatMessage
+    let maxWidth: CGFloat
     let showsMeta: Bool
     @ViewBuilder let meta: Meta
     @Environment(\.diguesTheme) private var theme
@@ -94,7 +95,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
     var body: some View {
         Group {
             if let info, let pollState, !needsDownload, state != "InProgress" {
-                PollBubbleRow(message: message, info: info, state: pollState, showsMeta: showsMeta) { meta }
+                PollBubbleRow(message: message, info: info, state: pollState, maxWidth: maxWidth, showsMeta: showsMeta) {
+                    meta
+                }
             } else {
                 genericBubble
             }
@@ -139,7 +142,7 @@ struct WebxdcBubbleRow<Meta: View>: View {
                 meta.frame(maxWidth: .infinity, alignment: .trailing).padding(.top, 4)
             }
         }
-        .frame(minWidth: 232)
+        .frame(minWidth: min(232, max(0, maxWidth)))
         .contentShape(Rectangle())
         .onTapGesture(perform: openOrPreview)
         .accessibilityElement(children: .combine)

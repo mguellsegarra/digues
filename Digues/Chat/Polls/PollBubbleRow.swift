@@ -6,8 +6,12 @@ struct PollBubbleRow<Meta: View>: View {
     let message: ChatMessage
     let info: WebxdcInfo
     let state: PollState
+    let maxWidth: CGFloat
     let showsMeta: Bool
     @ViewBuilder let meta: Meta
+
+    /// Preferred minimum width, clamped to the bubble's content width so narrow columns never overflow the bubble.
+    static func minimumWidth(for maxWidth: CGFloat) -> CGFloat { min(260, max(0, maxWidth)) }
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.chatActions) private var actions
@@ -126,7 +130,7 @@ struct PollBubbleRow<Meta: View>: View {
                 .padding(.top, 6)
         }
         .padding(.horizontal, 5)
-        .frame(minWidth: 260)
+        .frame(minWidth: Self.minimumWidth(for: maxWidth))
         .sheet(isPresented: $showsResults) {
             PollResultsSheet(state: state)
         }

@@ -361,6 +361,7 @@ struct MessageRow: View {
                 if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
             }
         case .file:
+            let contentMaxWidth = max(0, maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
             // A file caption uses the same text edges and final baseline as an ordinary message.
             BubbleColumnLayout {
                 if hasHeader {
@@ -372,8 +373,10 @@ struct MessageRow: View {
                         .fillsBubbleColumn()
                 }
                 if message.viewType == "Webxdc" {
-                    WebxdcBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
-                        .fillsBubbleColumn()
+                    WebxdcBubbleRow(
+                        message: message, maxWidth: contentMaxWidth, showsMeta: shownText.isEmpty && reactions.isEmpty
+                    ) { meta }
+                    .fillsBubbleColumn()
                 } else if message.viewType == "Vcard" || actions.vcard(message) != nil {
                     VCardBubbleRow(message: message, showsMeta: shownText.isEmpty && reactions.isEmpty) { meta }
                         .fillsBubbleColumn()
