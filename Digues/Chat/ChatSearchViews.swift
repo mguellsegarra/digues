@@ -52,6 +52,8 @@ struct ChatSearchResults: View {
         }
         .contentMargins(.top, insets.top, for: .scrollContent)
         .contentMargins(.bottom, insets.bottom, for: .scrollContent)
+        .contentMargins(.leading, insets.leading, for: .scrollContent)
+        .contentMargins(.trailing, insets.trailing, for: .scrollContent)
         .scrollPosition($position)
         .onScrollGeometryChange(for: CGFloat.self) {
             $0.contentOffset.y + $0.contentInsets.top

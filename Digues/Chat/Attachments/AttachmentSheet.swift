@@ -67,6 +67,8 @@ struct AttachmentSheet: View {
     @State private var showsCamera = false
     @State private var showsSystemPicker = false
     @State private var showsError = false
+    /// The wider horizontal safe area inset of the sheet, used to keep centred chrome clear of side strips.
+    @State private var maxHorizontalSafeInset: CGFloat = 0
     @State private var detent = PresentationDetent.fraction(0.75)
     /// Grid scroll distance from rest; drives the top edge effect.
     @State private var gridOffset: CGFloat = 0
@@ -133,22 +135,35 @@ struct AttachmentSheet: View {
             topEdge
             header
         }
+        .onGeometryChange(for: CGFloat.self) {
+            max($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing)
+        } action: {
+            maxHorizontalSafeInset = $0
+        }
         .overlay(alignment: .bottom) {
             ZStack(alignment: .bottom) {
-                if tab == .gallery || tab == .app || isPollTab || tab == .contact { bottomEdge }
+                if tab == .gallery || tab == .app || isPollTab || tab == .contact {
+                    bottomEdge
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
+                }
                 Group {
                     if isSelecting {
-                        captionPanel.transition(.opacity)
+                        // Stays inside the horizontal safe area so Send never lands under a side strip or notch.
+                        captionPanel
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                            .ignoresSafeArea(.container, edges: .bottom)
+                            .transition(.opacity)
                     } else {
                         tabBar
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                             .ignoresSafeArea(.keyboard, edges: .bottom)
+                            .ignoresSafeArea(.container, edges: [.bottom, .horizontal])
                             .transition(.opacity)
                     }
                 }
                 .animation(.easeInOut(duration: 0.2), value: isSelecting)
             }
-            // Both panels are measured from the sheet's bottom edge, not the home-indicator safe area.
-            .ignoresSafeArea(.container, edges: .bottom)
         }
         .background(sheetBackground)
         // The initial top inset is floor(height * 0.2488); scrolling the grid up expands to full height.
@@ -230,6 +245,7 @@ struct AttachmentSheet: View {
             DiguesEdgeGradient.gradient(sheetBackground, solidAt: .top).opacity(isDarkBar ? 0 : 0.8)
         }
         .frame(height: 77)
+        .ignoresSafeArea(.container, edges: .horizontal)
         .opacity(topEdgeVisible ? 1 : 0)
         .animation(.easeInOut(duration: 0.5), value: topEdgeVisible)
         .animation(.easeInOut(duration: 0.5), value: isDarkBar)
@@ -250,7 +266,12 @@ struct AttachmentSheet: View {
 
     private var header: some View {
         ZStack {
+            // Centred in the full sheet width; the 16pt + wider side inset is mirrored on both sides so long titles
+            // stay centred and clear of the close/trailing buttons.
             title
+                .padding(.horizontal, 16 + maxHorizontalSafeInset)
+                .frame(maxWidth: .infinity)
+                .ignoresSafeArea(.container, edges: .horizontal)
             HStack {
                 glassButton("xmark", label: String(localized: "Close")) { dismiss() }
                 Spacer()
@@ -284,8 +305,8 @@ struct AttachmentSheet: View {
                     .transition(.scale.combined(with: .opacity))
                 }
             }
+            .padding(.horizontal, 16)
         }
-        .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 8)
         .frame(height: Self.headerHeight)
@@ -342,7 +363,7 @@ struct AttachmentSheet: View {
             }
         } label: {
             HStack(spacing: 1) {
-                Text(PhotoLibrary.title(library.album)).font(DiguesTypography.navTitle).foregroundStyle(titleColor)
+                Text(PhotoLibrary.title(library.album)).font(DiguesTypography.navTitle).foregroundStyle(titleColor).lineLimit(1)
                 // Expand chevron: 24pt canvas, primary text at 0.4 (white at 0.5 on the dark bar), 1pt below centre.
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .bold))
@@ -518,6 +539,7 @@ struct AttachmentSheet: View {
                     onScroll: { gridOffset = $0 }
                 )
                 .id(library.album?.localIdentifier)  // a new album starts at the top
+                .ignoresSafeArea(.container, edges: .horizontal)
             case .notDetermined:
                 Color.clear
             default:
@@ -590,7 +612,7 @@ struct AttachmentSheet: View {
             .clipShape(Capsule())
             .padding(3)
             .frame(height: 62)
-            .containerRelativeFrame(.horizontal) { width, _ in width - 44 }
+            .containerRelativeFrame(.horizontal) { width, _ in max(0, width - 44 - 2 * maxHorizontalSafeInset) }
             .diguesGlassPill(.panel)
             .padding(.bottom, 22)  // glass panel inset
             .animation(DiguesMotion.tabLiquidLens, value: tab)

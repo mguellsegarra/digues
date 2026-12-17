@@ -12,6 +12,9 @@ struct ChatHistoryView: UIViewControllerRepresentable {
     /// Bars the history scrolls under: nav bar on top, composer (and keyboard) at the bottom.
     let topInset: CGFloat
     let bottomInset: CGFloat
+    /// Horizontal safe area insets (e.g. a vertical status bar strip); wallpaper stays edge to edge.
+    var leadingInset: CGFloat = 0
+    var trailingInset: CGFloat = 0
     let actions: ChatActions
     /// Set to a message id to scroll to it; the view resets it to nil when done.
     @Binding var jumpTarget: Int?
@@ -86,10 +89,14 @@ struct ChatHistoryView: UIViewControllerRepresentable {
             // and the composer move on the exact same clock with zero gap. Cell configuration stays isolated in
             // `UIView.performWithoutAnimation` so newly entering image cells never inherit the transition.
             context.animate {
-                controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
+                controller.setInsets(
+                    top: topInset, bottom: bottomInset, leading: leadingInset, trailing: trailingInset,
+                    keepPosition: keepsSearchPosition)
             }
         } else {
-            controller.setInsets(top: topInset, bottom: bottomInset, keepPosition: keepsSearchPosition)
+            controller.setInsets(
+                top: topInset, bottom: bottomInset, leading: leadingInset, trailing: trailingInset,
+                keepPosition: keepsSearchPosition)
         }
         controller.apply(
             items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
@@ -111,8 +118,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let dynamicTypeSize: DynamicTypeSize
 
         /// `textSize`: the app's own message text size, which replaces the system's.
-        @MainActor init(_ list: UICollectionView, textSize: DynamicTypeSize?) {
-            width = list.bounds.width
+        @MainActor init(_ list: UICollectionView, horizontalInsets: UIEdgeInsets, textSize: DynamicTypeSize?) {
+            width = max(1, list.bounds.width - horizontalInsets.left - horizontalInsets.right)
             scale = max(1, list.traitCollection.displayScale)
             regularWidth = list.traitCollection.horizontalSizeClass == .regular
             dynamicTypeSize = textSize ?? DynamicTypeSize(list.traitCollection.preferredContentSizeCategory) ?? .large
@@ -212,6 +219,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private weak var swipeCell: HistoryMessageCell?
     private var swipeMessage: ChatMessage?
     private var replyBadge: HistoryReplyBadge?
+    private var replyBadgeHost: UIView?
     private var crossedThreshold = false
     private weak var menu: HistoryMessageMenu?
     private var pressOrigin = CGPoint.zero
@@ -223,13 +231,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var motionCount = 0
     /// The day pill pinned under the navigation bar while that day's in-list pill is scrolled above it.
     private var stickyDate: (UIView & UIContentView)?
-    private var stickyDay: (id: String, theme: DiguesTheme)?
+    private var stickyDay: (id: String, theme: DiguesTheme, width: CGFloat)?
     /// Cached indices of `.day` rows in `orderedIds` (oldest first), so `updateStickyDate` avoids scanning every row.
     private var dayItemIndices: [(index: Int, id: String, date: Date)] = []
     /// Bounded sequential prefetch queue for upcoming media rows.
     private var prefetchQueue: [String] = []
     private var prefetchWorker: Task<Void, Never>?
     private var navigationInset: CGFloat = 0
+    private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
     private var stickyFlashTimer: Timer?
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
@@ -308,7 +317,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 SendFlight.configure(cell, id: id)
                 MediaFlight.configure(cell, id: id)
                 actions.stickerFlight.configure(cell, id: id)
-                let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
+                let geometry = RowGeometry(
+                    collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
                 cell.contentConfiguration = makeRowConfiguration(
                     for: item, geometry: geometry, entrance: cell.entrance, measurement: nil)
                 cell.backgroundConfiguration = .clear()
@@ -346,22 +356,55 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        var preResizeAnchor: (id: String, displacement: CGFloat)?
         if collectionView.superview != nil {
             let target = collectionFrame(for: view.bounds)
             if collectionView.frame != target {
+                if collectionView.bounds.width != target.width, dataSource != nil, !isAtNewest, unreadOpening == nil,
+                    centeredSearchRow == nil, !scrollingToNewest, readingAnchor == nil
+                {
+                    preResizeAnchor = visibleAnchor()
+                }
                 UIView.performWithoutAnimation { collectionView.frame = target }
             }
         }
         if showsNewest { positionNewestButton() }
-        guard dataSource != nil, collectionView.bounds.width > 0 else { return }
-        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
-        let previous = displayedGeometry
+        relayoutForGeometryChangeIfNeeded(preResizeAnchor: preResizeAnchor)
+    }
+
+    @discardableResult
+    private func relayoutForGeometryChangeIfNeeded(preResizeAnchor: (id: String, displacement: CGFloat)? = nil) -> Bool {
+        guard dataSource != nil, collectionView.bounds.width > horizontalInsets.left + horizontalInsets.right else {
+            return false
+        }
+        let geometry = RowGeometry(
+            collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
+        let previous = displayedGeometry ?? measuredGeometry
         displayedGeometry = geometry
-        guard let previous, previous != geometry else { return }
+        guard let previous, previous != geometry else { return false }
+        let pinned = unreadOpening == nil && centeredSearchRow == nil && isAtNewest
+        let localAnchor =
+            (!pinned && unreadOpening == nil && centeredSearchRow == nil && !scrollingToNewest && readingAnchor == nil)
+            ? (preResizeAnchor ?? visibleAnchor()) : nil
+        if let localAnchor { readingAnchor = localAnchor }
         var snapshot = dataSource.snapshot()
         snapshot.reconfigureItems(snapshot.itemIdentifiers)
-        collectionView.collectionViewLayout.invalidateLayout()
-        dataSource.apply(snapshot, animatingDifferences: false)
+        UIView.performWithoutAnimation {
+            collectionView.collectionViewLayout.invalidateLayout()
+            dataSource.apply(snapshot, animatingDifferences: false)
+            collectionView.layoutIfNeeded()
+            if let key = centeredSearchRow, !collectionView.isTracking,
+                let index = dataSource.indexPath(for: key), let offset = centeredOffset(at: index)
+            {
+                collectionView.contentOffset.y = offset
+            } else if pinned {
+                scrollToNewest()
+            } else {
+                restoreAnchor()
+            }
+        }
+        if localAnchor != nil { readingAnchor = nil }
+        return true
     }
 
     // Measure new or edited rows at their actual width. Estimates in an inverted list can move the
@@ -370,7 +413,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         _ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
         sizeForItemAt indexPath: IndexPath
     ) -> CGSize {
-        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
+        let geometry = RowGeometry(
+            collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
         let width = geometry.width
         if measuredGeometry != geometry {
             rowHeights.removeAll()
@@ -457,8 +501,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     @objc private func stepPremeasure() {
-        guard let pending = premeasure?.pending, collectionView.bounds.width > 0 else { return }
-        let geometry = RowGeometry(collectionView, textSize: messageAppearance.textSize)
+        guard let pending = premeasure?.pending,
+            collectionView.bounds.width > horizontalInsets.left + horizontalInsets.right
+        else { return }
+        let geometry = RowGeometry(
+            collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
         if measuredGeometry != geometry {
             rowHeights.removeAll()
             measuredGeometry = geometry
@@ -638,36 +685,61 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     /// The list is flipped, so its content top is the visual bottom.
-    func setInsets(top: CGFloat, bottom: CGFloat, keepPosition: Bool = false) {
+    func setInsets(
+        top: CGFloat, bottom: CGFloat, leading: CGFloat = 0, trailing: CGFloat = 0, keepPosition: Bool = false
+    ) {
         loadViewIfNeeded()
+        let isRTL = view.effectiveUserInterfaceLayoutDirection == .rightToLeft
+        let nextHorizontal = UIEdgeInsets(
+            top: 0, left: isRTL ? trailing : leading, bottom: 0, right: isRTL ? leading : trailing)
+        let horizontalChanged = horizontalInsets != nextHorizontal
+        if horizontalChanged {
+            horizontalInsets = nextHorizontal
+            if let layout = collectionView.collectionViewLayout as? UICollectionViewFlowLayout {
+                layout.sectionInset = nextHorizontal
+            }
+            if showsNewest { positionNewestButton() }
+        }
         navigationInset = top
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap + Self.topOverscan, right: 0)
-        guard collectionView.contentInset != insets else { return }
-        let pinned = unreadOpening == nil && isAtNewest
-        let flying = CACurrentMediaTime() < sendLandsAt && view.window != nil && !collectionView.isTracking
-        let before = pinned && flying ? visibleBubbleBottoms() : [:]
-        let currentOffset = collectionView.contentOffset.y
-        let shift = insets.top - collectionView.contentInset.top
-        newestBottom.constant = -bottom - 20
-        collectionView.contentInset = insets
-        collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
-            top: bottom, left: 0, bottom: top + Self.topOverscan, right: 0)
-        // Keep what the reader sees glued to the composer as the keyboard or composer height changes.
-        // A drag (interactive keyboard dismissal) already moves the content.
-        if keepPosition, !collectionView.isTracking {
-            releaseUnreadOpening()
-            collectionView.contentOffset.y = clampedOffset(currentOffset)
-        } else if let key = centeredSearchRow, !collectionView.isTracking, let index = dataSource.indexPath(for: key),
-            let offset = centeredOffset(at: index)
-        {
-            collectionView.contentOffset.y = offset
-        } else if unreadOpening != nil {
-            restoreAnchor()
-        } else if pinned {
-            scrollToNewest()
-            if !before.isEmpty { glideWithFlight(from: before) }
-        } else if shift != 0, !scrollingToNewest, !collectionView.isTracking {
-            collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
+        let verticalChanged = collectionView.contentInset != insets
+        if verticalChanged || horizontalChanged {
+            collectionView.verticalScrollIndicatorInsets = UIEdgeInsets(
+                top: bottom, left: horizontalInsets.left, bottom: top + Self.topOverscan, right: horizontalInsets.right)
+        }
+        if verticalChanged {
+            let pinned = unreadOpening == nil && isAtNewest
+            let flying = CACurrentMediaTime() < sendLandsAt && view.window != nil && !collectionView.isTracking
+            let before = pinned && flying ? visibleBubbleBottoms() : [:]
+            let currentOffset = collectionView.contentOffset.y
+            let shift = insets.top - collectionView.contentInset.top
+            newestBottom.constant = -bottom - 20
+            collectionView.contentInset = insets
+            // Keep what the reader sees glued to the composer as the keyboard or composer height changes.
+            // A drag (interactive keyboard dismissal) already moves the content.
+            if keepPosition, !collectionView.isTracking {
+                releaseUnreadOpening()
+                collectionView.contentOffset.y = clampedOffset(currentOffset)
+            } else if let key = centeredSearchRow, !collectionView.isTracking, let index = dataSource.indexPath(for: key),
+                let offset = centeredOffset(at: index)
+            {
+                collectionView.contentOffset.y = offset
+            } else if unreadOpening != nil {
+                restoreAnchor()
+            } else if pinned {
+                scrollToNewest()
+                if !before.isEmpty { glideWithFlight(from: before) }
+            } else if shift != 0, !scrollingToNewest, !collectionView.isTracking {
+                collectionView.contentOffset.y = clampedOffset(collectionView.contentOffset.y - shift)
+            }
+        }
+        if horizontalChanged {
+            if !relayoutForGeometryChangeIfNeeded() {
+                UIView.performWithoutAnimation {
+                    collectionView.collectionViewLayout.invalidateLayout()
+                }
+            }
+            updateStickyDate()
         }
     }
 
@@ -1089,29 +1161,31 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             return
         }
         let day = days[placement.index]
+        let rowWidth = max(1, view.bounds.width - horizontalInsets.left - horizontalInsets.right)
         let pill: UIView & UIContentView
         if let stickyDate {
             pill = stickyDate
-            if stickyDay?.id != day.id || stickyDay?.theme != theme {
-                stickyDay = (day.id, theme)
+            if stickyDay?.id != day.id || stickyDay?.theme != theme || stickyDay?.width != rowWidth {
+                stickyDay = (day.id, theme, rowWidth)
                 pill.configuration = UIHostingConfiguration {
-                    HistoryRow(item: .day(day.date, firstMessageId: 0), width: view.bounds.width)
+                    HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
                         .environment(\.diguesTheme, theme)
                 }.margins(.all, 0)
             }
         } else {
             let configuration = UIHostingConfiguration {
-                HistoryRow(item: .day(day.date, firstMessageId: 0), width: view.bounds.width)
+                HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
                     .environment(\.diguesTheme, theme)
             }.margins(.all, 0)
             pill = configuration.makeContentView()
             pill.isUserInteractionEnabled = false
             view.insertSubview(pill, belowSubview: newestHost)
             stickyDate = pill
-            stickyDay = (day.id, theme)
+            stickyDay = (day.id, theme, rowWidth)
         }
         pill.isHidden = false
-        pill.frame = CGRect(x: 0, y: placement.y, width: view.bounds.width, height: DiguesMetrics.Pills.dateRowHeight)
+        pill.frame = CGRect(
+            x: horizontalInsets.left, y: placement.y, width: rowWidth, height: DiguesMetrics.Pills.dateRowHeight)
         let scrolling = collectionView.isDragging || deceleratingAfterDrag || stickyFlashTimer != nil
         let shows = scrolling || (placement.y - day.top) / DiguesMetrics.Pills.dateRowHeight < 0.5
         let alpha: CGFloat = shows ? 1 : 0
@@ -1229,8 +1303,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         newestHost.translatesAutoresizingMaskIntoConstraints = false
         newestHost.addSubview(newest)
         newestBottom = newestHost.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20)
-        newestTrailing = newestHost.trailingAnchor.constraint(
-            equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -8)
+        newestTrailing = newestHost.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
         NSLayoutConstraint.activate([
             newest.widthAnchor.constraint(equalToConstant: 40), newest.heightAnchor.constraint(equalToConstant: 40),
             newest.leadingAnchor.constraint(equalTo: newestHost.leadingAnchor),
@@ -1268,7 +1341,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let safeBottom = view.window?.safeAreaInsets.bottom ?? 0
         let bottomInset = max(safeBottom, keyboardHeight(safeBottom: safeBottom))
         let compactBottom = bottomInset <= 32
-        newestTrailing.constant = traitCollection.userInterfaceIdiom == .phone && compactBottom ? -26 : -8
+        let trailingMargin: CGFloat = traitCollection.userInterfaceIdiom == .phone && compactBottom ? 26 : 8
+        let trailingInset =
+            view.effectiveUserInterfaceLayoutDirection == .rightToLeft ? horizontalInsets.left : horizontalInsets.right
+        newestTrailing.constant = -(trailingInset + trailingMargin)
     }
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
@@ -1466,7 +1542,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
         if gesture === selectionDrag {
             let point = touch.location(in: collectionView)
-            return selectedIds != nil && point.x < 48 && messageRow(at: point) != nil
+            guard selectedIds != nil, let cell = messageRow(at: point) else { return false }
+            return touch.location(in: cell).x < 48
         }
         // Away from a message the swipe never sees the touch, so it can't hold up the scroll.
         return gesture !== swipe || messageRow(at: touch.location(in: collectionView)) != nil
@@ -1646,18 +1723,25 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             // The swipe takes the touch from the long press, as a scroll does.
             press.cancel()
             let badge = HistoryReplyBadge(theme: theme)
-            // Behind the rows, so the bubble covers the circle where they overlap.
-            view.insertSubview(badge, belowSubview: collectionView)
+            // Behind the rows, clipped to the horizontal safe area so the badge never peeks under a side bar.
+            let host = UIView(frame: view.bounds.inset(by: horizontalInsets))
+            host.clipsToBounds = true
+            host.isUserInteractionEnabled = false
+            host.addSubview(badge)
+            view.insertSubview(host, belowSubview: collectionView)
+            replyBadgeHost = host
             replyBadge = badge
         }
         guard let cell = swipeCell, let message = swipeMessage, cell.message?.id == message.id,
-            let badge = replyBadge
+            let badge = replyBadge, let host = replyBadgeHost
         else {
             swipeCell?.contentView.layer.sublayerTransform = CATransform3DIdentity
             replyBadge?.removeFromSuperview()
+            replyBadgeHost?.removeFromSuperview()
             swipeCell = nil
             swipeMessage = nil
             replyBadge = nil
+            replyBadgeHost = nil
             return
         }
         let threshold: CGFloat = message.isOutgoing ? 60 : 45
@@ -1666,8 +1750,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let distance = min(180, DiguesMotion.rubberBandingOffset(max(0, -translation.x), bandingStart: threshold))
             // Not the content view's transform: each layout pass resets its frame and undoes a translation.
             cell.contentView.layer.sublayerTransform = CATransform3DMakeTranslation(-distance, 0, 0)
-            let frame = cell.convert(cell.bounds, to: view)
-            let bubble = cell.contentView.convert(cell.bubbleFrame ?? cell.contentView.bounds, to: view)
+            let frame = cell.convert(cell.bounds, to: host)
+            let bubble = cell.contentView.convert(cell.bubbleFrame ?? cell.contentView.bounds, to: host)
             badge.center = CGPoint(x: frame.maxX + (message.isOutgoing ? 10 : -24) + 16.5 - distance, y: bubble.midY)
             badge.update(progress: distance / threshold)
             if distance >= threshold && !crossedThreshold {
@@ -1678,6 +1762,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             swipeCell = nil
             swipeMessage = nil
             replyBadge = nil
+            replyBadgeHost = nil
             let row = cell.contentView.layer
             let back = CABasicAnimation(keyPath: "sublayerTransform")
             back.fromValue = row.presentation()?.sublayerTransform ?? row.sublayerTransform
@@ -1693,6 +1778,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 badge.transform = CGAffineTransform(scaleX: 0.2, y: 0.2)
             } completion: { _ in
                 badge.removeFromSuperview()
+                host.removeFromSuperview()
             }
             if swipe.state == .ended && -translation.x > threshold && cell.message?.id == message.id { actions.reply(message) }
         default: break

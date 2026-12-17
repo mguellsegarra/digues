@@ -124,6 +124,7 @@ private struct ChatScreenContent: View {
             ChatHistoryView(
                 items: store.historyItems,
                 topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
+                leadingInset: geometry.safeAreaInsets.leading, trailingInset: geometry.safeAreaInsets.trailing,
                 actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, hasOlder: store.hasOlder,
                 unreadBoundary: store.unreadBoundaryId,
                 scrollToNewestRevision: store.scrollToNewestRevision,
@@ -232,14 +233,16 @@ private struct ChatScreenContent: View {
                         .disabled(selected.isEmpty)
                 }
                 ToolbarItem(placement: .principal) {
-                    Text(
-                        selected.isEmpty
-                            ? String(localized: "Select Messages")
-                            : String(localized: "\(selected.count) Selected")
-                    )
-                    .font(DiguesTypography.navTitle)
-                    .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    .frame(minWidth: 150)
+                    FlexibleMinWidthLayout(preferredMinWidth: 150) {
+                        Text(
+                            selected.isEmpty
+                                ? String(localized: "Select Messages")
+                                : String(localized: "\(selected.count) Selected")
+                        )
+                        .font(DiguesTypography.navTitle)
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
+                        .lineLimit(1)
+                    }
                     .padding(.horizontal, 14)
                     .frame(height: 44)
                     .diguesGlassPill(.panel)
@@ -1171,17 +1174,18 @@ private struct ChatScreenContent: View {
     }
 
     private var headerLabel: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 4) {
-                Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
-                if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
-            }
-            if let subtitle {
-                Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+        FlexibleMinWidthLayout(preferredMinWidth: 150) {
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                    if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+                }
+                if let subtitle {
+                    Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
         }
-        // Title capsule: content at least 150pt wide, 14pt side insets, 44pt tall.
-        .frame(minWidth: 150)
+        // Title capsule: content at least 150pt wide when the bar has room, 14pt side insets, 44pt tall.
         .padding(.horizontal, 14)
         .frame(height: 44)
         .contentShape(Capsule())
@@ -1605,5 +1609,26 @@ extension View {
         -> some View
     {
         modifier(PanelFade(hidden: hidden, pull: pull, opacity: opacity, animation: animation))
+    }
+}
+
+/// Keeps at least `preferredMinWidth` when the container offers that much, and shrinks to fit when it doesn't.
+struct FlexibleMinWidthLayout: Layout {
+    let preferredMinWidth: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let child = subviews.first else { return .zero }
+        let limit = proposal.width
+        let fitted = child.sizeThatFits(ProposedViewSize(width: limit, height: proposal.height))
+        let minWidth = limit.map { min(preferredMinWidth, $0) } ?? preferredMinWidth
+        let width = limit.map { min($0, max(minWidth, fitted.width)) } ?? max(minWidth, fitted.width)
+        return CGSize(width: width, height: fitted.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let child = subviews.first else { return }
+        child.place(
+            at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }
