@@ -684,6 +684,20 @@ struct ChatStoreTests {
         #expect(quoted.quotedText(contactName: "Alice", call: call) == text)
     }
 
+    @Test func loadingAnAvailableAttachmentLeavesAutoDownloadToCore() async throws {
+        let core = FakeChatCore()
+        core.setDownloadState(1, "Available")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let message = try #require(store.messages.first)
+        #expect(message.downloadState == "Available")
+        #expect(core.calls("download_full_message") == 0)
+
+        await store.download(message)
+        #expect(core.calls("download_full_message") == 1)
+    }
+
     private func quotable(viewType: String, extra: String, system: String = "Unknown") throws -> ChatMessage {
         try JSONDecoder().decode(
             ChatMessage.self,

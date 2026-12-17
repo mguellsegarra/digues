@@ -292,8 +292,6 @@ final class ChatStore {
     /// Core id per pending id once `send_msg` returned.
     private var sentIds: [Int: Int] = [:]
     private var nextPendingId = -1
-    /// Waiting attachments already asked for, so each reload doesn't ask again.
-    private var requestedDownloads: Set<Int> = []
     /// Whole texts of messages core shortened with "[...]", by profile, message and shortened text, for the first frame.
     private static let fullTexts: NSCache<NSString, NSString> = {
         let cache = NSCache<NSString, NSString>()
@@ -1035,19 +1033,6 @@ final class ChatStore {
             await prepare(loaded[..<warmEnd].suffix(Self.preparedRows))
             // A send or a second jump supersedes the page that was being prepared.
             guard generation == localGeneration, destination == includedId, version == pageRevision else { return reload() }
-            // Core has no download limit, so a waiting attachment loads on its own: ask now so it shows the loading
-            // ring instead of a download button.
-            let downloads = loaded.filter {
-                $0.file == nil && $0.downloadState == "Available" && requestedDownloads.insert($0.id).inserted
-            }
-            if !downloads.isEmpty {
-                Task { [client, accountId] in
-                    for message in downloads {
-                        try? await client.downloadFullMessage(accountId: accountId, messageId: message.id)
-                    }
-                    self.reload()
-                }
-            }
             let loadedIds = Set(loaded.map(\.id))
             // Before the rows, so a call bubble's first frame already says how the call went.
             var calls: [Int: CallInfo] = [:]
