@@ -201,25 +201,27 @@ import UIKit
     }
 
     @Test func anInviteOpenedDuringOnboardingWaitsForTheNewProfile() async throws {
-        let (model, ids, _) = try await makeModel(["anna"])
+        let (model, ids, _) = try await makeModel(["anna", "bob"])
+        let invite = try await #require(model.client).getChatSecurejoinQRCode(accountId: ids[1], chatId: nil)
         let backup = try await model.exportBackup(accountId: ids[0], to: root.appending(path: "backup-invite"))
         let flag = "DiguesHasConfiguredProfile"
         let hostFlag = UserDefaults.standard.object(forKey: flag)
         defer { UserDefaults.standard.set(hostFlag, forKey: flag) }
+        try await model.deleteAccount(ids[1])
         try await model.deleteAccount(ids[0])
         guard case .onboarding = model.phase else {
             Issue.record("expected onboarding after removing the only profile")
             return
         }
 
-        #expect(model.open(try #require(URL(string: "mailto:bob@example.org"))))
-        #expect(model.queuedLink == .qr("mailto:bob@example.org"))
+        #expect(model.open(try #require(URL(string: invite))))
+        #expect(model.queuedLink == .qr(invite))
         #expect(model.linkPrompt == nil)  // no "set up first" dead end
 
         try await model.importBackup(from: backup.path)
         #expect(model.queuedLink == nil)
         await model.linkTask?.value
-        #expect(model.linkPrompt?.title == "Chat with bob@example.org?")
+        #expect(model.linkPrompt?.title == "Chat with bob?")
     }
 
     @Test func aDeviceOfferReservesItsProfileAndReleasesItOnFailure() async throws {

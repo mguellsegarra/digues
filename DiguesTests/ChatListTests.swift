@@ -213,24 +213,17 @@ struct ChatListTests {
         #expect(search.hits.map(\.id) == Array((1...40).reversed()))
     }
 
-    @Test(arguments: [
-        ("new@example.org", "new@example.org", false), ("new@example.org", nil, true), ("peer10@example.org", nil, false),
-        ("blocked@example.org", nil, false), ("shared", nil, false),
-    ])
-    func homeSearchOffersANewChatOnlyForAnUnknownAddressWithoutForcedEncryption(
-        query: String, offered: String?, forcesEncryption: Bool
-    ) async throws {
+    @Test(arguments: ["new@example.org", "peer10@example.org", "blocked@example.org", "shared"])
+    func homeSearchNeverOffersUnencryptedNewChatsAndResolvesKnownContacts(query: String) async throws {
         let suite = "HomeSearchTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let search = ChatListSearch(client: HomeSearchCore(forcesEncryption: forcesEncryption), accountId: 7, defaults: defaults)
+        let search = ChatListSearch(client: HomeSearchCore(), accountId: 7, defaults: defaults)
         search.query = query
         await search.load()
         #expect(search.failure == nil)
-        #expect(search.newAddress == offered)
-        if query == "peer10@example.org" { #expect(search.contacts.map(\.id) == [10]) }
-        search.query += "x"
         #expect(search.newAddress == nil)
+        if query == "peer10@example.org" { #expect(search.contacts.map(\.id) == [10]) }
     }
 
     @Test func openingAnAddressRechecksBlocksAndUsesTheExistingContactID() async throws {
