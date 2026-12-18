@@ -40,6 +40,7 @@ final class ShareModel {
     }
 
     private(set) var phase = Phase.loading
+    private(set) var sendProgress: Double = 0
     private(set) var profiles: [Profile] = []
     private(set) var accountId: Int?
     private(set) var chats: [ChatListItem] = []
@@ -55,17 +56,24 @@ final class ShareModel {
         didSet { if query != oldValue { reloadChats() } }
     }
     var finish: () -> Void = {}
+    var dismissKeyboard: () -> Void = {}
 
     private var client: RPCClient?
     private var content = SharedContent()
     /// Messages core already took, as "chat/item", so a retry after a failure never sends them twice.
     private var sent = Set<String>()
     private var chatsTask: Task<Void, Never>?
+    private var sendTask: Task<Void, Never>?
+    private var finishTask: Task<Void, Never>?
+    private var didDeliver = true
     /// The shared invite link, kept so a profile switch can check it again.
     private var inviteQR: String?
     private var generation = 0
 
     var profile: Profile? { profiles.first { $0.id == accountId } }
+    /// Attachments show percentage and progress bar; plain text and invites show the compact sending state.
+    var displaysProgress: Bool { !content.files.isEmpty }
+    var isSendingOrSent: Bool { phase == .sending || phase == .sent }
 
     func start(providers: [NSItemProvider], conversation: String?) {
         Task {
@@ -118,49 +126,95 @@ final class ShareModel {
     func toggle(_ chatId: Int) {
         // A tap on the previous profile's list would send to that chat id in the new profile.
         guard chatsAccountId == accountId else { return }
+        ShareHaptics.selection()
         if let index = selected.firstIndex(of: chatId) {
             selected.remove(at: index)
         } else {
             selected.append(chatId)
+            ShareHaptics.prepareForSend()
         }
     }
 
     func send() {
         guard phase == .ready, let client, let accountId, !selected.isEmpty else { return }
+        dismissKeyboard()
+        ShareHaptics.sendTap()
+        sendProgress = displaysProgress ? 0.05 : 0
+        didDeliver = true
         phase = .sending
-        Task {
+        let targets = selected
+        let totalSteps = max(1, targets.count * max(1, content.files.count))
+        sendTask?.cancel()
+        sendTask = Task {
+            var completedSteps = 0
+            var queuedMessageIds: [Int] = []
             do {
-                for chatId in selected { try await send(to: chatId, accountId: accountId, client: client) }
+                for chatId in targets {
+                    try Task.checkCancellation()
+                    let ids = try await send(to: chatId, accountId: accountId, client: client) {
+                        completedSteps += 1
+                        guard displaysProgress else { return }
+                        sendProgress = max(sendProgress, 0.05 + 0.30 * Double(completedSteps) / Double(totalSteps))
+                    }
+                    queuedMessageIds.append(contentsOf: ids)
+                }
+            } catch is CancellationError {
+                return
             } catch {
+                guard !Task.isCancelled else { return }
+                ShareHaptics.error()
                 sendError = error.localizedDescription
+                sendProgress = 0
                 phase = .ready
                 return
             }
-            await Self.deliver(client)
+            guard !Task.isCancelled else { return }
+            let delivered = await Self.deliver(client, accountId: accountId, messageIds: queuedMessageIds) { fraction in
+                guard displaysProgress else { return }
+                sendProgress = max(sendProgress, 0.35 + 0.65 * fraction)
+            }
+            guard !Task.isCancelled else { return }
             Self.discard(content.files)
+            didDeliver = delivered
+            sendProgress = 1.0
             phase = .sent
-            // Cancelled or not, the sheet closes after its check mark.
-            try? await Task.sleep(for: .milliseconds(700))
-            finish()
         }
     }
 
     /// Starts the chat, group or channel the invite is for, in the picked profile.
     func join() {
         guard phase == .ready, let client, let accountId, let invite, invite.accountId == accountId else { return }
+        dismissKeyboard()
+        ShareHaptics.sendTap()
+        didDeliver = true
         phase = .sending
-        Task {
+        sendTask?.cancel()
+        sendTask = Task {
             do {
                 _ = try await client.request("secure_join", [accountId, invite.qr], as: Int.self)
+            } catch is CancellationError {
+                return
             } catch {
+                guard !Task.isCancelled else { return }
+                ShareHaptics.error()
                 sendError = error.localizedDescription
                 phase = .ready
                 return
             }
+            guard !Task.isCancelled else { return }
             // The handshake's first message goes out now; the app finishes it the next time its network runs.
-            await Self.deliver(client)
+            didDeliver = await Self.deliver(client, accountId: accountId, messageIds: [], onProgress: { _ in })
+            guard !Task.isCancelled else { return }
             phase = .sent
-            try? await Task.sleep(for: .milliseconds(700))
+        }
+    }
+
+    /// Called when the sending view finishes gliding to 100% and presents the Done checkmark.
+    func sendingDonePresented() {
+        guard phase == .sent, finishTask == nil else { return }
+        if didDeliver { ShareHaptics.success() }
+        finishTask = Task {
+            do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
             finish()
         }
     }
@@ -189,16 +243,23 @@ final class ShareModel {
     }
 
     func cancel() {
+        sendTask?.cancel()
+        finishTask?.cancel()
         Self.discard(content.files)
     }
 
-    private func send(to chatId: Int, accountId: Int, client: RPCClient) async throws {
+    private func send(
+        to chatId: Int, accountId: Int, client: RPCClient, onItemQueued: @MainActor () -> Void
+    ) async throws -> [Int] {
+        var queuedIds: [Int] = []
         let caption = ([comment] + content.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }.joined(separator: "\n")
         if content.files.isEmpty {
             try await once("\(chatId)/text") {
-                _ = try await client.sendMsg(accountId: accountId, chatId: chatId, data: MessageData(text: caption))
+                let id = try await client.sendMsg(accountId: accountId, chatId: chatId, data: MessageData(text: caption))
+                queuedIds.append(id)
             }
+            onItemQueued()
         }
         for (index, file) in content.files.enumerated() {
             try await once("\(chatId)/\(index)") {
@@ -206,17 +267,20 @@ final class ShareModel {
                 // Core copies the file while sending, so the clean copy can go right after.
                 let clean = try await ImageMetadata.cleanCopy(of: file.url, viewtype: file.viewtype)
                 defer { if let clean { ImageMetadata.discard(clean) } }
-                _ = try await client.sendMsg(
+                let id = try await client.sendMsg(
                     accountId: accountId, chatId: chatId,
                     data: MessageData(
                         text: isLast && !caption.isEmpty ? caption : nil, viewtype: file.viewtype,
                         file: (clean ?? file.url).path, filename: file.filename))
+                queuedIds.append(id)
             }
+            onItemQueued()
         }
         if let chat = chats.first(where: { $0.id == chatId }) {
             await ShareSuggestions.donateSent(
                 accountId: accountId, chatId: chatId, name: chat.name, isGroup: chat.isGroup, imagePath: chat.avatarPath)
         }
+        return queuedIds
     }
 
     private func once(_ key: String, _ body: () async throws -> Void) async throws {
@@ -283,21 +347,46 @@ final class ShareModel {
         return profiles
     }
 
-    /// Sends what was queued now, since the app may not run again for a while. Gives up after a while and leaves the
-    /// rest queued: the app sends it the next time its network runs.
-    private static func deliver(_ client: RPCClient) async {
+    /// Sends what was queued now, since the app may not run again for a while. Returns true when sending finished or
+    /// was handed off to the running app, and false when left queued for the app's next network run.
+    private static func deliver(
+        _ client: RPCClient, accountId: Int, messageIds: [Int], onProgress: @MainActor (Double) -> Void
+    ) async -> Bool {
         // A notification fetch runs core's network for a few seconds at most. Taken before asking the app: an app that
         // starts its network meanwhile waits for it and already answers yes.
-        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return }
+        guard let lock = await CoreIOLock.acquire(within: .seconds(10)) else { return false }
         defer { CoreIOLock.release(lock) }
-        if await ShareHandoff.appIsSending() { return }
-        do { try await client.startIOForAllAccounts() } catch { return }
-        let deadline = ContinuousClock.now + .seconds(20)
+        if await ShareHandoff.appIsSending() {
+            onProgress(1.0)
+            return true
+        }
+        do { try await client.startIOForAllAccounts() } catch { return false }
+        var finished = false
+        let started = ContinuousClock.now
+        let deadline = started + .seconds(20)
         while ContinuousClock.now < deadline {
-            if (try? await client.request("is_sending_finished", [], as: Bool.self)) == true { break }
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { break }
+            if Task.isCancelled { break }
+            if (try? await client.request("is_sending_finished", [], as: Bool.self)) == true {
+                onProgress(1.0)
+                finished = true
+                break
+            }
+            let elapsed = ContinuousClock.now - started
+            let elapsedSeconds = Double(elapsed.components.seconds) + Double(elapsed.components.attoseconds) / 1e18
+            var fraction = 0.85 * (1.0 - exp(-elapsedSeconds / 4.0))
+            if !messageIds.isEmpty, let messages = try? await client.getMessages(accountId: accountId, messageIds: messageIds) {
+                let deliveredCount = messageIds.filter { id in
+                    // 26: DC_STATE_OUT_DELIVERED
+                    if case .message(let message) = messages[id] { return message.state >= 26 }
+                    return false
+                }.count
+                fraction = max(fraction, Double(deliveredCount) / Double(messageIds.count))
+            }
+            onProgress(min(0.95, fraction))
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { break }
         }
         try? await client.stopIOForAllAccounts()
+        return finished
     }
 
     // MARK: - Items

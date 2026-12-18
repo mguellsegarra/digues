@@ -10,6 +10,7 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         model.finish = { [weak self] in self?.extensionContext?.completeRequest(returningItems: nil) }
+        model.dismissKeyboard = { [weak self] in self?.view.endEditing(true) }
         let host = UIHostingController(
             rootView: ShareView(model: model) { [weak self] in
                 self?.model.cancel()

@@ -12,13 +12,13 @@ struct ShareView: View {
     var body: some View {
         NavigationStack {
             content
-                .navigationTitle(model.profiles.count > 1 ? "" : String(localized: "Share"))
+                .navigationTitle(model.profiles.count > 1 && !model.isSendingOrSent ? "" : String(localized: "Share"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Cancel", action: cancel)
                     }
-                    if model.profiles.count > 1 {
+                    if model.profiles.count > 1, !model.isSendingOrSent {
                         ToolbarItem(placement: .principal) { profileMenu }
                     }
                 }
@@ -49,13 +49,24 @@ struct ShareView: View {
                 Text(message)
             }
         case .ready, .sending, .sent:
-            if let invite = model.invite {
-                inviteView(invite).overlay {
-                    if model.phase != .ready { progress }
+            ZStack {
+                if model.isSendingOrSent {
+                    ShareSendingView(
+                        targetProgress: model.sendProgress,
+                        displaysProgress: model.displaysProgress,
+                        isCompleted: model.phase == .sent,
+                        onDonePresented: model.sendingDonePresented
+                    )
+                    .transition(.opacity)
+                } else if let invite = model.invite {
+                    inviteView(invite)
+                        .transition(.opacity)
+                } else {
+                    chats
+                        .transition(.scale(scale: 1.16).combined(with: .opacity))
                 }
-            } else {
-                chats
             }
+            .animation(.easeOut(duration: 0.24), value: model.isSendingOrSent)
         }
     }
 
@@ -83,9 +94,6 @@ struct ShareView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !model.selected.isEmpty { composer }
             }
-            .overlay {
-                if model.phase != .ready { progress }
-            }
     }
 
     private var grid: some View {
@@ -105,7 +113,6 @@ struct ShareView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always))
-        .disabled(model.phase != .ready)
     }
 
     private var composer: some View {
@@ -141,25 +148,6 @@ struct ShareView: View {
             .frame(minWidth: 18, minHeight: 18)
             .background(.white, in: .capsule)
             .offset(x: 6, y: -6)
-    }
-
-    private var progress: some View {
-        VStack(spacing: 12) {
-            if model.phase == .sent {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(Color.digues)
-                    .transition(.scale.combined(with: .opacity))
-                Text("Sent")
-            } else {
-                ProgressView().controlSize(.large)
-                Text("Sending")
-            }
-        }
-        .font(.headline)
-        .frame(width: 140, height: 120)
-        .background(.regularMaterial, in: .rect(cornerRadius: 20))
-        .animation(.snappy, value: model.phase)
     }
 
     private var profileMenu: some View {
