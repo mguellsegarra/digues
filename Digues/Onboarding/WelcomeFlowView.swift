@@ -315,11 +315,11 @@ private struct WelcomeICloudView: View {
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             HStack(spacing: 12) {
-                Image(systemName: "bubble.left.and.bubble.right")
+                Image(systemName: "lock.icloud")
                     .font(DiguesTypography.listRowTitle)
                     .foregroundStyle(theme.accent)
                     .accessibilityHidden(true)
-                Text("Your chats are not saved, only your profile.")
+                Text("Your profile, chats, and media are encrypted before they are saved to iCloud Drive.")
                     .font(DiguesTypography.listRowTitle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -401,7 +401,15 @@ private struct WelcomeRestoreView: View {
             }
             .padding(.top, 8)
             Text(
-                "People can still reach you at the same address. Your earlier chats aren't in iCloud, so they won't appear here."
+                chosen?.isLegacy == true
+                    ? String(
+                        localized:
+                            "This iCloud profile uses an older format. Open Digues on your other device and turn on iCloud Backup again, or link your device."
+                    )
+                    : String(
+                        localized:
+                            "Digues will restore your profile, chats, and media from your encrypted iCloud Drive backup."
+                    )
             )
             .font(DiguesTypography.listSectionFooter)
             .foregroundStyle(.secondary)
@@ -414,7 +422,7 @@ private struct WelcomeRestoreView: View {
                 if working { ProgressView().tint(.white) } else { Text("Use This Profile") }
             }
             .buttonStyle(.primary)
-            .disabled(working || model.isSettingUp)
+            .disabled(working || model.isSettingUp || chosen?.isLegacy == true)
             Button(action: createNew) {
                 Text("Create a New Profile").font(DiguesTypography.primaryButton).foregroundStyle(theme.accent)
                     .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Onboarding.primaryButtonHeight)

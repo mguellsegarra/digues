@@ -571,7 +571,7 @@ private struct ChatScreenContent: View {
         actions.reply = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .reply($0) } }
         actions.canReplyPrivately = { [weak store] message in
             guard let chatType = store?.chat?.chatType,
-                chatType == "Group" || chatType == "InBroadcast" || chatType == "Mailinglist"
+                chatType == "Group" || chatType == "InBroadcast"
             else { return false }
             return !message.isOutgoing && !message.isInfo && message.id > 0 && message.fromId > 9
         }

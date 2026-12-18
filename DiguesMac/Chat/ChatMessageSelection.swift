@@ -21,17 +21,16 @@ struct ChatMessageSelection {
     }
 }
 
-/// The Swift package omits the per-message encryption flag that core checks for remote deletion.
+/// Core checks that a message belongs to the user and to this chat for remote deletion; all chats are encrypted.
 struct ChatDeletePermission: Decodable {
     let chatId: Int?
     let fromId: Int?
-    let showPadlock: Bool?
 
     static func allowsEveryone(_ ids: [Int], chatId: Int, records: [Int: Self]) -> Bool {
         !ids.isEmpty
             && ids.allSatisfy { id in
                 guard let record = records[id] else { return false }
-                return record.chatId == chatId && record.fromId == 1 && record.showPadlock == true
+                return record.chatId == chatId && record.fromId == 1
             }
     }
 }

@@ -1030,7 +1030,7 @@ struct ChatListRow: View {
         let action = isDraft ? nil : MessageMarkup.actionPreview(item.summaryText2, by: name)
         // A draft, or a group's sender, gets a line of its own above a one-line message; a 1:1 chat shows the text bare.
         let header =
-            action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group" || item.chatType == "Mailinglist")
+            action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group")
         let hasTags = !folderTags.isEmpty
         if let action {
             VStack(alignment: .leading, spacing: 3) {

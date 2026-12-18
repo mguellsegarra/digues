@@ -149,15 +149,33 @@ struct PeerInfoTests {
         #expect(store.photoChange == nil)
     }
 
+    static func makeKeyContact(
+        _ client: any CoreClient, into account: Int, address: String, name: String
+    ) async throws -> Int {
+        let peer = try await client.addAccount()
+        let vcard: String
+        do {
+            _ = try await client.request("add_pseudo_transport", [peer, address], as: CoreNull.self)
+            try await client.setConfig(accountId: peer, key: "displayname", value: name)
+            vcard = try await client.request("make_vcard", [peer, [1]], as: String.self)
+        } catch {
+            try? await client.removeAccount(accountId: peer)
+            throw error
+        }
+        try? await client.removeAccount(accountId: peer)
+        let imported = try await client.request("import_vcard_contents", [account, vcard], as: [Int].self)
+        return try #require(imported.first)
+    }
+
     @MainActor @Test func groupDescriptionAndPastMembersLoadAndUpdate() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let client = try CoreSession(directory: directory).client
         let account = try await client.addAccount()
         _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
-        let alice = try await client.request("create_contact", [account, "alice@example.invalid", "Alice"], as: Int.self)
-        let bob = try await client.request("create_contact", [account, "bob@example.invalid", "Bob"], as: Int.self)
-        let group = try await client.request("create_group_chat_unencrypted", [account, "Design"], as: Int.self)
+        let alice = try await Self.makeKeyContact(client, into: account, address: "alice@example.invalid", name: "Alice")
+        let bob = try await Self.makeKeyContact(client, into: account, address: "bob@example.invalid", name: "Bob")
+        let group = try await client.request("create_group_chat", [account, "Design", false], as: Int.self)
         _ = try await client.request("add_contact_to_chat", [account, group, alice], as: CoreNull.self)
         _ = try await client.request("add_contact_to_chat", [account, group, bob], as: CoreNull.self)
         // Promoting the group records removed contacts as past members.

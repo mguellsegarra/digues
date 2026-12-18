@@ -1,41 +1,120 @@
 import Chatmail
+import CryptoKit
 import Foundation
 import Testing
 
 @testable import Digues
 
 struct ICloudProfileTests {
-    @Test func onlyPrivateKeysAreKeptWithTheDefaultOneLast() {
-        let files = [
-            (name: "private-key-default-AA.asc", text: "default"),
-            (name: "public-key-default-AA.asc", text: "public"),
-            (name: "private-key-7-BB.asc", text: "older"),
-        ]
-        #expect(ICloudProfile.ordered(files) == ["older", "default"])
+    @Test func encryptedArchiveRoundTripsAndRejectsWrongKey() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-aea-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plain = dir.appendingPathComponent("plain.tar")
+        let encrypted = dir.appendingPathComponent("backup.aea")
+        let restored = dir.appendingPathComponent("restored.tar")
+        let wrongOut = dir.appendingPathComponent("wrong.tar")
+        let payload = Data("secret-chat-and-photo-bytes".utf8)
+        try payload.write(to: plain)
+
+        let key = SymmetricKey(size: .bits256)
+        try await ICloudProfile.encryptArchive(from: plain, to: encrypted, key: key)
+        let cipherBytes = try Data(contentsOf: encrypted)
+        #expect(cipherBytes != payload)
+        #expect(cipherBytes.range(of: payload) == nil)
+
+        try await ICloudProfile.decryptArchive(from: encrypted, to: restored, key: key)
+        #expect(try Data(contentsOf: restored) == payload)
+
+        let wrongKey = SymmetricKey(size: .bits256)
+        await #expect(throws: Error.self) {
+            try await ICloudProfile.decryptArchive(from: encrypted, to: wrongOut, key: wrongKey)
+        }
     }
 
     @Test func aSavedProfileIsFoundByAnyCaseAndGoesWhenRemoved() throws {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
-        defer { ICloudProfile.remove("anna@example.org", service: service) }
-        let saved = ICloudProfile.Saved(
-            address: "Anna@example.org", name: "Anna", keys: ["key"],
-            transports: [TransportLogin(addr: "Anna@example.org", password: "secret")])
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-\(UUID().uuidString)")
+        defer {
+            ICloudProfile.remove("anna@example.org", service: service, legacyService: nil, backupDirectory: dir)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        let secret = Data(repeating: 0xAB, count: 32)
+        let saved = ICloudProfile.Saved(address: "Anna@example.org", name: "Anna", secret: secret)
         #expect(ICloudProfile.store(saved, service: service))
         #expect(ICloudProfile.isSaved("anna@EXAMPLE.org", service: service))
-        let found = try #require(ICloudProfile.all(service: service).first)
-        #expect(found.name == "Anna" && found.keys == ["key"] && found.transports.first?.password == "secret")
-        ICloudProfile.remove("ANNA@example.org", service: service)
-        #expect(ICloudProfile.all(service: service).isEmpty)
+        let found = try #require(ICloudProfile.all(service: service, legacyService: nil).first)
+        #expect(found.name == "Anna" && found.secret == secret && !found.isLegacy)
+        ICloudProfile.remove("ANNA@example.org", service: service, legacyService: nil, backupDirectory: dir)
+        #expect(ICloudProfile.all(service: service, legacyService: nil).isEmpty)
     }
 
-    @Test func aRestoredProfileKeepsMessagesOnTheRelayForTheOtherDevice() async throws {
-        let core = FakeChatCore()
-        let saved = ICloudProfile.Saved(
-            address: "anna@example.org", name: "Anna", keys: ["key"],
-            transports: [TransportLogin(addr: "anna@example.org", password: "secret")])
+    @Test func saveAndRestoreRoundTripEncryptedBackupThroughCore() async throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-dir-\(UUID().uuidString)")
+        defer {
+            ICloudProfile.remove("guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir)
+            try? FileManager.default.removeItem(at: backupDir)
+        }
+
+        let core = FakeChatCore(singleContactId: 1)
+        core.setConfig("displayname", "Anna")
+
+        let ok = try await ICloudProfile.save(
+            core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir)
+        #expect(ok)
+        let saved = try #require(ICloudProfile.load("guest@example.org", service: service))
+        let aeaURL = backupDir.appendingPathComponent(saved.fileName)
+        #expect(FileManager.default.fileExists(atPath: aeaURL.path))
+
         var confirmedFirst = false
-        try await ICloudProfile.restore(saved, into: 1, client: core) { confirmedFirst = core.setup.isEmpty }
-        #expect(confirmedFirst)  // the owner check runs before core gets anything
-        #expect(core.setup == ["import_self_keys", "displayname=Anna", "bcc_self=1", "add_or_update_transport"])
+        try await ICloudProfile.restore(saved, into: 2, client: core, backupDirectory: backupDir) {
+            confirmedFirst = core.setup.count == 1
+        }
+        #expect(confirmedFirst)
+        #expect(
+            core.setup == [
+                "export_backup:\(saved.passphrase)",
+                "import_backup:\(saved.passphrase):fake-backup-payload",
+            ])
+    }
+
+    @Test func legacyProfileRefusesRestore() async throws {
+        let legacy = ICloudProfile.Saved(
+            address: "old@example.org", name: "Old", secret: Data(), updatedAt: .distantPast, isLegacy: true)
+        let core = FakeChatCore()
+        await #expect(throws: ICloudProfile.BackupError.self) {
+            try await ICloudProfile.restore(legacy, into: 1, client: core) {}
+        }
+        #expect(core.setup.isEmpty)
+    }
+
+    @Test func refreshThrottlesFreshBackupsAndMigratesLegacyItems() async throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let legacyService = "dev.ondori.Digues.tests.legacy.\(UUID().uuidString)"
+        let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-ref-\(UUID().uuidString)")
+        defer {
+            ICloudProfile.remove(
+                "guest@example.org", service: service, legacyService: legacyService, backupDirectory: backupDir)
+            try? FileManager.default.removeItem(at: backupDir)
+        }
+
+        // Seed a legacy item: refreshIfNeeded should migrate it automatically.
+        let legacyItem = ICloudProfile.Saved(address: "guest@example.org", name: "Guest", secret: Data(), isLegacy: true)
+        #expect(ICloudProfile.store(legacyItem, service: legacyService))
+
+        let core = FakeChatCore(singleContactId: 1)
+        core.setConfig("displayname", "Guest")
+        await ICloudProfile.refreshIfNeeded(
+            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir)
+        #expect(core.setup.count == 1)
+        #expect(ICloudProfile.isSaved("guest@example.org", service: service))
+        #expect(!ICloudProfile.hasLegacy("guest@example.org", service: legacyService))
+
+        // Running again within minimumInterval must not re-export.
+        await ICloudProfile.refreshIfNeeded(
+            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir)
+        #expect(core.setup.count == 1)
     }
 }

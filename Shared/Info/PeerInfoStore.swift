@@ -51,8 +51,6 @@ final class PeerInfoStore {
     private(set) var relayAddresses: [String] = []
     /// Disappearing messages, in seconds; 0 is off, nil until read.
     private(set) var ephemeralTimer: Int?
-    /// Whether core encrypts this chat end to end; nil until read.
-    private(set) var isEncrypted: Bool?
     private let client: any CoreClient
     private let reloader = Coalescer()
     /// Set by the screen; events reload with it so group member changes aren't skipped.
@@ -124,7 +122,6 @@ final class PeerInfoStore {
         async let loadedDescription =
             hasDescription ? try? client.request("get_chat_description", [accountId, chatId], as: String.self) : nil
         async let timer = try? client.request("get_chat_ephemeral_timer", [accountId, chatId], as: Int.self)
-        async let chat = try? client.request("get_basic_chat_info", [accountId, chatId], as: EncryptionFlag.self)
         async let groups: [ChatListItem]? = {
             guard !isGroup, let peerId else { return nil }
             return try? await Self.sharedGroups(client: client, accountId: accountId, peerId: peerId)
@@ -143,7 +140,6 @@ final class PeerInfoStore {
         }
         if let loadedDescription = await loadedDescription { description = loadedDescription }
         if let timer = await timer { ephemeralTimer = timer }
-        if let chat = await chat { isEncrypted = chat.isEncrypted }
         if let groups = await groups { commonGroups = groups }
         if let loadedRelays = await loadedRelays { relayAddresses = loadedRelays }
         for pane in PeerInfoPane.allCases where !pane.viewtypes.isEmpty {
@@ -274,8 +270,6 @@ final class PeerInfoStore {
         _ = try await client.request("set_chat_ephemeral_timer", [accountId, chatId, seconds], as: CoreNull.self)
         ephemeralTimer = seconds
     }
-
-    private struct EncryptionFlag: Decodable, Sendable { let isEncrypted: Bool }
 
     /// The groups the user shares with a contact.
     nonisolated private static func sharedGroups(client: any CoreClient, accountId: Int, peerId: Int) async throws

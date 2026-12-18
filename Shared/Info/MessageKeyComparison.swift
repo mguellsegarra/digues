@@ -75,8 +75,6 @@ enum MessageKeyComparison {
 
     static func load(client: any CoreClient, accountId: Int, contactId: Int) async -> Result? {
         do {
-            let contact = try await client.peerContact(accountId: accountId, contactId: contactId)
-            guard !Task.isCancelled, contact.e2eeAvail else { return nil }
             let info = try await client.request("get_contact_encryption_info", [accountId, contactId], as: String.self)
             guard !Task.isCancelled else { return nil }
             return result(fromEncryptionInfo: info)

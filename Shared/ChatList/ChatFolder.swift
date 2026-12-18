@@ -96,7 +96,7 @@ enum ChatFolderIncludeCategory: String, CaseIterable, Codable, Hashable, Sendabl
         case .groups:
             item.chatType == "Group"
         case .channels:
-            item.chatType == "InBroadcast" || item.chatType == "OutBroadcast" || item.chatType == "Mailinglist"
+            item.chatType == "InBroadcast" || item.chatType == "OutBroadcast"
         case .unmuted:
             !item.isMuted
         case .muted:

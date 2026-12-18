@@ -110,7 +110,7 @@ struct GroupEditSheet: View {
     }
 
     private var canEditDescription: Bool {
-        savedDescription != nil && (chat.chatType == "OutBroadcast" || store.isEncrypted != false)
+        savedDescription != nil
     }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trimmedDescription: String { description.trimmingCharacters(in: .whitespacesAndNewlines) }

@@ -178,7 +178,7 @@ struct ContactsProfilesRelaysTests {
 
         let selfContact = PeerContact(
             id: 1, displayName: "Me", color: "#000000", address: "me@example.org", status: "", profileImage: nil,
-            isBlocked: false, isBot: false, e2eeAvail: false, lastSeen: 0)
+            isBlocked: false, isBot: false, lastSeen: 0)
         await #expect(throws: DeleteContactError.specialContact) {
             try await store.delete(selfContact)
         }
@@ -195,7 +195,7 @@ struct ContactsProfilesRelaysTests {
             store.contacts[0],
             PeerContact(
                 id: 1, displayName: "Me", color: "#000000", address: "me@example.org", status: "", profileImage: nil,
-                isBlocked: false, isBot: false, e2eeAvail: false, lastSeen: 0),
+                isBlocked: false, isBot: false, lastSeen: 0),
         ]
         core.contactsJSON =
             ##"[{"id":13,"displayName":"Anna","color":"#8b5cf6","address":"anna@example.org","status":"","isBlocked":false,"isBot":false,"e2eeAvail":false,"lastSeen":0}]"##

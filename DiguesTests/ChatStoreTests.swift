@@ -501,39 +501,35 @@ struct ChatStoreTests {
     @Test func missingSenderStillShowsAnAddressOnlyChatAndItsMultilineDraft() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let client = try CoreSession(directory: directory).client
-        let account = try await client.addAccount()
-        let contact = try await client.request(
-            "create_contact", [account, "alice@example.invalid", "Alice Rivera"], as: Int.self)
-        let chat = try await client.request("create_chat_by_contact_id", [account, contact], as: Int.self)
-        // The unconfigured account retains the failed outgoing row, but cannot serialize its sender.
-        _ = try? await client.sendMsg(accountId: account, chatId: chat, data: MessageData(text: "Previous message"))
-        let id = try #require(try await client.getMessageIds(accountId: account, chatId: chat).first)
+        let core = FakeChatCore(singleContactId: 2)
+        core.setIds([1])
+        core.setSummary(1, "Previous message")
+        core.setMissingSender(true)
         let draft = "First line\n" + String(repeating: "A longer draft. ", count: 25) + "Last line"
-        try await client.setDraft(accountId: account, chatId: chat, text: draft, quotedMessageId: nil)
+        core.setDraft(draft)
         let drafts = directory.appending(path: "drafts")
-        let store = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10, draftDirectory: drafts)
         await store.loadNow()
-        #expect(store.chat?.name == "Alice Rivera")
+        #expect(store.chat?.name == "G")
         #expect(store.hasReadDraft && store.draft == draft)
         #expect(store.draftReadError == nil && store.historyReadError == nil)
         #expect(
             store.historyItems.contains { item in
                 guard case .recovered(let message) = item else { return false }
-                return message.id == id && message.text == "Previous message" && message.outgoing
+                return message.id == 1 && message.text == "Previous message" && message.outgoing
             })
         #expect(!store.historyItems.contains(.unread))  // nothing unread, not even after a recovered row
         let edited = draft + "!"
         #expect(await store.saveDraft(edited, replyingTo: nil))
         // The edit waiting for core stays out of backups.
         #expect(try drafts.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
-        let reopened = ChatStore(client: client, accountId: account, chatId: chat, draftDirectory: drafts)
+        let reopened = ChatStore(client: core, accountId: 1, chatId: 10, draftDirectory: drafts)
         await reopened.loadNow()
         #expect(reopened.draft == edited)
-        _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
+        core.setMissingSender(false)
         await reopened.loadNow()
-        #expect(reopened.messages.first?.id == id)
-        #expect(try await client.getDraft(accountId: account, chatId: chat)?.text == edited)
+        #expect(reopened.messages.first?.id == 1)
+        #expect(try await core.getDraft(accountId: 1, chatId: 10)?.text == edited)
         #expect((try? FileManager.default.contentsOfDirectory(atPath: drafts.path))?.isEmpty != false)
     }
 
@@ -604,8 +600,9 @@ struct ChatStoreTests {
         let client = try CoreSession(directory: directory).client
         let account = try await client.addAccount()
         _ = try await client.request("add_pseudo_transport", [account, "demo@example.invalid"], as: CoreNull.self)
-        let alice = try await client.request("create_contact", [account, "alice@example.invalid", "Alice"], as: Int.self)
-        let group = try await client.request("create_group_chat_unencrypted", [account, "Team"], as: Int.self)
+        let alice = try await PeerInfoTests.makeKeyContact(
+            client, into: account, address: "alice@example.invalid", name: "Alice")
+        let group = try await client.request("create_group_chat", [account, "Team", false], as: Int.self)
         _ = try await client.request("add_contact_to_chat", [account, group, alice], as: CoreNull.self)
         _ = try? await client.miscSendTextMessage(accountId: account, chatId: group, text: "Remember this")
 

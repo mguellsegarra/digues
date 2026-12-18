@@ -61,7 +61,7 @@ enum StickerOrigin {
     }
 
     /// Starts a verified 1:1 chat with the bot from its invite; refuses anything but a contact invite and a blocked bot.
-    /// The chat comes back before the handshake ends: wait for `isReady(contactId:)` before sending to it.
+    /// The chat comes back before the handshake ends: wait for `isReady(chatId:)` before sending to it.
     static func joinBot(_ invite: StickerPackRef.BotInvite, accountId: Int, client: any CoreClient) async throws
         -> (id: Int, contactId: Int?, name: String?)
     {
@@ -81,8 +81,8 @@ enum StickerOrigin {
         return (chatId, scan.contactId, name?.isEmpty == false ? name : nil)
     }
 
-    /// Whether the bot's key arrived, so a message to it can be encrypted and sent.
-    static func isReady(contactId: Int, accountId: Int, client: any CoreClient) async -> Bool {
-        (try? await client.request("get_contact", [accountId, contactId], as: PeerContact.self))?.e2eeAvail == true
+    /// Whether the bot's handshake finished so a message to it can be encrypted and sent.
+    static func isReady(chatId: Int, accountId: Int, client: any CoreClient) async -> Bool {
+        (try? await client.getBasicChatInfo(accountId: accountId, chatId: chatId))?.canSend == true
     }
 }

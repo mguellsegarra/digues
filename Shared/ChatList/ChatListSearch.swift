@@ -166,8 +166,6 @@ import Observation
     private func loadChats(_ term: String, revision: Int) async {
         async let peers = client.request("get_contacts", [accountId, 0, term], as: [PeerContact].self)
         async let isAddress = client.request("check_email_validity", [term], as: Bool.self)
-        // A new address has no key yet; with forced encryption core can't send to it.
-        async let forced = client.request("get_config", [accountId, "force_encryption"], as: String?.self)
         var matches: [ChatListItem]?
         var represented = Set<Int>()
         let usesWildcards = term.contains("%") || term.contains("_")
@@ -193,7 +191,7 @@ import Observation
             var offered: String?
             if valid, !found.contains(where: { $0.address.caseInsensitiveCompare(term) == .orderedSame }) {
                 switch try await client.resolveChatAddress(term, accountId: accountId) {
-                case .unknown: offered = (try? await forced) == "0" ? term : nil
+                case .unknown: offered = nil
                 case .known(let id):
                     if !represented.contains(id), !found.contains(where: { $0.id == id }) {
                         let peer = try await client.peerContact(accountId: accountId, contactId: id)

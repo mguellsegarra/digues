@@ -35,7 +35,7 @@ struct BackupView: View {
                 Text("iCloud")
             } footer: {
                 Text(
-                    "Brings your profile back on a new iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile."
+                    "Keeps an encrypted backup of your profile, chats, and media in iCloud Drive so you can bring them back on a new iPhone that uses your Apple Account. Anyone who can get into your Apple Account could also use your profile."
                 )
             }
 

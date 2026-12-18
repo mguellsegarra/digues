@@ -165,7 +165,11 @@ final class AppModel {
                     }
                 #endif
                 await writeDebugInvite(session.client, accountId: accountId)
-                await ICloudProfile.refresh(session.client)
+                // Deferred daily refresh + automatic migration of legacy Keychain-only iCloud items.
+                Task(priority: .utility) {
+                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                    await ICloudProfile.refreshIfNeeded(session.client)
+                }
             } else {
                 #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-DiguesDemoProfiles") {
@@ -227,7 +231,7 @@ final class AppModel {
         await show(accountId, client: client)
     }
 
-    /// Brings back a profile kept in iCloud on first run: same address and keys, no chats.
+    /// Brings back a profile from its encrypted iCloud Drive backup on first run.
     func restoreFromICloud(_ saved: ICloudProfile.Saved) async throws {
         guard let client, case .onboarding = phase, !isSettingUp else { return }
         isSettingUp = true
@@ -719,11 +723,18 @@ final class AppModel {
                 _ = try? await client.request(
                     "add_pseudo_transport", [accountId, "demo@example.invalid"], as: CoreNull.self)
             }
-            let alice = try? await client.request(
-                "create_contact", [accountId, "alice@example.invalid", "Alice Rivera"], as: Int.self)
-            let bob = try? await client.request("create_contact", [accountId, "bob@example.invalid", "Bob Chen"], as: Int.self)
-            let clara = try? await client.request(
-                "create_contact", [accountId, "clara@example.invalid", "Clara Soler"], as: Int.self)
+            func makeDemoContact(_ address: String, _ name: String) async -> Int? {
+                guard let peer = try? await client.addAccount() else { return nil }
+                _ = try? await client.request("add_pseudo_transport", [peer, address], as: CoreNull.self)
+                try? await client.setConfig(accountId: peer, key: "displayname", value: name)
+                let vcard = try? await client.request("make_vcard", [peer, [1]], as: String.self)
+                try? await client.removeAccount(accountId: peer)
+                guard let vcard else { return nil }
+                return (try? await client.request("import_vcard_contents", [accountId, vcard], as: [Int].self))?.first
+            }
+            let alice = await makeDemoContact("alice@example.invalid", "Alice Rivera")
+            let bob = await makeDemoContact("bob@example.invalid", "Bob Chen")
+            let clara = await makeDemoContact("clara@example.invalid", "Clara Soler")
             if let alice,
                 let aliceChat = try? await client.request("create_chat_by_contact_id", [accountId, alice], as: Int.self)
             {
@@ -739,8 +750,7 @@ final class AppModel {
             {
                 _ = try? await client.request("set_chat_visibility", [accountId, claraChat, "Archived"], as: Int?.self)
             }
-            // Unencrypted: contacts without a key can't join an encrypted group, and the demo needs members.
-            if let group = try? await client.request("create_group_chat_unencrypted", [accountId, "Design Team"], as: Int.self) {
+            if let group = try? await client.request("create_group_chat", [accountId, "Design Team", false], as: Int.self) {
                 if let alice { _ = try? await client.request("add_contact_to_chat", [accountId, group, alice], as: Int?.self) }
                 if let bob { _ = try? await client.request("add_contact_to_chat", [accountId, group, bob], as: Int?.self) }
                 _ = try? await client.request(

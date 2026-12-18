@@ -513,8 +513,8 @@ final class StickerPackSheetController: NSViewController {
     /// Sends the pack command once; to a bot still being joined only after its key arrived, which an event retries.
     private func sendCommandIfReady(chatId: Int, ref: StickerPackRef) async {
         guard !commandSent else { return }
-        if let contact = joiningContact,
-            await !StickerOrigin.isReady(contactId: contact, accountId: accountId, client: session.client)
+        if joiningContact != nil,
+            await !StickerOrigin.isReady(chatId: chatId, accountId: accountId, client: session.client)
         {
             return
         }

@@ -136,13 +136,15 @@ final class ICloudWelcomeViewController: NSViewController {
         return label
     }
 
-    /// The line that must not be missed: chats stay out of iCloud.
+    /// Encrypted backup notice shown during welcome.
     private static func chatsCard() -> NSBox {
         let symbol = NSImageView(
-            image: NSImage(systemSymbolName: "bubble.left.and.bubble.right", accessibilityDescription: nil) ?? NSImage())
+            image: NSImage(systemSymbolName: "lock.icloud", accessibilityDescription: nil) ?? NSImage())
         symbol.contentTintColor = .controlAccentColor
         symbol.symbolConfiguration = .init(pointSize: 15, weight: .regular)
-        let text = NSTextField(wrappingLabelWithString: String(localized: "Your chats are not saved, only your profile."))
+        let text = NSTextField(
+            wrappingLabelWithString: String(
+                localized: "Your profile, chats, and media are encrypted before they are saved to iCloud Drive."))
         text.font = MacTypography.body
         let row = NSStackView(views: [symbol, text])
         row.spacing = 10

@@ -13,6 +13,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
     // Read before the first frame, so the welcome doesn't swap for the offer once it's on screen.
     private let saved = ICloudProfile.all()
     private let savedPopUp = NSPopUpButton()
+    private let restoreNote = OnboardingViewController.note("", size: 11)
     private let restoreButton = NSButton()
     private let restoreProgress = NSProgressIndicator()
     private let restoreError = NSTextField(wrappingLabelWithString: "")
@@ -161,26 +162,45 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         let subtitle = Self.note(String(localized: "Digues found your profile in iCloud."), size: 13)
         // Names are user content: the popup shows each as it was saved, with its address.
         savedPopUp.addItems(withTitles: saved.map { $0.name.isEmpty ? $0.address : "\($0.name) (\($0.address))" })
-        let note = Self.note(
-            String(
-                localized:
-                    "People can still reach you at the same address. Your earlier chats aren't in iCloud, so they won't appear here."
-            ), size: 11)
+        savedPopUp.target = self
+        savedPopUp.action = #selector(savedSelectionChanged)
         Self.primary(restoreButton, String(localized: "Use This Profile"), target: self, action: #selector(restoreFromICloud))
         let new = Self.link(String(localized: "Create a New Profile"), target: self, action: #selector(showCreate))
         let other = Self.link(String(localized: "Use Another Profile"), target: self, action: #selector(showLink))
 
-        for view in [icon, title, subtitle, savedPopUp, note, restoreButton, restoreProgress, restoreError, new, other] {
+        for view in [icon, title, subtitle, savedPopUp, restoreNote, restoreButton, restoreProgress, restoreError, new, other] {
             restorePane.addArrangedSubview(view)
         }
         restorePane.setCustomSpacing(20, after: subtitle)
-        restorePane.setCustomSpacing(20, after: note)
+        restorePane.setCustomSpacing(20, after: restoreNote)
         NSLayoutConstraint.activate([
             icon.widthAnchor.constraint(equalToConstant: 96),
             icon.heightAnchor.constraint(equalToConstant: 96),
         ])
-        fill(restorePane, [subtitle, savedPopUp, note, restoreButton])
+        fill(restorePane, [subtitle, savedPopUp, restoreNote, restoreButton])
         reserve(restoreProgress, restoreError)
+        savedSelectionChanged()
+    }
+
+    private var isSelectedLegacy: Bool {
+        let selected =
+            saved.indices.contains(savedPopUp.indexOfSelectedItem) ? saved[savedPopUp.indexOfSelectedItem] : saved.first
+        return selected?.isLegacy == true
+    }
+
+    @objc private func savedSelectionChanged() {
+        let isLegacy = isSelectedLegacy
+        restoreNote.stringValue =
+            isLegacy
+            ? String(
+                localized:
+                    "This iCloud profile uses an older format. Open Digues on your other device and turn on iCloud Backup again, or link your device."
+            )
+            : String(
+                localized:
+                    "Digues will restore your profile, chats, and media from your encrypted iCloud Drive backup."
+            )
+        restoreButton.isEnabled = task == nil && !model.isSettingUp && !isLegacy
     }
 
     // MARK: Actions
@@ -224,7 +244,7 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         createButton.isEnabled = idle && !name.isEmpty
         linkButton.isEnabled = idle && !code.isEmpty
         backup.isEnabled = idle
-        restoreButton.isEnabled = idle
+        restoreButton.isEnabled = idle && !isSelectedLegacy
         linkButton.title =
             task != nil && !linkPane.isHidden ? String(localized: "Transferring…") : String(localized: "Link This Device")
     }

@@ -794,16 +794,6 @@ final class NewContactSheetController: NSViewController, NSTextFieldDelegate {
                     let cb = self.onJoinedChat
                     self.closeSheet()
                     cb?(chatId)
-                case "fprOk", "addr":
-                    guard let contactId = scan.contactId else {
-                        throw OnboardingError(String(localized: "That isn't a Delta Chat invite link."))
-                    }
-                    let chatId = try await self.client.request(
-                        "create_chat_by_contact_id", [self.accountId, contactId], as: Int.self)
-                    guard !Task.isCancelled else { return }
-                    let cb = self.onJoinedChat
-                    self.closeSheet()
-                    cb?(chatId)
                 default:
                     if let onFallbackScanned = self.onFallbackScanned {
                         self.closeSheet()

@@ -174,20 +174,6 @@ extension AppModel {
             return LinkPrompt(
                 title: String(localized: "Join Channel"),
                 message: String(localized: "Join the channel \u{201C}\(scan.name ?? "")\u{201D}?"), actions: [join])
-        case "fprOk", "addr":
-            let name = try await contactName()
-            return LinkPrompt(
-                title: String(localized: "Chat with \(name)?"), message: nil,
-                actions: [
-                    .init(title: String(localized: "Start Chat")) { [self] in
-                        guard let contactId = scan.contactId else { return }
-                        let chatId = try await client.request("create_chat_by_contact_id", [accountId, contactId], as: Int.self)
-                        if let draft = scan.draft, !draft.isEmpty {
-                            try await client.setDraft(accountId: accountId, chatId: chatId, text: draft, quotedMessageId: nil)
-                        }
-                        await openChat(accountId: accountId, chatId: chatId)
-                    }
-                ])
         case "fprMismatch":
             return LinkPrompt(
                 title: String(localized: "Invite Doesn\u{2019}t Match"),

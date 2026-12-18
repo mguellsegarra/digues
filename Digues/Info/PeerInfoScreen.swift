@@ -106,10 +106,8 @@ struct PeerInfoScreen: View {
         guard let chat else { return false }
         return (chat.chatType == "Group" || chat.chatType == "OutBroadcast") && chat.canSend != false
     }
-    /// Core makes no invite for unencrypted groups (email threads).
     private var groupInvite: (() async throws -> String)? {
-        guard chat?.chatType == "OutBroadcast" || store.isEncrypted != false else { return nil }
-        return store.inviteQR
+        store.inviteQR
     }
     /// Members have their own card above the tabs.
     private var mediaPanes: [PeerInfoPane] { store.panes.filter { $0 != .members } }
@@ -906,7 +904,7 @@ struct PeerInfoScreen: View {
                 UIPasteboard.general.string = description
                 DiguesHaptics.tap()
             }
-            if canEditGroup, chat?.chatType == "OutBroadcast" || store.isEncrypted != false {
+            if canEditGroup {
                 Button("Edit Description", systemImage: "pencil") { editingGroup = true }
             }
         }
@@ -925,8 +923,8 @@ struct PeerInfoScreen: View {
         if let chat, !chat.isDeviceChat {
             let showsNotifications = !chat.isSelfTalk
             let timer = chat.canSend != false ? store.ephemeralTimer : nil
-            let encrypted = isGroup || sharedGroupsPeer != nil ? store.isEncrypted : nil
-            if showsNotifications || timer != nil || encrypted != nil {
+            let showsEncryption = isGroup || sharedGroupsPeer != nil
+            if showsNotifications || timer != nil || showsEncryption {
                 let notificationValue =
                     chat.isMuted
                     ? String(localized: "Muted")
@@ -945,23 +943,21 @@ struct PeerInfoScreen: View {
                             router?.push(DisappearingMessagesView(store: store, events: session.events))
                         }
                     }
-                    if let encrypted {
+                    if showsEncryption {
                         if showsNotifications || timer != nil {
                             Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
                         }
                         settingsRow(
                             "Encryption",
-                            value: encrypted
-                                ? String(
-                                    localized: "End-to-End",
-                                    comment: "Encryption: messages with this contact are end-to-end encrypted")
-                                : String(localized: "Not Encrypted")
+                            value: String(
+                                localized: "End-to-End",
+                                comment: "Encryption: messages with this contact are end-to-end encrypted")
                         ) {
                             showEncryption()
                         }
                     }
-                    if sharedGroupsPeer != nil, peer?.e2eeAvail == true {
-                        if showsNotifications || timer != nil || encrypted != nil {
+                    if sharedGroupsPeer != nil {
+                        if showsNotifications || timer != nil || showsEncryption {
                             Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
                         }
                         settingsRow("Compare Message Keys", value: "") {

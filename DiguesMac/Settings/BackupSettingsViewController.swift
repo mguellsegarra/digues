@@ -57,7 +57,7 @@ final class BackupSettingsViewController: NSViewController {
         stack.note(
             String(
                 localized:
-                    "Brings your profile back on a new Mac or iPhone that uses your Apple Account. Chats are not included. Anyone who can get into your Apple Account could also use your profile."
+                    "Keeps an encrypted backup of your profile, chats, and media in iCloud Drive so you can bring them back on a new Mac or iPhone that uses your Apple Account. Anyone who can get into your Apple Account could also use your profile."
             ))
         stack.arrangedSubviews.last.map { stack.setCustomSpacing(24, after: $0) }
         stack.heading(String(localized: "Recovery Key"))

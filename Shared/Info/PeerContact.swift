@@ -11,7 +11,6 @@ struct PeerContact: Decodable, Identifiable, Hashable, Sendable {
     let profileImage: String?
     let isBlocked: Bool
     let isBot: Bool
-    let e2eeAvail: Bool
     /// Unix seconds; 0 when core never saw the contact.
     let lastSeen: Int64
 }
@@ -91,7 +90,7 @@ enum PeerStatus {
     static func subtitle(chat: ChatInfo, peer: PeerContact?, now: Date = .now) -> String? {
         if chat.isDeviceChat { return String(localized: "Local system notices") }
         if chat.isSelfTalk { return nil }
-        if chat.chatType == "Group" || chat.chatType == "OutBroadcast" || chat.chatType == "Mailinglist" {
+        if chat.chatType == "Group" || chat.chatType == "OutBroadcast" {
             let count = chat.contactIds?.count ?? 0
             return String(localized: "\(count) members")
         }

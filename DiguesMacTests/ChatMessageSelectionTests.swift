@@ -20,16 +20,14 @@ struct ChatMessageSelectionTests {
         #expect(selection.ids == [14])
     }
 
-    @Test func remoteDeletionRequiresEveryMessageToBeOwnEncryptedAndInTheChat() {
+    @Test func remoteDeletionRequiresEveryMessageToBeOwnAndInTheChat() {
         let records = [
-            11: ChatDeletePermission(chatId: 5, fromId: 1, showPadlock: true),
-            12: ChatDeletePermission(chatId: 5, fromId: 1, showPadlock: true),
-            13: ChatDeletePermission(chatId: 5, fromId: 1, showPadlock: false),
-            14: ChatDeletePermission(chatId: 5, fromId: 2, showPadlock: true),
-            15: ChatDeletePermission(chatId: 6, fromId: 1, showPadlock: true),
+            11: ChatDeletePermission(chatId: 5, fromId: 1),
+            12: ChatDeletePermission(chatId: 5, fromId: 1),
+            14: ChatDeletePermission(chatId: 5, fromId: 2),
+            15: ChatDeletePermission(chatId: 6, fromId: 1),
         ]
         #expect(ChatDeletePermission.allowsEveryone([11, 12], chatId: 5, records: records))
-        #expect(!ChatDeletePermission.allowsEveryone([11, 13], chatId: 5, records: records))
         #expect(!ChatDeletePermission.allowsEveryone([11, 14], chatId: 5, records: records))
         #expect(!ChatDeletePermission.allowsEveryone([11, 15], chatId: 5, records: records))
         #expect(!ChatDeletePermission.allowsEveryone([11, 16], chatId: 5, records: records))

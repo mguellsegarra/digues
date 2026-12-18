@@ -171,7 +171,7 @@ struct ChatSearchTests {
         let search = ChatSearch()
         search.sender = PeerContact(
             id: 1, displayName: "Me", color: nil, address: "", status: "", profileImage: nil, isBlocked: false, isBot: false,
-            e2eeAvail: true, lastSeen: 0)
+            lastSeen: 0)
         let newest = try await core.getMessage(accountId: 1, messageId: 101)
         #expect(await search.resolve(core, accountId: 1, chatId: 10, knownMessages: [newest]) == 101)
         #expect(core.calls("search_messages") == 0)
