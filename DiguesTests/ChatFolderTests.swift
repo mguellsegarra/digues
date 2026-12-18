@@ -423,4 +423,50 @@ struct ChatFolderTests {
         #expect(ChatFolderStore.merge(local: local, remote: nil) == .push)
         #expect(ChatFolderStore.merge(local: .empty, remote: older) == .pull)
     }
+
+    nonisolated private static let sampleWorkFolder = ChatFolderTabId.folder(
+        UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)
+
+    @Test(
+        arguments: [
+            (true, 0, sampleWorkFolder, [.allChats, sampleWorkFolder], ChatListReselect.Action.ignore),
+            (false, SearchPill.bandHeight + 40, sampleWorkFolder, [.allChats, sampleWorkFolder], .scrollToTop),
+            (false, SearchPill.bandHeight, sampleWorkFolder, [.allChats, sampleWorkFolder], .selectFirstFolder(.allChats)),
+            (false, 0, sampleWorkFolder, [.allChats, sampleWorkFolder], .selectFirstFolder(.allChats)),
+            (false, 0, .allChats, [.allChats, sampleWorkFolder], .scrollToTop),
+            (false, 0, sampleWorkFolder, [sampleWorkFolder, .allChats], .scrollToTop),
+            (false, 0, .allChats, [sampleWorkFolder, .allChats], .selectFirstFolder(sampleWorkFolder)),
+            (false, 0, .allChats, [], .scrollToTop),
+        ] as [(Bool, CGFloat, ChatFolderTabId, [ChatFolderTabId], ChatListReselect.Action)])
+    func chatsTabReselectFollowsSettleTopAndFirstFolderOrder(
+        isSettling: Bool,
+        scrollOffset: CGFloat,
+        selectedTab: ChatFolderTabId,
+        tabs: [ChatFolderTabId],
+        expected: ChatListReselect.Action
+    ) {
+        let action = ChatListReselect.action(
+            isSettling: isSettling,
+            scrollOffset: scrollOffset,
+            searchBandHeight: SearchPill.bandHeight,
+            selectedTab: selectedTab,
+            tabs: tabs
+        )
+        #expect(action == expected)
+    }
+
+    @Test func forwardToastDistinguishesSingularPluralAndSavedMessages() {
+        let single = ForwardToast(
+            accountId: 1, chatId: 10, chatName: "Alice", isSavedMessages: false, messageCount: 1)
+        let many = ForwardToast(
+            accountId: 1, chatId: 10, chatName: "Alice", isSavedMessages: false, messageCount: 3)
+        let saved = ForwardToast(
+            accountId: 1, chatId: 2, chatName: "Ignored", isSavedMessages: true, messageCount: 1)
+
+        #expect(single.announcement != many.announcement)
+        #expect(single.announcement.contains("Alice"))
+        #expect(many.announcement.contains("Alice"))
+        #expect(saved.announcement.contains(String(localized: "Saved Messages")))
+        #expect(!saved.announcement.contains("Ignored"))
+    }
 }

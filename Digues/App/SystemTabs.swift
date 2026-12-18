@@ -33,6 +33,9 @@ struct SystemTabs: UIViewControllerRepresentable {
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
             emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))
+        tabs.onReselect = { [weak chatRouter] tab in
+            tab === messages ? (chatRouter?.onReselect?() ?? false) : false
+        }
         model.screens.tabs = tabs
         return tabs
     }
@@ -76,6 +79,8 @@ private struct EmptyDetailPane: View {
 final class TabNavigationController: UINavigationController, UINavigationControllerDelegate, UITabBarControllerDelegate {
     /// The number last put on the app icon, so it is set only when it changes.
     var appBadge: Int?
+    /// Handles a tap on the already-selected tab before falling back to scrolling its list to the top.
+    var onReselect: ((UIViewController) -> Bool)?
     let tabs = UITabBarController()
     private let root: SplitRoot
     private let emptyDetail: UIViewController
@@ -356,9 +361,11 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         pinnedTabBar = nil
     }
 
-    /// Tapping the tab already shown scrolls its list to the top, like a tap on the status bar.
+    /// Tapping the tab already shown lets the tab handle it first (closing search or jumping to the first folder),
+    /// then scrolls its list to the top like a tap on the status bar.
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect tab: UIViewController) -> Bool {
         guard tab === tabBarController.selectedViewController, let window = view.window else { return true }
+        if onReselect?(tab) == true { return false }
         var queue: [UIView] = [tab.view]
         while !queue.isEmpty {
             let view = queue.removeFirst()
@@ -557,6 +564,7 @@ final class SplitRoot: UIViewController {
     private weak var source: UIViewController?
     private var preparingChat = false
     let profileSources = ProfileSources()
+    var onReselect: (() -> Bool)?
 
     init(model: AppModel, appearance: AppearanceStore) {
         self.model = model

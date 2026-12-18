@@ -280,8 +280,8 @@ import WebKit
     }
 
     private func pickChat(_ payload: WebxdcSharePayload) {
-        let picker = ChatPicker(client: client, accountId: accountId) { _, chatId in
-            self.deliver(payload, chatId: chatId)
+        let picker = ChatPicker(client: client, accountId: accountId) { _, chat in
+            self.deliver(payload, chatId: chat.id)
         }
         present(UIHostingController(rootView: picker.environment(\.diguesTheme, theme)), animated: true)
     }

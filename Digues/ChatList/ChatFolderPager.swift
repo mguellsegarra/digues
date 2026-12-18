@@ -443,11 +443,13 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         link.preferredFrameRateRange = CAFrameRateRange(minimum: 80, maximum: 120, preferred: 120)
         link.add(to: .main, forMode: .common)
         settleLink = link
+        pager?.isSettling = true
     }
 
     private func stopSpringSettle() {
         settleLink?.invalidate()
         settleLink = nil
+        pager?.isSettling = false
     }
 
     @objc private func stepSpringSettle(_ link: CADisplayLink) {

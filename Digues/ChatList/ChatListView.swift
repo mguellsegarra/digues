@@ -428,6 +428,27 @@ struct ChatListContent: View {
         .onChange(of: folderStore?.orderedTabs ?? []) { _, tabs in
             pager.syncSelection(tabs: tabs)
         }
+        .onAppear {
+            let scrollOffset = $scrollOffset
+            router?.onReselect = { [pager, folderStore] in
+                let tabs = folderStore?.hasFolders == true ? folderStore?.orderedTabs ?? [] : []
+                switch ChatListReselect.action(
+                    isSettling: pager.isSettling,
+                    scrollOffset: scrollOffset.wrappedValue,
+                    searchBandHeight: SearchPill.bandHeight,
+                    selectedTab: pager.selectedTab,
+                    tabs: tabs
+                ) {
+                case .ignore:
+                    return true
+                case .selectFirstFolder(let first):
+                    pager.select(first, tabs: tabs)
+                    return true
+                case .scrollToTop:
+                    return false
+                }
+            }
+        }
         .sheet(item: $editingFolder) { folder in
             if let folderStore {
                 ChatFolderEditorSheet(folderStore: folderStore, chatListStore: store, editing: folder)
@@ -809,6 +830,30 @@ struct ChatListContent: View {
 
 enum ArchiveToast {
     case pinned, hidden
+}
+
+enum ChatListReselect {
+    enum Action: Equatable {
+        case ignore
+        case selectFirstFolder(ChatFolderTabId)
+        case scrollToTop
+    }
+
+    /// Re-tapping the Chats tab ignores taps mid-transition, switches to the first folder when already at or near
+    /// the top (including with the search pill folded), and otherwise scrolls the current folder to the top.
+    nonisolated static func action(
+        isSettling: Bool,
+        scrollOffset: CGFloat,
+        searchBandHeight: CGFloat,
+        selectedTab: ChatFolderTabId,
+        tabs: [ChatFolderTabId]
+    ) -> Action {
+        if isSettling { return .ignore }
+        if scrollOffset <= searchBandHeight + 1, let first = tabs.first, selectedTab != first {
+            return .selectFirstFolder(first)
+        }
+        return .scrollToTop
+    }
 }
 
 /// Glass note over the tab bar after the archive is pinned or hidden, saying how to undo it.

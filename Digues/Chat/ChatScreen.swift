@@ -70,6 +70,8 @@ private struct ChatScreenContent: View {
     @State private var browsingStickerCatalog: StickerCatalogTarget?
     @State private var stickerToast: StickerPackToast?
     @State private var stickerToastDismissal: Task<Void, Never>?
+    @State private var forwardToast: ForwardToast?
+    @State private var forwardToastDismissal: Task<Void, Never>?
     @State private var stickerInstallTasks: [Int: (id: UUID, task: Task<Void, Never>)] = [:]
     /// The newest message when an app opened, so closing it shows what arrived meanwhile (a pack the app asked for).
     @State private var newestAtAppOpen: Int?
@@ -183,10 +185,24 @@ private struct ChatScreenContent: View {
                 }
             }
             .overlay(alignment: .bottom) {
-                if search == nil, panelLift == 0, let toast = stickerToast {
-                    StickerPackToastView(toast: toast) { dismissStickerToast() }
+                if search == nil, panelLift == 0 {
+                    if let toast = forwardToast {
+                        let canOpen = toast.accountId == store.accountId && toast.chatId != store.chatId
+                        ForwardToastView(toast: toast, canOpen: canOpen) {
+                            dismissForwardToast()
+                            if canOpen {
+                                navigationTask.replace {
+                                    await tabRouter?.openChat(toast.chatId, session: session, accountId: toast.accountId)
+                                }
+                            }
+                        }
                         .id(toast.id)
                         .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    } else if let toast = stickerToast {
+                        StickerPackToastView(toast: toast) { dismissStickerToast() }
+                            .id(toast.id)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
                 }
             }
             .overlay(alignment: .top) {
@@ -335,9 +351,21 @@ private struct ChatScreenContent: View {
             }
             .sheet(item: $forwarding) { batch in
                 ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
-                    accountId, chatId in
-                    Task { await store.forward(batch.messageIds, to: chatId, in: accountId) }
+                    accountId, chat in
+                    let ids = batch.messageIds
                     exitSelection()
+                    Task {
+                        let ok = await store.forward(ids, to: chat.id, in: accountId)
+                        guard ok else { return }
+                        showForwardToast(
+                            ForwardToast(
+                                accountId: accountId,
+                                chatId: chat.id,
+                                chatName: chat.name,
+                                isSavedMessages: chat.isSelfTalk,
+                                messageCount: ids.count
+                            ))
+                    }
                 }
             }
             .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
@@ -420,6 +448,9 @@ private struct ChatScreenContent: View {
                 stickerToastDismissal?.cancel()
                 stickerToastDismissal = nil
                 stickerToast = nil
+                forwardToastDismissal?.cancel()
+                forwardToastDismissal = nil
+                forwardToast = nil
                 for entry in stickerInstallTasks.values { entry.task.cancel() }
                 stickerInstallTasks.removeAll()
                 botsReloadTask?.cancel()
@@ -431,6 +462,37 @@ private struct ChatScreenContent: View {
         stickerToastDismissal?.cancel()
         stickerToastDismissal = nil
         withAnimation(DiguesMotion.standardSpring) { stickerToast = nil }
+    }
+
+    private func showForwardToast(_ toast: ForwardToast) {
+        guard appeared else { return }
+        DiguesHaptics.success()
+        stickerToastDismissal?.cancel()
+        stickerToastDismissal = nil
+        forwardToastDismissal?.cancel()
+        withAnimation(DiguesMotion.standardSpring) {
+            stickerToast = nil
+            forwardToast = toast
+        }
+        forwardToastDismissal = Task {
+            // Let the forward sheet finish dismissing so its screen-changed notification doesn't cut off VoiceOver.
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
+            if appeared {
+                UIAccessibility.post(notification: .announcement, argument: toast.announcement)
+            }
+            do { try await Task.sleep(for: .milliseconds(2600)) } catch { return }
+            withAnimation(DiguesMotion.standardSpring) {
+                if forwardToast?.id == toast.id {
+                    forwardToast = nil
+                }
+            }
+        }
+    }
+
+    private func dismissForwardToast() {
+        forwardToastDismissal?.cancel()
+        forwardToastDismissal = nil
+        withAnimation(DiguesMotion.standardSpring) { forwardToast = nil }
     }
 
     private enum ResultListPhase {
@@ -852,13 +914,20 @@ private struct ChatScreenContent: View {
         let appearedBinding = $appeared
         let stickerToastBinding = $stickerToast
         let stickerToastDismissalBinding = $stickerToastDismissal
+        let forwardToastBinding = $forwardToast
+        let forwardToastDismissalBinding = $forwardToastDismissal
         let stickerInstallTasksBinding = $stickerInstallTasks
         let showStickerToast: (StickerPackToast) -> Void = { toast in
             // An add that finishes after leaving the chat would otherwise leave a stale toast for the return.
             guard appearedBinding.wrappedValue else { return }
             DiguesHaptics.success()
+            forwardToastDismissalBinding.wrappedValue?.cancel()
+            forwardToastDismissalBinding.wrappedValue = nil
             stickerToastDismissalBinding.wrappedValue?.cancel()
-            withAnimation(DiguesMotion.standardSpring) { stickerToastBinding.wrappedValue = toast }
+            withAnimation(DiguesMotion.standardSpring) {
+                forwardToastBinding.wrappedValue = nil
+                stickerToastBinding.wrappedValue = toast
+            }
             stickerToastDismissalBinding.wrappedValue = Task {
                 // Let any sheet dismissal finish so its screen-changed notification doesn't cut off VoiceOver.
                 do { try await Task.sleep(for: .milliseconds(400)) } catch { return }

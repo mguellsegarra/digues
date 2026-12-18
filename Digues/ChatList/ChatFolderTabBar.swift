@@ -10,6 +10,7 @@ final class ChatFolderPagerState {
     var selectedTab: ChatFolderTabId = .allChats
     var programmaticSelection = 0
     @ObservationIgnored var currentProgress: CGFloat = 0
+    @ObservationIgnored var isSettling = false
     @ObservationIgnored var onProgress: ((_ progress: CGFloat, _ isInteractive: Bool) -> Void)?
 
     func select(_ tab: ChatFolderTabId, tabs: [ChatFolderTabId]) {

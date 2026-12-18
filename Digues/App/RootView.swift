@@ -81,7 +81,7 @@ struct RootView: View {
                     ) { file in
                         ChatPicker(client: session.client, accountId: accountId, filename: file.url.lastPathComponent) {
                             account, chat in
-                            selection = (file, PendingChat(accountId: account, chatId: chat))
+                            selection = (file, PendingChat(accountId: account, chatId: chat.id))
                         }
                     }
                     .id(accountId)  // another profile gets its own tabs and stores

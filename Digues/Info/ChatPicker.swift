@@ -9,7 +9,7 @@ struct ChatPicker: View {
     var profiles: [Profile] = []
     var filename: String?
     /// The chosen profile and chat.
-    let onSelect: (_ accountId: Int, _ chatId: Int) -> Void
+    let onSelect: (_ accountId: Int, _ chat: ChatListItem) -> Void
     @State private var selectedAccountId: Int?
     @State private var query = ""
     @State private var chats: [ChatListItem] = []
@@ -20,7 +20,7 @@ struct ChatPicker: View {
         NavigationStack {
             List(chats) { chat in
                 Button {
-                    onSelect(shownAccountId, chat.id)
+                    onSelect(shownAccountId, chat)
                     dismiss()
                 } label: {
                     HStack(spacing: 12) {
