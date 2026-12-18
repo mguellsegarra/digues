@@ -119,7 +119,7 @@ extension AppModel {
         await existingChat(client, accountId: accountId, chatId: chatId) != nil
     }
 
-    private static func existingChat(_ client: any CoreClient, accountId: Int, chatId: Int) async -> ChatInfo? {
+    static func existingChat(_ client: any CoreClient, accountId: Int, chatId: Int) async -> ChatInfo? {
         guard chatId > DeepLink.lastSpecialChatId,
             let accounts = try? await client.getAllAccountIds(), accounts.contains(accountId),
             (try? await client.isConfigured(accountId: accountId)) == true,

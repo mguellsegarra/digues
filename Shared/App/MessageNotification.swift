@@ -30,15 +30,24 @@ struct NotificationSender: Equatable, Sendable {
 /// A message banner, built the same way by the app and by the notification service extension, so taps, clearing a
 /// chat and withdrawing a deleted message treat both alike.
 enum MessageNotification {
+    static let replyCategory = "chat-reply"
+    static let replyAction = "reply"
+
     static func identifier(accountId: Int, msgId: Int) -> String { "\(accountId)-\(msgId)" }
 
     static func webxdcIdentifier(accountId: Int, msgId: Int) -> String { "\(accountId)-\(msgId)-webxdc" }
 
     static func thread(accountId: Int, chatId: Int) -> String { "\(accountId)-\(chatId)" }
 
+    /// Plain chats that accept a message. `get_basic_chat_info` has no `canSend`, so a group the user left fails at send time.
+    static func allowsReply(_ chat: ChatInfo) -> Bool {
+        !chat.isContactRequest && !chat.isDeviceChat && chat.chatType != "InBroadcast" && chat.canSend != false
+    }
+
     /// `profile` names the receiving profile when there are several. Without a preview the banner names no one.
     static func content(
-        _ info: MessageNotificationInfo, accountId: Int, chatId: Int, msgId: Int, profile: String?, preview: Bool
+        _ info: MessageNotificationInfo, accountId: Int, chatId: Int, msgId: Int, profile: String?, preview: Bool,
+        allowsReply: Bool = false
     ) -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         if preview {
@@ -48,6 +57,7 @@ enum MessageNotification {
             content.body =
                 MessageMarkup.actionPreview(info.summaryText, by: info.summaryPrefix ?? info.chatName)
                 ?? MessageMarkup.preview(info.summaryText)
+            if allowsReply { content.categoryIdentifier = replyCategory }
         } else {
             content.body = String(localized: "New message", bundle: bundle)
         }
@@ -355,7 +365,7 @@ extension MessageNotification {
                             : rawInfo
                         content = self.content(
                             info, accountId: message.accountId, chatId: message.chatId, msgId: message.msgId, profile: profile,
-                            preview: preview)
+                            preview: preview, allowsReply: allowsReply(chat))
                         if preview {
                             messageSender = await sender(
                                 for: info, chat: chat, accountId: message.accountId, msgId: message.msgId, client: client)
@@ -412,6 +422,19 @@ extension MessageNotification {
             if unread[thread] == false { ids.append(request.identifier) }
         }
         return ids
+    }
+
+    /// Fresh messages in every profile, as the app's tabs count them; nil when a read fails, so the badge keeps its number.
+    static func badgeCount(_ client: any CoreClient) async -> Int? {
+        do {
+            var count = 0
+            for id in try await client.getAllAccountIds() {
+                count += try await client.request("get_fresh_msgs", [id], as: [Int].self).count
+            }
+            return count
+        } catch {
+            return nil
+        }
     }
 
     /// The name the app's profile switcher shows.

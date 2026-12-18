@@ -54,6 +54,10 @@ final class AppModel {
     /// Messages waiting for their notification, posted one at a time by `notificationQueue`.
     @ObservationIgnored var pendingNotifications: [NotificationJob] = []
     @ObservationIgnored var notificationQueue: Task<Void, Never>?
+    #if os(iOS)
+        /// Chains background network delivery of quick notification replies so two sends don't contend on `CoreIOLock`.
+        @ObservationIgnored var replyDeliveryTask: Task<Void, Never>?
+    #endif
     /// The Add Profile sheet of the iPhone, shown over whatever is open.
     var addProfile: AddProfileRequest?
     /// The last onboarding step, over the new profile's chats; the notification prompt waits until it closes.

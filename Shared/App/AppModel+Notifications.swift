@@ -14,16 +14,24 @@ extension AppModel {
         #endif
     }
 
+    static func registerNotificationCategories() {
+        guard Self.supportsUserNotifications else { return }
+        let reply = UNTextInputNotificationAction(
+            identifier: MessageNotification.replyAction, title: String(localized: "Reply"), options: [],
+            textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
+        var categories: Set<UNNotificationCategory> = [
+            UNNotificationCategory(identifier: MessageNotification.replyCategory, actions: [reply], intentIdentifiers: [])
+        ]
+        #if os(macOS)
+            categories.insert(CallManager.category)
+        #endif
+        UNUserNotificationCenter.current().setNotificationCategories(categories)
+    }
+
     func requestNotificationPermission() {
         guard Self.supportsUserNotifications else { return }
+        Self.registerNotificationCategories()
         #if os(macOS)
-            let reply = UNTextInputNotificationAction(
-                identifier: Self.replyActionId, title: String(localized: "Reply"), options: [],
-                textInputButtonTitle: String(localized: "Send"), textInputPlaceholder: String(localized: "Message"))
-            UNUserNotificationCenter.current().setNotificationCategories([
-                UNNotificationCategory(identifier: Self.replyCategoryId, actions: [reply], intentIdentifiers: []),
-                CallManager.category,
-            ])
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
         #else
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
@@ -33,9 +41,6 @@ extension AppModel {
             }
         #endif
     }
-
-    nonisolated static let replyCategoryId = "chat-reply"
-    nonisolated static let replyActionId = "reply"
 
     /// Last notification that played a sound; a fetch can bring dozens of messages at once.
     private static var lastSoundAt: ContinuousClock.Instant?
@@ -116,7 +121,8 @@ extension AppModel {
             let profile = profiles.profiles.count > 1 ? profiles.name(of: accountId) : nil
             // With one profile the banner stays as it was; with more it names the one that got the message.
             let content = MessageNotification.content(
-                info, accountId: accountId, chatId: chatId, msgId: msgId, profile: profile, preview: preview)
+                info, accountId: accountId, chatId: chatId, msgId: msgId, profile: profile, preview: preview,
+                allowsReply: MessageNotification.allowsReply(chat))
             let now = ContinuousClock.now
             if NotificationPreferences.playsSound(),
                 !NotificationPreferences.isSilent(accountId: accountId, chatId: chatId),
@@ -126,7 +132,9 @@ extension AppModel {
                 Self.lastSoundAt = now
             }
             #if os(macOS)
-                content.categoryIdentifier = Self.replyCategoryId
+                if MessageNotification.allowsReply(chat) {
+                    content.categoryIdentifier = MessageNotification.replyCategory
+                }
             #endif
             let id = MessageNotification.identifier(accountId: accountId, msgId: msgId)
             // Without previews the banner names no one, so it shows no picture either.
@@ -232,9 +240,10 @@ extension AppModel {
     }
 
     /// Clears the delivered notifications of one chat, or of a whole profile when `chatId` is nil.
-    func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil) {
-        guard Self.supportsUserNotifications else { return }
-        Task {
+    @discardableResult
+    func clearDeliveredNotifications(accountId: Int, chatId: Int? = nil) -> Task<Void, Never>? {
+        guard Self.supportsUserNotifications else { return nil }
+        return Task {
             let center = UNUserNotificationCenter.current()
             let notifications = await center.deliveredNotifications()
             let ids = MessageNotification.clearable(notifications.map(\.request), accountId: accountId, chatId: chatId)
@@ -257,35 +266,61 @@ extension AppModel {
     }
 
     /// Sends the text typed into a notification's Reply field to that chat, in the profile the notification names.
-    func sendNotificationReply(accountId: Int, chatId: Int, text: String) async {
-        guard let client, await Self.chatExists(client, accountId: accountId, chatId: chatId) else { return }
+    func sendNotificationReply(accountId: Int, chatId: Int, text: String) async -> (any CoreClient)? {
+        if client == nil { await start() }
+        guard let client else {
+            await postReplyNotSent(text: text, accountId: nil, chatId: nil, client: nil)
+            return nil
+        }
+        guard let chat = await Self.existingChat(client, accountId: accountId, chatId: chatId),
+            MessageNotification.allowsReply(chat)
+        else {
+            await postReplyNotSent(text: text, accountId: nil, chatId: nil, client: nil)
+            return nil
+        }
         do {
             _ = try await client.sendMsg(
                 accountId: accountId, chatId: chatId,
                 data: MessageData(text: text, viewtype: nil, file: nil, filename: nil, quotedMessageId: nil))
-            clearDeliveredNotifications(accountId: accountId, chatId: chatId)
         } catch {
-            // The typed text would be lost, so a notification hands it back.
-            let content = UNMutableNotificationContent()
-            content.title = String(localized: "Reply not sent")
-            content.body = text
-            // Without previews the text waits in the chat's draft instead, unless that already holds one.
-            if !NotificationPreferences.showsPreview() {
-                do {
-                    if try await client.getDraft(accountId: accountId, chatId: chatId) == nil {
-                        try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: nil)
-                        content.body = String(localized: "Your reply was saved as a draft.")
-                    }
-                } catch {
-                    // The banner keeps the text so it is not lost.
-                }
-            }
-            content.threadIdentifier = "\(accountId)-\(chatId)"
-            content.userInfo = ["accountId": accountId, "chatId": chatId]
-            try? await UNUserNotificationCenter.current().add(
-                UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+            await postReplyNotSent(text: text, accountId: accountId, chatId: chatId, client: client)
+            return nil
         }
+        try? await client.marknoticedChat(accountId: accountId, chatId: chatId)
+        await clearDeliveredNotifications(accountId: accountId, chatId: chatId)?.value
+        return client
     }
+
+    private func postReplyNotSent(text: String, accountId: Int?, chatId: Int?, client: (any CoreClient)?) async {
+        guard Self.supportsUserNotifications else { return }
+        // The typed text would be lost, so a notification hands it back.
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Reply not sent")
+        content.body = text
+        // Without previews the text waits in the chat's draft instead, unless that already holds one.
+        if !NotificationPreferences.showsPreview(), let client, let accountId, let chatId {
+            do {
+                if try await client.getDraft(accountId: accountId, chatId: chatId) == nil {
+                    try await client.setDraft(accountId: accountId, chatId: chatId, text: text, quotedMessageId: nil)
+                    content.body = String(localized: "Your reply was saved as a draft.")
+                }
+            } catch {
+                // The banner keeps the text so it is not lost.
+            }
+        }
+        if let accountId, let chatId {
+            content.threadIdentifier = MessageNotification.thread(accountId: accountId, chatId: chatId)
+            content.userInfo = ["accountId": accountId, "chatId": chatId]
+        }
+        try? await UNUserNotificationCenter.current().add(
+            UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    #if os(macOS)
+        func handleNotificationReply(accountId: Int, chatId: Int, text: String) async {
+            _ = await sendNotificationReply(accountId: accountId, chatId: chatId, text: text)
+        }
+    #endif
 
     func handleNotificationTap(accountId: Int, chatId: Int, webxdc: PendingWebxdc? = nil) {
         onActivateForNotification?()
@@ -329,16 +364,20 @@ final class NotificationTaps: NSObject, UNUserNotificationCenterDelegate {
         let accountId = info["accountId"] as? Int
         let chatId = info["chatId"] as? Int
         let webxdc = Self.pendingWebxdc(from: info)
-        let reply = (response as? UNTextInputNotificationResponse).flatMap {
-            $0.actionIdentifier == AppModel.replyActionId ? $0.userText.trimmingCharacters(in: .whitespacesAndNewlines) : nil
-        }
+        let action = response.actionIdentifier
+        let replyText = (response as? UNTextInputNotificationResponse)?.userText.trimmingCharacters(in: .whitespacesAndNewlines)
         Task { @MainActor in
-            if let reply {
-                if let accountId, let chatId, !reply.isEmpty {
-                    await model?.sendNotificationReply(accountId: accountId, chatId: chatId, text: reply)
+            switch action {
+            case MessageNotification.replyAction:
+                if let accountId, let chatId, let replyText, !replyText.isEmpty {
+                    await model?.handleNotificationReply(accountId: accountId, chatId: chatId, text: replyText)
                 }
-            } else if let accountId, let chatId {
-                model?.handleNotificationTap(accountId: accountId, chatId: chatId, webxdc: webxdc)
+            case UNNotificationDefaultActionIdentifier:
+                if let accountId, let chatId {
+                    model?.handleNotificationTap(accountId: accountId, chatId: chatId, webxdc: webxdc)
+                }
+            default:
+                break
             }
             completionHandler()
         }

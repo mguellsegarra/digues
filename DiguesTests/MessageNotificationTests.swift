@@ -325,6 +325,189 @@ struct MessageNotificationTests {
         #expect(untouched.summaryText == "hello")
         #expect(core.getMessageCalls == 1)
     }
+
+    @Test(arguments: [
+        ("Single", false, false, true as Bool?, true),
+        ("Group", false, false, nil as Bool?, true),
+        ("Single", true, false, true as Bool?, false),
+        ("Single", false, true, true as Bool?, false),
+        ("InBroadcast", false, false, nil as Bool?, false),
+        ("Group", false, false, false as Bool?, false),
+    ])
+    func allowsReplyMatchesWritablePlainChats(
+        chatType: String, isContactRequest: Bool, isDeviceChat: Bool, canSend: Bool?, expected: Bool
+    ) throws {
+        let canSendField = canSend.map { ",\"canSend\":\($0)" } ?? ""
+        let json =
+            ##"{"id":10,"name":"Chat","color":"#876492","chatType":"\##(chatType)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":\##(isDeviceChat),"isContactRequest":\##(isContactRequest)\##(canSendField)}"##
+        let chat = try JSONDecoder().decode(ChatInfo.self, from: Data(json.utf8))
+        #expect(MessageNotification.allowsReply(chat) == expected)
+    }
+
+    @Test func replyCategoryAttachesOnlyToReplyablePreviewMessageBanners() async {
+        let withPreview = MessageNotification.content(
+            info, accountId: 2, chatId: 10, msgId: 99, profile: nil, preview: true, allowsReply: true)
+        let withoutPreview = MessageNotification.content(
+            info, accountId: 2, chatId: 10, msgId: 99, profile: nil, preview: false, allowsReply: true)
+        let readOnly = MessageNotification.content(
+            info, accountId: 2, chatId: 10, msgId: 99, profile: nil, preview: true, allowsReply: false)
+        #expect(withPreview.categoryIdentifier == MessageNotification.replyCategory)
+        #expect(withoutPreview.categoryIdentifier.isEmpty)
+        #expect(readOnly.categoryIdentifier.isEmpty)
+
+        let core = ReplyStubCore()
+        let messages = [
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 1),
+            IncomingMessage(accountId: 1, chatId: 11, msgId: 2),
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 3, isCall: true),
+            IncomingMessage(accountId: 1, chatId: 10, msgId: 4, webxdcText: "Updated"),
+        ]
+        let banners = await MessageNotification.banners(for: messages, client: core, preview: true, sound: false)
+        #expect(banners.map(\.id) == ["1-1", "1-2", "1-3", "1-4-webxdc"])
+        #expect(banners[0].content.categoryIdentifier == MessageNotification.replyCategory)
+        #expect(banners[1].content.categoryIdentifier.isEmpty)
+        #expect(banners[2].content.categoryIdentifier.isEmpty)
+        #expect(banners[3].content.categoryIdentifier.isEmpty)
+    }
+
+    @MainActor @Test func notificationReplySendsAndMarksNoticedOnlyForValidWritableChats() async {
+        let core = ReplyStubCore()
+        let model = AppModel(client: core)
+        let sentClient = await model.sendNotificationReply(accountId: 1, chatId: 10, text: "On my way")
+        #expect(sentClient != nil)
+        #expect(core.sentTexts == ["On my way"])
+        #expect(core.noticedChats == [10])
+
+        // Read-only channel: must not send or mark noticed.
+        let readOnlyClient = await model.sendNotificationReply(accountId: 1, chatId: 11, text: "Ignored")
+        #expect(readOnlyClient == nil)
+        #expect(core.sentTexts == ["On my way"])
+        #expect(core.noticedChats == [10])
+
+        // Send failure: must not mark noticed.
+        core.failSend = true
+        let failedClient = await model.sendNotificationReply(accountId: 1, chatId: 10, text: "Fails")
+        #expect(failedClient == nil)
+        #expect(core.noticedChats == [10])
+    }
+
+    @MainActor @Test func backgroundDeliveryRunsIOOnlyWhenIdleAndUnlocked() async throws {
+        let lockFile = FileManager.default.temporaryDirectory.appending(path: "reply-io-\(UUID()).lock")
+        defer { try? FileManager.default.removeItem(at: lockFile) }
+
+        let idleCore = ReplyStubCore()
+        await AppModel.deliverInBackground(
+            accountId: 1, client: idleCore, lockFile: lockFile, isIORunning: { false }, paused: { false })
+        #expect(idleCore.ioCalls == ["start_io:1", "stop_io:1"])
+        // Lock must be released after delivery.
+        let reacquired = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        CoreIOLock.release(reacquired)
+
+        let runningCore = ReplyStubCore()
+        await AppModel.deliverInBackground(
+            accountId: 1, client: runningCore, lockFile: lockFile, isIORunning: { true }, paused: { false })
+        #expect(runningCore.ioCalls.isEmpty)
+
+        let pausedCore = ReplyStubCore()
+        await AppModel.deliverInBackground(
+            accountId: 1, client: pausedCore, lockFile: lockFile, isIORunning: { false }, paused: { true })
+        #expect(pausedCore.ioCalls.isEmpty)
+
+        let busyCore = ReplyStubCore()
+        let held = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        defer { CoreIOLock.release(held) }
+        await AppModel.deliverInBackground(
+            accountId: 1, client: busyCore, lockFile: lockFile, isIORunning: { false }, paused: { false },
+            lockTimeout: .milliseconds(100))
+        #expect(busyCore.ioCalls.isEmpty)
+    }
+
+    @MainActor @Test func backgroundDeliveryStopsIOOnCancellationAndSkipsStopOnForegroundHandoff() async throws {
+        let lockFile = FileManager.default.temporaryDirectory.appending(path: "reply-cancel-\(UUID()).lock")
+        defer { try? FileManager.default.removeItem(at: lockFile) }
+
+        // Cancellation mid-poll: `stop_io` must still run even though the task is cancelled, and lock must be released.
+        let cancelCore = ReplyStubCore()
+        cancelCore.sendingFinished = false
+        var cancelTask: Task<Void, Never>?
+        cancelCore.onSendingCheck = { cancelTask?.cancel() }
+        cancelTask = Task {
+            await AppModel.deliverInBackground(
+                accountId: 1, client: cancelCore, lockFile: lockFile, isIORunning: { false }, paused: { false })
+        }
+        await cancelTask?.value
+        #expect(cancelCore.ioCalls == ["start_io:1", "stop_io:1"])
+        let afterCancel = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        CoreIOLock.release(afterCancel)
+
+        // Foreground handoff mid-poll: `stop_io` must be skipped so foreground keeps IO, and lock must be released.
+        let handoffCore = ReplyStubCore()
+        handoffCore.sendingFinished = false
+        var foregroundRunning = false
+        handoffCore.onSendingCheck = { foregroundRunning = true }
+        await AppModel.deliverInBackground(
+            accountId: 1, client: handoffCore, lockFile: lockFile, isIORunning: { foregroundRunning }, paused: { false })
+        #expect(handoffCore.ioCalls == ["start_io:1"])
+        let afterHandoff = try #require(await CoreIOLock.acquire(within: .zero, file: lockFile))
+        CoreIOLock.release(afterHandoff)
+    }
+}
+
+private final class ReplyStubCore: CoreClient, @unchecked Sendable {
+    var failSend = false
+    var sendingFinished = true
+    var onSendingCheck: (@MainActor () -> Void)?
+    var sentTexts: [String] = []
+    var noticedChats: [Int] = []
+    var ioCalls: [String] = []
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        try Task.checkCancellation()
+        let json: String
+        switch method {
+        case "get_all_account_ids":
+            json = "[1]"
+        case "is_configured":
+            json = "true"
+        case "get_basic_chat_info":
+            let id = params[1] as? Int ?? 0
+            let type = id == 11 ? "InBroadcast" : "Single"
+            json =
+                ##"{"id":\##(id),"name":"Chat \##(id)","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false}"##
+        case "get_fresh_msg_cnt":
+            json = "1"
+        case "get_fresh_msgs":
+            json = "[]"
+        case "get_message_notification_info":
+            json = ##"{"chatName":"Chat","summaryPrefix":"Anna","summaryText":"Hi"}"##
+        case "get_message":
+            let id = params[1] as? Int ?? 0
+            json =
+                ##"{"id":\##(id),"chatId":10,"fromId":2,"text":"Hi","state":20,"timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"sender":{"id":2,"displayName":"Anna","address":"a@example.org","color":"#112233"},"viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}"##
+        case "send_msg":
+            if failSend { throw CoreError.rpc(code: -1, message: "send failed") }
+            if let data = params[2] as? MessageData, let text = data.text { sentTexts.append(text) }
+            json = "42"
+        case "marknoticed_chat":
+            if let chatId = params[1] as? Int { noticedChats.append(chatId) }
+            json = "null"
+        case "get_draft":
+            json = "null"
+        case "misc_set_draft", "maybe_network":
+            json = "null"
+        case "start_io", "stop_io":
+            ioCalls.append("\(method):\(params[0] as? Int ?? 0)")
+            json = "null"
+        case "is_sending_finished":
+            if let onSendingCheck { await MainActor.run { onSendingCheck() } }
+            json = sendingFinished ? "true" : "false"
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
 }
 
 private final class StickerNotifyStubCore: CoreClient, @unchecked Sendable {
