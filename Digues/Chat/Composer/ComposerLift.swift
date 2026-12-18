@@ -13,9 +13,28 @@ extension EnvironmentValues {
 /// The sticker panel the composer's text view built, for `ComposerLift` to draw under the composer.
 @MainActor final class ComposerPanelDock {
     fileprivate var onPanel: (StickerPanel, Bool) -> Void = { _, _ in }
+    private var pendingHeightAnimation: (animation: Animation, expiresAt: CFTimeInterval)?
 
     /// `paused` while a recording or dictation holds the field.
     func update(_ panel: StickerPanel, paused: Bool) { onPanel(panel, paused) }
+
+    /// Tags the next composer height report so `ComposerLift` and `ChatHistoryView` animate on the same curve.
+    /// `window` drops the tag if the triggering change ends up not altering the bar's height.
+    func animateNextHeight(_ animation: Animation, window: CFTimeInterval = 0.15) {
+        pendingHeightAnimation = (animation, CACurrentMediaTime() + window)
+    }
+
+    /// Drops any pending height animation before an unanimated reset (such as clearing text on send).
+    func clearNextHeightAnimation() {
+        pendingHeightAnimation = nil
+    }
+
+    /// Returns and clears the pending height animation if it hasn't expired.
+    func consumeNextHeightAnimation() -> Animation? {
+        guard let pending = pendingHeightAnimation else { return nil }
+        pendingHeightAnimation = nil
+        return CACurrentMediaTime() <= pending.expiresAt ? pending.animation : nil
+    }
 }
 
 /// Hosts the composer and the sticker panel under it in one layer, so they are glued by construction and the expanded
@@ -45,7 +64,14 @@ struct ComposerLift<Content: View>: View {
         LiftHost(
             lift: lift, overflow: Self.overflow, below: below, sink: hold.panelSink, keyboard: hold.panelHeight, hold: hold,
             setLift: setLift, onPull: pulled, height: height,
-            onHeight: { if $0 != height { height = $0 } },
+            onHeight: { newHeight, animation in
+                guard newHeight != height else { return }
+                if let animation, height != nil {
+                    withAnimation(animation) { height = newHeight }
+                } else {
+                    height = newHeight
+                }
+            },
             content: content.padding(.top, Self.overflow)
         )
         .padding(.top, -Self.overflow)
@@ -75,7 +101,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     let setLift: (CGFloat) -> Void
     let onPull: (CGFloat?) -> Void
     let height: CGFloat?
-    let onHeight: (CGFloat) -> Void
+    let onHeight: (CGFloat, Animation?) -> Void
     let content: Content
 
     final class Coordinator {
@@ -86,17 +112,22 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     final class PassThroughView: UIView {
         var overflow: CGFloat = 0
         var touchAreas: [CGRect] = []
+        weak var hostView: UIView?
 
         override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-            guard point.y >= overflow || touchAreas.contains(where: { $0.contains(point) }) else { return nil }
+            let local = hostView.map { convert(point, to: $0) } ?? point
+            guard point.y >= overflow || touchAreas.contains(where: { $0.contains(local) }) else { return nil }
             return super.hitTest(point, with: event)
         }
     }
 
     final class Controller: UIViewController, UIGestureRecognizerDelegate {
+        /// Fixed minimum height for `host.view`, anchored at the bottom so growing the composer never shifts `host.view`
+        /// in screen coordinates and bottom-aligned buttons never jump.
+        private static var minimumHostHeight: CGFloat { 1000 }
         let host: UIHostingController<AnyView>
         let dock = ComposerPanelDock()
-        var onHeight: (CGFloat) -> Void = { _ in }
+        var onHeight: (CGFloat, Animation?) -> Void = { _, _ in }
         var below: CGFloat = 0
         /// The panel's drop below the composer while the room closes; a transform, so the room's curve can carry it.
         var sink: CGFloat = 0 {
@@ -174,6 +205,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             host.safeAreaRegions = []
             addChild(host)
             view.addSubview(host.view)
+            passThrough?.hostView = host.view
             host.didMove(toParent: self)
             view.addGestureRecognizer(pull)
             registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
@@ -192,9 +224,11 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         override func viewDidLayoutSubviews() {
             super.viewDidLayoutSubviews()
             let width = view.bounds.width, top = view.bounds.height - below
-            // Bounds and centre, not the frame: a pull moves it with a transform.
-            host.view.bounds = CGRect(x: 0, y: 0, width: width, height: top)
-            host.view.center = CGPoint(x: width / 2, y: top / 2)
+            let hostHeight = max(top, view.window?.bounds.height ?? Self.minimumHostHeight)
+            // Bounds and centre, not the frame: a pull moves it with a transform, and anchoring a fixed height at `top`
+            // keeps `host.view` stationary in screen coordinates while the composer grows upward.
+            host.view.bounds = CGRect(x: 0, y: 0, width: width, height: hostHeight)
+            host.view.center = CGPoint(x: width / 2, y: top - hostHeight / 2)
             guard let pages, let bar else { return }
             let shown = below > 0
             pages.shown = shown
@@ -536,7 +570,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                     $0.size.height
                 } action: { [weak controller] in
                     controller?.contentHeight = $0
-                    controller?.onHeight($0)
+                    let animation = controller?.dock.consumeNextHeightAnimation()
+                    controller?.onHeight($0, animation)
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .overlayPreferenceValue(ComposerTouchAreas.self) { [weak controller] anchors in

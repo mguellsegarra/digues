@@ -37,6 +37,8 @@ struct ComposerTextView: UIViewRepresentable {
 
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
+    /// Curve used when typing wraps or unwraps a line, shared with `ComposerLift` and `ChatHistoryView`.
+    static let heightAnimation: Animation = .easeInOut(duration: 0.1)
     /// The placeholder's font (`DiguesTypography.composerInput`) at the current text size.
     static func font(_ dynamicTypeSize: DynamicTypeSize) -> UIFont {
         .systemFont(ofSize: DiguesTypography.composerInput().pointSize(for: dynamicTypeSize))
@@ -95,6 +97,7 @@ struct ComposerTextView: UIViewRepresentable {
 
     func updateUIView(_ view: InputView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.dock = context.environment.composerPanelDock
         view.onPasteMedia = onPasteMedia
         view.inputPaused = inputPaused
         let font = Self.font(context.environment.dynamicTypeSize)
@@ -164,6 +167,7 @@ struct ComposerTextView: UIViewRepresentable {
 
     @MainActor final class Coordinator: NSObject, UITextViewDelegate, UIGestureRecognizerDelegate {
         var parent: ComposerTextView
+        weak var dock: ComposerPanelDock?
         let noKeyboard = UIView()
         var appliedInsert: UUID?
         var lastMeasuredHeight: CGFloat = 0
@@ -209,7 +213,8 @@ struct ComposerTextView: UIViewRepresentable {
             let animates =
                 heightChanged && !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
             if animates {
-                withAnimation(.easeInOut(duration: 0.1)) { parent.text = view.text }
+                dock?.animateNextHeight(ComposerTextView.heightAnimation)
+                withAnimation(ComposerTextView.heightAnimation) { parent.text = view.text }
             } else {
                 parent.text = view.text
             }
@@ -398,11 +403,47 @@ struct ComposerTextView: UIViewRepresentable {
             delegate?.textViewDidChange?(self)
         }
 
+        /// True while the text fits inside the max-line cap, so the field grows instead of scrolling.
+        var fitsWithoutScrolling: Bool {
+            contentSize.height <= ceil(ComposerTextView.maxHeight(baseFont)) + 0.5
+        }
+        private var wasFitting = true
+
+        // Prevent UITextView from scrolling the first line out of view before SwiftUI animates the new height in.
+        override func scrollRectToVisible(_ rect: CGRect, animated: Bool) {
+            guard !fitsWithoutScrolling else { return }
+            super.scrollRectToVisible(rect, animated: animated)
+        }
+
+        override func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {
+            if !isTracking, !isDragging, !isDecelerating, fitsWithoutScrolling, contentOffset.y != 0 {
+                super.setContentOffset(CGPoint(x: contentOffset.x, y: 0), animated: false)
+                return
+            }
+            super.setContentOffset(contentOffset, animated: animated)
+        }
+
+        override var contentOffset: CGPoint {
+            get { super.contentOffset }
+            set {
+                if !isTracking, !isDragging, !isDecelerating, fitsWithoutScrolling, newValue.y != 0 {
+                    super.contentOffset = CGPoint(x: newValue.x, y: 0)
+                    return
+                }
+                super.contentOffset = newValue
+            }
+        }
+
         // Scrolling stays on (toggling it left a stale content size that sprang back); below the cap the text fits,
-        // so drop any offset a line break made before the field grew.
+        // so drop any offset a line break made before the field grew. Once text crosses the cap, reveal the caret in
+        // case UIKit requested the scroll before TextKit 2 updated `contentSize`.
         override func layoutSubviews() {
             super.layoutSubviews()
+            let fitting = fitsWithoutScrolling
+            let crossedCap = wasFitting && !fitting
+            wasFitting = fitting
             if contentSize.height <= bounds.height + 0.5, contentOffset.y != 0 { contentOffset.y = 0 }
+            if crossedCap, isFirstResponder { scrollRangeToVisible(selectedRange) }
         }
     }
 }

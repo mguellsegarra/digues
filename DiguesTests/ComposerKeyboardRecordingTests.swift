@@ -58,7 +58,7 @@ struct ComposerKeyboardRecordingTests {
         let window = UIWindow(windowScene: scene)
         let recording = VoiceRecording(
             requestPermission: { true },
-            openRecorder: { _, _ in
+            openRecorder: { _ in
                 VoiceRecording.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
             }
         )
@@ -92,13 +92,23 @@ struct ComposerKeyboardRecordingTests {
         #expect(!textView.point(inside: CGPoint(x: 10, y: 10), with: nil))
     }
 
-    @Test func transcribingShowsLeadingCancelButtonKeepsKeyboardAndCancelsDictation() async throws {
+    @Test func tappingDictationToggleStartsDictationAndKeepsKeyboard() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        let dictation = VoiceDictation { _, _ in
-            try await Task.sleep(for: .seconds(60))
-            return "never"
-        }
+        let previousEnabled = TranscriptionSettings.shared.dictationEnabled
+        TranscriptionSettings.shared.dictationEnabled = true
+        defer { TranscriptionSettings.shared.dictationEnabled = previousEnabled }
+        let dictation = VoiceDictation(
+            requestPermission: { true },
+            openRecorder: { url in
+                try Data([0x52, 0x49, 0x46, 0x46]).write(to: url)
+                return VoiceDictation.Input(isRecording: { true }, currentTime: { 1 }, averagePower: { -16 }, stop: {})
+            },
+            transcriber: { _, _ in
+                try await Task.sleep(for: .seconds(60))
+                return "never"
+            }
+        )
         let harness = Harness(dictation: dictation)
         let host = UIHostingController(rootView: ComposerHost(harness: harness))
         window.rootViewController = host
@@ -115,29 +125,27 @@ struct ComposerKeyboardRecordingTests {
         let textView = try #require(findSubview(of: ComposerTextView.InputView.self, in: host.view))
         try #require(textView.becomeFirstResponder())
         #expect(textView.isFirstResponder)
-        #expect(findSubview(of: ComposerCancelButton.Box.self, in: host.view) == nil)
 
-        let tempAudio = FileManager.default.temporaryDirectory.appendingPathComponent("dictation-test-\(UUID()).wav")
-        try Data().write(to: tempAudio)
-        defer { try? FileManager.default.removeItem(at: tempAudio) }
+        let dictationButton = try #require(findSubview(of: ComposerDictationToggle.Control.self, in: host.view))
+        dictationButton.sendActions(for: .touchUpInside)
 
-        dictation.transcribe(tempAudio, levels: [0.2, 0.5, 0.85, 0.6, 0.9, 0.4, 0.7, 0.3]) { _ in }
         for _ in 0..<40
-        where findSubview(of: ComposerCancelButton.Box.self, in: host.view) == nil
+        where dictation.phase != .recording || !textView.inputPaused
             || findSubview(of: ComposerAttachButton.Box.self, in: host.view) != nil
         {
             try await Task.sleep(for: .milliseconds(25))
         }
-
-        let cancelBox = try #require(findSubview(of: ComposerCancelButton.Box.self, in: host.view))
-        #expect(findSubview(of: ComposerAttachButton.Box.self, in: host.view) == nil)
+        #expect(dictation.phase == .recording)
+        #expect(textView.inputPaused)
         #expect(textView.isFirstResponder)
+        #expect(findSubview(of: ComposerAttachButton.Box.self, in: host.view) == nil)
 
-        cancelBox.control.sendActions(for: .touchUpInside)
-        for _ in 0..<40 where dictation.phase != .idle {
+        dictation.cancel()
+        for _ in 0..<40 where dictation.phase != .idle || textView.inputPaused {
             try await Task.sleep(for: .milliseconds(25))
         }
         #expect(dictation.phase == .idle)
+        #expect(!textView.inputPaused)
     }
 
     @Test func switchingModesClearsActiveMentionSuggestions() async throws {
@@ -186,6 +194,189 @@ struct ComposerKeyboardRecordingTests {
         #expect(findTouchAreas(in: host.view).isEmpty)
     }
 
+    @Test func inputViewKeepsZeroOffsetWhileGrowingWithinMaxLinesAndScrollsPastCap() {
+        let font = ComposerTextView.font(.large)
+        let input = ComposerTextView.InputView(
+            frame: CGRect(x: 0, y: 0, width: 220, height: ComposerTextView.singleLineHeight(font)))
+        input.baseFont = font
+        input.font = font
+        input.textContainerInset = ComposerTextView.insets
+        input.textContainer.lineFragmentPadding = 0
+
+        // Two lines fit within the 12-line cap even while bounds are still one line tall.
+        input.attributedText = NSAttributedString(string: "Line one\nLine two", attributes: ComposerTextView.attributes(font))
+        input.layoutIfNeeded()
+        #expect(input.fitsWithoutScrolling)
+        input.setContentOffset(CGPoint(x: 0, y: 21), animated: false)
+        #expect(input.contentOffset.y == 0)
+        input.scrollRectToVisible(CGRect(x: 0, y: 30, width: 10, height: 20), animated: false)
+        #expect(input.contentOffset.y == 0)
+
+        // Past the 12-line cap, the text view must allow programmatic scrolling to reveal the caret.
+        let overflowText = (1...16).map { "Line \($0)" }.joined(separator: "\n")
+        input.attributedText = NSAttributedString(string: overflowText, attributes: ComposerTextView.attributes(font))
+        input.layoutIfNeeded()
+        #expect(!input.fitsWithoutScrolling)
+        input.setContentOffset(CGPoint(x: 0, y: 40), animated: false)
+        #expect(input.contentOffset.y == 40)
+    }
+
+    @Test func panelDockConsumesPendingHeightAnimationOnceAndRespectsExpiryAndClear() {
+        let dock = ComposerPanelDock()
+        #expect(dock.consumeNextHeightAnimation() == nil)
+        dock.animateNextHeight(ComposerTextView.heightAnimation)
+        #expect(dock.consumeNextHeightAnimation() == ComposerTextView.heightAnimation)
+        #expect(dock.consumeNextHeightAnimation() == nil)
+
+        dock.animateNextHeight(ComposerTextView.heightAnimation)
+        dock.clearNextHeightAnimation()
+        #expect(dock.consumeNextHeightAnimation() == nil)
+
+        dock.animateNextHeight(ComposerTextView.heightAnimation, window: -0.01)
+        #expect(dock.consumeNextHeightAnimation() == nil)
+    }
+
+    @Test func cancelledDictationDeletesAudioAndIgnoresLateResult() async throws {
+        var createdFile: URL?
+        let (startedStream, started) = AsyncStream<Void>.makeStream()
+        let (resultStream, result) = AsyncStream<String>.makeStream()
+        let (finishedStream, finished) = AsyncStream<Void>.makeStream()
+        let dictation = VoiceDictation(
+            requestPermission: { true },
+            openRecorder: fakeDictationRecorder { createdFile = $0 },
+            transcriber: { _, _ in
+                started.yield()
+                started.finish()
+                defer {
+                    finished.yield()
+                    finished.finish()
+                }
+                for await text in resultStream { return text }
+                return ""
+            }
+        )
+        defer { dictation.cancel() }
+
+        dictation.start()
+        while dictation.phase == .starting { await Task.yield() }
+        try #require(dictation.phase == .recording)
+        let audioFile = try #require(createdFile)
+        #expect(FileManager.default.fileExists(atPath: audioFile.path))
+
+        var delivered: [(String, VoiceDictation.Destination)] = []
+        dictation.finish(.insert) { delivered.append(($0, $1)) }
+        for await _ in startedStream {}
+        #expect(dictation.phase == .transcribing)
+
+        dictation.cancel()
+        #expect(dictation.phase == .idle)
+        #expect(!FileManager.default.fileExists(atPath: audioFile.path))
+
+        result.yield("late text")
+        result.finish()
+        for await _ in finishedStream {}
+        #expect(delivered.isEmpty)
+        #expect(dictation.error == nil)
+    }
+
+    @Test func failedDictationKeepsAudioForRetryAndDeletesOnSuccess() async throws {
+        enum TestError: LocalizedError {
+            case failed
+            var errorDescription: String? { "Server unavailable" }
+        }
+        var createdFile: URL?
+        let (attemptStream, attempts) = AsyncStream<Void>.makeStream()
+        let (doneStream, done) = AsyncStream<Void>.makeStream()
+        let shouldFail = LockedBool(true)
+        let dictation = VoiceDictation(
+            requestPermission: { true },
+            openRecorder: fakeDictationRecorder { createdFile = $0 },
+            transcriber: { _, _ in
+                attempts.yield()
+                if shouldFail.value { throw TestError.failed }
+                return "hello"
+            }
+        )
+        defer {
+            dictation.cancel()
+            dictation.discardFailed()
+        }
+
+        dictation.start()
+        while dictation.phase == .starting { await Task.yield() }
+        try #require(dictation.phase == .recording)
+        let audioFile = try #require(createdFile)
+
+        var delivered: [(String, VoiceDictation.Destination)] = []
+        dictation.finish(.send) { text, destination in
+            delivered.append((text, destination))
+            done.yield()
+            done.finish()
+        }
+        var iterator = attemptStream.makeAsyncIterator()
+        _ = await iterator.next()
+        while dictation.phase == .transcribing { await Task.yield() }
+
+        #expect(dictation.canRetry)
+        #expect(dictation.error == "Server unavailable")
+        #expect(FileManager.default.fileExists(atPath: audioFile.path))
+
+        shouldFail.value = false
+        dictation.retry { text, destination in
+            delivered.append((text, destination))
+            done.yield()
+            done.finish()
+        }
+        for await _ in doneStream {}
+        #expect(delivered.count == 1)
+        #expect(delivered.first?.0 == "hello")
+        #expect(delivered.first?.1 == .send)
+        #expect(!dictation.canRetry)
+        #expect(dictation.phase == .idle)
+        #expect(!FileManager.default.fileExists(atPath: audioFile.path))
+    }
+
+    @Test func discardFailedDictationRemovesStoredAudioAndLevels() async throws {
+        enum TestError: LocalizedError {
+            case failed
+            var errorDescription: String? { "Server unavailable" }
+        }
+        var createdFile: URL?
+        let dictation = VoiceDictation(
+            requestPermission: { true },
+            openRecorder: fakeDictationRecorder { createdFile = $0 },
+            transcriber: { _, _ in throw TestError.failed }
+        )
+        defer {
+            dictation.cancel()
+            dictation.discardFailed()
+        }
+
+        dictation.start()
+        while dictation.phase == .starting { await Task.yield() }
+        try #require(dictation.phase == .recording)
+        let audioFile = try #require(createdFile)
+
+        dictation.finish(.insert) { _, _ in }
+        while dictation.phase == .transcribing { await Task.yield() }
+
+        #expect(dictation.canRetry)
+        dictation.discardFailed()
+        #expect(!dictation.canRetry)
+        #expect(dictation.levels.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: audioFile.path))
+    }
+
+    private func fakeDictationRecorder(writingFile: @escaping @MainActor (URL) -> Void)
+        -> @MainActor (URL) async throws -> VoiceDictation.Input
+    {
+        { url in
+            try Data([0x52, 0x49, 0x46, 0x46]).write(to: url)
+            writingFile(url)
+            return VoiceDictation.Input(isRecording: { true }, currentTime: { 1.2 }, averagePower: { -14 }, stop: {})
+        }
+    }
+
     private func sampleMessage(id: Int, text: String) throws -> ChatMessage {
         let json = """
             {"id":\(id),"chatId":5,"fromId":1,"text":"\(text)","state":26,"timestamp":\(id),
@@ -215,5 +406,15 @@ struct ComposerKeyboardRecordingTests {
             if let found = findSubview(of: type, in: sub) { return found }
         }
         return nil
+    }
+}
+
+private final class LockedBool: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: Bool
+    init(_ initial: Bool) { storage = initial }
+    var value: Bool {
+        get { lock.withLock { storage } }
+        set { lock.withLock { storage = newValue } }
     }
 }

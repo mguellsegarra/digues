@@ -43,6 +43,7 @@ struct ComposerBar: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
     @Environment(\.hairline) private var hairline
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.composerPanelDock) private var dock
     @State private var focused = false
     /// The bar's top in the window, without the panel's lift.
     @State private var top: CGFloat = 0
@@ -55,6 +56,8 @@ struct ComposerBar: View {
     @State private var beforeEdit = ""
     @State private var sendingText = false
     @State private var clearOnArrival: String?
+    /// True while `clearSentText` dismisses the reply bar so `SendFlight` owns the history transition.
+    @State private var clearingSentReply = false
     @State private var sendingInline: InlineQuery?
     @State private var recording = VoiceRecording()
     @State private var dictation = VoiceDictation()
@@ -120,13 +123,17 @@ struct ComposerBar: View {
     private var recordingVisible: Bool { recording.phase != .idle && recording.phase != .arming }
     private var dictationActive: Bool { dictation.phase != .idle }
     private var panelActive: Bool { recordingVisible || dictationActive }
-    /// While recording, the pill expands into the attach slot; while transcribing, the cancel circle takes that slot.
-    private var hidesLeadingButton: Bool { recordingVisible && !dictationActive }
     private var voicePreview: Bool { recording.phase == .preview || recording.phase == .sending }
-    private var showSend: Bool { voicePreview || (!panelActive && (!trimmed.isEmpty || isEditing)) }
+    /// Whether the card holds the send button when no dictation covers it.
+    private var typedSend: Bool { voicePreview || (!recordingVisible && (!trimmed.isEmpty || isEditing)) }
+    private var showSend: Bool { !dictationActive && typedSend }
     /// While the panel is up, the expand button takes the microphone's place.
     private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
-    private var hideOuterMic: Bool { showSend || panelShown }
+    private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
+    /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
+    private var showDictationButton: Bool {
+        TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
+    }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
         sendsLinkPreviews && !isEditing && !MessageLinks.isBotCommand(text) ? MessageLinks.firstWebURL(in: text) : nil
@@ -165,11 +172,7 @@ struct ComposerBar: View {
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
-            if dictationActive {
-                ComposerCancelButton(color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint) {
-                    dictation.cancel()
-                }
-            } else if !recordingVisible {
+            if !panelActive {
                 ComposerAttachButton(
                     enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
                     discardedAt: discardedAt, reduceMotion: reduceMotion
@@ -199,19 +202,27 @@ struct ComposerBar: View {
                     // Never toggle `.allowsHitTesting` on the text view: `isUserInteractionEnabled = false` resigns first responder.
                     HStack(alignment: .bottom, spacing: 0) {
                         field
-                        emojiToggle
-                            .padding(.bottom, rowLift)
-                            .allowsHitTesting(!panelActive)
+                        Group {
+                            if showDictationButton { dictationToggle }
+                            emojiToggle
+                        }
+                        .padding(.bottom, rowLift)
+                        .allowsHitTesting(!panelActive)
                     }
-                    // The card takes the attach button's slot while recording; the hidden field keeps its width.
-                    .padding(.leading, hidesLeadingButton ? 40 + DiguesMetrics.Composer.elementGap : 0)
+                    // The card takes the attach button's slot while recording or dictating; the hidden field keeps its width.
+                    .padding(.leading, panelActive ? 40 + DiguesMetrics.Composer.elementGap : 0)
                     .opacity(panelActive ? 0 : 1)
                     .accessibilityHidden(panelActive)
 
-                    if panelActive {
-                        RecordingPanel(recording: recording, dictation: dictation, keyboardPresented: keyboardPresented)
+                    if recordingVisible {
+                        RecordingPanel(recording: recording, keyboardPresented: keyboardPresented)
                             .frame(minHeight: fieldRow)
                             .disabled(recording.phase == .sending)
+                    } else if dictationActive {
+                        DictationPanel(
+                            dictation: dictation, onCancel: dictation.cancel, onInsert: { finishDictation(.insert) }
+                        )
+                        .frame(minHeight: fieldRow)
                     }
                 }
                 // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
@@ -245,18 +256,19 @@ struct ComposerBar: View {
             .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
         }
         .overlay(alignment: .bottomTrailing) {
-            RecordingMicrophone(
-                recording: recording, dictation: dictation, keyboardPresented: keyboardPresented,
-                mode: TranscriptionSettings.shared.activeComposerVoiceMode,
-                canToggleMode: TranscriptionSettings.shared.dictationEnabled,
-                toggleMode: toggleVoiceMode,
-                complete: completeRecording
-            )
-            .opacity(hideOuterMic ? 0 : 1)
-            .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
-            .offset(x: showSend ? 56 : 0)
-            .allowsHitTesting(!hideOuterMic)
-            .accessibilityHidden(hideOuterMic)
+            RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
+                .opacity(hideOuterMic ? 0 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
+                .offset(x: showSend ? 56 : 0)
+                .scaleEffect(dictationActive ? 0.6 : 1)
+                .allowsHitTesting(!hideOuterMic)
+                .accessibilityHidden(hideOuterMic)
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if dictationActive {
+                DictationSendButton(dictation: dictation) { finishDictation(.send) }
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
         }
         .overlay(alignment: .bottomTrailing) {
             if panelShown, !showSend, !panelActive { expandButton.transition(.opacity) }
@@ -310,7 +322,7 @@ struct ComposerBar: View {
             panelLift = max(0, panelLift - grown)
         }
         .onChange(of: recording.phase) { old, new in
-            if recording.purpose == .voiceNote && (old == .locked || old == .holding) && new == .idle {
+            if (old == .locked || old == .holding) && new == .idle {
                 discardedAt = .now
             } else if new == .arming {
                 discardedAt = nil
@@ -332,6 +344,11 @@ struct ComposerBar: View {
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
         .onChange(of: mode, initial: true) { old, new in
+            if clearingSentReply {
+                clearingSentReply = false
+            } else {
+                animateAccessoryHeight()
+            }
             mention = nil
             if case .edit = old, case .edit = new {
                 text = new?.message.text ?? ""
@@ -348,6 +365,7 @@ struct ComposerBar: View {
             }
         }
         .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
+        .onChange(of: linkPreviewURL) { _, _ in animateAccessoryHeight() }
         .task(id: typedURL) { await loadLinkPreview() }
         .onChange(of: newestMessageId) { _, _ in clearSentText() }
         .onChange(of: captionSent) { _, sent in
@@ -355,6 +373,7 @@ struct ComposerBar: View {
             captionSent = nil
             if text == sent, !sent.isEmpty {
                 mention = nil
+                dock?.clearNextHeightAnimation()
                 withTransaction(Transaction(animation: nil)) { text = "" }
             }
         }
@@ -411,8 +430,7 @@ struct ComposerBar: View {
             onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
         }
         .alert(
-            recording.purpose == .dictation ? String(localized: "Voice Dictation") : String(localized: "Voice message"),
-            isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
+            "Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
         ) {
             Button("OK") { recording.error = nil }
         } message: {
@@ -439,8 +457,8 @@ struct ComposerBar: View {
 
     /// The send or clear button's slot inside the card (40 + 2 × 3).
     static let sendSlotWidth: CGFloat = 46
-    /// Constant overlap for the sticker toggle (32 + 4) plus the send slot (46) so the text never reflows.
-    static let trailingButtonsWidth: CGFloat = 36 + sendSlotWidth
+    /// Overlap for the sticker toggle (32 + 4), optional dictation toggle (32), plus the send slot (46) so text never reflows.
+    private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + Self.sendSlotWidth }
 
     private var field: some View {
         ComposerTextView(
@@ -454,9 +472,9 @@ struct ComposerBar: View {
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
             onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
-            trailingOverlap: Self.trailingButtonsWidth
+            trailingOverlap: trailingButtonsWidth
         )
-        .padding(.trailing, -Self.trailingButtonsWidth)
+        .padding(.trailing, -trailingButtonsWidth)
         .overlay(alignment: .topLeading) {
             // The placeholder goes on the first keystroke, without the field's height animation.
             Text("Message")
@@ -488,22 +506,16 @@ struct ComposerBar: View {
         }
     }
 
-    private func toggleVoiceMode() {
-        DiguesHaptics.impact(.light)
-        TranscriptionSettings.shared.toggleComposerVoiceMode()
+    private var dictationToggle: some View {
+        ComposerDictationToggle(color: theme.accent) { dictation.start() }
     }
 
-    private func completeRecording() {
-        if recording.purpose == .dictation {
-            guard let audio = recording.takeDictationAudio() else { return }
-            dictation.transcribe(audio.url, levels: audio.levels, onResult: applyDictation)
-        } else {
-            sendVoice()
-        }
+    private func finishDictation(_ destination: VoiceDictation.Destination) {
+        dictation.finish(destination, onResult: applyDictation)
     }
 
-    /// Adds the transcription to the draft and focuses the field for editing or sending.
-    private func applyDictation(_ spoken: String) {
+    /// Adds the transcription to the draft and either leaves it in the field or sends it straight away.
+    private func applyDictation(_ spoken: String, destination: VoiceDictation.Destination) {
         // A sent draft still waiting for its bubble isn't part of this message.
         clearSentText()
         let trimmedSpoken = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -515,7 +527,11 @@ struct ComposerBar: View {
         } else {
             text += " " + trimmedSpoken
         }
-        focused = true
+        if destination == .send {
+            sendText()
+        } else {
+            focused = true
+        }
     }
 
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
@@ -585,7 +601,7 @@ struct ComposerBar: View {
     }
 
     private func interruptRecording() {
-        if recording.phase == .arming || recording.purpose == .dictation {
+        if recording.phase == .arming {
             recording.discard()
         } else if recording.phase == .holding || recording.phase == .locked {
             recording.finish()
@@ -628,15 +644,24 @@ struct ComposerBar: View {
         }
     }
 
+    private func animateAccessoryHeight() {
+        guard appeared, !reduceMotion else { return }
+        dock?.animateNextHeight(.spring(duration: 0.3), window: 0.3)
+    }
+
     private func clearSentText() {
         guard let draft = clearOnArrival else { return }
         clearOnArrival = nil
         guard text == draft else { return }
         mention = nil
+        dock?.clearNextHeightAnimation()
         withTransaction(Transaction(animation: nil)) { text = "" }
         dismissedLinkURL = nil
         // The reply bar leaves with the text; a failed send puts it back.
-        if case .reply = mode { mode = nil }
+        if case .reply = mode {
+            clearingSentReply = true
+            mode = nil
+        }
     }
 
     private func sendSticker(_ file: URL, name: String) {
