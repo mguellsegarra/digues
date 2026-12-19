@@ -151,7 +151,16 @@ final class ChatFolderStore {
     ) -> (count: Int, hasUnmuted: Bool) {
         switch tab {
         case .allChats:
-            return (0, false)
+            var count = 0
+            var hasUnmuted = false
+            var seen = Set<Int>()
+            for row in rows {
+                guard let chat = row.chat, !chat.isArchived, seen.insert(chat.id).inserted, chat.freshMessageCounter > 0
+                else { continue }
+                count += 1
+                if !chat.isMuted { hasUnmuted = true }
+            }
+            return (count, hasUnmuted)
         case .folder(let id):
             guard let folder = folder(id: id) else { return (0, false) }
             var count = 0

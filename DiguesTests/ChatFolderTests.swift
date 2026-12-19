@@ -208,6 +208,43 @@ struct ChatFolderTests {
         #expect(mixed.hasUnmuted)
     }
 
+    @Test func allChatsUnreadBadgeCountsOnlyNonArchivedUnreadChats() throws {
+        let dir = tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let defaults = try #require(UserDefaults(suiteName: "test-\(UUID().uuidString)"))
+
+        let store = ChatFolderStore(accountId: 4, defaults: defaults, localDirectory: dir, cloudDirectoryProvider: { nil })
+
+        let mutedUnread = try makeChat(id: 1, name: "G1", chatType: "Group", unread: 3, muted: true)
+        let activeUnread = try makeChat(id: 2, name: "G2", chatType: "Group", unread: 1, muted: false)
+        let readChat = try makeChat(id: 3, name: "G3", chatType: "Single", unread: 0, muted: false)
+        let archivedUnread = try makeChat(id: 4, name: "Archived", chatType: "Single", unread: 5, muted: false, archived: true)
+
+        let mutedOnly = store.unreadBadge(
+            in: [.archive(unread: 1, names: ["Archived"]), .chat(mutedUnread), .chat(readChat), .chat(archivedUnread)],
+            archivedChats: [archivedUnread],
+            for: .allChats
+        )
+        #expect(mutedOnly.count == 1)
+        #expect(!mutedOnly.hasUnmuted)
+
+        let mixed = store.unreadBadge(
+            in: [.archive(unread: 1, names: ["Archived"]), .chat(mutedUnread), .chat(activeUnread), .chat(readChat)],
+            archivedChats: [archivedUnread],
+            for: .allChats
+        )
+        #expect(mixed.count == 2)
+        #expect(mixed.hasUnmuted)
+
+        let onlyArchivedUnread = store.unreadBadge(
+            in: [.archive(unread: 1, names: ["Archived"]), .chat(readChat)],
+            archivedChats: [archivedUnread],
+            for: .allChats
+        )
+        #expect(onlyArchivedUnread.count == 0)
+        #expect(!onlyArchivedUnread.hasUnmuted)
+    }
+
     @Test func archivedChatStaysVisibleInCustomFolderWhenNotExcluded() throws {
         let dir = tempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
