@@ -246,6 +246,8 @@ final class ProfileSettingsViewController: NSViewController, NSTextFieldDelegate
             self.bioField.stringValue = loaded.bio ?? ""
             self.addressField.stringValue = loaded.address.isEmpty ? String(localized: "Offline profile") : loaded.address
             self.copyAddressButton.isHidden = loaded.address.isEmpty
+            self.changePhotoButton.title =
+                loaded.avatarPath != nil ? String(localized: "Change Photo…") : String(localized: "Set Photo…")
             self.removePhotoButton.isEnabled = loaded.avatarPath != nil
             self.avatarView.showProfile(
                 id: accountId, name: loaded.name, coreColor: loaded.color, picture: loaded.avatarPath)

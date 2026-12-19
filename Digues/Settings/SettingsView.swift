@@ -193,7 +193,7 @@ struct SettingsView: View {
             VStack(spacing: 0) {
                 AvatarView(style: avatarStyle, name: profile.name, image: profile.avatar, size: DiguesMetrics.Settings.avatarSize)
                 if editing {
-                    Button("Set New Photo") { pickingPhoto = true }
+                    Button(profile.avatar != nil ? "Change Photo" : "Set Photo") { pickingPhoto = true }
                         .font(DiguesTypography.listRowTitle)
                         .foregroundStyle(theme.accent)
                         .buttonStyle(.borderless)
@@ -225,7 +225,8 @@ struct SettingsView: View {
                 pickingPhoto = true
             } label: {
                 Label {
-                    Text("Set Profile Photo").font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                    Text(profile.avatar != nil ? "Change Profile Photo" : "Set Profile Photo")
+                        .font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
                 } icon: {
                     // The badges' width, so the title lines up with the rows below.
                     Image(systemName: "camera").font(.system(size: 20)).foregroundStyle(theme.accent)

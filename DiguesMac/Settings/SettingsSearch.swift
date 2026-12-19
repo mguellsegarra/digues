@@ -77,7 +77,8 @@ enum SettingsSearch {
         switch section {
         case .profile:
             [
-                Option("Set Photo…", "avatar picture"), Option("Display name"), Option("A few words about you", "bio"),
+                Option("Set Photo…", "avatar picture", related: ["Change Photo…"]), Option("Display name"),
+                Option("A few words about you", "bio"),
                 Option("Copy Address"), Option("Save Changes"), Option("Remove"), Option("Your Invite QR…"),
             ]
         case .profiles: [Option("Add Profile…", "create account"), Option("Switch"), Option("Delete…")]
