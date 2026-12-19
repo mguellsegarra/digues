@@ -45,6 +45,7 @@ final class FakeChatCore: CoreClient {
         var firstUnread: Int?
         var failingFirstUnread = false
         var missingSender = false
+        var malformedIds: Set<Int> = []
         var held: [String: CheckedContinuation<Void, Never>] = [:]
         var signals: [String: (stream: AsyncStream<Void>, continuation: AsyncStream<Void>.Continuation)] = [:]
 
@@ -70,6 +71,7 @@ final class FakeChatCore: CoreClient {
     func setConfig(_ key: String, _ value: String) { state.withLock { $0.configs[key] = value } }
     func setSummary(_ id: Int, _ text: String) { state.withLock { $0.summaries[id] = text } }
     func setMissingSender(_ on: Bool) { state.withLock { $0.missingSender = on } }
+    func setMalformed(_ ids: Set<Int>) { state.withLock { $0.malformedIds = ids } }
     var seen: [Int] { state.withLock { $0.seen } }
     /// Forward requests as "method [params]".
     var forwards: [String] { state.withLock { $0.forwards } }
@@ -161,8 +163,8 @@ final class FakeChatCore: CoreClient {
             json = "[" + state.withLock { $0.apps.keys.sorted() }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            let (incoming, texts, reactions, apps, downloadStates, missingSender) = state.withLock {
-                ($0.incoming, $0.texts, $0.reactions, $0.apps, $0.downloadStates, $0.missingSender)
+            let (incoming, texts, reactions, apps, downloadStates, missingSender, malformedIds) = state.withLock {
+                ($0.incoming, $0.texts, $0.reactions, $0.apps, $0.downloadStates, $0.missingSender, $0.malformedIds)
             }
             if missingSender {
                 json =
@@ -173,6 +175,9 @@ final class FakeChatCore: CoreClient {
                 json =
                     "{"
                     + ids.map {
+                        if malformedIds.contains($0) {
+                            return "\"\($0)\":{\"kind\":\"message\",\"id\":\($0)}"
+                        }
                         var message = Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0])
                         if let file = apps[$0] {
                             message = String(message.dropLast()) + ##","file":\##(Self.jsonString(file))}"##

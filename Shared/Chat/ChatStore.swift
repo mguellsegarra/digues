@@ -1507,17 +1507,22 @@ private enum LoadedMessage: Decodable, Sendable {
     }
 
     init(from decoder: Decoder) throws {
-        let fields = try decoder.container(keyedBy: Keys.self)
-        switch try fields.decode(String.self, forKey: .kind) {
-        case "message":
-            let message = try ChatMessage(from: decoder)
-            let saved = try fields.decodeIfPresent(Int.self, forKey: .savedMessageId).flatMap { $0 > 0 ? $0 : nil }
-            let original = try fields.decodeIfPresent(Int.self, forKey: .originalMsgId).flatMap { $0 > 0 ? $0 : nil }
-            self = .message(message, MessageSaveLink(savedMessageId: saved, originalMsgId: original))
-        case "loadingError":
-            self = .error(try fields.decode(String.self, forKey: .error))
-        default:
-            throw CoreError.invalidResponse
+        do {
+            let fields = try decoder.container(keyedBy: Keys.self)
+            switch try fields.decode(String.self, forKey: .kind) {
+            case "message":
+                let message = try ChatMessage(from: decoder)
+                let saved = try fields.decodeIfPresent(Int.self, forKey: .savedMessageId).flatMap { $0 > 0 ? $0 : nil }
+                let original = try fields.decodeIfPresent(Int.self, forKey: .originalMsgId).flatMap { $0 > 0 ? $0 : nil }
+                self = .message(message, MessageSaveLink(savedMessageId: saved, originalMsgId: original))
+            case "loadingError":
+                self = .error(try fields.decode(String.self, forKey: .error))
+            default:
+                self = .error(CoreError.invalidResponse.localizedDescription)
+            }
+        } catch {
+            // Isolate per-message decoding failures so one malformed entry falls back instead of failing the page.
+            self = .error(error.localizedDescription)
         }
     }
 }

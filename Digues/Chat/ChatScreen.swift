@@ -1309,6 +1309,10 @@ private struct ChatScreenContent: View {
                 LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
+            if let historyError = store.historyReadError {
+                ChatHistoryErrorBar(message: historyError, retry: store.retryRead)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
             let pins = store.pinned
             if let index = PinnedCycle.shown(pinnedShown, in: pins.map(\.id)) {
                 let message = pins[index]
@@ -1320,8 +1324,9 @@ private struct ChatScreenContent: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty ? 12 : 0)
+        .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil ? 12 : 0)
         .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
+        .animation(.spring(duration: 0.3, bounce: 0), value: store.historyReadError)
         .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)
         .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
         .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
@@ -1521,6 +1526,38 @@ private struct ChatScreenContent: View {
                 EmptyView()
             }
         }
+    }
+}
+
+/// Shown when loading the chat history or an older/newer page fails, so the screen never looks empty in silence.
+private struct ChatHistoryErrorBar: View {
+    let message: String
+    let retry: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(theme.list.destructive)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(DiguesTypography.servicePill)
+                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Retry", action: retry)
+                .font(DiguesTypography.servicePill)
+                .fontWeight(.semibold)
+                .foregroundStyle(theme.accent)
+                .buttonStyle(.pressDim)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .diguesGlassPill(.panel, interactive: true)
+        .accessibilityElement(children: .combine)
     }
 }
 

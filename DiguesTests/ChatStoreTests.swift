@@ -687,6 +687,22 @@ struct ChatStoreTests {
         #expect(core.calls("get_messages") == 3)
     }
 
+    @Test func malformedMessageInBatchFallsBackWithoutFailingThePage() async {
+        let core = FakeChatCore()
+        core.setIds([1, 2, 3])
+        core.setMalformed([2])
+        core.setSummary(2, "Recovered text")
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(store.historyReadError == nil)
+        #expect(store.messages.map(\.id) == [1, 3])
+        #expect(
+            store.historyItems.contains { item in
+                guard case .recovered(let message) = item else { return false }
+                return message.id == 2 && message.text == "Recovered text"
+            })
+    }
+
     @Test func loadingAnAvailableAttachmentLeavesAutoDownloadToCore() async throws {
         let core = FakeChatCore()
         core.setDownloadState(1, "Available")

@@ -927,7 +927,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     case .day, .unread: return false
                     default:
                         if rowHeights[item.id] != nil { return false }
-                        if let currentGeometry, cachedSharedHeight(for: item, geometry: currentGeometry) != nil { return false }
+                        if let currentGeometry, let cached = cachedSharedHeight(for: item, geometry: currentGeometry) {
+                            rowHeights[item.id] = cached
+                            return false
+                        }
                         return true
                     }
                 }
