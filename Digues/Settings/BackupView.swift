@@ -45,7 +45,11 @@ struct BackupView: View {
     }
 
     private var hasICloudWarning: Bool {
-        activeICloudError != nil || uploadState == .storageFull
+        if activeICloudError != nil { return true }
+        switch uploadState {
+        case .storageFull, .error, .missing, .unavailable: return true
+        default: return false
+        }
     }
 
     private var lastICloudSummary: String {
@@ -161,10 +165,15 @@ struct BackupView: View {
                 if let msg = activeICloudError {
                     Text("Last backup failed: \(msg)").foregroundStyle(.red)
                 }
-                if !ICloudProfile.isICloudDriveAvailable && !toggleOn {
+                if !ICloudProfile.isICloudDriveAvailable {
                     Text(ICloudProfile.BackupError.iCloudUnavailable.localizedDescription)
                 } else if uploadState == .storageFull {
                     Text("Your iCloud storage is full, so the latest backup hasn't been uploaded.")
+                        .foregroundStyle(.orange)
+                } else if case .error(let uploadErr) = uploadState {
+                    Text("Last backup failed: \(uploadErr)").foregroundStyle(.red)
+                } else if uploadState == .missing, toggleOn {
+                    Text(ICloudProfile.BackupError.backupFileMissing.localizedDescription)
                         .foregroundStyle(.orange)
                 } else if uploadState == .uploading {
                     Text("Uploading to iCloud…")

@@ -24,6 +24,7 @@ nonisolated enum ICloudProfile {
         case backupFileMissing
         case downloadTimedOut
         case legacyUnsupported
+        case keychainUnavailable
 
         var errorDescription: String? {
             switch self {
@@ -44,6 +45,8 @@ nonisolated enum ICloudProfile {
                     localized:
                         "This iCloud profile uses an older format. Open Digues on your other device and turn on iCloud Backup again, or link your device."
                 )
+            case .keychainUnavailable:
+                String(localized: "iCloud Keychain isn't available right now. Try again in a moment.")
             }
         }
     }
@@ -184,7 +187,12 @@ nonisolated enum ICloudProfile {
         let keys: Set<URLResourceKey> = [
             .ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey, .ubiquitousItemUploadingErrorKey,
         ]
-        guard let values = try? file.resourceValues(forKeys: keys) else { return .uploaded }
+        let values: URLResourceValues
+        do {
+            values = try file.resourceValues(forKeys: keys)
+        } catch {
+            return .error(error.localizedDescription)
+        }
         if let uploadError = values.ubiquitousItemUploadingError as NSError? {
             if uploadError.domain == NSCocoaErrorDomain,
                 uploadError.code == NSUbiquitousFileNotUploadedDueToQuotaError
@@ -203,10 +211,13 @@ nonisolated enum ICloudProfile {
         let name: String
     }
 
-    static func backupFileName(for address: String, secret: Data = Data()) -> String {
+    static func backupFileName(for address: String, secret: Data = Data(), version: String? = nil) -> String {
         let addrHash = SHA256.hash(data: Data(address.lowercased().utf8)).map { String(format: "%02x", $0) }.joined()
         guard !secret.isEmpty else { return addrHash + ".aea" }
         let keyHash = SHA256.hash(data: secret).prefix(8).map { String(format: "%02x", $0) }.joined()
+        if let version, !version.isEmpty {
+            return "\(addrHash)-\(keyHash)-\(version).aea"
+        }
         return "\(addrHash)-\(keyHash).aea"
     }
 
@@ -243,14 +254,24 @@ nonisolated enum ICloudProfile {
     }
 
     static func load(_ address: String, service: String = keychainService) -> Saved? {
+        try? loadResult(address, service: service)
+    }
+
+    /// Distinguishes an absent Keychain item (`nil`) from transient Keychain errors (throws), so a backup never
+    /// mistakes a locked/unavailable Keychain for a missing key and overwrites the real secret.
+    static func loadResult(_ address: String, service: String = keychainService) throws -> Saved? {
         var query = item(address, service: service)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
-            return nil
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data,
+            let decoded = try? JSONDecoder().decode(Saved.self, from: data)
+        else {
+            throw BackupError.keychainUnavailable
         }
-        return try? JSONDecoder().decode(Saved.self, from: data)
+        return decoded
     }
 
     static func isSaved(_ address: String, service: String = keychainService) -> Bool {
@@ -282,11 +303,25 @@ nonisolated enum ICloudProfile {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
+    /// Inserts a brand-new Keychain item exclusively (`SecItemAdd`); fails with `errSecDuplicateItem` instead of
+    /// overwriting an existing key.
+    static func addOnly(_ saved: Saved, service: String = keychainService) -> OSStatus {
+        guard let data = try? JSONEncoder().encode(saved) else { return errSecParam }
+        var add = item(saved.address, service: service)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        return SecItemAdd(add as CFDictionary, nil)
+    }
+
     /// Updates an existing Keychain entry without re-creating it if another device or "Turn Off & Delete" removed it.
-    static func updateExisting(_ saved: Saved, service: String = keychainService) -> Bool {
-        guard let data = try? JSONEncoder().encode(saved) else { return false }
+    static func updateExistingStatus(_ saved: Saved, service: String = keychainService) -> OSStatus {
+        guard let data = try? JSONEncoder().encode(saved) else { return errSecParam }
         let update = [kSecValueData as String: data] as CFDictionary
-        return SecItemUpdate(item(saved.address, service: service) as CFDictionary, update) == errSecSuccess
+        return SecItemUpdate(item(saved.address, service: service) as CFDictionary, update)
+    }
+
+    static func updateExisting(_ saved: Saved, service: String = keychainService) -> Bool {
+        updateExistingStatus(saved, service: service) == errSecSuccess
     }
 
     static func remove(
@@ -384,7 +419,14 @@ nonisolated enum ICloudProfile {
         }
 
         // Reuse the existing key for this address so a second device never invalidates an existing backup.
-        let existing = load(address, service: service)
+        // Fail loudly on transient Keychain errors instead of treating them as a missing key.
+        let existing: Saved?
+        do {
+            existing = try loadResult(address, service: service)
+        } catch {
+            recordFailure(error.localizedDescription, for: address, in: defaults)
+            throw error
+        }
         let secret = try existing?.secret ?? randomSecret()
         let resolvedDevice =
             if let deviceName {
@@ -405,8 +447,12 @@ nonisolated enum ICloudProfile {
             defer { Task { @MainActor in bgGuard.end() } }
         #endif
 
+        // Publish under a fresh versioned filename so the previous backup stays intact until Keychain commits.
+        let versionTag = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased())
+        let newFileName = backupFileName(for: address, secret: secret, version: versionTag)
         let draft = Saved(
-            address: address, name: name, secret: secret, updatedAt: existing?.updatedAt ?? .distantPast, isLegacy: false,
+            address: address, name: name, secret: secret, fileName: newFileName,
+            updatedAt: existing?.updatedAt ?? .distantPast, isLegacy: false,
             byteCount: existing?.byteCount, deviceName: existing?.deviceName)
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Digues-icloud-\(UUID().uuidString)", isDirectory: true)
@@ -424,17 +470,16 @@ nonisolated enum ICloudProfile {
             }
             try Task.checkCancellation()
             guard let tarFile = await firstBackupFile(in: tempDirectory) else { throw CoreError.invalidResponse }
-            let encryptedFile = tempDirectory.appendingPathComponent(draft.fileName)
+            let encryptedFile = tempDirectory.appendingPathComponent(newFileName)
             try await encryptArchive(from: tarFile, to: encryptedFile, key: draft.archiveKey)
             try Task.checkCancellation()
             try await verifyArchive(at: encryptedFile, key: draft.archiveKey)
             let byteCount = await fileSize(at: encryptedFile)
             try Task.checkCancellation()
 
-            // Verify iCloud Keychain accepts the key before publishing a new backup; leave existing timestamp intact
-            // until the file is published so a failed publish never reports a fresh backup.
+            // Verify iCloud Keychain accepts a new key exclusively (`SecItemAdd`), never overwriting an existing key.
             if existing == nil {
-                guard store(draft, service: service) else {
+                guard addOnly(draft, service: service) == errSecSuccess else {
                     await removeItem(tempDirectory)
                     recordFailure(refusedMessage, for: address, in: defaults)
                     return false
@@ -442,18 +487,29 @@ nonisolated enum ICloudProfile {
                 createdKeychainItem = true
             }
 
-            let destination = targetDirectory.appendingPathComponent(draft.fileName)
+            let destination = targetDirectory.appendingPathComponent(newFileName)
             try await publishFile(from: encryptedFile, to: destination, in: targetDirectory)
 
             let finalSaved = Saved(
-                address: address, name: name, secret: secret, fileName: draft.fileName, updatedAt: .now, isLegacy: false,
+                address: address, name: name, secret: secret, fileName: newFileName, updatedAt: .now, isLegacy: false,
                 byteCount: byteCount, deviceName: resolvedDevice)
-            // Update only: if the user or another device turned off iCloud Backup while this export ran, delete the
-            // newly published file instead of resurrecting the backup.
-            guard updateExisting(finalSaved, service: service) else {
-                await deleteBackupFile(fileName: draft.fileName, directory: targetDirectory)
+            // Update only: if removed mid-export (`errSecItemNotFound`), drop only the new file and exit cleanly;
+            // on any transient Keychain error, drop only the new file so the previous backup remains intact.
+            let updateStatus = updateExistingStatus(finalSaved, service: service)
+            if updateStatus == errSecItemNotFound {
+                await deleteBackupFile(fileName: newFileName, directory: targetDirectory)
                 await removeItem(tempDirectory)
                 return false
+            }
+            guard updateStatus == errSecSuccess else {
+                await deleteBackupFile(fileName: newFileName, directory: targetDirectory)
+                await removeItem(tempDirectory)
+                let err = BackupError.keychainUnavailable
+                recordFailure(err.localizedDescription, for: address, in: defaults)
+                throw err
+            }
+            if let oldFileName = existing?.fileName, oldFileName != newFileName {
+                await deleteBackupFile(fileName: oldFileName, directory: targetDirectory)
             }
             if let legacyService {
                 SecItemDelete(item(address, service: legacyService) as CFDictionary)
@@ -593,7 +649,7 @@ nonisolated enum ICloudProfile {
         writeClosed = true
     }
 
-    /// Confirms the written `.aea` header and HMAC can be opened with `key` before replacing any previous backup.
+    /// Streams the full `.aea` archive to EOF to verify every authenticated block and HMAC before publishing.
     @concurrent static func verifyArchive(at source: URL, key: SymmetricKey) async throws {
         guard
             let readStream = ArchiveByteStream.fileStream(
@@ -609,9 +665,16 @@ nonisolated enum ICloudProfile {
         guard let decStream = ArchiveByteStream.decryptionStream(readingFrom: readStream, encryptionContext: context) else {
             throw BackupError.archiveFailed
         }
-        defer { try? decStream.close() }
-        var probe = [UInt8](repeating: 0, count: 4096)
-        _ = try probe.withUnsafeMutableBytes { try decStream.read(into: $0) }
+        var decClosed = false
+        defer { if !decClosed { try? decStream.close() } }
+        var buffer = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            try Task.checkCancellation()
+            let readCount = try buffer.withUnsafeMutableBytes { try decStream.read(into: $0) }
+            if readCount == 0 { break }
+        }
+        try decStream.close()
+        decClosed = true
     }
 
     @concurrent static func decryptArchive(from source: URL, to destination: URL, key: SymmetricKey) async throws {

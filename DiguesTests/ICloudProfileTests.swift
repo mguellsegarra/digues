@@ -173,4 +173,64 @@ struct ICloudProfileTests {
         #expect(status.lastError != nil)
         #expect(status.lastAttempt != nil)
     }
+
+    @Test func saveRotatesVersionedFileAndAddOnlyNeverOverwritesExistingKey() async throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let suiteName = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-rot-\(UUID().uuidString)")
+        defer {
+            ICloudProfile.remove(
+                "guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: backupDir)
+        }
+
+        let core = FakeChatCore(singleContactId: 1)
+        core.setConfig("displayname", "Anna")
+        #expect(
+            try await ICloudProfile.save(
+                core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults))
+        let first = try #require(ICloudProfile.load("guest@example.org", service: service))
+        #expect(FileManager.default.fileExists(atPath: backupDir.appendingPathComponent(first.fileName).path))
+
+        let intruder = ICloudProfile.Saved(
+            address: "guest@example.org", name: "Intruder", secret: Data(repeating: 0x11, count: 32))
+        #expect(ICloudProfile.addOnly(intruder, service: service) == errSecDuplicateItem)
+        #expect(ICloudProfile.load("guest@example.org", service: service)?.secret == first.secret)
+
+        #expect(
+            try await ICloudProfile.save(
+                core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults))
+        let second = try #require(ICloudProfile.load("guest@example.org", service: service))
+        #expect(second.fileName != first.fileName)
+        #expect(second.secret == first.secret)
+        #expect(FileManager.default.fileExists(atPath: backupDir.appendingPathComponent(second.fileName).path))
+        #expect(!FileManager.default.fileExists(atPath: backupDir.appendingPathComponent(first.fileName).path))
+    }
+
+    @Test func verifyArchiveDetectsTailCorruptionPastFirst4KiB() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-aea-tail-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let plain = dir.appendingPathComponent("large.tar")
+        let encrypted = dir.appendingPathComponent("large.aea")
+        var payload = Data(count: 256 * 1024)
+        payload.withUnsafeMutableBytes { buf in
+            for i in 0..<buf.count { buf[i] = UInt8((i &* 31 ^ (i >> 3)) & 0xFF) }
+        }
+        try payload.write(to: plain)
+
+        let key = SymmetricKey(size: .bits256)
+        try await ICloudProfile.encryptArchive(from: plain, to: encrypted, key: key)
+        try await ICloudProfile.verifyArchive(at: encrypted, key: key)
+
+        var bytes = try Data(contentsOf: encrypted)
+        bytes[bytes.count - 16] ^= 0xFF
+        try bytes.write(to: encrypted)
+        await #expect(throws: Error.self) {
+            try await ICloudProfile.verifyArchive(at: encrypted, key: key)
+        }
+    }
 }

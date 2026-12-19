@@ -255,14 +255,14 @@ final class ShareModel {
         let caption = ([comment] + content.text).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }.joined(separator: "\n")
         if content.files.isEmpty {
-            try await once("\(chatId)/text") {
+            try await once("\(accountId)/\(chatId)/text") {
                 let id = try await client.sendMsg(accountId: accountId, chatId: chatId, data: MessageData(text: caption))
                 queuedIds.append(id)
             }
             onItemQueued()
         }
         for (index, file) in content.files.enumerated() {
-            try await once("\(chatId)/\(index)") {
+            try await once("\(accountId)/\(chatId)/\(index)") {
                 let isLast = index == content.files.count - 1
                 // Core copies the file while sending, so the clean copy can go right after.
                 let clean = try await ImageMetadata.cleanCopy(of: file.url, viewtype: file.viewtype)

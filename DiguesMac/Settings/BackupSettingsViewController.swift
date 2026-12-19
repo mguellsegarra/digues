@@ -198,12 +198,18 @@ final class BackupSettingsViewController: NSViewController {
             iCloudError.isHidden = true
         }
 
-        if !ICloudProfile.isICloudDriveAvailable && !isOn {
+        if !ICloudProfile.isICloudDriveAvailable {
             iCloudNote.stringValue = ICloudProfile.BackupError.iCloudUnavailable.localizedDescription
             iCloudNote.textColor = .secondaryLabelColor
         } else if uploadState == .storageFull {
             iCloudNote.stringValue = String(
                 localized: "Your iCloud storage is full, so the latest backup hasn't been uploaded.")
+            iCloudNote.textColor = .systemOrange
+        } else if case .error(let uploadErr) = uploadState {
+            iCloudNote.stringValue = String(localized: "Last backup failed: \(uploadErr)")
+            iCloudNote.textColor = .systemRed
+        } else if uploadState == .missing, isOn {
+            iCloudNote.stringValue = ICloudProfile.BackupError.backupFileMissing.localizedDescription
             iCloudNote.textColor = .systemOrange
         } else if uploadState == .uploading {
             iCloudNote.stringValue = String(localized: "Uploading to iCloud…")

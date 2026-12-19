@@ -151228,6 +151228,106 @@
           }
         }
       }
+    },
+    "iCloud Keychain isn't available right now. Try again in a moment." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Keychain isn't available right now. Try again in a moment."
+          }
+        },
+        "ca" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El Clauer d'iCloud no està disponible ara mateix. Torna-ho a provar d'aquí a un moment."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El llavero de iCloud no está disponible ahora mismo. Inténtalo de nuevo en un momento."
+          }
+        },
+        "eu" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud giltzatakia ez dago erabilgarri une honetan. Saiatu berriro une batean."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O chaveiro de iCloud non está dispoñible agora mesmo. Ténteo de novo nun momento."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo pòrtaclaus iCloud es pas disponible ara meteis. Tornatz ensajar dins un moment."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le trousseau iCloud n'est pas disponible pour le moment. Réessayez dans un instant."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il portachiavi iCloud non è disponibile al momento. Riprova tra un attimo."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Portcheiul iCloud nu este disponibil acum. Încearcă din nou într-un moment."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Porta-chaves iCloud não está disponível neste momento. Tente novamente dentro de instantes."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der iCloud-Schlüsselbund ist derzeit nicht verfügbar. Versuche es gleich noch einmal."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 钥匙串目前不可用。请稍后再试。"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "現在 iCloud キーチェーンを利用できません。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "В'язка ключів iCloud зараз недоступна. Спробуйте ще раз за хвилину."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Связка ключей iCloud сейчас недоступна. Попробуйте ещё раз через минуту."
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 iCloud 키체인을 사용할 수 없습니다. 잠시 후 다시 시도하세요."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

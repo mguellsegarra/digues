@@ -51,6 +51,7 @@ final class AppModel {
     /// Incremented whenever an iCloud Backup finishes, fails, or is removed so Settings views refresh.
     private(set) var iCloudBackupRevision = 0
     @ObservationIgnored private var iCloudRefreshTask: Task<Void, Never>?
+    @ObservationIgnored private var iCloudRefreshToken: UUID?
     /// The account a setup is configuring, so Cancel can stop it.
     private var settingUpAccountId: Int?
     let profiles = ProfileStore()
@@ -363,8 +364,15 @@ final class AppModel {
 
     private func scheduleICloudRefresh(delay: Duration) {
         guard iCloudRefreshTask == nil else { return }
+        let token = UUID()
+        iCloudRefreshToken = token
         iCloudRefreshTask = Task(priority: .utility) { [weak self] in
-            defer { self?.iCloudRefreshTask = nil }
+            defer {
+                if self?.iCloudRefreshToken == token {
+                    self?.iCloudRefreshTask = nil
+                    self?.iCloudRefreshToken = nil
+                }
+            }
             do { try await Task.sleep(for: delay) } catch { return }
             await self?.refreshICloudBackupsIfNeeded()
         }
@@ -674,6 +682,7 @@ final class AppModel {
         if scenePhase == .background {
             iCloudRefreshTask?.cancel()
             iCloudRefreshTask = nil
+            iCloudRefreshToken = nil
         }
         #if os(iOS)
             if scenePhase != .inactive { Task { await MessageNotification.removeQuiet() } }
