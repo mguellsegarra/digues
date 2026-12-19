@@ -6,7 +6,7 @@ import UIKit
 
 @MainActor
 struct HistoryMessageMenuTests {
-    @Test func liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal() async throws {
+    @Test func liftingTheMessageDismissesTheKeyboardAndRestoresTheHistoryOnDismissal() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         let host = UIViewController()
@@ -52,12 +52,12 @@ struct HistoryMessageMenuTests {
         #expect(pixels.allSatisfy { $0 == 0 }, "The menu must be transparent before the lift starts")
 
         menu.show(over: host)
-        #expect(editor.isFirstResponder)
+        #expect(!editor.isFirstResponder)
         #expect(source.isHidden == !UIAccessibility.isReduceMotionEnabled)
         await withCheckedContinuation { done in menu.close { done.resume() } }
         #expect(!source.isHidden)
         #expect(menu.view.window == nil)
-        #expect(editor.isFirstResponder)
+        #expect(!editor.isFirstResponder)
     }
 
     @Test func aFailedMessageLeadsWithNotSentThatClosesTheMenuIntoMessageInfo() async throws {

@@ -27,7 +27,6 @@ final class HistoryMessageMenu: UIViewController {
     private let emojiStack = UIStackView()
     private let rows = UIStackView()
     private let actionScroll = UIScrollView()
-    private let viewport = UILayoutGuide()
     private(set) weak var host: UIViewController?
     var isShown: Bool { host != nil }
     private var buttons: [UIButton] = []
@@ -232,24 +231,6 @@ final class HistoryMessageMenu: UIViewController {
         }
         view.addSubview(imageView)
         view.accessibilityViewIsModal = true
-        view.addLayoutGuide(viewport)
-        NSLayoutConstraint.activate([
-            viewport.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            viewport.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
-            viewport.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
-            viewport.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor),
-        ])
-        // A view pinned to the viewport makes keyboard moves lay the menu out again, inside the keyboard's animation.
-        let keyboardTracker = UIView()
-        keyboardTracker.isHidden = true
-        keyboardTracker.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(keyboardTracker)
-        NSLayoutConstraint.activate([
-            keyboardTracker.topAnchor.constraint(equalTo: viewport.topAnchor),
-            keyboardTracker.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
-            keyboardTracker.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
-            keyboardTracker.widthAnchor.constraint(equalToConstant: 0),
-        ])
     }
 
     /// When the message was read, sent or received, at the top of the card; it opens Message Info.
@@ -432,7 +413,7 @@ final class HistoryMessageMenu: UIViewController {
         backdrop.frame = view.bounds
         // Panels animate by transform, so they are placed by bounds and center, never by frame.
         guard !closing else { return }
-        let area = viewport.layoutFrame
+        let area = view.bounds.inset(by: view.safeAreaInsets)
         let safe = area.insetBy(dx: 12, dy: 8)
         guard safe.width > 0, safe.height > 0 else { return }
         let source = view.convert(originalFrame(), from: view.window)
@@ -501,8 +482,7 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.isReduceMotionEnabled || !PowerSaving.shared.allows(.interfaceEffects)
     }
 
-    /// Containment keeps the composer's first responder and keyboard in place while the menu is open, laid out inside
-    /// `viewport` (bounded by the public `keyboardLayoutGuide`).
+    /// Dismisses any open keyboard smoothly as the menu lifts, so the preview and action card get the full screen.
     func show(over conversation: UIViewController) {
         var host = conversation
         while let parent = host.parent { host = parent }
@@ -520,6 +500,7 @@ final class HistoryMessageMenu: UIViewController {
             }
             imageView.isHidden = false
         }
+        UIApplication.shared.dismissKeyboard()
         if !reduceMotion {
             UIView.animate(
                 springDuration: 0.42, bounce: 0.12, initialSpringVelocity: 0, delay: 0, options: [.allowUserInteraction]
