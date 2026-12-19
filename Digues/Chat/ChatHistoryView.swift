@@ -744,7 +744,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var lastLinkTapAt: CFTimeInterval = 0
 
     /// Web links open in an in-app browser; other schemes (mailto, tel) go to the system.
-    private func open(_ url: URL) {
+    func open(_ url: URL) {
         lastLinkTapAt = CACurrentMediaTime()
         switch MessageTextAction(url) {
         case .copy(let code):
@@ -760,7 +760,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 UIAlertAction(title: String(localized: "Open"), style: .default) { [weak self] _ in self?.openTarget(target) })
             presenter.present(alert, animated: true)
         case .mention(let contactId):
-            actions.openContact(contactId)
+            actions.openSenderProfile(contactId)
         case .command(let command):
             actions.sendCommand(command)
         case nil:

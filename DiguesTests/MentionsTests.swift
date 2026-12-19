@@ -133,4 +133,18 @@ struct MentionsTests {
         #expect(ComposerBar.activeMention(query, in: "") == nil)
         #expect(ComposerBar.activeMention(query, in: "hello") == nil)
     }
+
+    @Test @MainActor func mentionLinkOpensProfileNotChat() throws {
+        let controller = ChatHistoryViewController()
+        var openedProfile: Int?
+        var openedContact: Int?
+        controller.actions.openSenderProfile = { openedProfile = $0 }
+        controller.actions.openContact = { openedContact = $0 }
+
+        let url = try #require(MessageTextAction.url(mentioning: 42))
+        controller.open(url)
+
+        #expect(openedProfile == 42)
+        #expect(openedContact == nil)
+    }
 }

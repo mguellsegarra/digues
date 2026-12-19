@@ -10,7 +10,7 @@ import SwiftUI
     var reply: (ChatMessage) -> Void = { _ in }
     var canReplyPrivately: (ChatMessage) -> Bool = { _ in false }
     var replyPrivately: (ChatMessage) -> Void = { _ in }
-    /// Opens the 1:1 profile screen for a message sender's contact id.
+    /// Opens the 1:1 profile screen for a contact id (message sender, mention, vCard).
     var openSenderProfile: (Int) -> Void = { _ in }
     /// nil removes the own reaction.
     var react: (ChatMessage, String?) -> Void = { _, _ in }
@@ -88,7 +88,7 @@ import SwiftUI
     var locations: ChatLocations?
     /// Opens the map on a place or a live location.
     var openLocation: (ChatMessage) -> Void = { _ in }
-    /// Opens the chat with a contact a message mentions.
+    /// Opens the 1:1 chat with a contact.
     var openContact: (Int) -> Void = { _ in }
     /// Sends a `/command` tapped in a bot's message.
     var sendCommand: (String) -> Void = { _ in }
