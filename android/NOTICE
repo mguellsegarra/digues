@@ -1,0 +1,789 @@
+Digues for Android
+
+app/src/main/java/dev/ondori/digues/domain/MessageKeyComparison.kt
+Adapted from Parla, https://github.com/trufae/parla, revision ace5a10,
+src/message_key_comparison.vala, via Shared/Info/MessageKeyComparison.swift
+Upstream license GPL-3.0, used under GPL version 3
+On 2026-12-18 I ported the fingerprint parser and emoji comparison to Kotlin
+using java.security.MessageDigest and kept the wire label and symbol order
+
+Map data © OpenStreetMap contributors, available under ODbL 1.0
+https://www.openstreetmap.org/copyright
+
+app/src/main/java/dev/ondori/digues/ui/PlaybackGlyph.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/MediaActionDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the play and pause contours, rotation and timing to
+a Compose canvas with a reusable vertex buffer and reduced-motion support
+
+app/src/main/java/dev/ondori/digues/domain/WallpaperMesh.kt
+app/src/main/java/dev/ondori/digues/ui/MotionWallpaper.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/jni/image.cpp
+TMessagesProj/src/main/java/org/telegram/utils/wallpaper/drawable/MotionBackgroundDrawable.java
+TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the four-point mesh, phase interpolation and three
+cached transition frames to Kotlin and Compose for Digues wallpapers
+
+app/src/main/java/dev/ondori/digues/ui/BubbleShape.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/MessageDrawable.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported generatePath and the media and grouping rules to
+Compose, normalizing the cell padding and reflecting the incoming arcs
+
+app/src/main/java/dev/ondori/digues/ui/MotionCurve.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/MediaActionDrawable.java
+TMessagesProj/src/main/java/org/telegram/ui/recyclerview/ChatListItemAnimator.java
+TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+TMessagesProj/src/main/java/org/telegram/utils/wallpaper/drawable/MotionBackgroundDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I adapted the Bézier solver to immutable Compose Easing
+instances and shared the original motion curves between components
+
+app/src/main/java/dev/ondori/digues/ui/WaveBars.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarWaveform.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I adapted the five-bit bar resampling, animated reveal,
+rounded contours and split progress paint to local decoded audio
+
+app/src/main/java/dev/ondori/digues/ui/ViewerMotion.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ClippingImageView.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the image transition, rounded clipping, vertical dismissal and zoom bounds to Compose using the measured photo and source tile.
+On 2026-12-19 ported the local bitmap shader transform and antialiased path drawing for rounded photos.
+
+app/src/main/java/dev/ondori/digues/ui/SwipeReply.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I adapted the physical drag threshold, horizontal tracking, haptic trigger, spring-driven reply indicator and decelerating return for Compose.
+
+app/src/main/java/dev/ondori/digues/ui/ReplyPanel.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatReplyContainer.java
+TMessagesProj/src/main/java/org/telegram/ui/recyclerview/ChatListItemAnimator.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the keyboard handoff, reply panel layout and 250 ms reveal and dismissal to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/MessagePopup.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatScrimPopupContainerLayout.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ReactionsContainerLayout.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+TMessagesProj/src/main/res/anim/popup_context_in.xml
+On 2026-12-19 adapted popup placement, alpha, scale, staggered reaction reveal, pointer growth and shapes to Compose with a shared message layer and system insets.
+
+app/src/main/java/dev/ondori/digues/domain/MainTabSizes.kt
+app/src/main/java/dev/ondori/digues/ui/TabIcon.kt
+app/src/main/java/dev/ondori/digues/ui/GlassTabs.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/MainTabsLayout.java
+TMessagesProj/src/main/java/org/telegram/ui/MainTabsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentFloatingButton.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the label measurement passes, proportional spacing, tab icon playback, selector, counter and compose button motions to Compose.
+
+app/src/main/res/drawable/compose_message.xml
+app/src/main/res/raw/tab_{chats,contacts,settings}.json
+app/src/main/res/raw/tab_{files,gallery,location,poll}{,_reverse}.json
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable/filled_fab_compose_32.xml
+TMessagesProj/src/main/res/raw/tab_{chats,contacts,settings}.json
+TMessagesProj/src/main/res/raw/tab_{files,gallery,location,poll}{,_reverse}.json
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I imported these unbranded button graphics and tab animations
+unchanged and renamed the compose icon. Digues applies its theme at draw time
+
+app/src/main/java/dev/ondori/digues/ui/MessageArrival.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/recyclerview/ChatListItemAnimator.java
+TMessagesProj/src/main/java/org/telegram/ui/TextMessageEnterTransition.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 adapted reverse-list insertion by accumulated row heights and the editor-to-message drawing transforms, easing, clipping and time fade for Compose.
+
+app/src/main/java/dev/ondori/digues/ui/MessageSelection.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBoxBase.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I adapted the sliding selection offset, checkbox bounds, 200 ms progress, two-part check path and colors for message and album selection.
+
+app/src/main/java/dev/ondori/digues/ui/ComposerGlyph.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterViewAnimatedIconView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the emoji, sticker, GIF and keyboard state transitions, microphone frame, crossfade and send-button flight to Compose with a generic send icon.
+On 2026-12-19 I matched the separate 150 ms return to the microphone and the 220 ms switch to text.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/composer_attach.webp
+app/src/main/res/raw/voice_and_video.json
+app/src/main/res/raw/{keyboard,smile}_to_{sticker,gif}.json
+app/src/main/res/raw/{sticker,gif}_to_{keyboard,smile}.json
+app/src/main/res/raw/{keyboard_to_smile,smile_to_keyboard}.json
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/msg_input_attach2.webp
+TMessagesProj/src/main/res/raw/voice_and_video.json
+TMessagesProj/src/main/res/raw/{keyboard,smile}_to_{sticker,gif}.json
+TMessagesProj/src/main/res/raw/{sticker,gif}_to_{keyboard,smile}.json
+TMessagesProj/src/main/res/raw/{keyboard_to_smile,smile_to_keyboard}.json
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I imported the unbranded keyboard transitions and microphone
+animation unchanged and renamed the paperclip. Digues supplies all tints
+
+app/src/main/java/dev/ondori/digues/ui/GlassBlur.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/DownscaleScrollableNoiseSuppressor.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 I ported the fourfold glass sampling, rounded layer extents and blur sigma conversion to the chat header, editor and tabs.
+
+app/src/main/java/dev/ondori/digues/ui/MemberPicker.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/GroupCreateActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/GroupCreateSpan.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentSpansContainer.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/GroupCreateUserCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 ported contact row geometry, wrapping, selection and the two-step deletion animation to Compose.
+
+app/src/main/java/dev/ondori/digues/domain/FolderStrip.kt
+app/src/main/java/dev/ondori/digues/ui/FolderTabs.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/FilterTabsView.java
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 ported tab width distribution, unread counter geometry, selector interpolation and velocity-based folder paging to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/DialogGestures.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/PullForegroundDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 adapted pull thresholds, archive release, haptics and list swipe criteria, reserving center gestures for the folder pager.
+
+app/src/main/java/dev/ondori/digues/ui/ReactionChips.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarsDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 adapted chip measurement, avatar overlap, entry, dismissal and color transitions to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/SpoilerDust.kt
+app/src/main/java/dev/ondori/digues/ui/SpoilerText.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffect.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/spoilers/SpoilerEffectBitmapFactory.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-18 ported the tiled alpha texture, particle velocities, lifetime, render cadence and reveal ripple to Compose and an off-thread bitmap producer.
+
+app/src/main/java/dev/ondori/digues/ui/KeyboardPanel.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted keyboard sizing by window, opening and handoff from the media panel to a Compose layout driven by system insets.
+
+app/src/main/java/dev/ondori/digues/ui/EmojiPage.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiTabsStrip.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the span count by device size and category-strip placement to the shared Digues Unicode catalogue.
+
+app/src/main/java/dev/ondori/digues/ui/PanelTabs.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/EmojiView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/PagerSlidingTabStrip.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 translated the text tabs, glass button and indicator geometry, page interpolation, keyboard haptics and accelerating backspace to Compose.
+
+app/src/main/java/dev/ondori/digues/domain/PhotoGesture.kt
+app/src/main/java/dev/ondori/digues/ui/PhotoHandles.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/EntityView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/StickerView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/TextPaintView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/LPhotoPaintView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported entity selection bounds, two-handle hit testing, rotation detents, dragging, scaling and dashed outlines to the photo editor.
+
+app/src/main/res/raw/photo_{pen,arrow,marker,neon,blur,eraser}.json
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/raw/photo_{pen,arrow,marker,neon,blur,eraser}.json
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 I imported these six unbranded brush animations unchanged.
+Digues applies its theme at draw time
+
+app/src/main/java/dev/ondori/digues/ui/PaintStrip.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Views/PaintToolsView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Paint/Brush.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the brush swiping, 250 ms circular selector animation, replay and tinting to the eight photo tools.
+
+app/src/main/java/dev/ondori/digues/ui/ContactBubble.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageContact.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ButtonBounce.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported contact card sizing, accent stripe, typography, divider, inline controls and the press and spring-back curves to a Compose bubble for chatmail vCards.
+
+app/src/main/java/dev/ondori/digues/ui/DownloadGlyph.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/MediaActionDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the arrow geometry, three-stage 400 ms stem transition and rotating arc to Compose. A pending transfer exposes indeterminate progress without a cancel action.
+
+app/src/main/res/raw/transcribe_in.json
+app/src/main/res/raw/transcribe_out.json
+Copied from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/raw/transcribe_in.json
+TMessagesProj/src/main/res/raw/transcribe_out.json
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 imported the unbranded transcription toggle animations unchanged for local tinting
+
+app/src/main/java/dev/ondori/digues/ui/TranscribeButton.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/TranscribeButton.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageAudio.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentContextView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the voice note toggle, background opacity, open/close motion and segmented progress path for Compose.
+
+app/src/main/res/drawable/settings_account.xml
+app/src/main/res/drawable/settings_invite.xml
+app/src/main/res/drawable/settings_devices.xml
+app/src/main/res/drawable/settings_sounds.xml
+app/src/main/res/drawable/settings_privacy.xml
+app/src/main/res/drawable/settings_data.xml
+app/src/main/res/drawable/settings_folders.xml
+app/src/main/res/drawable/settings_chat.xml
+app/src/main/res/drawable/settings_power.xml
+app/src/main/res/drawable/settings_language.xml
+app/src/main/res/drawable/settings_ask.xml
+app/src/main/res/drawable/settings_policy.xml
+app/src/main/res/drawable-mdpi/profile_camera.webp
+app/src/main/res/drawable-hdpi/profile_camera.webp
+app/src/main/res/drawable-xhdpi/profile_camera.webp
+app/src/main/res/drawable-xxhdpi/profile_camera.webp
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable/settings_account.xml
+TMessagesProj/src/main/res/drawable/settings_invite.xml
+TMessagesProj/src/main/res/drawable/settings_devices.xml
+TMessagesProj/src/main/res/drawable/settings_sounds.xml
+TMessagesProj/src/main/res/drawable/settings_privacy.xml
+TMessagesProj/src/main/res/drawable/settings_data.xml
+TMessagesProj/src/main/res/drawable/settings_folders.xml
+TMessagesProj/src/main/res/drawable/settings_chat.xml
+TMessagesProj/src/main/res/drawable/settings_power.xml
+TMessagesProj/src/main/res/drawable/settings_language.xml
+TMessagesProj/src/main/res/drawable/settings_ask.xml
+TMessagesProj/src/main/res/drawable/settings_policy.xml
+TMessagesProj/src/main/res/drawable-mdpi/filled_premium_camera.webp
+TMessagesProj/src/main/res/drawable-hdpi/filled_premium_camera.webp
+TMessagesProj/src/main/res/drawable-xhdpi/filled_premium_camera.webp
+TMessagesProj/src/main/res/drawable-xxhdpi/filled_premium_camera.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 imported unbranded settings glyphs, added attribution and renamed the camera mask for the profile editor.
+
+app/src/main/java/dev/ondori/digues/ui/SettingsRows.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/IconBackgroundColors.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the section, title, spacing, icon gradient and border geometry to Compose with minimum row heights for larger text.
+
+app/src/main/java/dev/ondori/digues/domain/ProfileCollapse.kt
+app/src/main/java/dev/ondori/digues/ui/SettingsHeader.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/SettingsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ProfileGooeyView.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleActionBar.java
+TMessagesProj/src/main/java/org/telegram/messenger/NotchInfoUtils.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the avatar collapse and snap, photo button, title fade, cutout thresholds and inset glass controls to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/InviteSheet.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/QRCodeBottomSheet.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported QR sizing, rounded clipping, sharing and bottom-sheet actions to Compose, adding the Digues format picker, link copy and Minai badge.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{qr_gallery,qr_flashlight}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{qr_gallery,qr_flashlight}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unmodified generic photo picker and flashlight glyphs for the QR scanner.
+
+app/src/main/java/dev/ondori/digues/ui/ScanOverlay.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/CameraScanActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/CubicBezierInterpolator.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported QR preview layout, aperture path, scrim, spring and gallery/torch feedback to Compose, with compact and landscape arrangements.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_add,msg_qr_scan}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_add,msg_qr_scan}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unmodified generic plus and QR scan icons in settings rows.
+
+app/src/main/java/dev/ondori/digues/ui/SettingsPage.kt
+app/src/main/java/dev/ondori/digues/ui/SettingsRows.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleActionBar.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleActionBarMenu.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BackDrawable.java
+TMessagesProj/src/main/java/org/telegram/utils/glass/BaseFragmentSimpleGlass.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/RecyclerListView.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/HeaderCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/TextInfoPrivacyCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/TextCheckCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Switch.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted centered titles, single action sizing, back arrow strokes, edge fades, section offsets, switch and row placement to Compose with scalable type.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{chat_calls_incoming,chat_calls_outgoing,chat_calls_voice,chat_calls_video,poll_right,poll_wrong}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{chat_calls_incoming,chat_calls_outgoing,chat_calls_voice,chat_calls_video,poll_right,poll_wrong}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unmodified generic phone, video, direction and poll answer marks at four densities.
+
+app/src/main/java/dev/ondori/digues/ui/CallBubble.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessagePhoneCall.java
+TMessagesProj/src/main/java/org/telegram/messenger/LocaleController.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted two-line call rows, direction indicators, icon placement and duration units to Compose and localized ICU measures.
+
+app/src/main/java/dev/ondori/digues/ui/PollBubble.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessagePoll.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+TMessagesProj/src/main/java/org/telegram/messenger/MessageObject.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted poll text, per-option vote counts, progress tracks, selection markers, 300 ms vote animation and space for the timestamp.
+
+app/src/main/java/dev/ondori/digues/ui/Audio.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageAudio.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/FragmentContextView.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBarWaveform.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported voice bubble measuring, playback controls and scrub gestures to Compose.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_copy,msg_forward,msg_pin,msg_unpin,msg_edit,msg_select,msg_view_file,msg_saved,msg_report,msg_voice_speaker,msg_info}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_copy,msg_forward,msg_pin,msg_unpin,msg_edit,msg_select,msg_view_file,msg_saved,msg_report,msg_voice_speaker,msg_info}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the generic message action glyphs at their original Android densities.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi}/msg_delete.webp
+app/src/main/res/drawable-xxhdpi/msg_delete.png
+app/src/main/java/dev/ondori/digues/ui/MessageActionArtwork.kt
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi}/msg_delete.webp
+TMessagesProj/src/main/res/drawable-xxhdpi/msg_delete.png
+TMessagesProj/src/main/res/drawable/menu_reply.xml
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the generic bin glyph and converted the 72-unit reply path to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/CallScreen.kt
+app/src/main/java/dev/ondori/digues/ui/CallPreview.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/VoIPFragment.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/voip/VoIPFloatingLayout.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported inset-aware video positioning, drag and release, stream swapping and the call controls' fade and timeout to Compose and WebRTC.
+
+app/src/main/java/dev/ondori/digues/ui/StickerCatalogSheet.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/FeaturedStickerSetCell2.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/FeaturedStickerSetInfoCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ProgressButton.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported compact and featured row geometry, divider insets, button scale and alpha animation to Compose with native catalog updates.
+
+app/src/main/java/dev/ondori/digues/ui/ViewerGestures.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/PhotoViewer.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the two-finger anchor transform, constrained zoom return, vertical dismissal threshold and page gesture arbitration.
+
+app/src/main/java/dev/ondori/digues/ui/VideoControls.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/VideoPlayerSeekBar.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported track geometry, thumb expansion, hit testing and seeking to the viewer and attachment preview.
+
+app/src/main/java/dev/ondori/digues/ui/SkipIndicator.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/VideoForwardDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the directional three-chevron animation and time overlay for double-tap seeking.
+
+app/src/main/java/dev/ondori/digues/ui/StickerPoster.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/messenger/ImageReceiver.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/BackupImageView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported aspect-fit bitmap shaders and integer translation to static stickers in the catalog and panel.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{play_mini_video}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{play_mini_video}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Included the generic playback triangle for media picker duration badges.
+
+app/src/main/java/dev/ondori/digues/domain/GalleryLayout.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Ported gallery cell sizing, portrait and landscape row spans, and the two-row camera slot.
+
+app/src/main/java/dev/ondori/digues/ui/GalleryCheck.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBoxBase.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBox2.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Ported the numbered photo selection arc, fill, clear layer and digits to a reusable Android canvas.
+
+app/src/main/java/dev/ondori/digues/ui/GalleryGrid.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/PhotoAttachPhotoCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlertPhotoLayout.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Adapted the camera grid, photo cell, animated selection scale and video duration badge to Compose.
+
+app/src/main/java/dev/ondori/digues/domain/AttachmentStrip.kt
+app/src/main/java/dev/ondori/digues/ui/AttachmentBar.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/glass/GlassTabView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Adapted label measurement, width distribution, 400 ms staggered entrance and animated selector to account-aware attachment tabs.
+
+app/src/main/java/dev/ondori/digues/ui/AttachmentWindow.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/ChatAttachAlert.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/BottomSheet.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 Ported the overshooting attachment sheet spring, drag behavior, dismissal timing and insets to an edge-to-edge Compose dialog.
+
+app/src/main/java/dev/ondori/digues/ui/AlbumMenu.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Stories/recorder/AlbumButton.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported album cover, row measurements, count alignment and selection to the Compose media picker.
+
+app/src/main/java/dev/ondori/digues/ui/TitleMenu.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleActionBarMenuOverlay.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/SimpleActionBar.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the centered expanding title menu, independent width and height springs, close easing and item opacity to a Compose popup.
+
+app/src/main/java/dev/ondori/digues/ui/DialogSelection.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/NumberTextView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the chat selection toolbar, overflow actions and independent rising and falling counter digits to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/GalleryCheck.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/CheckBoxBase.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 shared the animated center fill between photo and chat selection, porting the 21dp tick, 270° arc, positioning and color interpolation for chat rows.
+
+app/src/main/java/dev/ondori/digues/domain/TableColumns.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/TableColumnBalancer.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/TableLayout.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the four-line wrapping budget and unused width distribution to Kotlin for single-span Markdown table cells.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_markread,msg_markunread,msg_archive,msg_unarchive,msg_mute,msg_unmute,msg_addfolder,msg_removefolder}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_markread,msg_markunread,msg_archive,msg_unarchive,msg_mute,msg_unmute,msg_addfolder,msg_removefolder}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included unbranded chat folder, unread, mute and archive menu glyphs at four densities.
+
+app/src/main/java/dev/ondori/digues/ui/ChatPreviewLayout.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarLayout.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarMenuSubItem.java
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the measured preview/menu layout, scrim and opening and closing motion, with scrollable controls for small windows and large text.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{input_notify_off,msg_notifications}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{input_notify_off,msg_notifications}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included unbranded icons to distinguish notification delivery from sound in chat previews.
+
+app/src/main/java/dev/ondori/digues/ui/MusicBubble.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageAudio.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/SeekBar.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported title, performer and timer spacing, the performer-to-seek transition and touch thumb geometry to Compose with real local audio tags.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_actions}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{msg_actions}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unbranded attachment overflow glyph at four densities.
+
+app/src/main/java/dev/ondori/digues/ui/FileGlyph.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/MediaActionDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the two cached document contours and density rounding for general attachments.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{list_check,list_halfcheck,msg_check_s,msg_halfcheck,msg_halfcheck_s,msg_warning,list_warning_sign}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{list_check,list_halfcheck,msg_check_s,msg_halfcheck,msg_halfcheck_s,msg_warning,list_warning_sign}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unbranded delivery and failure glyphs at four densities for message timestamps and chat rows.
+
+app/src/main/java/dev/ondori/digues/ui/Delivery.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/ChatMessageCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/MsgClockDrawable.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ThemeColors.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported clock hands, warning badges, check offsets and send and read transitions to Compose with localized delivery descriptions.
+
+app/src/main/java/dev/ondori/digues/ui/ReactionLayout.kt
+app/src/main/java/dev/ondori/digues/ui/ReactionChips.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Reactions/ReactionsLayoutInBubble.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/AvatarsDrawable.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported measured reaction rows, avatar and counter bounds and simultaneous insertion, deletion and movement.
+
+app/src/main/java/dev/ondori/digues/ui/Archive.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/UndoView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the archive row visibility actions and two-line transient feedback for pull-down and swipe gestures in Compose.
+
+app/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{list_reorder}.webp
+Source Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/res/drawable-{mdpi,hdpi,xhdpi,xxhdpi}/{list_reorder}.webp
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 included the unbranded list reorder grip in four densities for pinned chats.
+
+app/src/main/java/dev/ondori/digues/ui/PinnedDialogs.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted vertical pin reordering in selection mode and restricted targets to other pinned dialogs. Added folder projection, edge scrolling and accessible actions.
+
+app/src/main/java/dev/ondori/digues/ui/PinGrip.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the 170 ms linear crossfade between the pinned row badge and the reorder handle.
+
+app/src/main/java/dev/ondori/digues/ui/PeerEditor.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/ChatEditActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the 64 dp editable avatar, live name initials and multiline description field to an account-scoped Compose editor.
+
+app/src/main/java/dev/ondori/digues/ui/Folders.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/FiltersSetupActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the draggable filter rows, 48 dp leading grip, overflow controls and recommended folders for per-profile preferences.
+
+app/src/main/java/dev/ondori/digues/ui/FolderEditor.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/FilterCreateActivity.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the filter name, inclusion and exclusion previews, expandable chat sections and tag color editor to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/FolderChoices.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/UsersSelectActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Cells/GroupCreateUserCell.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted the filter category and chat chooser, selection chips, inset dividers and item motion for searchable local dialogs.
+
+app/src/main/java/dev/ondori/digues/domain/PhotoCrop.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropAreaView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted oriented aspect presets, grip hit areas and drag constraints to normalized image coordinates and pinch gestures.
+
+app/src/main/java/dev/ondori/digues/ui/PhotoCropFrame.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropAreaView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 ported the crop handles, inset border, division grid, shadow and dim regions to a reusable native Canvas renderer.
+
+app/src/main/java/dev/ondori/digues/ui/PhotoCropControls.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Crop/CropAreaView.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 mapped the eight aspect options, touch regions, tracking and grid visibility to Compose pointer events and motion preferences.
+
+app/src/main/java/dev/ondori/digues/domain/WallpaperBars.kt
+app/src/main/java/dev/ondori/digues/ui/WallpaperFade.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/chat/WallpaperBitmapProvider.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/chat/layouts/ChatActivityFadeView.java
+TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/blur3/BlurredBackgroundWithFadeDrawable.java
+TMessagesProj/src/main/java/org/telegram/utils/glass/source/GlassSourceBitmap.java
+TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 adapted wallpaper color sampling, center-cropped shader, bar brightness and both chat edge fades to Compose.
+
+app/src/main/java/dev/ondori/digues/ui/WallpaperSource.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/chat/WallpaperBitmapProvider.java
+TMessagesProj/src/main/java/org/telegram/messenger/Utilities.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 port the solid, motion and reduced photo wallpaper sources. Cache dimmed and softened samples per profile.
+
+app/src/main/java/dev/ondori/digues/domain/VoiceWindow.kt
+app/src/main/java/dev/ondori/digues/ui/VoiceTrack.kt
+app/src/main/java/dev/ondori/digues/ui/VoiceDust.kt
+app/src/main/java/dev/ondori/digues/ui/TrimBurst.kt
+app/src/main/java/dev/ondori/digues/ui/TrimPreview.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/RecordedAudioPlayerView.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/Stardust.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 I ported the track and trim handles, hit testing, playback pill, dissolving waveform and particle buckets to Kotlin and Compose for local audio clips, with separate accessible controls.
+
+app/src/main/java/dev/ondori/digues/ui/PlaybackContours.kt
+Adapted from Telegram for Android, https://github.com/TelegramMessenger/Telegram-Android
+Revision 4a0740dc2a41e53bbb563eee9dafdcf3999bb8d7
+TMessagesProj/src/main/java/org/telegram/ui/Components/PathAnimator.java
+TMessagesProj/src/main/java/org/telegram/ui/Components/PlayPauseDrawable.java
+TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java
+Upstream license GPL-2.0-or-later, elected under GPL version 3
+On 2026-12-19 I shared the seven vector contours between playback controls and the 12 dp recorded audio button and ported its 260 ms transition.

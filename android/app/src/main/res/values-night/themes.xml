@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.Digues" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorAccent">#D860C4</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>

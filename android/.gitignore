@@ -1,0 +1,8 @@
+.gradle/
+.kotlin/
+local.properties
+**/build/
+core-jni/target/
+app/src/main/jniLibs/*/*.so
+*.iml
+.idea/
