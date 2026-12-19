@@ -297,15 +297,32 @@ struct PushBanner {
 }
 
 extension MessageNotification {
-    /// A muted chat stays silent, except a group message quoting one of yours, unless the profile set
-    /// `ui.mute_mentions_if_muted`. The quote, not `parentId`: core points every message at the chat's latest one.
+    /// A muted chat stays silent, except a group message quoting one of yours or mentioning you (`@name` / `@addr`),
+    /// unless the profile set `ui.mute_mentions_if_muted`. The quote, not `parentId`: core points every message at
+    /// the chat's latest one.
     static func notifies(_ chat: ChatInfo, accountId: Int, msgId: Int, client: any CoreClient) async throws -> Bool {
         guard chat.isMuted else { return true }
         guard chat.chatType == "Group",
-            try await client.getConfig(accountId: accountId, key: "ui.mute_mentions_if_muted") != "1",
-            let quoted = try await client.getMessage(accountId: accountId, messageId: msgId).quote?.messageId
+            try await client.getConfig(accountId: accountId, key: "ui.mute_mentions_if_muted") != "1"
         else { return false }
-        return try await client.getMessage(accountId: accountId, messageId: quoted).isOutgoing
+        let message = try await client.getMessage(accountId: accountId, messageId: msgId)
+        guard !message.isOutgoing, !message.isInfo else { return false }
+        if let quoted = message.quote?.messageId,
+            (try? await client.getMessage(accountId: accountId, messageId: quoted).isOutgoing) == true
+        {
+            return true
+        }
+        guard message.text.contains("@") else { return false }
+        let ownName = (try? await client.getAccountInfo(accountId: accountId))?.displayName ?? ""
+        let ownAddress = (try? await client.getContact(accountId: accountId, contactId: 1))?.address ?? ""
+        let mayMentionMe =
+            (!ownName.isEmpty && message.text.localizedCaseInsensitiveContains("@\(ownName)"))
+            || (!ownAddress.isEmpty && message.text.localizedCaseInsensitiveContains("@\(ownAddress)"))
+        guard mayMentionMe else { return false }
+        // shortcut: mentions are plain text with no id, so a shared display name or a locally renamed contact can misclassify
+        let contacts = try await client.chatMembers(accountId: accountId, chatId: chat.id)
+        let roster = MentionRoster(members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? ownName : nil) })
+        return roster.spans(in: message.text).contains { $0.contactId == 1 }
     }
 
     /// A fetch after days offline can bring hundreds; the chat list has the rest.

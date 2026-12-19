@@ -85,7 +85,8 @@ struct NotificationSettingsView: View {
             .tint(theme.list.switchOn)
             Section {
                 ProfileConfigToggle(client: client, accountId: accountId, key: "ui.mute_mentions_if_muted", inverted: true) {
-                    SettingsRowText("Replies in Muted Groups", detail: "Notify when someone replies to you")
+                    SettingsRowText(
+                        "Replies and Mentions in Muted Groups", detail: "Notify when someone replies to or mentions you")
                 }
                 .disabled(!enabled)
             } header: {

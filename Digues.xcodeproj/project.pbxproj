@@ -43,6 +43,7 @@
 		D1000000000000000000011D /* AvatarPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002B /* AvatarPalette.swift */; };
 		D1000000000000000000011E /* NotificationAvatarRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002C /* NotificationAvatarRenderer.swift */; };
 		D1000000000000000000011F /* NotificationNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002D /* NotificationNames.swift */; };
+		D10000000000000000000121 /* Mentions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1000000000000000000002E /* Mentions.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -73,6 +74,7 @@
 		D1000000000000000000002B /* AvatarPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Design/AvatarPalette.swift; sourceTree = SOURCE_ROOT; };
 		D1000000000000000000002C /* NotificationAvatarRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/NotificationAvatarRenderer.swift; sourceTree = SOURCE_ROOT; };
 		D1000000000000000000002D /* NotificationNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/App/NotificationNames.swift; sourceTree = SOURCE_ROOT; };
+		D1000000000000000000002E /* Mentions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Chat/Mentions.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -555,6 +557,7 @@
 				D1000000000000000000011D /* AvatarPalette.swift in Sources */,
 				D1000000000000000000011E /* NotificationAvatarRenderer.swift in Sources */,
 				D1000000000000000000011F /* NotificationNames.swift in Sources */,
+				D10000000000000000000121 /* Mentions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

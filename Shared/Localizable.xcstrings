@@ -81699,96 +81699,96 @@
         }
       }
     },
-    "Notify when someone replies to you" : {
+    "Notify when someone replies to or mentions you" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisa quan algú et respon"
+            "value" : "Avisa quan algú et respon o et menciona"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Benachrichtigen, wenn dir jemand antwortet"
+            "value" : "Benachrichtigen, wenn dir jemand antwortet oder dich erwähnt"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar cuando alguien te responda"
+            "value" : "Avisar cuando alguien te responda o te mencione"
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jakinarazi norbaitek erantzuten dizunean"
+            "value" : "Jakinarazi norbaitek erantzuten edo aipatzen zaituenean"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prévenir quand quelqu’un vous répond"
+            "value" : "Prévenir quand quelqu’un vous répond ou vous mentionne"
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar cando alguén che responda"
+            "value" : "Avisar cando alguén che responda ou te mencione"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avvisa quando qualcuno ti risponde"
+            "value" : "Avvisa quando qualcuno ti risponde o ti menziona"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "返信があったときに通知します"
+            "value" : "返信やメンションがあったときに通知します"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "누군가 나에게 답장하면 알림"
+            "value" : "누군가 나에게 답장하거나 멘션하면 알림"
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Avisar quan quauqu'un te respon"
+            "value" : "Avisar quan quauqu'un te respon o te menciona"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Notificar quando alguém lhe responde"
+            "value" : "Notificar quando alguém lhe responde ou o menciona"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Anunță când cineva îți răspunde"
+            "value" : "Anunță când cineva îți răspunde sau te menționează"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Уведомлять, когда вам отвечают"
+            "value" : "Уведомлять, когда вам отвечают или упоминают вас"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Сповіщати, коли вам відповідають"
+            "value" : "Сповіщати, коли вам відповідають або згадують вас"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "有人回复你时通知"
+            "value" : "有人回复或提及你时通知"
           }
         }
       }
@@ -100504,96 +100504,96 @@
         }
       }
     },
-    "Replies in Muted Groups" : {
+    "Replies and Mentions in Muted Groups" : {
       "localizations" : {
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respostes en grups silenciats"
+            "value" : "Respostes i mencions en grups silenciats"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Antworten in stummgeschalteten Gruppen"
+            "value" : "Antworten und Erwähnungen in stummgeschalteten Gruppen"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respuestas en grupos silenciados"
+            "value" : "Respuestas y menciones en grupos silenciados"
           }
         },
         "eu" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Erantzunak isilarazitako taldeetan"
+            "value" : "Erantzunak eta aipamenak isilarazitako taldeetan"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Réponses dans les groupes en sourdine"
+            "value" : "Réponses et mentions dans les groupes en sourdine"
           }
         },
         "gl" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respostas en grupos silenciados"
+            "value" : "Respostas e mencións en grupos silenciados"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Risposte nei gruppi silenziati"
+            "value" : "Risposte e menzioni nei gruppi silenziati"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "通知オフのグループでの返信"
+            "value" : "通知オフのグループでの返信とメンション"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "알림 꺼진 그룹의 답장"
+            "value" : "알림 꺼진 그룹의 답장 및 멘션"
           }
         },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Responses en grops silenciats"
+            "value" : "Responses e mencions en grops silenciats"
           }
         },
         "pt" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respostas em grupos silenciados"
+            "value" : "Respostas e menções em grupos silenciados"
           }
         },
         "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Răspunsuri în grupurile fără sunet"
+            "value" : "Răspunsuri și mențiuni în grupurile fără sunet"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ответы в группах без звука"
+            "value" : "Ответы и упоминания в группах без звука"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Відповіді в групах без звуку"
+            "value" : "Відповіді та згадки в групах без звуку"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已静音群组中的回复"
+            "value" : "已静音群组中的回复和提及"
           }
         }
       }
