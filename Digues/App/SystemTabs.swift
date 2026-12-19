@@ -95,6 +95,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private var barSwaps = 0
     /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
     private var poppingToRoot = false
+    /// Screen whose keyboard was dismissed at the start of an interactive pop, so a cancelled swipe keeps it hidden.
+    private weak var dismissedOnPop: UIViewController?
     private var barPinning: CADisplayLink?
     private weak var pinnedTabBar: UINavigationBar?
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
@@ -245,6 +247,40 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController, willShow controller: UIViewController,
         animated: Bool
     ) {
+        if let coordinator = transitionCoordinator,
+            let from = coordinator.viewController(forKey: .from), from !== controller
+        {
+            // Hold the keyboard room for a smooth spring glide, then hide the system keyboard immediately
+            // so it never slides sideways across the screen or hangs over the tab bar.
+            NotificationCenter.default.post(name: KeyboardHold.willDismissForNavigationNotification, object: from)
+            UIView.performWithoutAnimation {
+                from.viewIfLoaded?.endEditing(true)
+                navigationBar.endEditing(true)
+            }
+            if coordinator.isInteractive {
+                dismissedOnPop = from
+                // UIKit snapshots the first responder before willShow and restores it when an interactive pop
+                // cancels; resign it again on cancellation so the keyboard stays hidden.
+                coordinator.animate(alongsideTransition: nil) { [weak self, weak from] context in
+                    guard let self else { return }
+                    guard context.isCancelled else {
+                        if dismissedOnPop === from { dismissedOnPop = nil }
+                        return
+                    }
+                    let dismiss = { [weak self, weak from] in
+                        UIView.performWithoutAnimation {
+                            from?.viewIfLoaded?.endEditing(true)
+                            self?.navigationBar.endEditing(true)
+                        }
+                    }
+                    dismiss()
+                    DispatchQueue.main.async {
+                        dismiss()
+                        if self.dismissedOnPop === from { self.dismissedOnPop = nil }
+                    }
+                }
+            }
+        }
         if controller === root, animated, !isNavigationBarHidden, let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== root
         {
@@ -418,6 +454,12 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     func navigationController(
         _ navigationController: UINavigationController, didShow controller: UIViewController, animated: Bool
     ) {
+        if controller === dismissedOnPop {
+            UIView.performWithoutAnimation {
+                controller.viewIfLoaded?.endEditing(true)
+                navigationBar.endEditing(true)
+            }
+        }
         restoreMovedFocus()
         let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
         profileSwipe.update(enabled: canSwipe)

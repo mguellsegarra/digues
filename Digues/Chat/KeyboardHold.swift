@@ -17,6 +17,8 @@ import SwiftUI
     }
     /// Whether a chat's sticker panel shows, for chrome outside the chat that keeps clear of the keyboard's room.
     static let anyPanel = PanelPresence()
+    /// Posted right before a navigation pop dismisses the leaving screen's keyboard without animation.
+    static let willDismissForNavigationNotification = Notification.Name("Digues.keyboardWillDismissForNavigation")
     /// The system keyboard's last full height in each orientation, which the panel takes; kept across chats.
     private static var panelHeights: [Bool: CGFloat] = [:]
     private var landscape = false
@@ -28,6 +30,8 @@ import SwiftUI
     @ObservationIgnored private var pinned = false
     /// The field kept the focus as the panel closed: a system keyboard is on its way over the panel.
     @ObservationIgnored private var handover = false
+    /// Gliding the held room down after a navigation pop hid the system keyboard without animation.
+    @ObservationIgnored private var dismissing = false
     /// Tells a finished close from one a later open replaced.
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var release: Task<Void, Never>?
@@ -99,6 +103,9 @@ import SwiftUI
                 if let end = end ?? announcedEnd { applyFrame(end, allowHide: isActive(), isWillChange: false) }
                 letGo()
             },
+            on(Self.willDismissForNavigationNotification) { [weak self] _ in
+                self?.dismissForNavigation()
+            },
         ]
     }
 
@@ -125,6 +132,11 @@ import SwiftUI
         let system = !screenEnd.isEmpty && end.height > 100 && end.minY < window.bounds.maxY
         // Ignore hides while inactive so the app-switcher snapshot keeps the keyboard room; always accept shows.
         if nextKeyboard == 0, !allowHide { return }
+        if dismissing, nextKeyboard > 0 {
+            dismissing = false
+            generation += 1
+            held = nil
+        }
         keyboard = nextKeyboard
         fullKeyboard = system
         if system {
@@ -155,6 +167,7 @@ import SwiftUI
         generation += 1
         handover = false
         if pinned {
+            dismissing = false
             if let window = resolveWindow() { resize(to: window.bounds.size) }
             panelShown = true
             // Over a keyboard the room is already there: the keyboard slides away above the panel.
@@ -262,8 +275,38 @@ import SwiftUI
         letGo()
     }
 
+    /// Captures the keyboard's room before a navigation pop hides the system keyboard without animation,
+    /// then glides the room down on a 0.5 s spring so the composer and history settle smoothly.
+    func dismissForNavigation() {
+        guard keyboard > 0, !pinned, !panelShown else { return }
+        release?.cancel()
+        generation += 1
+        let generation = generation
+        dismissing = true
+        held = keyboard
+        DispatchQueue.main.async { [weak self] in
+            guard let self, generation == self.generation, dismissing else { return }
+            let animates = !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
+            guard animates else {
+                dismissing = false
+                held = nil
+                return
+            }
+            var transaction = Transaction(animation: .spring(duration: 0.5, bounce: 0))
+            transaction.keyboardRoom = true
+            transaction.addAnimationCompletion {
+                MainActor.assumeIsolated { [weak self] in
+                    guard let self, generation == self.generation else { return }
+                    dismissing = false
+                    held = nil
+                }
+            }
+            withTransaction(transaction) { held = 0 }
+        }
+    }
+
     private func letGo() {
-        guard held != nil, !pinned, !panelShown, isActive() else { return }
+        guard held != nil, !pinned, !panelShown, !dismissing, isActive() else { return }
         release?.cancel()
         held = nil
     }

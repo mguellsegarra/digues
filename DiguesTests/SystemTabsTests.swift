@@ -186,6 +186,40 @@ struct SystemTabsTests {
         #expect(stack.topViewController === chat)
         #expect(!field.isFirstResponder)
     }
+
+    @Test func poppingAScreenDismissesItsFirstResponder() async throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chatRouter = TabRouter(model: model, appearance: appearance)
+        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(), chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = stack
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        let chat = UIViewController()
+        let field = UITextView(frame: CGRect(x: 0, y: 0, width: 200, height: 40))
+        chat.view.addSubview(field)
+        stack.pushViewController(chat, animated: false)
+        window.layoutIfNeeded()
+        await Task.yield()
+
+        #expect(field.becomeFirstResponder())
+        #expect(field.isFirstResponder)
+
+        _ = stack.popViewController(animated: true)
+        window.layoutIfNeeded()
+        #expect(!field.isFirstResponder)
+        if let coordinator = stack.transitionCoordinator {
+            await withCheckedContinuation { continuation in
+                coordinator.animate(alongsideTransition: nil) { _ in continuation.resume() }
+            }
+        }
+    }
 }
 
 private struct AppearanceProbe: View {
