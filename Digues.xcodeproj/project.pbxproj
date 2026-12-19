@@ -611,7 +611,7 @@
 				CODE_SIGN_ENTITLEMENTS = Digues.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -631,7 +631,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -652,7 +652,7 @@
 				CODE_SIGN_ENTITLEMENTS = Digues.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -672,7 +672,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
@@ -757,7 +757,7 @@
 				CODE_SIGN_ENTITLEMENTS = DiguesMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -794,7 +794,7 @@
 				CODE_SIGN_ENTITLEMENTS = DiguesMac.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -827,7 +827,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesShare-Info.plist";
@@ -837,7 +837,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -855,7 +855,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = DiguesShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesShare-Info.plist";
@@ -865,7 +865,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.Share;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -882,7 +882,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DiguesNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesNotificationService-Info.plist";
@@ -892,7 +892,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -909,7 +909,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = DiguesNotificationService.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10078;
+				CURRENT_PROJECT_VERSION = 10079;
 				DEVELOPMENT_TEAM = 6626TRP9F2;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "DiguesNotificationService-Info.plist";
@@ -919,7 +919,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.7;
+				MARKETING_VERSION = 1.0.8;
 				PRODUCT_BUNDLE_IDENTIFIER = dev.ondori.Digues.NotificationService;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
