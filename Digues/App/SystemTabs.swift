@@ -589,29 +589,38 @@ final class SplitRoot: UIViewController {
         TabRouter(model: model, appearance: appearance).host(view)
     }
 
-    func push<V: View>(_ view: @autoclosure () -> V) {
-        guard isCurrent, let source, let navigation else { return }
+    /// Returns true when pushed onto a navigation stack (not replaced in-place in a split pane).
+    @discardableResult
+    func push<V: View>(_ view: @autoclosure () -> V) -> Bool {
+        guard isCurrent, let source, let navigation else { return false }
         UIApplication.shared.dismissKeyboard()
         navigation.show(detail(view()), from: source)
+        return !navigation.isSplit
     }
 
     func push<V: View>(_ view: @autoclosure () -> V, zoomFrom kind: ProfileSourceKind, needsInitials: Bool) {
         guard isCurrent, let source, let navigation else { return }
         // shortcut: the split pane opens a profile without the avatar zoom, add it if the pane needs one.
-        if navigation.isSplit { return push(view()) }
+        if navigation.isSplit {
+            push(view())
+            return
+        }
         let arrival = ProfileArrival(source: source, sources: profileSources, kind: kind, needsInitials: needsInitials)
         let controller = detail(view().environment(\.profileArrival, arrival))
         UIApplication.shared.dismissKeyboard()
         navigation.pushProfile(controller, arrival: arrival)
     }
 
-    func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil, messageId: Int? = nil) async {
-        guard isCurrent, !preparingChat else { return }
+    /// Returns true when the chat was pushed onto a navigation stack.
+    @discardableResult
+    func openChat(_ id: Int, session: CoreSession, accountId: Int, seed: ChatListItem? = nil, messageId: Int? = nil) async -> Bool
+    {
+        guard isCurrent, !preparingChat else { return false }
         preparingChat = true
         defer { preparingChat = false }
         let store = await ChatPreload.load(session.client, accountId: accountId, chatId: id, including: messageId)
-        guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == accountId else { return }
-        push(ChatScreen(session: session, store: store, seed: seed, initialMessageId: messageId))
+        guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == accountId else { return false }
+        return push(ChatScreen(session: session, store: store, seed: seed, initialMessageId: messageId))
     }
 
     /// A link selects Chats and replaces its detail, preserving the other tabs' stacks.

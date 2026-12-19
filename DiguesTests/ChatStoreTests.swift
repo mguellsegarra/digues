@@ -294,22 +294,19 @@ struct ChatStoreTests {
         #expect(await store.send("new"))
         #expect(store.messages.map(\.id) == [2])
 
-        core.hold("get_pinned_messages#1")
         core.release("get_messages#1")
         // The reload queued by the send starts after the stale load ended; the sent message must still be there.
         try await core.waitUntilHeld("get_message_ids#2")
         #expect(store.messages.map(\.id) == [2])
         core.release("get_message_ids#2")
-        // A load asks for pinned messages right after it assigns the list.
-        try await core.waitUntilHeld("get_pinned_messages#1")
+        await store.loadNow()
         #expect(store.messages.map(\.id) == [1, 2])
-        core.release("get_pinned_messages#1")
     }
 
     @Test func messageSentDuringMediaPreparationSurvivesTheStaleLoad() async throws {
         let core = FakeChatCore()
         core.hold("prepare_media#1")
-        core.hold("get_pinned_messages#1")
+        core.hold("get_message_ids#2")
         let store = ChatStore(
             client: core, accountId: 1, chatId: 10,
             prepareMedia: { _ in await core.checkpoint("prepare_media") })
@@ -317,10 +314,14 @@ struct ChatStoreTests {
         store.reload()
         try await core.waitUntilHeld("prepare_media#1")  // the load has its messages [1] but hasn't assigned them
         #expect(await store.send("new"))
+        #expect(store.messages.map(\.id) == [2])
         core.release("prepare_media#1")
-        try await core.waitUntilHeld("get_pinned_messages#1")  // the first load that assigned a list
+        // The stale load must not overwrite the sent message before the follow-up reload runs.
+        try await core.waitUntilHeld("get_message_ids#2")
+        #expect(store.messages.map(\.id) == [2])
+        core.release("get_message_ids#2")
+        await store.loadNow()
         #expect(store.messages.map(\.id) == [1, 2])
-        core.release("get_pinned_messages#1")
     }
 
     @Test func sentTextShowsAsPendingRowThatBecomesTheCoreMessageInPlace() async throws {
@@ -339,22 +340,17 @@ struct ChatStoreTests {
         let pendingKey = HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id
 
         // A reload while core is still sending keeps the row.
-        core.hold("get_pinned_messages#2")
-        store.reload()
-        try await core.waitUntilHeld("get_pinned_messages#2")
+        await store.loadNow()
         #expect(store.messages.map(\.id) == [1, -1])
-        core.release("get_pinned_messages#2")
 
-        core.hold("get_pinned_messages#3")
         core.release("send_msg#1")
         #expect(await send.value)
         #expect(store.messages.map(\.id) == [1, 2])
         // Same row key, so the history reconfigures the cell instead of inserting a new one.
         #expect(HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id == pendingKey)
-        try await core.waitUntilHeld("get_pinned_messages#3")
+        await store.loadNow()
         #expect(store.messages.map(\.id) == [1, 2])
         #expect(HistoryItem.build(store.messages, isGroup: true, rowKeys: store.rowKeys).last?.id == pendingKey)
-        core.release("get_pinned_messages#3")
     }
 
     @Test func aSentMessageAlreadyLoadedNeverSharesItsPendingRowKey() async throws {
@@ -679,6 +675,16 @@ struct ChatStoreTests {
     ) throws {
         let quoted = try quotable(viewType: viewType, extra: extra, system: system)
         #expect(quoted.quotedText(contactName: "Alice", call: call) == text)
+    }
+
+    @Test func chunkedMessageFetchPreservesPageOrder() async {
+        let core = FakeChatCore()
+        let ids = Array(1...65)
+        core.setIds(ids)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+        #expect(store.messages.map(\.id) == ids)
+        #expect(core.calls("get_messages") == 3)
     }
 
     @Test func loadingAnAvailableAttachmentLeavesAutoDownloadToCore() async throws {

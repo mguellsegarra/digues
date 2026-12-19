@@ -25,11 +25,11 @@ struct ChatPreloadTests {
         #expect(reopened.chat?.id == 10)
         #expect(slow.chat == nil)
 
-        core.hold("get_pinned_messages#2")  // the reopened load made the first call
+        core.hold("get_messages#2")  // the reopened load made the first call
         core.release("get_full_chat_by_id#1")
-        try await core.waitUntilHeld("get_pinned_messages#2")
+        try await core.waitUntilHeld("get_messages#2")
         #expect(slow.chat?.id == 10)
         #expect(reopened.messages.map(\.id) == [1])
-        core.release("get_pinned_messages#2")
+        core.release("get_messages#2")
     }
 }

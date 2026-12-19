@@ -109,6 +109,7 @@ private struct ChatScreenContent: View {
         _locations = State(initialValue: ChatLocations(client: session.client, accountId: store.accountId, chatId: store.chatId))
         _jumpTarget = State(initialValue: initialMessageId)
         _composerMode = State(initialValue: store.draftReply.map(ComposerMode.reply))
+        _bots = State(initialValue: store.members.filter(\.isBot))
         // Needed on frame 0 so `sizeForItemAt` reserves the webxdc icon slot before `bindActions()` runs.
         let initialActions = ChatActions()
         initialActions.accountId = store.accountId
@@ -139,7 +140,7 @@ private struct ChatScreenContent: View {
                     store.protectVisible(visible)
                     if older { store.loadOlder() } else { store.loadNewer() }
                 },
-                mentions: mentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
+                mentions: effectiveMentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
                 saveLinks: store.saveLinks,
                 selectedIds: selectedMessageIds,
                 onToggleSelection: { ids in
@@ -420,8 +421,7 @@ private struct ChatScreenContent: View {
                 model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
             }
             .task { locations.reload() }
-            .task(id: store.chat?.chatType == "Group" ? store.chat?.contactIds : nil) { await loadMentions() }
-            .task(id: store.chat?.contactIds) { await loadBots() }
+            .onChange(of: store.members, initial: true) { syncMembersFromStore() }
             .onChange(of: store.messages.last?.id) { updateBotCommands() }
             .sheet(item: $mapFocus) { focus in
                 LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
@@ -588,14 +588,23 @@ private struct ChatScreenContent: View {
         jumpTarget = id
     }
 
-    /// A failed read keeps the members already loaded.
-    private func loadMentions() async {
-        guard store.chat?.chatType == "Group" else { return }
-        guard let contacts = try? await session.client.chatMembers(accountId: store.accountId, chatId: store.chatId),
-            !Task.isCancelled
-        else { return }
+    private var effectiveMentions: MentionRoster {
+        guard store.chat?.chatType == "Group" else { return MentionRoster() }
+        if !mentions.members.isEmpty { return mentions }
+        guard !store.members.isEmpty else { return MentionRoster() }
         let me = model.profiles.name(of: store.accountId)
-        mentions = MentionRoster(members: contacts.map { MentionRoster.Member($0, name: $0.id == 1 ? me : nil) })
+        return MentionRoster(members: store.members.map { MentionRoster.Member($0, name: $0.id == 1 ? me : nil) })
+    }
+
+    private func syncMembersFromStore() {
+        if store.chat?.chatType == "Group" {
+            let me = model.profiles.name(of: store.accountId)
+            mentions = MentionRoster(members: store.members.map { MentionRoster.Member($0, name: $0.id == 1 ? me : nil) })
+        } else {
+            mentions = MentionRoster()
+        }
+        bots = store.members.filter(\.isBot)
+        updateBotCommands()
     }
 
     /// A failed read keeps the bots already loaded.

@@ -5,12 +5,13 @@ extension ChatStore {
     /// Decodes what the rows' first frame needs (thumbnails, voice duration and waveform), so a row never appears
     /// with a placeholder that fills in a moment later. Cached entries return at once, so a warm reload costs nothing.
     /// Link previews come from the network and can't be waited for; they only start loading here.
-    static func prepareMedia(_ messages: some Sequence<ChatMessage>) async {
+    static func prepareMedia(_ messages: some Sequence<ChatMessage>, accountId: Int? = nil) async {
         var links: [URL] = []
         let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
         await withTaskGroup(of: Void.self) { group in
             var running = 0
-            for message in messages {
+            // Decode newest first so visible rows finish before a preload timeout.
+            for message in messages.reversed() {
                 // A single emoji drawn as a sticker warms like one, so it never shows the skeleton first.
                 let emojiSticker =
                     message.file == nil && BubbleContentKind(message) == .emoji
@@ -47,6 +48,17 @@ extension ChatStore {
                     let url = URL(fileURLWithPath: file)
                     if VoiceWaveforms.cached(url) == nil {
                         group.addTask { _ = try? await VoiceWaveforms.shared.envelope(url) }
+                        running += 1
+                    }
+                case .file where message.viewType == "Webxdc" && StickerPackInstall.isPack(message.fileName):
+                    if let accountId,
+                        StickerPackInstall.shared.state(accountId: accountId, messageId: message.id) == nil
+                    {
+                        group.addTask {
+                            await StickerPackInstall.shared.load(
+                                accountId: accountId, chatId: message.chatId, messageId: message.id,
+                                file: file, library: .shared)
+                        }
                         running += 1
                     }
                 case .text, .file, .call, .location:

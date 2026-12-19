@@ -104,4 +104,83 @@ struct HistoryRowSizingTests {
             #expect(abs(cell.bounds.height - frame.maxY - gap) <= 1, "row \(index), bubble \(frame), cell \(cell.bounds)")
         }
     }
+
+    @Test func mentionAndCommandCandidatesScopeRelayoutToMatchingRows() throws {
+        let plainJSON = """
+            {"id":1,"chatId":10,"fromId":12,"text":"Plain hello","state":10,"timestamp":10,"sortTimestamp":10,
+             "receivedTimestamp":10,"sender":{"id":12,"displayName":"A","address":"a@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """
+        let mentionJSON = """
+            {"id":2,"chatId":10,"fromId":12,"text":"Hey @Alice","state":10,"timestamp":20,"sortTimestamp":20,
+             "receivedTimestamp":20,"sender":{"id":12,"displayName":"A","address":"a@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """
+        let commandJSON = """
+            {"id":3,"chatId":10,"fromId":12,"text":"/help","state":10,"timestamp":30,"sortTimestamp":30,
+             "receivedTimestamp":30,"sender":{"id":12,"displayName":"A","address":"a@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """
+        let plain = try JSONDecoder().decode(ChatMessage.self, from: Data(plainJSON.utf8))
+        let mention = try JSONDecoder().decode(ChatMessage.self, from: Data(mentionJSON.utf8))
+        let command = try JSONDecoder().decode(ChatMessage.self, from: Data(commandJSON.utf8))
+        let rows = HistoryItem.build([plain, mention, command], isGroup: true).filter { $0.messageId != nil }
+        try #require(rows.count == 3)
+        #expect(!ChatHistoryViewController.itemContainsMentionCandidate(rows[0]))
+        #expect(ChatHistoryViewController.itemContainsMentionCandidate(rows[1]))
+        #expect(!ChatHistoryViewController.itemContainsMentionCandidate(rows[2]))
+        #expect(!ChatHistoryViewController.itemContainsCommandCandidate(rows[0]))
+        #expect(!ChatHistoryViewController.itemContainsCommandCandidate(rows[1]))
+        #expect(ChatHistoryViewController.itemContainsCommandCandidate(rows[2]))
+    }
+
+    @Test func crossOpenHeightCacheReusesAcrossControllersAndInvalidatesOnTextSizeChange() throws {
+        ChatHistoryViewController.clearHeightCache()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let json = """
+            {"id":42,"chatId":10,"fromId":12,"text":"Cached row text that spans a couple of words","state":10,
+             "timestamp":10,"sortTimestamp":10,"receivedTimestamp":10,
+             "sender":{"id":12,"displayName":"Peer","address":"peer@example.org","color":"#876492"},
+             "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+            """
+        let message = try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+        let items = HistoryItem.build([message], isGroup: false)
+
+        let window1 = UIWindow(windowScene: scene)
+        let first = ChatHistoryViewController()
+        first.actions.accountId = 7
+        window1.rootViewController = first
+        window1.isHidden = false
+        defer { window1.isHidden = true }
+        window1.layoutIfNeeded()
+        first.apply(items, jumpTarget: .constant(nil))
+        let list1 = try #require(first.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        let size1 = first.collectionView(
+            list1, layout: list1.collectionViewLayout, sizeForItemAt: IndexPath(item: 0, section: 0))
+
+        let window2 = UIWindow(windowScene: scene)
+        let second = ChatHistoryViewController()
+        second.actions.accountId = 7
+        window2.rootViewController = second
+        window2.isHidden = false
+        defer { window2.isHidden = true }
+        window2.layoutIfNeeded()
+        second.apply(items, jumpTarget: .constant(nil))
+        let list2 = try #require(second.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        let size2 = second.collectionView(
+            list2, layout: list2.collectionViewLayout, sizeForItemAt: IndexPath(item: 0, section: 0))
+        #expect(abs(size1.height - size2.height) < 0.01)
+        #expect(first.sizingMeasurements == 1)
+        #expect(second.sizingMeasurements == 0)
+
+        // Changing text size must invalidate the cached height rather than returning the smaller size.
+        var larger = second.messageAppearance
+        larger.textSize = .accessibility3
+        second.messageAppearance = larger
+        second.apply(items, jumpTarget: .constant(nil))
+        let sizeLarger = second.collectionView(
+            list2, layout: list2.collectionViewLayout, sizeForItemAt: IndexPath(item: 0, section: 0))
+        #expect(sizeLarger.height > size2.height)
+        #expect(second.sizingMeasurements == 1)
+    }
 }

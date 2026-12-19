@@ -75,12 +75,17 @@ enum LottieSticker {
     }
 
     @MainActor static func prepareForChat(_ path: String) async {
-        guard let animation = await animation(path), !Task.isCancelled, LottieFrames.poster(path) == nil else { return }
+        guard let animation = await animation(path), !Task.isCancelled else { return }
+        await preparePoster(for: path, animation: animation, side: 160)
+    }
+
+    @MainActor static func preparePoster(for key: String, animation: Animation, side: Int = 160) async {
+        guard !Task.isCancelled, LottieFrames.poster(key) == nil else { return }
         // Keep only a small still while the full-size renderer starts.
-        if let frame = await LottieFrames(animation, key: path, side: 160, maxFPS: 30, highPriority: true).imageAsync(0),
+        if let frame = await LottieFrames(animation, key: key, side: side, maxFPS: 30, highPriority: true).imageAsync(0),
             !Task.isCancelled
         {
-            LottieFrames.remember(frame, for: path)
+            LottieFrames.remember(frame, for: key)
         }
     }
 

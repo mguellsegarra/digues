@@ -26,6 +26,10 @@ extension ChatInfo {
 extension CoreClient {
     func chatMembers(accountId: Int, chatId: Int) async throws -> [PeerContact] {
         let ids = try await request("get_chat_contacts", [accountId, chatId], as: [Int].self)
+        return await peerContacts(accountId: accountId, ids: ids)
+    }
+
+    func peerContacts(accountId: Int, ids: [Int]) async -> [PeerContact] {
         let contacts = await resolveContacts(accountId: accountId, ids: ids)
         return contacts.sorted {
             ($0.id == 1 ? 0 : 1, $0.displayName.lowercased()) < ($1.id == 1 ? 0 : 1, $1.displayName.lowercased())

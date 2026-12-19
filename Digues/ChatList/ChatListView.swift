@@ -250,32 +250,56 @@ struct ChatListView: View {
         .disabled(store.rows.isEmpty && !isEditing)
     }
 
-    private func open(_ route: ChatListRoute) {
+    private func open(_ route: ChatListRoute, clearSelection: (@MainActor () -> Void)? = nil) {
         switch route {
         case .chat(let id):
-            Task { await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) }
+            Task {
+                let pushed =
+                    await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) ?? false
+                if !pushed { clearSelection?() }
+            }
         case .search(let item, let messageId):
-            guard openingSearchResult == nil else { return }
-            if let messageId, !search.hits.contains(where: { $0.id == messageId && $0.chat.id == item.id }) { return }
+            guard openingSearchResult == nil else {
+                clearSelection?()
+                return
+            }
+            if let messageId, !search.hits.contains(where: { $0.id == messageId && $0.chat.id == item.id }) {
+                clearSelection?()
+                return
+            }
             search.remember(item)
             openingSearchResult = Task {
                 defer { openingSearchResult = nil }
-                await router?.openChat(item.id, session: session, accountId: store.accountId, seed: item, messageId: messageId)
+                let pushed =
+                    await router?.openChat(
+                        item.id, session: session, accountId: store.accountId, seed: item, messageId: messageId)
+                    ?? false
+                if !pushed { clearSelection?() }
             }
         case .contact(let contact):
-            guard openingSearchResult == nil, search.contacts.contains(where: { $0.id == contact.id }) else { return }
+            guard openingSearchResult == nil, search.contacts.contains(where: { $0.id == contact.id }) else {
+                clearSelection?()
+                return
+            }
             openPeerChat { try await contacts.chatId(for: contact) }
         case .address(let address):
-            guard openingSearchResult == nil, search.newAddress == address else { return }
+            guard openingSearchResult == nil, search.newAddress == address else {
+                clearSelection?()
+                return
+            }
             openPeerChat { try await contacts.chatId(forAddress: address) }
         case .archive:
-            guard !openingArchive else { return }
+            guard !openingArchive else {
+                clearSelection?()
+                return
+            }
             openingArchive = true
             Task {
                 let archive = ChatListStore(client: session.client, accountId: store.accountId, archived: true)
                 await archive.load()
                 openingArchive = false
-                router?.push(ArchivedChatsView(session: session, store: archive))
+                let pushed = router?.push(ArchivedChatsView(session: session, store: archive)) ?? false
+                if !pushed { clearSelection?() }
             }
         }
     }
@@ -356,7 +380,7 @@ struct ChatListContent: View {
     var folderStore: ChatFolderStore? = nil
     /// The profile's own name for `/me` previews; core calls the self contact "Me".
     var selfName: String? = nil
-    let open: (ChatListRoute) -> Void
+    let open: (ChatListRoute, (@MainActor () -> Void)?) -> Void
     @Environment(\.tabRouter) private var router
     @Environment(\.editMode) private var editMode
     @Environment(\.diguesTheme) private var theme
@@ -383,7 +407,7 @@ struct ChatListContent: View {
     var body: some View {
         ZStack {
             if searchActive?.wrappedValue == true, let search {
-                ChatListSearchResults(search: search, home: store, open: open)
+                ChatListSearchResults(search: search, home: store, open: { open($0, nil) })
                     .coreEvents(session.events) { [search] in search.handle($0) }
                     .onAppear { if search.finished { search.restart() } }
                     // The field crosses the first row as it rises; let it clear the avatars before they appear.
@@ -605,10 +629,10 @@ struct ChatListContent: View {
         ChatListRowActions(
             accountId: store.accountId,
             selfName: selfName,
-            open: { row in
+            open: { row, clearSelection in
                 switch row {
-                case .chat(let item): open(.chat(item.id))
-                case .archive: open(.archive)
+                case .chat(let item): open(.chat(item.id), clearSelection)
+                case .archive: open(.archive, clearSelection)
                 }
             },
             leading: { row in row.chat.map(leadingSwipes) ?? [] },
@@ -771,7 +795,7 @@ struct ChatListContent: View {
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
                 controller.view.backgroundColor = .clear
                 return controller
-            }, waitsForReady: true, preferredPreviewHeight: nil, commit: { open(.chat(item.id)) })
+            }, waitsForReady: true, preferredPreviewHeight: nil, commit: { open(.chat(item.id), nil) })
     }
 
     /// Long-press: the newest archived chats over Mark All as Read and Hide / Pin.
@@ -798,7 +822,7 @@ struct ChatListContent: View {
                 onReady()
                 return controller
             }, waitsForReady: false, preferredPreviewHeight: ArchivePreviewCard.height(forCount: store.archivedTop.count),
-            commit: { open(.archive) })
+            commit: { open(.archive, nil) })
     }
 
     private func setArchiveHidden(_ hidden: Bool) {
@@ -908,9 +932,17 @@ struct ArchivedChatsView: View {
     @State private var pendingDelete: [Int] = []
 
     var body: some View {
-        ChatListContent(store: store, session: session, selection: $selection, pendingDelete: $pendingDelete) { route in
-            guard case .chat(let id) = route else { return }
-            Task { await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) }
+        ChatListContent(store: store, session: session, selection: $selection, pendingDelete: $pendingDelete) {
+            route, clearSelection in
+            guard case .chat(let id) = route else {
+                clearSelection?()
+                return
+            }
+            Task {
+                let pushed =
+                    await router?.openChat(id, session: session, accountId: store.accountId, seed: store.item(id)) ?? false
+                if !pushed { clearSelection?() }
+            }
         }
         .navigationTitle("Archived Chats")
         .navigationBarTitleDisplayMode(.inline)

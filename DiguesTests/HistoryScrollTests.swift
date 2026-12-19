@@ -41,6 +41,27 @@ struct HistoryScrollTests {
         return (window, controller, collectionView)
     }
 
+    @Test func initialDeferredOlderRowsKeepContentOffsetAtNewest() throws {
+        let (window, controller, collectionView) = try makeHostedController()
+        defer { window.isHidden = true }
+
+        let items = try makeItems(ids: Array(1...60))
+        controller.apply(items, jumpTarget: .constant(nil))
+        collectionView.layoutIfNeeded()
+        let newestOffset = -collectionView.contentInset.top
+        #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
+        // Initial apply defers older off-screen rows while keeping the viewport full.
+        let initialCount = collectionView.numberOfItems(inSection: 0)
+        #expect(initialCount > 0 && initialCount < items.count)
+
+        // Applying the full page once older rows are ready must keep the newest offset unchanged.
+        controller.cancelPremeasure()
+        let extra = try makeItems(ids: Array(1...60))
+        controller.apply(extra, jumpTarget: .constant(nil))
+        collectionView.layoutIfNeeded()
+        #expect(abs(collectionView.contentOffset.y - newestOffset) <= 2)
+    }
+
     @Test func sendingWhileScrolledUpScrollsToNewest() throws {
         let (window, controller, collectionView) = try makeHostedController()
         defer { window.isHidden = true }
@@ -245,7 +266,13 @@ struct HistoryScrollTests {
     func aNewPageKeepsTheRowOnScreen(next ids: [Int], spacing: Int) async throws {
         let (window, controller, list) = try makeHostedController()
         defer { window.isHidden = true }
-        controller.apply(try makeItems(ids: Array(101...200), spacing: spacing), jumpTarget: .constant(nil))
+        let initial = try makeItems(ids: Array(101...200), spacing: spacing)
+        controller.apply(initial, jumpTarget: .constant(nil))
+        // Initial apply defers older off-screen rows to `measureLater`; wait for the full page before scrolling up.
+        let initialDeadline = ContinuousClock.now + .seconds(10)
+        while list.numberOfItems(inSection: 0) < initial.count, ContinuousClock.now < initialDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
         list.layoutIfNeeded()
         // Past the newest 50 rows, which the trimmed page drops.
         list.contentOffset.y = list.contentSize.height * 0.7

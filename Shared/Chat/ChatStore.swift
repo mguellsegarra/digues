@@ -18,6 +18,10 @@ final class ChatStore {
     private(set) var error: String?
     /// The other person in a one-to-one chat, for "last seen" and peer info.
     private(set) var peer: PeerContact?
+    /// Chat members resolved during load, shared by mentions and bot commands so frame 0 needs no extra RPCs.
+    private(set) var members: [PeerContact] = []
+    /// Contact ids last resolved into `members`, so routine message reloads don't refetch unchanged group rosters.
+    private var resolvedMemberIds: [Int]?
     /// Pinned messages, oldest first (core order).
     private(set) var pinned: [ChatMessage] = []
     /// Save links (`savedMessageId` on originals, `originalMsgId` on copies in Saved Messages) by message id.
@@ -163,6 +167,10 @@ final class ChatStore {
     private var readUnreadBoundary = false
 
     private let pageSize = 100
+    /// `get_messages` runs serially per RPC in core; splitting into parallel chunks lets core's DB pool overlap them.
+    private nonisolated static let messageFetchChunkSize = 25
+    /// Upper bound on concurrent metadata RPCs (`call_info`, `get_message_reactions`, `parseVCard`).
+    private nonisolated static let metadataConcurrencyLimit = 4
     private(set) var hasOlder = false
     private enum Edge { case older, newer }
     private var requestedEdge: Edge?
@@ -301,10 +309,10 @@ final class ChatStore {
 
     init(
         client: any CoreClient, accountId: Int, chatId: Int, including messageId: Int? = nil,
-        prepareMedia: @escaping @MainActor (ArraySlice<ChatMessage>) async -> Void = { await ChatStore.prepareMedia($0) },
+        prepareMedia: (@MainActor (ArraySlice<ChatMessage>) async -> Void)? = nil,
         linkPreviewDefaults: UserDefaults = .standard, draftDirectory: URL = ChatStore.pendingDraftDirectory
     ) {
-        prepare = prepareMedia
+        prepare = prepareMedia ?? { await ChatStore.prepareMedia($0, accountId: accountId) }
         self.linkPreviewDefaults = linkPreviewDefaults
         self.draftDirectory = draftDirectory
         self.client = client
@@ -330,7 +338,8 @@ final class ChatStore {
             // MsgsChanged with chatId 0 means "several chats changed".
             if event.chatId == chatId || event.chatId == 0 { reload() }
         case .unknown("ContactsChanged"):
-            if !vcards.isEmpty { reload() }
+            resolvedMemberIds = nil
+            if !vcards.isEmpty || chat?.chatType == "Group" { reload() }
         default: break
         }
     }
@@ -908,20 +917,46 @@ final class ChatStore {
         return full
     }
 
-    /// Reuses what was read for unchanged reactions; one contacts read for the rest. A message whose read fails shows
-    /// its counts.
+    /// Reuses what was read for unchanged reactions; bounded concurrent reads for the rest, then one contacts batch.
     private func readReactors(of loaded: [ChatMessage]) async -> [Int: MessageReactors] {
         var result: [Int: MessageReactors] = [:]
-        var pending: [(message: ChatMessage, reactions: MessageReactions, ids: [String: [Int]])] = []
+        var toFetch: [(message: ChatMessage, reactions: MessageReactions)] = []
         for message in loaded {
             guard let reactions = message.reactions, reactions.reactions.contains(where: MessageReactors.showsAvatars)
             else { continue }
             if let cached = self.reactors[message.id], cached.reactions == reactions {
                 result[message.id] = cached
-            } else if let response = try? await client.request(
-                "get_message_reactions", [accountId, message.id], as: MessageReactors.Response?.self) ?? nil
-            {
-                pending.append((message, reactions, MessageReactors.contactIds(response)))
+            } else {
+                toFetch.append((message, reactions))
+            }
+        }
+        var pending: [(message: ChatMessage, reactions: MessageReactions, ids: [String: [Int]])] = []
+        if !toFetch.isEmpty {
+            let client = self.client, accountId = self.accountId
+            await withTaskGroup(of: (ChatMessage, MessageReactions, MessageReactors.Response)?.self) { group in
+                var running = 0
+                for entry in toFetch {
+                    if running == Self.metadataConcurrencyLimit {
+                        if let found = await group.next(), let found {
+                            pending.append((found.0, found.1, MessageReactors.contactIds(found.2)))
+                        }
+                        running -= 1
+                    }
+                    group.addTask {
+                        guard
+                            let response = try? await client.request(
+                                "get_message_reactions", [accountId, entry.message.id],
+                                as: MessageReactors.Response?.self) ?? nil
+                        else { return nil }
+                        return (entry.message, entry.reactions, response)
+                    }
+                    running += 1
+                }
+                for await found in group {
+                    if let found {
+                        pending.append((found.0, found.1, MessageReactors.contactIds(found.2)))
+                    }
+                }
             }
         }
         let wanted = Set(pending.flatMap { $0.ids.values.joined() })
@@ -936,47 +971,113 @@ final class ChatStore {
         return result
     }
 
+    private func readCalls(of loaded: [ChatMessage]) async -> [Int: CallInfo] {
+        let callMessages = loaded.filter { $0.viewType == "Call" }
+        guard !callMessages.isEmpty else { return [:] }
+        let existing = self.calls
+        let client = self.client, accountId = self.accountId
+        var calls: [Int: CallInfo] = [:]
+        await withTaskGroup(of: (Int, CallInfo?).self) { group in
+            var running = 0
+            for message in callMessages {
+                if running == Self.metadataConcurrencyLimit {
+                    if let (id, info) = await group.next(), let info { calls[id] = info }
+                    running -= 1
+                }
+                let fallback = existing[message.id]
+                group.addTask {
+                    do {
+                        let info = try await client.request("call_info", [accountId, message.id], as: CallInfo.self)
+                        return (message.id, info)
+                    } catch {
+                        return (message.id, fallback)
+                    }
+                }
+                running += 1
+            }
+            for await (id, info) in group {
+                if let info { calls[id] = info }
+            }
+        }
+        return calls
+    }
+
     private func load() async {
         let requestVersion = pageRevision
         // Read before any await: the screen may appear while this load waits, after its chat counted nothing fresh.
         let wasVisible = isVisible
+        // Snapshot before starting `getMessageIds` so a send or jump during the load is never overwritten.
+        let generation = localGeneration, version = pageRevision, revision = refreshRevision
+        let shouldReadDraft = !hasReadDraft || recoveredDraft != nil
         do {
-            let chat = try await client.getFullChatById(accountId: accountId, chatId: chatId)
-            // The header needs the peer before the history: load it first so the title pill settles once.
-            if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat,
-                let contactId = chat.contactIds?.first(where: { $0 != 1 })
-            {
+            async let chatTask = client.getFullChatById(accountId: accountId, chatId: chatId)
+            async let orderedIdsTask = client.getMessageIds(accountId: accountId, chatId: chatId)
+            async let pinnedIdsTask = client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
+            async let draftRead: Void = { if shouldReadDraft { await readDraft() } }()
+
+            let chat = try await chatTask
+
+            // Start peer / members and first-unread lookups concurrently with the remaining wave-1 tasks.
+            let singleContactId: Int? =
+                (chat.chatType == "Single" && !chat.isSelfTalk && !chat.isDeviceChat)
+                ? chat.contactIds?.first(where: { $0 != 1 }) : nil
+            let memberIds = chat.contactIds ?? []
+            let needsMembers = singleContactId == nil && !memberIds.isEmpty && resolvedMemberIds != memberIds
+            let shouldFindUnread = opensAtFirstUnread && !readUnreadBoundary && (chat.freshMessageCounter ?? 0) > 0
+
+            async let peerTask: Result<PeerContact, Error>? = {
+                guard let contactId = singleContactId else { return nil }
+                do { return .success(try await client.peerContact(accountId: accountId, contactId: contactId)) } catch {
+                    return .failure(error)
+                }
+            }()
+            async let membersTask: [PeerContact]? = {
+                guard needsMembers else { return nil }
+                return await client.peerContacts(accountId: accountId, ids: memberIds)
+            }()
+            async let unreadTask: Int?? = {
+                guard shouldFindUnread else { return nil }
+                // shortcut: core walks back one message at a time, slow on thousands never seen; fine for real chats.
                 do {
-                    peer = try await client.peerContact(accountId: accountId, contactId: contactId)
+                    return .some(
+                        try await client.request("get_first_unread_message_of_chat", [accountId, chatId], as: Int?.self))
                 } catch {
+                    // The chat opens at the newest message; the next load asks again.
+                    return nil
+                }
+            }()
+
+            // Publish in strict order: peer -> draft -> chat, so the header and composer settle once.
+            // Group members resolve concurrently with `get_messages` and publish alongside the rows.
+            if let contactId = singleContactId, let peerResult = await peerTask {
+                switch peerResult {
+                case .success(let contact):
+                    peer = contact
+                    members = [contact]
+                    resolvedMemberIds = [contactId]
+                case .failure:
                     if peer?.id != contactId { peer = nil }
                 }
             } else {
                 peer = nil
-            }
-            // Read before the chat is set: the composer appears with it and takes the draft as it is created.
-            if !hasReadDraft || recoveredDraft != nil { await readDraft() }
-            self.chat = chat
-            let generation = localGeneration, version = pageRevision, revision = refreshRevision
-            // Before this load can mark anything seen; it is read once, so the separator stays where it opened.
-            // Published with the rows: a load that fails or goes stale asks again.
-            var found: Int??
-            if opensAtFirstUnread, !readUnreadBoundary {
-                if (chat.freshMessageCounter ?? 0) > 0 {
-                    // shortcut: core walks back one message at a time, slow on thousands never seen; fine for real chats.
-                    do {
-                        found = .some(
-                            try await client.request("get_first_unread_message_of_chat", [accountId, chatId], as: Int?.self))
-                    } catch {
-                        // The chat opens at the newest message; the next load asks again.
-                    }
-                } else if wasVisible {
-                    // On screen with nothing fresh: what arrives now is read as it lands. Before that, a message
-                    // still being fetched for the tapped notification may yet arrive.
-                    readUnreadBoundary = true
+                if memberIds.isEmpty {
+                    members = []
+                    resolvedMemberIds = []
                 }
             }
-            let orderedIds = try await client.getMessageIds(accountId: accountId, chatId: chatId)
+            await draftRead
+            self.chat = chat
+
+            var found: Int??
+            if shouldFindUnread {
+                found = await unreadTask
+            } else if opensAtFirstUnread, !readUnreadBoundary, wasVisible {
+                // On screen with nothing fresh: what arrives now is read as it lands. Before that, a message
+                // still being fetched for the tapped notification may yet arrive.
+                readUnreadBoundary = true
+            }
+
+            let orderedIds = try await orderedIdsTask
             var seen: Set<Int> = []
             let ids = orderedIds.filter { seen.insert($0).inserted }
             // A backlog longer than the newest page opens on the page around it, unless a send already asked
@@ -996,25 +1097,49 @@ final class ChatStore {
             var fetchedSaveLinks: [Int: MessageSaveLink] = reuse ? saveLinks : [:]
             var fallbacks: [Int: RecoveredMessage] = reuse ? fallbackRows.filter { page.contains($0.key) } : [:]
             let missing = page.filter { fetched[$0] == nil && fallbacks[$0] == nil }
-            for start in stride(from: 0, to: missing.count, by: pageSize) {
-                let batch = Array(missing[start..<min(start + pageSize, missing.count)])
-                let result = try await client.request("get_messages", [accountId, batch], as: [Int: LoadedMessage].self)
-                for (id, value) in result {
-                    switch value {
-                    case .message(let message, let saveLink):
-                        fetched[id] = message.showingPendingAttachment()
-                        if saveLink.savedMessageId != nil || saveLink.originalMsgId != nil {
-                            fetchedSaveLinks[id] = saveLink
-                        } else {
-                            fetchedSaveLinks.removeValue(forKey: id)
+            let chunks: [[Int]] = stride(from: 0, to: missing.count, by: Self.messageFetchChunkSize).map { start in
+                Array(missing[start..<min(start + Self.messageFetchChunkSize, missing.count)])
+            }
+            var loadedById: [Int: LoadedMessage] = [:]
+            if chunks.count == 1, let only = chunks.first {
+                loadedById = try await client.request("get_messages", [accountId, only], as: [Int: LoadedMessage].self)
+            } else if chunks.count > 1 {
+                let client = self.client, accountId = self.accountId
+                try await withThrowingTaskGroup(of: [Int: LoadedMessage].self) { group in
+                    var running = 0
+                    for chunk in chunks {
+                        if running == Self.metadataConcurrencyLimit {
+                            if let partial = try await group.next() {
+                                for (id, value) in partial { loadedById[id] = value }
+                            }
+                            running -= 1
                         }
-                    case .error:
-                        if let cached = previous[id] {
-                            fetched[id] = cached
-                            if let link = saveLinks[id] { fetchedSaveLinks[id] = link }
-                        } else {
-                            fallbacks[id] = await fallbackMessage(id, chat: chat) ?? fallbackRows[id]
+                        group.addTask {
+                            try await client.request("get_messages", [accountId, chunk], as: [Int: LoadedMessage].self)
                         }
+                        running += 1
+                    }
+                    for try await partial in group {
+                        for (id, value) in partial { loadedById[id] = value }
+                    }
+                }
+            }
+            for id in missing {
+                guard let value = loadedById[id] else { continue }
+                switch value {
+                case .message(let message, let saveLink):
+                    fetched[id] = message.showingPendingAttachment()
+                    if saveLink.savedMessageId != nil || saveLink.originalMsgId != nil {
+                        fetchedSaveLinks[id] = saveLink
+                    } else {
+                        fetchedSaveLinks.removeValue(forKey: id)
+                    }
+                case .error:
+                    if let cached = previous[id] {
+                        fetched[id] = cached
+                        if let link = saveLinks[id] { fetchedSaveLinks[id] = link }
+                    } else {
+                        fallbacks[id] = await fallbackMessage(id, chat: chat) ?? fallbackRows[id]
                     }
                 }
             }
@@ -1030,22 +1155,38 @@ final class ChatStore {
                 : loaded.firstIndex(where: { visibleIds.contains($0.id) })
             let warmEnd =
                 (target ?? visible).map { min(loaded.count, max(Self.preparedRows, $0 + Self.preparedRows / 2)) } ?? loaded.count
-            await prepare(loaded[..<warmEnd].suffix(Self.preparedRows))
-            // A send or a second jump supersedes the page that was being prepared.
-            guard generation == localGeneration, destination == includedId, version == pageRevision else { return reload() }
-            let loadedIds = Set(loaded.map(\.id))
-            // Before the rows, so a call bubble's first frame already says how the call went.
-            var calls: [Int: CallInfo] = [:]
-            for message in loaded where message.viewType == "Call" {
-                do {
-                    calls[message.id] = try await client.request("call_info", [accountId, message.id], as: CallInfo.self)
-                } catch {
-                    calls[message.id] = self.calls[message.id]
+            let warmSlice = loaded[..<warmEnd].suffix(Self.preparedRows)
+
+            // Prepare media and resolve per-message metadata + pinned messages concurrently before publishing.
+            // A failed pin read keeps the existing pins instead of blocking the whole history.
+            let pinnedIds = try? await pinnedIdsTask
+            let knownLoaded = Dictionary(loaded.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let missingPins = (pinnedIds ?? []).filter { knownLoaded[$0] == nil }
+            async let mediaPrep: Void = prepare(warmSlice)
+            async let callsTask = readCalls(of: loaded)
+            async let reactorsTask = readReactors(of: loaded)
+            async let vcardsTask = readVCards(of: loaded)
+            async let fetchedPinsTask =
+                missingPins.isEmpty ? [:] : (try? await client.getMessages(accountId: accountId, messageIds: missingPins))
+
+            let (_, calls, reactors, vcards, fetchedPins, resolvedMembers) = await (
+                mediaPrep, callsTask, reactorsTask, vcardsTask, fetchedPinsTask, membersTask
+            )
+            let resolvedPins: [ChatMessage]? = pinnedIds.flatMap { ids in
+                guard let fetchedPins else { return nil }
+                return ids.compactMap {
+                    if let hit = knownLoaded[$0] { return hit }
+                    if case .message(let message) = fetchedPins[$0] { return message }
+                    return nil
                 }
             }
-            let reactors = await readReactors(of: loaded)
-            let vcards = await readVCards(of: loaded)
-            guard generation == localGeneration, version == pageRevision, destination == includedId else { return reload() }
+            // A send or a second jump supersedes the page that was being prepared.
+            guard generation == localGeneration, destination == includedId, version == pageRevision else { return reload() }
+            if let resolvedMembers, !resolvedMembers.isEmpty {
+                members = resolvedMembers
+                resolvedMemberIds = memberIds
+            }
+            let loadedIds = Set(loaded.map(\.id))
             self.calls = calls
             self.reactors = reactors
             self.vcards = vcards
@@ -1081,18 +1222,9 @@ final class ChatStore {
                 unreadBoundaryId = found
                 readUnreadBoundary = true
             }
+            // Publish pinned and messages together so the pinned bar never shifts the history after frame 0.
+            if let resolvedPins { pinned = resolvedPins }
             messages = loaded + sending
-            let pinnedIds = try await client.request("get_pinned_messages", [accountId, chatId], as: [Int].self)
-            let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-            let missingPins = pinnedIds.filter { known[$0] == nil }
-            let fetchedPins =
-                missingPins.isEmpty ? [:] : try await client.getMessages(accountId: accountId, messageIds: missingPins)
-            guard version == pageRevision, generation == localGeneration else { return reload() }
-            pinned = pinnedIds.compactMap {
-                if let hit = known[$0] { return hit }
-                if case .message(let message) = fetchedPins[$0] { return message }
-                return nil
-            }
             historyReadError = nil
             error = nil
             if isVisible {
@@ -1128,7 +1260,13 @@ final class ChatStore {
         } else {
             own = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
         }
-        if let own, !own.isEmpty, own.caseInsensitiveCompare(addr) == .orderedSame {
+        return await Self.resolveVCardStatus(client: client, accountId: accountId, addr: addr, ownAddress: own)
+    }
+
+    private nonisolated static func resolveVCardStatus(
+        client: any CoreClient, accountId: Int, addr: String, ownAddress: String?
+    ) async -> VCardContactStatus {
+        if let ownAddress, !ownAddress.isEmpty, ownAddress.caseInsensitiveCompare(addr) == .orderedSame {
             return .own
         }
         guard let resolution = try? await client.resolveChatAddress(addr, accountId: accountId) else {
@@ -1192,26 +1330,40 @@ final class ChatStore {
         }
         guard !vcardMessages.isEmpty else { return [:] }
         let ownAddress = (try? await client.getContact(accountId: accountId, contactId: 1))?.address
+        let existing = self.vcards
+        let client = self.client, accountId = self.accountId
         var result: [Int: VCardMessageData] = [:]
-        for message in vcardMessages {
-            guard let file = message.file else { continue }
-            let contacts: [VCardContact]
-            if let cached = self.vcards[message.id], cached.file == file {
-                contacts = cached.contacts
-            } else {
-                do {
-                    contacts = try await client.parseVCard(path: file)
-                } catch {
-                    continue
+        await withTaskGroup(of: (Int, VCardMessageData)?.self) { group in
+            var running = 0
+            for message in vcardMessages {
+                guard let file = message.file else { continue }
+                if running == Self.metadataConcurrencyLimit {
+                    if let (id, data) = await group.next() ?? nil { result[id] = data }
+                    running -= 1
                 }
+                let cached = existing[message.id]?.file == file ? existing[message.id]?.contacts : nil
+                group.addTask {
+                    let contacts: [VCardContact]
+                    if let cached {
+                        contacts = cached
+                    } else if let parsed = try? await client.parseVCard(path: file) {
+                        contacts = parsed
+                    } else {
+                        return nil
+                    }
+                    guard let first = contacts.first else { return nil }
+                    let status: VCardContactStatus =
+                        contacts.count == 1
+                        ? await Self.resolveVCardStatus(
+                            client: client, accountId: accountId, addr: first.addr, ownAddress: ownAddress)
+                        : .unknown
+                    return (message.id, VCardMessageData(file: file, contacts: contacts, firstStatus: status))
+                }
+                running += 1
             }
-            guard let first = contacts.first else { continue }
-            // Only single-contact cards render an inline status bar; multi-contact cards open the sheet.
-            let status =
-                contacts.count == 1
-                ? await vcardContactStatus(for: first.addr, ownAddress: ownAddress)
-                : .unknown
-            result[message.id] = VCardMessageData(file: file, contacts: contacts, firstStatus: status)
+            for await item in group {
+                if let (id, data) = item { result[id] = data }
+            }
         }
         return result
     }

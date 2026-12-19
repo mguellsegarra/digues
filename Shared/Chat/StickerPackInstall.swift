@@ -125,6 +125,8 @@ import UniformTypeIdentifiers
     nonisolated static let previewPixelSize = 320
 
     private var states: [Key: State] = [:]
+    /// Deduplicates concurrent loads of the same bubble (e.g. preload + row `.task`).
+    private var inFlightLoads: [Key: (id: UUID, task: Task<Void, Never>)] = [:]
     /// Each loaded message's chat, so a part added from another bubble can turn this one into an update.
     private var chats: [Key: Int] = [:]
     /// The last pack opened in the sheet, so reopening it is instant; one pack's frames at a time.
@@ -146,32 +148,59 @@ import UniformTypeIdentifiers
     /// the next appearance tries again.
     func load(accountId: Int, chatId: Int, messageId: Int, file: String?, library: StickerLibrary) async {
         let key = Key(accountId: accountId, messageId: messageId)
+        if let existing = inFlightLoads[key] {
+            await existing.task.value
+            return
+        }
         // A pack removed from the library since it was added can be added again.
         if let state = states[key], Self.isHeld(state), let pack = state.pack,
             !(await library.holdsAll(of: pack.stickers.map(\.fileName))), states[key] == state
         {
             states[key] = .ready(pack)
         }
-        guard states[key] == nil, let file else { return }
-        chats[key] = chatId
-        do {
-            let pack = try await Self.pack(file: file)
-            if let path = pack?.cover {
-                await Self.cacheCover(path, file: file, key: Self.coverKey(accountId: accountId, messageId: messageId))
+        // Re-warm an evicted cover animation or poster frame even when the pack state is already known.
+        if let existingPack = states[key]?.pack {
+            if let path = existingPack.cover, let file {
+                let cover = Self.coverKey(accountId: accountId, messageId: messageId)
+                if LottieSticker.cached(cover) == nil || LottieSticker.posterFrame(cover) == nil {
+                    await Self.cacheCover(path, file: file, key: cover)
+                }
             }
-            // A record written while this read was in flight counts as held too.
-            let held =
-                if let pack {
-                    await library.holdsAll(of: pack.stickers.map(\.fileName))
-                        || pack.partKey.flatMap(library.source(ofPart:)) != nil
-                } else { false }
-            guard states[key] == nil else { return }
-            states[key] =
-                pack.map { held ? Self.heldState($0, accountId: accountId, chatId: chatId, library: library) : .ready($0) }
-                ?? .failed
-        } catch {
-            // The button stays dimmed; the next appearance reads the file again.
+            return
         }
+        guard states[key] == nil, let file else { return }
+        // Re-check after any suspension above before registering a new load.
+        if let existing = inFlightLoads[key] {
+            await existing.task.value
+            return
+        }
+        chats[key] = chatId
+        let token = UUID()
+        let task = Task { [weak self] in
+            defer {
+                if self?.inFlightLoads[key]?.id == token { self?.inFlightLoads[key] = nil }
+            }
+            do {
+                let pack = try await Self.pack(file: file)
+                if let path = pack?.cover {
+                    await Self.cacheCover(path, file: file, key: Self.coverKey(accountId: accountId, messageId: messageId))
+                }
+                // A record written while this read was in flight counts as held too.
+                let held =
+                    if let pack {
+                        await library.holdsAll(of: pack.stickers.map(\.fileName))
+                            || pack.partKey.flatMap(library.source(ofPart:)) != nil
+                    } else { false }
+                guard let self, states[key] == nil else { return }
+                states[key] =
+                    pack.map { held ? Self.heldState($0, accountId: accountId, chatId: chatId, library: library) : .ready($0) }
+                    ?? .failed
+            } catch {
+                // The button stays dimmed; the next appearance reads the file again.
+            }
+        }
+        inFlightLoads[key] = (token, task)
+        await task.value
     }
 
     /// Never a downgrade, and only the chat the part came from offers its updates.
@@ -396,8 +425,11 @@ import UniformTypeIdentifiers
 
     /// Parses the pack's animated cover into Lottie's cache, checked like any sticker.
     @concurrent nonisolated static func cacheCover(_ path: String, file: String, key: String) async {
-        guard let entry = archive(file: file)?.read(path, limit: LottieSticker.maxFileBytes) else { return }
-        _ = await LottieSticker.animation(key, packed: entry)
+        guard let entry = archive(file: file)?.read(path, limit: LottieSticker.maxFileBytes),
+            let animation = await LottieSticker.animation(key, packed: entry)
+        else { return }
+        // Match `.grid` renderer side (160) so the poster-to-live swap has no sharpness jump.
+        await LottieSticker.preparePoster(for: key, animation: animation, side: 160)
     }
 
     /// The message's zip, mapped rather than read.

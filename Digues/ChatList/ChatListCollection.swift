@@ -14,7 +14,7 @@ struct RowSwipeAction {
 struct ChatListRowActions {
     var accountId: Int?
     var selfName: String?
-    var open: (ChatListStore.Row) -> Void = { _ in }
+    var open: (ChatListStore.Row, @escaping @MainActor () -> Void) -> Void = { _, _ in }
     var leading: (ChatListStore.Row) -> [RowSwipeAction] = { _ in [] }
     var trailing: (ChatListStore.Row) -> [RowSwipeAction] = { _ in [] }
     var menu: (ChatListStore.Row) -> RowContextMenu? = { _ in nil }
@@ -189,12 +189,14 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
                 leading: fullWidth ? 0 : DiguesMetrics.ChatList.separatorLeadingInset,
                 trailing: fullWidth ? 0 : DiguesMetrics.ChatList.separatorTrailingInset)
             // A pressed, selected or swiped row covers its separator.
-            let showHighlight = state.isHighlighted && self?.confirmedHighlightRowId == row.id
-            line.isHidden = showHighlight || state.isSwiped || (state.isSelected && !state.isEditing)
+            let showHighlight =
+                (state.isHighlighted && self?.confirmedHighlightRowId == row.id)
+                || (state.isSelected && !state.isEditing)
+            line.isHidden = showHighlight || state.isSwiped
             var background = UIBackgroundConfiguration.listCell().updated(for: state)
             if state.isSwiped || showHighlight {
                 background.backgroundColor = swiped
-            } else if !(state.isSelected && !state.isEditing) {
+            } else {
                 background.backgroundColor = fill
             }
             cell.backgroundConfiguration = background
@@ -521,8 +523,20 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         if collectionView.isEditing {
             reportSelection()
         } else {
-            collectionView.deselectItem(at: indexPath, animated: true)
-            actions.open(row)
+            pendingHighlightTask?.cancel()
+            pendingHighlightTask = nil
+            confirmedHighlightRowId = nil
+            // Keep the row highlighted immediately on tap until the list reappears (or open fails / stays in split view).
+            UIView.performWithoutAnimation {
+                collectionView.cellForItem(at: indexPath)?.setNeedsUpdateConfiguration()
+            }
+            let rowId = row.id
+            actions.open(row) { [weak self] in
+                guard let self, !self.collectionView.isEditing,
+                    let current = self.dataSource.indexPath(for: .row(rowId))
+                else { return }
+                self.collectionView.deselectItem(at: current, animated: true)
+            }
         }
     }
 
@@ -532,6 +546,27 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
 
     private func reportSelection() {
         onSelectionChange(Set((collectionView.indexPathsForSelectedItems ?? []).compactMap(rowId)))
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard !collectionView.isEditing,
+            let selected = collectionView.indexPathsForSelectedItems, !selected.isEmpty
+        else { return }
+        if let coordinator = transitionCoordinator {
+            coordinator.animate(
+                alongsideTransition: { [weak self] _ in
+                    for indexPath in selected { self?.collectionView.deselectItem(at: indexPath, animated: animated) }
+                },
+                completion: { [weak self] context in
+                    guard context.isCancelled else { return }
+                    for indexPath in selected {
+                        self?.collectionView.selectItem(at: indexPath, animated: false, scrollPosition: [])
+                    }
+                })
+        } else {
+            for indexPath in selected { collectionView.deselectItem(at: indexPath, animated: animated) }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {

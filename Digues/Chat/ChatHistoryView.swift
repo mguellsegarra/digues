@@ -126,9 +126,45 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         }
     }
 
+    private struct RowPresentationKey: Equatable {
+        let theme: DiguesTheme
+        let appearance: MessageAppearance
+        let showsLargeEmoji: Bool
+        let animatedEmojiRevision: Int
+        let cleansReceivedLinks: Bool
+        let filterRevision: Int
+        let linksCommands: Bool
+        let mentions: MentionRoster?
+    }
+
+    private final class CachedRowHeight {
+        let item: HistoryItem
+        let geometry: RowGeometry
+        let presentation: RowPresentationKey
+        let height: CGFloat
+
+        init(item: HistoryItem, geometry: RowGeometry, presentation: RowPresentationKey, height: CGFloat) {
+            self.item = item
+            self.geometry = geometry
+            self.presentation = presentation
+            self.height = height
+        }
+    }
+
+    /// Cross-open row height cache keyed by profile and item id, validated by geometry and presentation state.
+    private static let sharedHeightCache: NSCache<NSString, CachedRowHeight> = {
+        let cache = NSCache<NSString, CachedRowHeight>()
+        cache.countLimit = 800
+        return cache
+    }()
+
+    static func clearHeightCache() { sharedHeightCache.removeAllObjects() }
+
     private var collectionView: HistoryCollectionView!
     private var orderedIds: [String] = []
     private var rowHeights: [String: CGFloat] = [:]
+    /// Counts synchronous `systemLayoutSizeFitting` passes (used by tests to verify cross-open height cache hits).
+    private(set) var sizingMeasurements = 0
     private var measuredGeometry: RowGeometry?
     private var sizingView: (UIView & UIContentView)?
     private var readingAnchor: (id: String, displacement: CGFloat)?
@@ -157,6 +193,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// frame: measuring a whole page in one pass stalls the scroll for several frames.
     private var premeasure: (link: CADisplayLink, pending: [HistoryItem], apply: () -> Void)?
     private static let rowsMeasuredInline = 12
+    /// Minimum row count before the first apply defers older off-screen rows to `measureLater`.
+    private static let initialDeferredThreshold = 24
+    /// Fallback newest slice when the first apply runs before the collection has its final width.
+    private static let initialFallbackRows = 32
+    /// Rows kept above an unread or jump anchor on the first apply before deferring older rows.
+    private static let initialAnchorContext = 16
     /// What each row measured ahead of its page was measured with, to drop the height if the row changes meanwhile.
     private var premeasured: [String: HistoryItem] = [:]
     var onToggleSelection: ([Int]) -> Void = { _ in }
@@ -191,13 +233,16 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         didSet { if filterRevision != oldValue { refreshPresentation = true } }
     }
     var mentions = MentionRoster() {
-        didSet { if mentions != oldValue { refreshPresentation = true } }
+        didSet { if mentions != oldValue { mentionsChanged = true } }
     }
     var botSenderIds: Set<Int> = [] {
-        didSet { if botSenderIds != oldValue { refreshPresentation = true } }
+        didSet { if botSenderIds != oldValue { botSenderIdsChanged = true } }
     }
     var keyboardRoom: CGFloat = 0
     private var refreshPresentation = false
+    private var mentionsChanged = false
+    private var botSenderIdsChanged = false
+    private var previousBotSenderIds: Set<Int> = []
     private var displayedGeometry: RowGeometry?
     private let newest = UIButton(type: .system)
     /// Takes the show/hide scale instead of the glass button: a transform on the button itself fights its press effect,
@@ -338,6 +383,58 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         return botSenderIds.contains(message.fromId) || message.isOutgoing
     }
 
+    static func itemContainsMentionCandidate(_ item: HistoryItem) -> Bool {
+        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("@") }
+        return false
+    }
+
+    static func itemContainsCommandCandidate(_ item: HistoryItem) -> Bool {
+        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("/") }
+        return false
+    }
+
+    private func presentationKey(for item: HistoryItem) -> RowPresentationKey {
+        RowPresentationKey(
+            theme: theme,
+            appearance: messageAppearance,
+            showsLargeEmoji: showsLargeEmoji,
+            animatedEmojiRevision: animatedEmojiRevision,
+            cleansReceivedLinks: cleansReceivedLinks,
+            filterRevision: filterRevision,
+            linksCommands: Self.linksCommands(for: item, botSenderIds: botSenderIds) && Self.itemContainsCommandCandidate(item),
+            mentions: Self.itemContainsMentionCandidate(item) ? mentions : nil)
+    }
+
+    private func cacheKey(for itemId: String) -> NSString? {
+        actions.accountId > 0 ? "\(actions.accountId):\(itemId)" as NSString : nil
+    }
+
+    /// Excludes rows whose height depends on external mutable stores (link previews, webxdc/polls/packs, vCards,
+    /// calls, or media without dimensions) so cross-open caching never reintroduces a frame-1 layout shift.
+    private static func canCacheHeight(for item: HistoryItem) -> Bool {
+        guard case .message(let message, _, _, _, _, _, _) = item else { return true }
+        switch message.viewType {
+        case "Webxdc", "Vcard", "Call":
+            return false
+        case "Image", "Video", "Gif", "Sticker":
+            return message.dimensionsWidth > 0 && message.dimensionsHeight > 0
+        case "File":
+            return message.file?.lowercased().hasSuffix(".vcf") != true
+        case "Text":
+            return MessageLinks.firstWebURL(in: message.text) == nil
+        default:
+            return true
+        }
+    }
+
+    private func cachedSharedHeight(for item: HistoryItem, geometry: RowGeometry) -> CGFloat? {
+        guard Self.canCacheHeight(for: item), let key = cacheKey(for: item.id),
+            let cached = Self.sharedHeightCache.object(forKey: key),
+            cached.geometry == geometry, cached.presentation == presentationKey(for: item), cached.item.matches(item)
+        else { return nil }
+        return cached.height
+    }
+
     func setHistoryHidden(_ hidden: Bool) {
         loadViewIfNeeded()
         view.accessibilityElementsHidden = hidden
@@ -472,6 +569,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         // Date rows have a fixed outer frame, regardless of the label or content size category.
         if case .day = item { return DiguesMetrics.Pills.dateRowHeight }
         if case .unread = item { return UnreadSeparator.rowHeight }
+        if let cachedHeight = cachedSharedHeight(for: item, geometry: geometry) {
+            rowHeights[item.id] = cachedHeight
+            return cachedHeight
+        }
         let width = geometry.width
         let measurement = HistoryRowMeasurement(width: width)
         let config = makeRowConfiguration(for: item, geometry: geometry, entrance: nil, measurement: measurement)
@@ -480,12 +581,18 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         } else {
             sizingView = config.makeContentView()
         }
+        sizingMeasurements += 1
         let proposal = CGSize(width: width, height: UIView.layoutFittingCompressedSize.height)
         let fit = sizingView?.systemLayoutSizeFitting(
             proposal, withHorizontalFittingPriority: .required,
             verticalFittingPriority: .fittingSizeLevel)
         let height = max(1, Self.pixelHeight(measurement.contentHeight ?? fit?.height ?? 1, scale: geometry.scale))
         rowHeights[item.id] = height
+        if Self.canCacheHeight(for: item), let key = cacheKey(for: item.id) {
+            Self.sharedHeightCache.setObject(
+                CachedRowHeight(item: item, geometry: geometry, presentation: presentationKey(for: item), height: height),
+                forKey: key)
+        }
         return height
     }
 
@@ -524,7 +631,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         apply()
     }
 
-    fileprivate func cancelPremeasure() {
+    func cancelPremeasure() {
         premeasure?.link.invalidate()
         premeasure = nil
     }
@@ -536,6 +643,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             abs((height - previous) * geometry.scale) > 1.01
         else { return }
         rowHeights[id] = height
+        if let item = itemsById[id], Self.canCacheHeight(for: item), let key = cacheKey(for: id) {
+            Self.sharedHeightCache.setObject(
+                CachedRowHeight(item: item, geometry: geometry, presentation: presentationKey(for: item), height: height),
+                forKey: key)
+        }
         // A row that grows below the viewport (newer, so earlier in the flipped list) would push what the reader
         // sees; shift the offset with it. Visible rows grow upwards with the list's own animation.
         let pinned = isAtNewest
@@ -745,14 +857,112 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     private var saveLinks: [Int: MessageSaveLink] = [:]
 
+    /// Picks the oldest index to apply on frame 0 so only the visible viewport + overscan is measured synchronously.
+    /// Older rows before the returned index are premeasured incrementally and appended without moving `contentOffset`.
+    private func initialSplitIndex(
+        for items: [HistoryItem], unreadBoundary: Int?, jumpTarget: Int?
+    ) -> Int {
+        guard items.count > Self.initialDeferredThreshold else { return 0 }
+        let viewportSplit: Int
+        if collectionView.bounds.width > horizontalInsets.left + horizontalInsets.right {
+            let geometry = RowGeometry(
+                collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
+            if measuredGeometry != geometry {
+                rowHeights.removeAll()
+                measuredGeometry = geometry
+            }
+            let targetHeight = max(collectionView.bounds.height, 600) + Self.topOverscan + 200
+            var accumulated: CGFloat = 0
+            var count = 0
+            var indexSplit = items.count
+            for index in items.indices.reversed() {
+                accumulated += height(of: items[index], geometry: geometry)
+                count += 1
+                indexSplit = index
+                if accumulated >= targetHeight && count >= Self.rowsMeasuredInline { break }
+            }
+            viewportSplit = indexSplit
+        } else {
+            viewportSplit = max(0, items.count - Self.initialFallbackRows)
+        }
+        var splitIndex = viewportSplit
+        if let jumpTarget, let anchor = items.firstIndex(where: { $0.messageIds.contains(jumpTarget) }) {
+            splitIndex = min(viewportSplit, max(0, anchor - Self.initialAnchorContext))
+        } else if let unreadBoundary,
+            let anchor = items.firstIndex(of: .unread) ?? items.firstIndex(where: { $0.messageIds.contains(unreadBoundary) })
+        {
+            splitIndex = min(viewportSplit, max(0, anchor - Self.initialAnchorContext))
+        }
+        // Keep a leading day or unread pill attached to the topmost initial message.
+        while splitIndex > 0 {
+            switch items[splitIndex - 1] {
+            case .day, .unread: splitIndex -= 1
+            default: return splitIndex
+            }
+        }
+        return splitIndex
+    }
+
     func apply(
         _ items: [HistoryItem], saveLinks: [Int: MessageSaveLink] = [:], hasNewer: Bool = false,
         unreadBoundary: Int? = nil, scrollToNewestRevision: Int = 0, searchQuery: String? = nil,
         matchedIds: Set<Int> = [], searchJump: ChatHistoryView.SearchJump? = nil,
         jumpTarget: Binding<Int?>
     ) {
+        if !didInitialApply, !items.isEmpty, searchJump == nil {
+            let split = initialSplitIndex(for: items, unreadBoundary: unreadBoundary, jumpTarget: jumpTarget.wrappedValue)
+            if split > 0 {
+                let initialSlice = Array(items[split...])
+                let olderTail = Array(items[..<split])
+                apply(
+                    initialSlice, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
+                    scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery, matchedIds: matchedIds,
+                    searchJump: searchJump, jumpTarget: jumpTarget)
+                let currentGeometry: RowGeometry? =
+                    collectionView.bounds.width > horizontalInsets.left + horizontalInsets.right
+                    ? RowGeometry(collectionView, horizontalInsets: horizontalInsets, textSize: messageAppearance.textSize)
+                    : nil
+                let toMeasure = olderTail.filter { item in
+                    switch item {
+                    case .day, .unread: return false
+                    default:
+                        if rowHeights[item.id] != nil { return false }
+                        if let currentGeometry, cachedSharedHeight(for: item, geometry: currentGeometry) != nil { return false }
+                        return true
+                    }
+                }
+                if toMeasure.count > Self.rowsMeasuredInline {
+                    measureLater(toMeasure) { [weak self] in
+                        self?.apply(
+                            items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
+                            scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery, matchedIds: matchedIds,
+                            searchJump: searchJump, jumpTarget: jumpTarget)
+                    }
+                } else {
+                    apply(
+                        items, saveLinks: saveLinks, hasNewer: hasNewer, unreadBoundary: unreadBoundary,
+                        scrollToNewestRevision: scrollToNewestRevision, searchQuery: searchQuery, matchedIds: matchedIds,
+                        searchJump: searchJump, jumpTarget: jumpTarget)
+                }
+                return
+            }
+        }
+        let mentionRefresh = mentionsChanged
+        let botRefresh = botSenderIdsChanged
+        let oldBots = previousBotSenderIds
+        func isAffectedByMentionsOrBots(_ item: HistoryItem) -> Bool {
+            if mentionRefresh, Self.itemContainsMentionCandidate(item) { return true }
+            if botRefresh, Self.itemContainsCommandCandidate(item),
+                Self.linksCommands(for: item, botSenderIds: oldBots) != Self.linksCommands(for: item, botSenderIds: botSenderIds)
+            {
+                return true
+            }
+            return false
+        }
         for item in items {
-            guard let measured = premeasured[item.id], refreshPresentation || !item.matches(measured) else { continue }
+            guard let measured = premeasured[item.id],
+                refreshPresentation || isAffectedByMentionsOrBots(item) || !item.matches(measured)
+            else { continue }
             rowHeights.removeValue(forKey: item.id)
             premeasured.removeValue(forKey: item.id)
         }
@@ -762,8 +972,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             default: itemsById[item.id] == nil && rowHeights[item.id] == nil
             }
         }
-        if unmeasured.count > Self.rowsMeasuredInline, didInitialApply, view.window != nil,
-            collectionView.superview != nil, !isAtNewest, !returningToNewest, !refreshPresentation,
+        let existing = dataSource.snapshot().itemIdentifiers
+        let ids = items.reversed().map(\.id)
+        let onlyAppendsOlder =
+            !existing.isEmpty && ids.count > existing.count && Array(ids.prefix(existing.count)) == existing
+        if unmeasured.count > Self.rowsMeasuredInline, didInitialApply,
+            view.window != nil || onlyAppendsOlder, collectionView.superview != nil,
+            !isAtNewest || onlyAppendsOlder, !returningToNewest, !refreshPresentation, !mentionRefresh, !botRefresh,
             jumpTarget.wrappedValue == nil, searchJump == nil, scrollToNewestRevision == lastScrollToNewestRevision
         {
             measureLater(unmeasured) { [weak self] in
@@ -795,17 +1010,20 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         swipe.isEnabled = searchQuery == nil
         generation += 1
         let currentGeneration = generation
-        let ids = items.reversed().map(\.id)
-        let existing = dataSource.snapshot().itemIdentifiers
         let changed = items.compactMap { item -> String? in
             guard let previous = itemsById[item.id] else { return nil }
             let saveChanged = item.messageIds.contains { saveLinks[$0] != self.saveLinks[$0] }
-            guard refreshPresentation || saveChanged || !item.matches(previous) else { return nil }
+            guard refreshPresentation || isAffectedByMentionsOrBots(item) || saveChanged || !item.matches(previous) else {
+                return nil
+            }
             return item.id
         }
         self.saveLinks = saveLinks
         let restyled = refreshPresentation
         refreshPresentation = false
+        mentionsChanged = false
+        botSenderIdsChanged = false
+        previousBotSenderIds = botSenderIds
         let target = jumpTarget.wrappedValue
         let motion = searchJump.flatMap { $0.id == target && collectionView.window != nil ? $0 : nil }
         let changesPage =
@@ -866,7 +1084,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 } else {
                     changed.filter { id in
                         guard let old = previousItemsById[id], let new = itemsById[id] else { return true }
-                        return HistoryItem.needsRelayout(from: old, to: new)
+                        return isAffectedByMentionsOrBots(new) || HistoryItem.needsRelayout(from: old, to: new)
                     }
                 }
             let needsLayoutInvalidation = restyled || existing != ids || !relayoutIds.isEmpty
@@ -1361,7 +1579,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             height: view.bounds.height, newestInset: collectionView.contentInset.top, hasOlder: hasOlder,
             hasNewer: hasNewer)
         let older: Bool
-        if near.older, let edge = orderedIds.last, requestedEdges.older != edge {
+        if near.older, premeasure == nil, let edge = orderedIds.last, requestedEdges.older != edge {
             requestedEdges.older = edge
             older = true
         } else if near.newer, let edge = orderedIds.first, requestedEdges.newer != edge {
