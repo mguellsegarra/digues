@@ -84,8 +84,10 @@ enum SettingsSearch {
         case .linkDevice: [Option("Copy Code", "second device QR transfer pair", related: ["QR code", "Link Existing Device"])]
         case .backup:
             [
-                Option("Save Backup", "export archive tar"),
-                Option("Choose Backup File", "restore import tar", related: ["Restore", "Existing Profile"]),
+                Option("Back Up to iCloud", "icloud cloud drive automatic"),
+                Option("Back Up Now", "icloud"),
+                Option("Save Backup File…", "export archive tar"),
+                Option("Restore from Backup File…", "restore import tar choose", related: ["Restore", "Existing Profile"]),
                 Option("Show Recovery Key", "encrypt password passphrase", related: ["Recovery Key", "Copy"]),
             ]
         case .relays:

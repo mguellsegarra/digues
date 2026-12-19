@@ -93,12 +93,12 @@ final class ICloudWelcomeViewController: NSViewController {
     }
 
     @objc private func save() {
-        guard !saving, let client = model.client else { return }
+        guard !saving else { return }
         setSaving(true)
         error.isHidden = true
         Task {
             do {
-                if try await ICloudProfile.save(client, accountId: accountId) { return finish() }
+                if try await model.backUpToICloud(accountId: accountId) { return finish() }
                 show(ICloudProfile.refusedMessage)
             } catch {
                 show(error.localizedDescription)

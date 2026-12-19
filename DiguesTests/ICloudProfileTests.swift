@@ -52,9 +52,13 @@ struct ICloudProfileTests {
 
     @Test func saveAndRestoreRoundTripEncryptedBackupThroughCore() async throws {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let suiteName = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-dir-\(UUID().uuidString)")
         defer {
-            ICloudProfile.remove("guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir)
+            ICloudProfile.remove(
+                "guest@example.org", service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: backupDir)
         }
 
@@ -62,9 +66,13 @@ struct ICloudProfileTests {
         core.setConfig("displayname", "Anna")
 
         let ok = try await ICloudProfile.save(
-            core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir)
+            core, accountId: 1, service: service, legacyService: nil, backupDirectory: backupDir, defaults: defaults,
+            deviceName: "Test iPhone")
         #expect(ok)
         let saved = try #require(ICloudProfile.load("guest@example.org", service: service))
+        #expect(saved.deviceName == "Test iPhone")
+        #expect((saved.byteCount ?? 0) > 0)
+        #expect(saved.hasValidBackupDate)
         let aeaURL = backupDir.appendingPathComponent(saved.fileName)
         #expect(FileManager.default.fileExists(atPath: aeaURL.path))
 
@@ -93,10 +101,14 @@ struct ICloudProfileTests {
     @Test func refreshThrottlesFreshBackupsAndMigratesLegacyItems() async throws {
         let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
         let legacyService = "dev.ondori.Digues.tests.legacy.\(UUID().uuidString)"
+        let suiteName = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
         let backupDir = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-ref-\(UUID().uuidString)")
         defer {
             ICloudProfile.remove(
-                "guest@example.org", service: service, legacyService: legacyService, backupDirectory: backupDir)
+                "guest@example.org", service: service, legacyService: legacyService, backupDirectory: backupDir,
+                defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
             try? FileManager.default.removeItem(at: backupDir)
         }
 
@@ -107,14 +119,58 @@ struct ICloudProfileTests {
         let core = FakeChatCore(singleContactId: 1)
         core.setConfig("displayname", "Guest")
         await ICloudProfile.refreshIfNeeded(
-            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir)
+            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir,
+            defaults: defaults)
         #expect(core.setup.count == 1)
         #expect(ICloudProfile.isSaved("guest@example.org", service: service))
         #expect(!ICloudProfile.hasLegacy("guest@example.org", service: legacyService))
 
         // Running again within minimumInterval must not re-export.
         await ICloudProfile.refreshIfNeeded(
-            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir)
+            core, minimumInterval: 3600, service: service, legacyService: legacyService, backupDirectory: backupDir,
+            defaults: defaults)
         #expect(core.setup.count == 1)
+    }
+
+    @Test func allSkipsIncompleteDraftAndUpdateExistingNeverResurrectsDeletedItem() throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        defer {
+            ICloudProfile.remove("draft@example.org", service: service, legacyService: nil, deleteFile: false)
+        }
+        let secret = Data(repeating: 0xCD, count: 32)
+        let draft = ICloudProfile.Saved(
+            address: "draft@example.org", name: "Draft", secret: secret, updatedAt: .distantPast, isLegacy: false)
+        #expect(ICloudProfile.store(draft, service: service))
+        #expect(ICloudProfile.all(service: service, legacyService: nil).isEmpty)
+
+        ICloudProfile.remove("draft@example.org", service: service, legacyService: nil, deleteFile: false)
+        let completed = ICloudProfile.Saved(
+            address: "draft@example.org", name: "Draft", secret: secret, updatedAt: .now, isLegacy: false)
+        #expect(!ICloudProfile.updateExisting(completed, service: service))
+        #expect(!ICloudProfile.isSaved("draft@example.org", service: service))
+    }
+
+    @Test func failedPublishRollsBackNewKeychainItemAndRecordsError() async throws {
+        let service = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let suiteName = "dev.ondori.Digues.tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        let blockerFile = FileManager.default.temporaryDirectory.appendingPathComponent("Digues-ic-block-\(UUID().uuidString)")
+        try Data("not-a-directory".utf8).write(to: blockerFile)
+        defer {
+            ICloudProfile.remove("guest@example.org", service: service, legacyService: nil, deleteFile: false, defaults: defaults)
+            defaults.removePersistentDomain(forName: suiteName)
+            try? FileManager.default.removeItem(at: blockerFile)
+        }
+
+        let core = FakeChatCore(singleContactId: 1)
+        core.setConfig("displayname", "Anna")
+        await #expect(throws: Error.self) {
+            _ = try await ICloudProfile.save(
+                core, accountId: 1, service: service, legacyService: nil, backupDirectory: blockerFile, defaults: defaults)
+        }
+        #expect(!ICloudProfile.isSaved("guest@example.org", service: service))
+        let status = ICloudProfile.localStatus(for: "guest@example.org", in: defaults)
+        #expect(status.lastError != nil)
+        #expect(status.lastAttempt != nil)
     }
 }

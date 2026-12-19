@@ -22,6 +22,7 @@ struct DiguesApp: App {
                     }
                     MessageNotification.recordAppLanguage()
                     await AttachmentExport.sweep()
+                    await ICloudProfile.sweepLeftovers()
                     await appearance.prepareWallpapers()
                     await model.start()
                     guard case .ready = model.phase else { return }

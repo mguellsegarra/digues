@@ -292,6 +292,7 @@ private struct WelcomeICloudView: View {
     let client: any CoreClient
     let accountId: Int
     let next: @MainActor @Sendable () -> Void
+    @Environment(AppModel.self) private var model
     @Environment(\.diguesTheme) private var theme
     @State private var working = false
     @State private var error: String?
@@ -353,7 +354,7 @@ private struct WelcomeICloudView: View {
         error = nil
         Task {
             do {
-                if try await ICloudProfile.save(client, accountId: accountId) { return next() }
+                if try await model.backUpToICloud(accountId: accountId) { return next() }
                 error = ICloudProfile.refusedMessage
             } catch {
                 self.error = error.localizedDescription
@@ -453,6 +454,11 @@ private struct WelcomeRestoreView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                if profile.hasValidBackupDate {
+                    Text("Backed up \(ICloudProfile.formattedBackupDate(profile.updatedAt))")
+                        .font(DiguesTypography.listSectionFooter)
+                        .foregroundStyle(.secondary)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if saved.count > 1 {

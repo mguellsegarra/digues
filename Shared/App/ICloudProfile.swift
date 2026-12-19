@@ -5,12 +5,17 @@ import Foundation
 import Security
 import System
 
+#if os(iOS)
+    import UIKit
+#endif
+
 /// An encrypted backup of a profile (chats, contacts, media and keys) kept in iCloud Drive, with its 32-byte key
 /// synced through iCloud Keychain, so a new device on the same Apple Account can restore the whole profile.
 nonisolated enum ICloudProfile {
     static let keychainService = "dev.ondori.Digues.icloud-backup-keys.v1"
     static let legacyKeychainService = "dev.ondori.Digues.icloud-profiles"
     static let containerIdentifier = "iCloud.dev.ondori.Digues"
+    static let backgroundTaskIdentifier = "dev.ondori.Digues.icloud-backup"
 
     enum BackupError: LocalizedError {
         case iCloudUnavailable
@@ -51,8 +56,11 @@ nonisolated enum ICloudProfile {
         let fileName: String
         let updatedAt: Date
         let isLegacy: Bool
+        let byteCount: Int64?
+        let deviceName: String?
 
         var id: String { address.lowercased() }
+        var hasValidBackupDate: Bool { !isLegacy && updatedAt > .distantPast }
 
         /// Passphrase passed to core's `export_backup` / `import_backup` (encrypts the SQLite database).
         var passphrase: String { secret.base64EncodedString() }
@@ -66,7 +74,7 @@ nonisolated enum ICloudProfile {
 
         init(
             address: String, name: String, secret: Data, fileName: String? = nil, updatedAt: Date = .now,
-            isLegacy: Bool = false
+            isLegacy: Bool = false, byteCount: Int64? = nil, deviceName: String? = nil
         ) {
             self.address = address
             self.name = name
@@ -74,10 +82,12 @@ nonisolated enum ICloudProfile {
             self.fileName = fileName ?? ICloudProfile.backupFileName(for: address, secret: secret)
             self.updatedAt = updatedAt
             self.isLegacy = isLegacy
+            self.byteCount = byteCount
+            self.deviceName = deviceName
         }
 
         private enum CodingKeys: String, CodingKey {
-            case address, name, secret, fileName, updatedAt, isLegacy
+            case address, name, secret, fileName, updatedAt, isLegacy, byteCount, deviceName
         }
 
         init(from decoder: Decoder) throws {
@@ -90,7 +100,102 @@ nonisolated enum ICloudProfile {
                 ?? ICloudProfile.backupFileName(for: address, secret: secret)
             updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .distantPast
             isLegacy = try c.decodeIfPresent(Bool.self, forKey: .isLegacy) ?? false
+            byteCount = try c.decodeIfPresent(Int64.self, forKey: .byteCount)
+            deviceName = try c.decodeIfPresent(String.self, forKey: .deviceName)
         }
+    }
+
+    struct LocalStatus: Codable, Equatable, Sendable {
+        var lastAttempt: Date?
+        var lastError: String?
+    }
+
+    enum UploadState: Equatable, Sendable {
+        case uploaded
+        case uploading
+        case storageFull
+        case error(String)
+        case missing
+        case unavailable
+    }
+
+    static var isICloudDriveAvailable: Bool {
+        FileManager.default.ubiquityIdentityToken != nil
+    }
+
+    static func formattedBackupDate(_ date: Date, includeTime: Bool = true) -> String {
+        let formatter = DateFormatter()
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .medium
+        formatter.timeStyle = includeTime ? .short : .none
+        return formatter.string(from: date)
+    }
+
+    static func formattedByteCount(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private static func statusKey(for address: String) -> String {
+        "icloudBackup.status.\(address.lowercased())"
+    }
+
+    static func localStatus(for address: String, in defaults: UserDefaults = .standard) -> LocalStatus {
+        guard let data = defaults.data(forKey: statusKey(for: address)),
+            let status = try? JSONDecoder().decode(LocalStatus.self, from: data)
+        else { return LocalStatus() }
+        return status
+    }
+
+    static func recordSuccess(for address: String, at date: Date = .now, in defaults: UserDefaults = .standard) {
+        let status = LocalStatus(lastAttempt: date, lastError: nil)
+        if let data = try? JSONEncoder().encode(status) {
+            defaults.set(data, forKey: statusKey(for: address))
+        }
+    }
+
+    static func recordFailure(
+        _ message: String, for address: String, at date: Date = .now, in defaults: UserDefaults = .standard
+    ) {
+        let status = LocalStatus(lastAttempt: date, lastError: message)
+        if let data = try? JSONEncoder().encode(status) {
+            defaults.set(data, forKey: statusKey(for: address))
+        }
+    }
+
+    static func clearStatus(for address: String, in defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: statusKey(for: address))
+    }
+
+    @concurrent static func uploadState(for saved: Saved, backupDirectory: URL? = nil) async -> UploadState {
+        let targetDir: URL
+        if let backupDirectory {
+            targetDir = backupDirectory
+        } else {
+            guard FileManager.default.ubiquityIdentityToken != nil else { return .unavailable }
+            guard let resolved = defaultBackupDirectory() else { return .unavailable }
+            targetDir = resolved
+        }
+        let file = targetDir.appendingPathComponent(saved.fileName)
+        let placeholder = targetDir.appendingPathComponent(".\(saved.fileName).icloud")
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: file.path) || fm.fileExists(atPath: placeholder.path) else { return .missing }
+        if !fm.fileExists(atPath: file.path) { return .uploaded }
+
+        let keys: Set<URLResourceKey> = [
+            .ubiquitousItemIsUploadedKey, .ubiquitousItemIsUploadingKey, .ubiquitousItemUploadingErrorKey,
+        ]
+        guard let values = try? file.resourceValues(forKeys: keys) else { return .uploaded }
+        if let uploadError = values.ubiquitousItemUploadingError as NSError? {
+            if uploadError.domain == NSCocoaErrorDomain,
+                uploadError.code == NSUbiquitousFileNotUploadedDueToQuotaError
+            {
+                return .storageFull
+            }
+            return .error(uploadError.localizedDescription)
+        }
+        if values.ubiquitousItemIsUploading == true { return .uploading }
+        if values.ubiquitousItemIsUploaded == false { return .uploading }
+        return .uploaded
     }
 
     private struct LegacySaved: Decodable {
@@ -115,13 +220,16 @@ nonisolated enum ICloudProfile {
 
     // MARK: Keychain
 
-    /// Every profile saved under this Apple Account (v1 encrypted backups first, then any unmigrated legacy entries).
+    /// Every profile saved under this Apple Account (complete v1 encrypted backups first, then any unmigrated legacy entries).
     static func all(
         service: String = keychainService,
         legacyService: String? = legacyKeychainService
     ) -> [Saved] {
         let current = readItems(service: service) { data in
-            try? JSONDecoder().decode(Saved.self, from: data)
+            guard let saved = try? JSONDecoder().decode(Saved.self, from: data), saved.hasValidBackupDate else {
+                return nil
+            }
+            return saved
         }
         guard let legacyService else { return current }
         let seen = Set(current.map(\.id))
@@ -174,12 +282,20 @@ nonisolated enum ICloudProfile {
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
+    /// Updates an existing Keychain entry without re-creating it if another device or "Turn Off & Delete" removed it.
+    static func updateExisting(_ saved: Saved, service: String = keychainService) -> Bool {
+        guard let data = try? JSONEncoder().encode(saved) else { return false }
+        let update = [kSecValueData as String: data] as CFDictionary
+        return SecItemUpdate(item(saved.address, service: service) as CFDictionary, update) == errSecSuccess
+    }
+
     static func remove(
         _ address: String,
         service: String = keychainService,
         legacyService: String? = legacyKeychainService,
         backupDirectory: URL? = nil,
-        deleteFile: Bool = true
+        deleteFile: Bool = true,
+        defaults: UserDefaults = .standard
     ) {
         let existing = load(address, service: service)
         let fileName = existing?.fileName ?? backupFileName(for: address)
@@ -187,6 +303,7 @@ nonisolated enum ICloudProfile {
         if let legacyService {
             SecItemDelete(item(address, service: legacyService) as CFDictionary)
         }
+        clearStatus(for: address, in: defaults)
         if deleteFile {
             Task(priority: .utility) {
                 await deleteBackupFile(fileName: fileName, directory: backupDirectory)
@@ -242,14 +359,17 @@ nonisolated enum ICloudProfile {
 
     // MARK: Core + iCloud Drive
 
-    /// Exports an encrypted backup of `accountId`, wraps it in Apple Encrypted Archive, saves its key in iCloud
-    /// Keychain, and writes the `.aea` file into the iCloud container. Returns false if iCloud Keychain refused it.
+    /// Exports an encrypted backup of `accountId`, wraps it in Apple Encrypted Archive, writes the `.aea` file into
+    /// the iCloud container, and updates the key metadata in iCloud Keychain only after publication succeeds.
+    /// Returns false if iCloud Keychain refused the key.
     static func save(
         _ client: any CoreClient,
         accountId: Int,
         service: String = keychainService,
         legacyService: String? = legacyKeychainService,
-        backupDirectory: URL? = nil
+        backupDirectory: URL? = nil,
+        defaults: UserDefaults = .standard,
+        deviceName: String? = nil
     ) async throws -> Bool {
         guard let address = await RecoveryKey.profile(client, accountId: accountId) else { throw CoreError.invalidResponse }
         let name = (try await client.getConfig(accountId: accountId, key: "displayname")) ?? ""
@@ -259,42 +379,95 @@ nonisolated enum ICloudProfile {
         } else if let resolved = await resolveDefaultDirectory() {
             targetDirectory = resolved
         } else {
+            recordFailure(BackupError.iCloudUnavailable.localizedDescription, for: address, in: defaults)
             throw BackupError.iCloudUnavailable
         }
 
         // Reuse the existing key for this address so a second device never invalidates an existing backup.
-        let secret = try load(address, service: service)?.secret ?? randomSecret()
-        let saved = Saved(address: address, name: name, secret: secret, updatedAt: .now, isLegacy: false)
+        let existing = load(address, service: service)
+        let secret = try existing?.secret ?? randomSecret()
+        let resolvedDevice =
+            if let deviceName {
+                deviceName
+            } else {
+                await currentDeviceName()
+            }
 
-        guard await hasEnoughFreeSpace() else { throw BackupError.insufficientSpace }
+        let blobDir = (try? await client.request("get_blob_dir", [accountId], as: String?.self)) ?? nil
+        let requiredBytes = await requiredFreeSpace(blobDir: blobDir)
+        guard await hasEnoughFreeSpace(minimumBytes: requiredBytes) else {
+            recordFailure(BackupError.insufficientSpace.localizedDescription, for: address, in: defaults)
+            throw BackupError.insufficientSpace
+        }
 
+        #if os(iOS)
+            let bgGuard = await MainActor.run { BackgroundTaskGuard(client: client, accountId: accountId) }
+            defer { Task { @MainActor in bgGuard.end() } }
+        #endif
+
+        let draft = Saved(
+            address: address, name: name, secret: secret, updatedAt: existing?.updatedAt ?? .distantPast, isLegacy: false,
+            byteCount: existing?.byteCount, deviceName: existing?.deviceName)
         let tempDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent("Digues-icloud-\(UUID().uuidString)", isDirectory: true)
+        var createdKeychainItem = false
         do {
+            try Task.checkCancellation()
             try await createDirectory(tempDirectory)
-            let tarFile = try await CoreIOLock.holding {
+            // Intentionally runs without CoreIOLock: export_backup does not rewrite accounts.toml, and holding a
+            // shared-container flock across a long export risks 0xdead10cc termination on iOS suspension.
+            try await withTaskCancellationHandler {
                 _ = try await client.request(
-                    "export_backup", [accountId, tempDirectory.path, saved.passphrase], as: CoreNull.self)
-                guard let file = await firstBackupFile(in: tempDirectory) else { throw CoreError.invalidResponse }
-                return file
+                    "export_backup", [accountId, tempDirectory.path, draft.passphrase], as: CoreNull.self)
+            } onCancel: {
+                Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
             }
-            let encryptedFile = tempDirectory.appendingPathComponent(saved.fileName)
-            try await encryptArchive(from: tarFile, to: encryptedFile, key: saved.archiveKey)
-            try await verifyArchive(at: encryptedFile, key: saved.archiveKey)
+            try Task.checkCancellation()
+            guard let tarFile = await firstBackupFile(in: tempDirectory) else { throw CoreError.invalidResponse }
+            let encryptedFile = tempDirectory.appendingPathComponent(draft.fileName)
+            try await encryptArchive(from: tarFile, to: encryptedFile, key: draft.archiveKey)
+            try Task.checkCancellation()
+            try await verifyArchive(at: encryptedFile, key: draft.archiveKey)
+            let byteCount = await fileSize(at: encryptedFile)
+            try Task.checkCancellation()
 
-            guard store(saved, service: service) else {
+            // Verify iCloud Keychain accepts the key before publishing a new backup; leave existing timestamp intact
+            // until the file is published so a failed publish never reports a fresh backup.
+            if existing == nil {
+                guard store(draft, service: service) else {
+                    await removeItem(tempDirectory)
+                    recordFailure(refusedMessage, for: address, in: defaults)
+                    return false
+                }
+                createdKeychainItem = true
+            }
+
+            let destination = targetDirectory.appendingPathComponent(draft.fileName)
+            try await publishFile(from: encryptedFile, to: destination, in: targetDirectory)
+
+            let finalSaved = Saved(
+                address: address, name: name, secret: secret, fileName: draft.fileName, updatedAt: .now, isLegacy: false,
+                byteCount: byteCount, deviceName: resolvedDevice)
+            // Update only: if the user or another device turned off iCloud Backup while this export ran, delete the
+            // newly published file instead of resurrecting the backup.
+            guard updateExisting(finalSaved, service: service) else {
+                await deleteBackupFile(fileName: draft.fileName, directory: targetDirectory)
                 await removeItem(tempDirectory)
                 return false
             }
-
-            let destination = targetDirectory.appendingPathComponent(saved.fileName)
-            try await publishFile(from: encryptedFile, to: destination, in: targetDirectory)
             if let legacyService {
                 SecItemDelete(item(address, service: legacyService) as CFDictionary)
             }
+            recordSuccess(for: address, in: defaults)
             await removeItem(tempDirectory)
             return true
         } catch {
+            if createdKeychainItem {
+                SecItemDelete(item(address, service: service) as CFDictionary)
+            }
+            if !(error is CancellationError) {
+                recordFailure(error.localizedDescription, for: address, in: defaults)
+            }
             await removeItem(tempDirectory)
             throw error
         }
@@ -304,21 +477,38 @@ nonisolated enum ICloudProfile {
     static func refreshIfNeeded(
         _ client: any CoreClient,
         minimumInterval: TimeInterval = 24 * 60 * 60,
+        retryBackoff: TimeInterval = 60 * 60,
         service: String = keychainService,
         legacyService: String? = legacyKeychainService,
-        backupDirectory: URL? = nil
+        backupDirectory: URL? = nil,
+        defaults: UserDefaults = .standard,
+        performSave: ((Int) async throws -> Bool)? = nil
     ) async {
         guard let ids = try? await client.getAllAccountIds() else { return }
         for id in ids {
             guard !Task.isCancelled else { return }
             guard let address = await RecoveryKey.profile(client, accountId: id) else { continue }
+            let status = localStatus(for: address, in: defaults)
+            if let lastAttempt = status.lastAttempt, status.lastError != nil,
+                Date.now.timeIntervalSince(lastAttempt) < retryBackoff
+            {
+                continue
+            }
+            let needsSave: Bool
             if let saved = load(address, service: service) {
-                guard Date.now.timeIntervalSince(saved.updatedAt) >= minimumInterval else { continue }
-                _ = try? await save(
-                    client, accountId: id, service: service, legacyService: legacyService, backupDirectory: backupDirectory)
+                needsSave = Date.now.timeIntervalSince(saved.updatedAt) >= minimumInterval
             } else if let legacyService, hasLegacy(address, service: legacyService) {
+                needsSave = true
+            } else {
+                needsSave = false
+            }
+            guard needsSave else { continue }
+            if let performSave {
+                _ = try? await performSave(id)
+            } else {
                 _ = try? await save(
-                    client, accountId: id, service: service, legacyService: legacyService, backupDirectory: backupDirectory)
+                    client, accountId: id, service: service, legacyService: legacyService, backupDirectory: backupDirectory,
+                    defaults: defaults)
             }
         }
     }
@@ -459,6 +649,51 @@ nonisolated enum ICloudProfile {
         defaultBackupDirectory()
     }
 
+    private static func currentDeviceName() async -> String? {
+        #if os(iOS)
+            let name = await MainActor.run { UIDevice.current.name }
+            return name.isEmpty ? nil : name
+        #else
+            return await macDeviceName()
+        #endif
+    }
+
+    #if os(macOS)
+        @concurrent private static func macDeviceName() async -> String? {
+            let name = Host.current().localizedName
+            return name?.isEmpty == false ? name : nil
+        }
+    #endif
+
+    /// Estimates space needed for `.tar` + `.aea` coexisting in tmp (~2.2× profile size, floor 64 MB).
+    @concurrent private static func requiredFreeSpace(blobDir: String?) async -> Int64 {
+        let floor: Int64 = 64 * 1024 * 1024
+        guard let blobDir, !blobDir.isEmpty else { return floor }
+        let accountDir = URL(fileURLWithPath: blobDir).deletingLastPathComponent()
+        let total = directorySize(at: accountDir)
+        return max(floor, Int64(Double(total) * 2.2))
+    }
+
+    private static func directorySize(at url: URL) -> Int64 {
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: url, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey], options: [.skipsHiddenFiles])
+        else { return 0 }
+        var total: Int64 = 0
+        for case let file as URL in enumerator {
+            let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+            if values?.isRegularFile == true, let size = values?.fileSize {
+                total += Int64(size)
+            }
+        }
+        return total
+    }
+
+    @concurrent private static func fileSize(at url: URL) async -> Int64? {
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey]), let size = values.fileSize else { return nil }
+        return Int64(size)
+    }
+
     @concurrent private static func hasEnoughFreeSpace(minimumBytes: Int64 = 64 * 1024 * 1024) async -> Bool {
         let values = try? FileManager.default.temporaryDirectory.resourceValues(
             forKeys: [.volumeAvailableCapacityForImportantUsageKey])
@@ -559,7 +794,41 @@ nonisolated enum ICloudProfile {
     @concurrent private static func removeItem(_ url: URL) async {
         try? FileManager.default.removeItem(at: url)
     }
+
+    /// Removes temporary directories left behind if the app was terminated mid-export or mid-restore.
+    @concurrent static func sweepLeftovers(in directory: URL = FileManager.default.temporaryDirectory) async {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        for item in items {
+            let name = item.lastPathComponent
+            if name.hasPrefix("Digues-icloud-") {
+                try? fm.removeItem(at: item)
+            }
+        }
+    }
 }
+
+#if os(iOS)
+    /// Ends the iOS background task exactly once, stopping any in-flight core export if iOS expires it.
+    @MainActor
+    private final class BackgroundTaskGuard {
+        private var taskId: UIBackgroundTaskIdentifier = .invalid
+
+        init(client: any CoreClient, accountId: Int) {
+            taskId = UIApplication.shared.beginBackgroundTask(withName: "iCloudBackup") { [weak self] in
+                Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
+                self?.end()
+            }
+        }
+
+        func end() {
+            guard taskId != .invalid else { return }
+            let id = taskId
+            taskId = .invalid
+            UIApplication.shared.endBackgroundTask(id)
+        }
+    }
+#endif
 
 extension ICloudProfile {
     /// Shown when the Keychain refuses the item, usually because iCloud Keychain is off.

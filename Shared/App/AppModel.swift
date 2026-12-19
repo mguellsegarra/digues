@@ -46,6 +46,11 @@ final class AppModel {
     @ObservationIgnored var onActivateForNotification: (() -> Void)?
     /// One profile operation at a time: setup, switching and removal all move core's selected account.
     private(set) var isSettingUp = false
+    /// Account currently running an iCloud Backup through `backUpToICloud(accountId:)`.
+    private(set) var iCloudBackupAccountId: Int?
+    /// Incremented whenever an iCloud Backup finishes, fails, or is removed so Settings views refresh.
+    private(set) var iCloudBackupRevision = 0
+    @ObservationIgnored private var iCloudRefreshTask: Task<Void, Never>?
     /// The account a setup is configuring, so Cancel can stop it.
     private var settingUpAccountId: Int?
     let profiles = ProfileStore()
@@ -166,10 +171,7 @@ final class AppModel {
                 #endif
                 await writeDebugInvite(session.client, accountId: accountId)
                 // Deferred daily refresh + automatic migration of legacy Keychain-only iCloud items.
-                Task(priority: .utility) {
-                    do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                    await ICloudProfile.refreshIfNeeded(session.client)
-                }
+                scheduleICloudRefresh(delay: .seconds(10))
             } else {
                 #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("-DiguesDemoProfiles") {
@@ -320,6 +322,52 @@ final class AppModel {
             throw OnboardingError(String(localized: "The backup file couldn't be created."))
         }
         return file
+    }
+
+    /// Runs an iCloud Backup for `accountId` through the single profile-operation gate so it never collides with
+    /// manual exports, device linking, or active calls.
+    func backUpToICloud(accountId: Int) async throws -> Bool {
+        guard let client else { throw CoreError.invalidResponse }
+        guard calls.call == nil else {
+            throw OnboardingError(String(localized: "Finish the call before backing up."))
+        }
+        try beginProfileChange()
+        iCloudBackupAccountId = accountId
+        defer {
+            iCloudBackupAccountId = nil
+            isSettingUp = false
+            iCloudBackupRevision += 1
+        }
+        return try await ICloudProfile.save(client, accountId: accountId, defaults: defaults)
+    }
+
+    /// Turns off iCloud Backup for `address`, stopping an in-flight export for that account, and notifies observers.
+    func removeICloudBackup(for address: String, accountId: Int? = nil) {
+        if let accountId, iCloudBackupAccountId == accountId, let client {
+            Task { _ = try? await client.request("stop_ongoing_process", [accountId], as: String?.self) }
+        }
+        ICloudProfile.remove(address, defaults: defaults)
+        iCloudBackupRevision += 1
+    }
+
+    /// Runs the daily iCloud Backup check for all opted-in profiles when idle and not in a call.
+    func refreshICloudBackupsIfNeeded(allowBackground: Bool = false) async {
+        guard let client, case .ready = phase, calls.call == nil, !isSettingUp else { return }
+        await ICloudProfile.refreshIfNeeded(client, defaults: defaults) { [weak self] accountId in
+            guard let self, self.calls.call == nil, !self.isSettingUp,
+                allowBackground || self.scenePhase == .active
+            else { return false }
+            return try await self.backUpToICloud(accountId: accountId)
+        }
+    }
+
+    private func scheduleICloudRefresh(delay: Duration) {
+        guard iCloudRefreshTask == nil else { return }
+        iCloudRefreshTask = Task(priority: .utility) { [weak self] in
+            defer { self?.iCloudRefreshTask = nil }
+            do { try await Task.sleep(for: delay) } catch { return }
+            await self?.refreshICloudBackupsIfNeeded()
+        }
     }
 
     @concurrent private static func firstFile(in directory: URL) async -> URL? {
@@ -581,8 +629,10 @@ final class AppModel {
         // A duplicate of another profile on this device, restored from a backup, takes no key with it.
         if let backupProfile, await !RecoveryKey.inUse(backupProfile, client: client) {
             RecoveryKey.forget(backupProfile, in: defaults)
-            // Deleted here means gone: a new device must not offer it back.
-            ICloudProfile.remove(backupProfile)
+            // Only deleting the account on the relay removes its iCloud backup; local removal keeps it for other devices.
+            if deleteOnRelay != nil {
+                removeICloudBackup(for: backupProfile)
+            }
         }
         await forgetNotifications(accountId: accountId)
         if chatToOpen?.accountId == accountId { chatToOpen = nil }
@@ -621,9 +671,19 @@ final class AppModel {
             startTask = nil
             Task { await start() }
         }
+        if scenePhase == .background {
+            iCloudRefreshTask?.cancel()
+            iCloudRefreshTask = nil
+        }
         #if os(iOS)
             if scenePhase != .inactive { Task { await MessageNotification.removeQuiet() } }
+            if scenePhase == .background {
+                AppDelegate.scheduleICloudBackupTask(hasOptedInProfiles: !ICloudProfile.all().isEmpty)
+            }
         #endif
+        if scenePhase == .active, case .ready = phase {
+            scheduleICloudRefresh(delay: .seconds(5))
+        }
         reconcileIO()
     }
 

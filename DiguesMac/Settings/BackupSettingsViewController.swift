@@ -23,18 +23,35 @@ private extension AppModel.Phase {
 final class BackupSettingsViewController: NSViewController {
     private let model: AppModel
     private lazy var iCloud = NSButton(
-        checkboxWithTitle: String(localized: "Keep Profile in iCloud"), target: self, action: #selector(toggleICloud))
+        checkboxWithTitle: String(localized: "Back up this profile to iCloud"), target: self, action: #selector(toggleICloud))
+    private let iCloudStatus = NSTextField(wrappingLabelWithString: "")
+    private let iCloudProgress = NSProgressIndicator()
+    private lazy var iCloudStatusRow = NSStackView(views: [iCloudStatus, iCloudProgress])
+    private lazy var backUpNow = NSButton(
+        title: String(localized: "Back Up Now"), target: self, action: #selector(runBackUpNow))
+    private let iCloudError = NSTextField(wrappingLabelWithString: "")
+    private let iCloudNote = NSTextField(wrappingLabelWithString: "")
     private var savingToICloud = false
+    private var iCloudErrorText: String?
+    private var uploadState: ICloudProfile.UploadState?
+    private var uploadCheckTask: Task<Void, Never>?
+    private var lastObservedRevision = -1
+
+    private lazy var export = NSButton(
+        title: String(localized: "Save Backup File…"), target: self, action: #selector(save))
+    private let lastBackup = NSTextField(wrappingLabelWithString: "")
+    private let fileStatus = NSTextField(wrappingLabelWithString: "")
+
     private lazy var show = NSButton(title: String(localized: "Show Recovery Key"), target: self, action: #selector(reveal))
     private lazy var hide = NSButton(title: String(localized: "Hide Recovery Key"), target: self, action: #selector(conceal))
     private lazy var copy = NSButton(title: String(localized: "Copy"), target: self, action: #selector(copyKey))
     private let keyLabel = BackupSettingsViewController.keyLabel()
     private lazy var keyRow = NSStackView(views: [keyLabel, copy])
-    private lazy var export = NSButton(title: String(localized: "Save Backup"), target: self, action: #selector(save))
-    private lazy var restore = NSButton(title: String(localized: "Choose Backup File"), target: self, action: #selector(open))
-    private let lastBackup = NSTextField(wrappingLabelWithString: "")
-    private let saveStatus = NSTextField(wrappingLabelWithString: "")
-    private let status = NSTextField(wrappingLabelWithString: "")
+
+    private lazy var restore = NSButton(
+        title: String(localized: "Restore from Backup File…"), target: self, action: #selector(open))
+    private let restoreStatus = NSTextField(wrappingLabelWithString: "")
+
     private var task: Task<Void, Never>?
     private var saving = false
     /// Quitting waits for this, so the unencrypted archive never outlives the app in temporary storage.
@@ -52,14 +69,47 @@ final class BackupSettingsViewController: NSViewController {
 
     override func loadView() {
         let stack = SettingsForm()
-        stack.heading(String(localized: "iCloud"))
+
+        // Section 1: iCloud Backup
+        stack.heading(String(localized: "iCloud Backup"))
         stack.addArrangedSubview(iCloud)
+        iCloudStatus.font = .preferredFont(forTextStyle: .subheadline)
+        iCloudStatus.textColor = .secondaryLabelColor
+        iCloudProgress.style = .spinning
+        iCloudProgress.controlSize = .small
+        iCloudProgress.isDisplayedWhenStopped = false
+        iCloudStatusRow.orientation = .horizontal
+        iCloudStatusRow.alignment = .centerY
+        iCloudStatusRow.spacing = 8
+        stack.addArrangedSubview(iCloudStatusRow)
+        stack.addArrangedSubview(backUpNow)
+        iCloudError.font = .preferredFont(forTextStyle: .subheadline)
+        iCloudError.textColor = .systemRed
+        iCloudError.isHidden = true
+        stack.addArrangedSubview(iCloudError)
+        iCloudNote.font = .preferredFont(forTextStyle: .subheadline)
+        iCloudNote.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(iCloudNote)
+        stack.setCustomSpacing(24, after: iCloudNote)
+
+        // Section 2: Backup File
+        stack.heading(String(localized: "Backup File"))
+        stack.addArrangedSubview(export)
+        lastBackup.font = .preferredFont(forTextStyle: .subheadline)
+        lastBackup.textColor = .secondaryLabelColor
+        stack.addArrangedSubview(lastBackup)
+        fileStatus.font = .preferredFont(forTextStyle: .subheadline)
+        fileStatus.textColor = .systemRed
+        fileStatus.isHidden = true
+        stack.addArrangedSubview(fileStatus)
         stack.note(
             String(
                 localized:
-                    "Keeps an encrypted backup of your profile, chats, and media in iCloud Drive so you can bring them back on a new Mac or iPhone that uses your Apple Account. Anyone who can get into your Apple Account could also use your profile."
+                    "Saves a .tar file you can keep in Files, on a computer, or anywhere else. Chats and contacts in it are locked with your recovery key. Photos and files are not, so keep it somewhere private."
             ))
         stack.arrangedSubviews.last.map { stack.setCustomSpacing(24, after: $0) }
+
+        // Section 3: Recovery Key
         stack.heading(String(localized: "Recovery Key"))
         show.image = NSImage(systemSymbolName: "key", accessibilityDescription: nil)
         show.imagePosition = .imageLeading
@@ -69,25 +119,22 @@ final class BackupSettingsViewController: NSViewController {
         keyRow.isHidden = true
         hide.isHidden = true
         for view in [show, keyRow, hide] { stack.addArrangedSubview(view) }
-        stack.note(String(localized: "You need this key to open your backups. Keep a copy somewhere other than this Mac."))
-        stack.arrangedSubviews.last.map { stack.setCustomSpacing(24, after: $0) }
-        stack.addArrangedSubview(export)
-        stack.addArrangedSubview(saveStatus)
-        saveStatus.isHidden = true
-        lastBackup.font = .preferredFont(forTextStyle: .subheadline)
-        lastBackup.textColor = .secondaryLabelColor
-        stack.addArrangedSubview(lastBackup)
         stack.note(
             String(
                 localized:
-                    "Your chats and contacts are locked with your recovery key. Photos and files in the backup are not locked."
+                    "You need this key to restore a backup file. It's kept only on this Mac, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
             ))
-        stack.heading(String(localized: "Or restore from a backup"))
+        stack.arrangedSubviews.last.map { stack.setCustomSpacing(24, after: $0) }
+
+        // Section 4: Restore
+        stack.heading(String(localized: "Restore"))
         stack.addArrangedSubview(restore)
-        stack.addArrangedSubview(status)
+        stack.addArrangedSubview(restoreStatus)
+
         view = stack.page()
         showLastBackup()
         observation = ObservationLoop { [weak self] in self?.sync() }
+        refreshUploadState()
     }
 
     private var address: String? {
@@ -95,26 +142,114 @@ final class BackupSettingsViewController: NSViewController {
         return model.profiles.profiles.first { $0.id == id }.flatMap { $0.address.isEmpty ? nil : $0.address }
     }
 
+    private var isBackingUpToICloud: Bool {
+        savingToICloud || (model.phase.accountID != nil && model.iCloudBackupAccountId == model.phase.accountID)
+    }
+
     private func sync() {
+        let revision = model.iCloudBackupRevision
+        if lastObservedRevision != -1, lastObservedRevision != revision {
+            lastObservedRevision = revision
+            refreshUploadState()
+        } else {
+            lastObservedRevision = revision
+        }
         let idle = task == nil && !model.isSettingUp
+        let saved = address.flatMap { ICloudProfile.load($0) }
+        let localStatus = address.map { ICloudProfile.localStatus(for: $0) } ?? ICloudProfile.LocalStatus()
+        let backingUp = isBackingUpToICloud
+
         export.isEnabled = idle && model.phase.accountID != nil && address != nil
-        export.title = saving ? String(localized: "Saving…") : String(localized: "Save Backup")
+        export.title = saving ? String(localized: "Saving…") : String(localized: "Save Backup File…")
         show.isEnabled = address != nil
-        iCloud.isEnabled = address != nil && !savingToICloud
-        if !savingToICloud { iCloud.state = address.map { ICloudProfile.isSaved($0) } == true ? .on : .off }
+
+        iCloud.isEnabled = address != nil && !backingUp && !model.isSettingUp
+        if !backingUp { iCloud.state = saved != nil ? .on : .off }
+        let isOn = iCloud.state == .on
+
+        if backingUp {
+            iCloudStatus.stringValue = String(localized: "Backing Up…")
+            iCloudStatusRow.isHidden = false
+            iCloudProgress.startAnimation(nil)
+        } else if let saved, !saved.isLegacy {
+            iCloudProgress.stopAnimation(nil)
+            var parts: [String] = []
+            if saved.hasValidBackupDate {
+                parts.append(String(localized: "Last backup: \(ICloudProfile.formattedBackupDate(saved.updatedAt))"))
+            }
+            if let device = saved.deviceName, !device.isEmpty { parts.append(device) }
+            if let bytes = saved.byteCount { parts.append(ICloudProfile.formattedByteCount(bytes)) }
+            iCloudStatus.stringValue = parts.joined(separator: " · ")
+            iCloudStatusRow.isHidden = parts.isEmpty
+        } else {
+            iCloudProgress.stopAnimation(nil)
+            iCloudStatusRow.isHidden = true
+        }
+
+        backUpNow.isHidden = !(isOn && saved != nil)
+        backUpNow.isEnabled = idle && !backingUp && model.calls.call == nil && address != nil
+
+        let errorMessage = iCloudErrorText ?? localStatus.lastError
+        if let errorMessage, !errorMessage.isEmpty {
+            iCloudError.stringValue = String(localized: "Last backup failed: \(errorMessage)")
+            iCloudError.isHidden = false
+        } else {
+            iCloudError.stringValue = ""
+            iCloudError.isHidden = true
+        }
+
+        if !ICloudProfile.isICloudDriveAvailable && !isOn {
+            iCloudNote.stringValue = ICloudProfile.BackupError.iCloudUnavailable.localizedDescription
+            iCloudNote.textColor = .secondaryLabelColor
+        } else if uploadState == .storageFull {
+            iCloudNote.stringValue = String(
+                localized: "Your iCloud storage is full, so the latest backup hasn't been uploaded.")
+            iCloudNote.textColor = .systemOrange
+        } else if uploadState == .uploading {
+            iCloudNote.stringValue = String(localized: "Uploading to iCloud…")
+            iCloudNote.textColor = .secondaryLabelColor
+        } else if isOn {
+            iCloudNote.stringValue = String(
+                localized:
+                    "Digues backs up about once a day while it's open. The whole backup is encrypted and doesn't need your recovery key."
+            )
+            iCloudNote.textColor = .secondaryLabelColor
+        } else {
+            iCloudNote.stringValue = String(
+                localized:
+                    "Keeps an encrypted copy of your profile, chats, and media in iCloud Drive, so you can restore it on a new iPhone or Mac signed in to your Apple Account. It uses your iCloud storage. Anyone who can get into your Apple Account could also restore it."
+            )
+            iCloudNote.textColor = .secondaryLabelColor
+        }
+
         restore.isEnabled = idle && BackupOperation.restore(model.phase).canStart(in: model.phase, settingUp: false)
     }
 
-    private func report(_ text: String) {
-        saveStatus.stringValue = text
-        saveStatus.isHidden = text.isEmpty
+    private func refreshUploadState() {
+        uploadCheckTask?.cancel()
+        guard let saved = address.flatMap({ ICloudProfile.load($0) }), !saved.isLegacy else {
+            uploadState = nil
+            sync()
+            return
+        }
+        uploadCheckTask = Task { [weak self] in
+            let state = await ICloudProfile.uploadState(for: saved)
+            guard !Task.isCancelled, let self else { return }
+            self.uploadState = state
+            self.sync()
+        }
+    }
+
+    private func reportFile(_ text: String, isError: Bool = true) {
+        fileStatus.stringValue = text
+        fileStatus.textColor = isError ? .systemRed : .secondaryLabelColor
+        fileStatus.isHidden = text.isEmpty
     }
 
     private func showLastBackup() {
         let date = address.flatMap { RecoveryKey.lastBackup(for: $0) }
-        lastBackup.stringValue =
-            date.map { String(localized: "Last backup: \($0.formatted(date: .abbreviated, time: .shortened))") } ?? ""
-        lastBackup.isHidden = date == nil
+        let formatted = date.map { ICloudProfile.formattedBackupDate($0) } ?? String(localized: "Never")
+        lastBackup.stringValue = String(localized: "Last saved: \(formatted)")
     }
 
     @objc private func reveal() {
@@ -125,7 +260,7 @@ final class BackupSettingsViewController: NSViewController {
                 return  // Cancelled or refused: the key stays hidden.
             }
             guard let address, let key = RecoveryKey.key(for: address) else {
-                report(String(localized: "The recovery key couldn't be saved on this Mac."))
+                reportFile(String(localized: "The recovery key couldn't be saved on this Mac."))
                 return
             }
             keyLabel.stringValue = key
@@ -135,32 +270,50 @@ final class BackupSettingsViewController: NSViewController {
     }
 
     @objc private func toggleICloud() {
-        guard let address, let accountId = model.phase.accountID, let client = model.client else { return sync() }
+        guard let address, let accountId = model.phase.accountID else { return sync() }
         guard iCloud.state == .on else { return confirmICloudRemoval(address) }
+        runICloudBackup(accountId: accountId)
+    }
+
+    @objc private func runBackUpNow() {
+        guard let accountId = model.phase.accountID else { return }
+        runICloudBackup(accountId: accountId)
+    }
+
+    private func runICloudBackup(accountId: Int) {
         savingToICloud = true
-        report("")
+        iCloudErrorText = nil
         sync()
         Task {
             do {
-                if try await !ICloudProfile.save(client, accountId: accountId) { report(ICloudProfile.refusedMessage) }
+                if try await !model.backUpToICloud(accountId: accountId) {
+                    iCloudErrorText = ICloudProfile.refusedMessage
+                }
             } catch {
-                report(error.localizedDescription)
+                iCloudErrorText = error.localizedDescription
             }
             savingToICloud = false
             sync()
+            refreshUploadState()
         }
     }
 
     private func confirmICloudRemoval(_ address: String) {
         guard let window = view.window else { return sync() }
         let alert = NSAlert()
-        alert.messageText = String(localized: "Remove your profile from iCloud?")
+        alert.messageText = String(localized: "Turn off iCloud Backup?")
         alert.informativeText = String(
-            localized: "Your profile stays on this Mac, but Digues won't be able to bring it back on a new one.")
-        alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
+            localized:
+                "Your profile stays on this Mac, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device."
+        )
+        alert.addButton(withTitle: String(localized: "Turn Off & Delete")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: window) { [weak self] response in
-            if response == .alertFirstButtonReturn { ICloudProfile.remove(address) }
+            if response == .alertFirstButtonReturn {
+                self?.model.removeICloudBackup(for: address, accountId: self?.model.phase.accountID)
+                self?.iCloudErrorText = nil
+                self?.uploadState = nil
+            }
             self?.sync()
         }
     }
@@ -184,12 +337,12 @@ final class BackupSettingsViewController: NSViewController {
     @objc private func save() {
         guard let id = model.phase.accountID, let address, let window = view.window else { return }
         guard let key = RecoveryKey.key(for: address) else {
-            report(String(localized: "The recovery key couldn't be saved on this Mac."))
+            reportFile(String(localized: "The recovery key couldn't be saved on this Mac."))
             return
         }
         Self.chooseDestination(in: window) { [weak self] url in
             guard let self, task == nil else { return }
-            report("")
+            reportFile("")
             saving = true
             task = Task {
                 defer {
@@ -199,12 +352,12 @@ final class BackupSettingsViewController: NSViewController {
                 }
                 do {
                     try await Self.saveBackup(model: model, accountId: id, key: key, address: address, to: url)
-                    report(String(localized: "Backup saved"))
+                    reportFile("")
                     showLastBackup()
                 } catch is CancellationError {
                     // Another save or a profile change got there first; nothing was written.
                 } catch {
-                    report(error.localizedDescription)
+                    reportFile(error.localizedDescription)
                 }
             }
             sync()
@@ -264,14 +417,14 @@ final class BackupSettingsViewController: NSViewController {
 
     @objc private func open() {
         guard let window = view.window, task == nil else { return }
-        status.stringValue = String(localized: "Restoring…")
+        restoreStatus.stringValue = String(localized: "Restoring…")
         task = Task {
             defer { task = nil; sync() }
             do {
                 let restored = try await Self.chooseBackup(in: window, model: model)
-                status.stringValue = restored ? String(localized: "Done") : ""
+                restoreStatus.stringValue = restored ? String(localized: "Done") : ""
             } catch {
-                status.stringValue = error.localizedDescription
+                restoreStatus.stringValue = error.localizedDescription
             }
         }
         sync()
@@ -358,5 +511,8 @@ final class BackupSettingsViewController: NSViewController {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    isolated deinit { observation?.cancel() }
+    isolated deinit {
+        uploadCheckTask?.cancel()
+        observation?.cancel()
+    }
 }

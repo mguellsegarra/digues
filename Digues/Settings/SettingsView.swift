@@ -107,15 +107,11 @@ struct SettingsView: View {
         } message: { _ in
             if removalHasRelayAccount, removalInICloud {
                 Text(
-                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), so it stops working on your other devices too. Neither can be undone. Its copy in iCloud Keychain is removed too, on all your devices."
+                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), as well as its iCloud backup, so it stops working on your other devices too. Neither can be undone."
                 )
             } else if removalHasRelayAccount {
                 Text(
                     "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), so it stops working on your other devices too. Neither can be undone."
-                )
-            } else if removalInICloud {
-                Text(
-                    "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back. Its copy in iCloud Keychain is removed too, on all your devices."
                 )
             } else {
                 Text(
@@ -255,7 +251,7 @@ struct SettingsView: View {
             // Offering the profile to another device stops its network, and with it the call.
             .disabled(model.calls.call?.accountId == accountId)
             TabNavigationLink {
-                BackupView(accountId: accountId, address: profile.address)
+                BackupView(accountId: accountId, address: profile.address, events: events)
             } label: {
                 BackupRow(address: profile.address)
             }
@@ -695,22 +691,53 @@ private struct SettingsVersionFooter: View {
     }
 }
 
-/// Backup, with the date of the last one; read again on each appearance, after a backup made below it.
+/// Backup, with the most recent date across iCloud and manual file backups; refreshed on appear and after iCloud runs.
 private struct BackupRow: View {
     let address: String
-    @State private var lastBackup: Date?
+    @Environment(AppModel.self) private var model
+    @State private var detail: String
+    @State private var hasError: Bool
 
     init(address: String) {
         self.address = address
-        _lastBackup = State(initialValue: RecoveryKey.lastBackup(for: address))  // the first frame shows the date
+        let snapshot = Self.read(address: address)
+        _detail = State(initialValue: snapshot.detail)
+        _hasError = State(initialValue: snapshot.hasError)
     }
 
     var body: some View {
-        SettingsRow(
-            title: "Backup", icon: "externaldrive.fill", color: .orange,
-            detail: lastBackup?.formatted(date: .abbreviated, time: .omitted) ?? String(localized: "Not yet")
-        )
-        .onAppear { lastBackup = RecoveryKey.lastBackup(for: address) }
+        HStack(spacing: 6) {
+            SettingsRow(title: "Backup", icon: "externaldrive.fill", color: .orange, detail: hasError ? nil : detail)
+            if hasError {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                    .accessibilityLabel(Text("Backup failed"))
+            }
+        }
+        .onAppear { reload() }
+        .onChange(of: model.iCloudBackupRevision) { _, _ in reload() }
+    }
+
+    private func reload() {
+        let snapshot = Self.read(address: address)
+        detail = snapshot.detail
+        hasError = snapshot.hasError
+    }
+
+    private static func read(address: String) -> (detail: String, hasError: Bool) {
+        guard !address.isEmpty else { return (String(localized: "Off"), false) }
+        let saved = ICloudProfile.load(address)
+        let status = ICloudProfile.localStatus(for: address)
+        if saved != nil, status.lastError != nil {
+            return ("", true)
+        }
+        let iCloudDate = saved.flatMap { $0.hasValidBackupDate ? $0.updatedAt : nil }
+        let fileDate = RecoveryKey.lastBackup(for: address)
+        let latest = [iCloudDate, fileDate].compactMap(\.self).max()
+        if let latest {
+            return (ICloudProfile.formattedBackupDate(latest, includeTime: false), false)
+        }
+        return (String(localized: "Off"), false)
     }
 }
 

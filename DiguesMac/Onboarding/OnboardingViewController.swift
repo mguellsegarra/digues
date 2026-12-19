@@ -182,24 +182,32 @@ final class OnboardingViewController: NSViewController, NSTextFieldDelegate {
         savedSelectionChanged()
     }
 
-    private var isSelectedLegacy: Bool {
-        let selected =
-            saved.indices.contains(savedPopUp.indexOfSelectedItem) ? saved[savedPopUp.indexOfSelectedItem] : saved.first
-        return selected?.isLegacy == true
+    private var selectedSaved: ICloudProfile.Saved? {
+        saved.indices.contains(savedPopUp.indexOfSelectedItem) ? saved[savedPopUp.indexOfSelectedItem] : saved.first
     }
 
+    private var isSelectedLegacy: Bool { selectedSaved?.isLegacy == true }
+
     @objc private func savedSelectionChanged() {
-        let isLegacy = isSelectedLegacy
-        restoreNote.stringValue =
-            isLegacy
-            ? String(
+        let selected = selectedSaved
+        let isLegacy = selected?.isLegacy == true
+        if isLegacy {
+            restoreNote.stringValue = String(
                 localized:
                     "This iCloud profile uses an older format. Open Digues on your other device and turn on iCloud Backup again, or link your device."
             )
-            : String(
+        } else if let selected, selected.hasValidBackupDate {
+            let date = ICloudProfile.formattedBackupDate(selected.updatedAt)
+            restoreNote.stringValue =
+                String(localized: "Backed up \(date)") + "\n"
+                + String(
+                    localized:
+                        "Digues will restore your profile, chats, and media from your encrypted iCloud Drive backup.")
+        } else {
+            restoreNote.stringValue = String(
                 localized:
-                    "Digues will restore your profile, chats, and media from your encrypted iCloud Drive backup."
-            )
+                    "Digues will restore your profile, chats, and media from your encrypted iCloud Drive backup.")
+        }
         restoreButton.isEnabled = task == nil && !model.isSettingUp && !isLegacy
     }
 
