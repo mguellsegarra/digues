@@ -2,20 +2,15 @@ import SwiftUI
 
 struct RecordingPanel: View {
     let recording: VoiceRecording
-    let dictation: VoiceDictation
     let keyboardPresented: Bool
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
-        let transcribing = dictation.phase == .transcribing
-        let isDictation = recording.purpose == .dictation
         let isLocked = recording.phase == .locked
         HStack(spacing: 8) {
-            if transcribing {
-                transcribingStatus
-            } else if recording.phase == .preview || recording.phase == .sending {
+            if recording.phase == .preview || recording.phase == .sending {
                 Button {
                     recording.discard()
                 } label: {
@@ -28,26 +23,19 @@ struct RecordingPanel: View {
                 let travel = max(0, -recording.slide.width - 8)
                 let nudge = travel == 0 && !reduceMotion ? 3 - 3 * cos(.pi * recording.elapsed) : 0
                 RecordingStatusLayout(slide: isLocked ? 0 : nudge - travel / 2) {
-                    if isDictation {
-                        DictationWaveform(levels: recording.levels, color: theme.composer.inputText)
-                            .frame(width: 88, height: 22)
-                            .padding(.leading, 16)
-                            .accessibilityHidden(true)
-                    } else {
-                        HStack(spacing: keyboardPresented ? 7 : 25) {
-                            Circle().fill(Color(hex: 0xFF2D55))
-                                .frame(width: 10, height: 10)
-                                .opacity(reduceMotion ? 1 : 0.65 + 0.35 * cos(recording.elapsed * 5))
-                            Text(
-                                String(
-                                    format: "%@,%02d", BubbleFormat.duration(seconds: recording.elapsed),
-                                    Int(recording.elapsed * 100) % 100)
-                            )
-                            // 15pt camera face: proportional glyphs, fixed-width digits (not SF Mono).
-                            .font(DiguesFont(size: 15, monospacedDigit: true))
-                        }
-                        .padding(.leading, 16)
+                    HStack(spacing: keyboardPresented ? 7 : 25) {
+                        Circle().fill(Color(hex: 0xFF2D55))
+                            .frame(width: 10, height: 10)
+                            .opacity(reduceMotion ? 1 : 0.65 + 0.35 * cos(recording.elapsed * 5))
+                        Text(
+                            String(
+                                format: "%@,%02d", BubbleFormat.duration(seconds: recording.elapsed),
+                                Int(recording.elapsed * 100) % 100)
+                        )
+                        // 15pt camera face: proportional glyphs, fixed-width digits (not SF Mono).
+                        .font(DiguesFont(size: 15, monospacedDigit: true))
                     }
+                    .padding(.leading, 16)
                     ZStack {
                         if isLocked {
                             Button("Cancel") { recording.discard() }
@@ -67,34 +55,6 @@ struct RecordingPanel: View {
         .frame(minHeight: 40)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isLocked)
         .buttonStyle(.plain)
-    }
-
-    private var transcribingStatus: some View {
-        HStack(spacing: 10) {
-            if reduceMotion {
-                DictationWaveform(levels: dictation.levels, color: theme.composer.inputText)
-                    .frame(width: 48, height: 20)
-                    .opacity(0.65)
-                    .accessibilityHidden(true)
-            } else {
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
-                    let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4
-                    DictationWaveform(
-                        levels: dictation.levels, color: theme.composer.inputText,
-                        accent: theme.accent, shimmerPhase: CGFloat(cycle * 1.4 - 0.2)
-                    )
-                    .frame(width: 48, height: 20)
-                }
-                .accessibilityHidden(true)
-            }
-            Text("Transcribing…")
-                .font(DiguesFont(size: 15))
-                .foregroundStyle(theme.composer.inputText.opacity(0.78))
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .padding(.horizontal, 16)
-        .frame(maxWidth: .infinity, minHeight: 40)
     }
 
     private var cancelHint: some View {
@@ -136,12 +96,8 @@ private struct RecordingStatusLayout: Layout {
 
 struct RecordingMicrophone: View {
     let recording: VoiceRecording
-    let dictation: VoiceDictation
     let keyboardPresented: Bool
-    let mode: TranscriptionSettings.ComposerVoiceMode
-    let canToggleMode: Bool
-    let toggleMode: () -> Void
-    let complete: () -> Void
+    let send: () -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
@@ -149,8 +105,6 @@ struct RecordingMicrophone: View {
     var body: some View {
         let locked = recording.phase == .locked
         let live = locked || recording.phase == .holding
-        let transcribing = dictation.phase == .transcribing
-        let isDictation = recording.purpose == .dictation
         let slide = recording.slide
         let animates = !reduceMotion
         let scale = max(0.4, 1 + slide.width / 300)
@@ -166,14 +120,9 @@ struct RecordingMicrophone: View {
             if live {
                 ZStack {
                     RecordingBlob(level: recording.level, time: recording.elapsed, bottomRoom: bottomRoom)
-                    let glyph = locked ? (isDictation ? "checkmark" : "paperplane.fill") : (isDictation ? "waveform" : "mic")
-                    let font: Font =
-                        locked && isDictation
-                        ? .system(size: 24, weight: .semibold)
-                        : .system(size: locked ? 26 : 24, weight: isDictation ? .medium : .regular)
-                    Image(systemName: glyph)
+                    Image(systemName: locked ? "paperplane.fill" : "mic")
                         .contentTransition(.symbolEffect(.replace))
-                        .font(font)
+                        .font(.system(size: locked ? 26 : 24))
                         .foregroundStyle(theme.composer.sendButtonIcon)
                 }
                 .allowsHitTesting(false)
@@ -187,49 +136,25 @@ struct RecordingMicrophone: View {
                         ? .offset(y: -lift).combined(with: .scale(scale: 0.2)).combined(with: .opacity)
                         : .identity)
 
-                if !(locked && isDictation) {
-                    RecordingLock(distance: slide.height, locked: locked) { recording.finish() }
-                        .offset(y: keyboardClearance)
-                        .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
-                }
-            } else if transcribing {
-                ZStack {
-                    Circle().fill(theme.composer.sendButtonBackground)
-                    ProgressView().tint(theme.composer.sendButtonIcon)
-                }
-                .frame(width: 40, height: 40)
-                .allowsHitTesting(false)
-                .accessibilityElement()
-                .accessibilityLabel("Transcribing…")
+                RecordingLock(distance: slide.height, locked: locked) { recording.finish() }
+                    .offset(y: keyboardClearance)
+                    .transition(animates ? .offset(y: locked ? 36 : 100).combined(with: .opacity) : .identity)
             } else {
-                ComposerMicrophoneGlyph(
-                    mode: mode, color: theme.composer.inputText,
-                    glassTint: theme.chrome.glassPanelTint, reduceMotion: reduceMotion
-                )
-                .accessibilityHidden(true)
+                ComposerMicrophoneGlyph(color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint)
+                    .accessibilityHidden(true)
             }
 
             if locked {
-                Button(action: complete) {
+                Button(action: send) {
                     Color.clear.frame(width: 100, height: 100).contentShape(Circle())
                 }
-                .accessibilityLabel(isDictation ? "Insert dictated text" : "Send voice message")
+                .accessibilityLabel("Send voice message")
                 .offset(y: lift)
-            } else if !transcribing {
+            } else {
                 MicrophoneTouch(
-                    mode: mode, canToggleMode: canToggleMode,
-                    began: { touchMode in
-                        if touchMode == .dictation { dictation.discardFailed() }
-                        recording.press(purpose: touchMode == .dictation ? .dictation : .voiceNote, skipArmingDelay: true)
-                    },
-                    moved: recording.move,
-                    ended: { if recording.lift(distance: $0, velocity: $1) { complete() } },
-                    cancelled: recording.cancelTouch,
-                    tapped: toggleMode,
-                    accessibleStart: { touchMode in
-                        if touchMode == .dictation { dictation.discardFailed() }
-                        recording.press(purpose: touchMode == .dictation ? .dictation : .voiceNote, accessible: true)
-                    }
+                    began: { recording.press() }, moved: recording.move,
+                    ended: { if recording.lift(distance: $0, velocity: $1) { send() } },
+                    cancelled: recording.cancelTouch, accessibleStart: { recording.press(accessible: true) }
                 )
                 .frame(width: 44, height: 44)
             }

@@ -115,53 +115,6 @@ struct VoiceTranscriptionTests {
     }
 
     @MainActor
-    @Test func composerVoiceModePersistsAndFollowsDictationToggle() {
-        let suite = "dev.ondori.Digues.test.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let service = "dev.ondori.Digues.test.transcription.\(UUID().uuidString)"
-        let settings = TranscriptionSettings(defaults: defaults, keychainService: service)
-        defer { _ = settings.setAPIKey("") }
-
-        #expect(settings.composerVoiceMode == .voice)
-        #expect(settings.activeComposerVoiceMode == .voice)
-
-        // Toggling while dictation is disabled is a no-op.
-        settings.toggleComposerVoiceMode()
-        #expect(settings.composerVoiceMode == .voice)
-
-        // Enabling dictation switches the button to dictation so the feature is immediately visible.
-        settings.dictationEnabled = true
-        #expect(settings.composerVoiceMode == .dictation)
-        #expect(settings.activeComposerVoiceMode == .dictation)
-
-        // Toggling flips and persists across reloads.
-        settings.toggleComposerVoiceMode()
-        #expect(settings.composerVoiceMode == .voice)
-        let reloaded = TranscriptionSettings(defaults: defaults, keychainService: service)
-        #expect(reloaded.composerVoiceMode == .voice)
-
-        reloaded.toggleComposerVoiceMode()
-        #expect(reloaded.activeComposerVoiceMode == .dictation)
-
-        // Disabling dictation reverts the active button to voice while preserving the stored preference.
-        reloaded.dictationEnabled = false
-        #expect(reloaded.activeComposerVoiceMode == .voice)
-    }
-
-    @Test func microphoneTouchDebounceAndTapRules() {
-        #expect(MicrophoneTouch.shouldAcceptTouch(since: nil, at: 10.0))
-        #expect(!MicrophoneTouch.shouldAcceptTouch(since: 10.0, at: 10.2))
-        #expect(MicrophoneTouch.shouldAcceptTouch(since: 10.0, at: 10.45))
-
-        #expect(MicrophoneTouch.isTap(holdFired: false, maxTravel: 4, canToggleMode: true))
-        #expect(!MicrophoneTouch.isTap(holdFired: true, maxTravel: 0, canToggleMode: true))
-        #expect(!MicrophoneTouch.isTap(holdFired: false, maxTravel: 15, canToggleMode: true))
-        #expect(!MicrophoneTouch.isTap(holdFired: false, maxTravel: 0, canToggleMode: false))
-    }
-
-    @MainActor
     @Test func unknownDictationStyleFallsBackToOriginalAndQRLeavesStyleUnchanged() {
         let suite = "dev.ondori.Digues.test.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!

@@ -4,15 +4,12 @@ import Observation
 @MainActor @Observable
 final class VoiceRecording {
     enum Phase { case idle, arming, holding, locked, preview, sending }
-    enum Purpose: Equatable { case voiceNote, dictation }
 
     typealias Gesture = VoiceRecordingGesture
 
     private(set) var phase = Phase.idle
-    private(set) var purpose = Purpose.voiceNote
     private(set) var elapsed = 0.0
     private(set) var level: CGFloat = 0
-    private(set) var levels: [CGFloat] = []
     private(set) var slide = CGSize.zero
     private(set) var file: URL?
     private(set) var trim: VoiceRecordingTrim?
@@ -29,28 +26,26 @@ final class VoiceRecording {
     private var locksOnActivation = false
     private var releaseHint: Gesture?
     @ObservationIgnored private let requestPermission: @Sendable () async -> Bool
-    @ObservationIgnored private let openRecorder: @MainActor (URL, Purpose) async throws -> Input
+    @ObservationIgnored private let openRecorder: @MainActor (URL) async throws -> Input
     @ObservationIgnored private var activation: Task<Void, Never>?
     @ObservationIgnored private var activationTimeout: Task<Void, Never>?
     @ObservationIgnored private var clock: Task<Void, Never>?
 
     init(
         requestPermission: @escaping @Sendable () async -> Bool = { await AVAudioApplication.requestRecordPermission() },
-        openRecorder: @escaping @MainActor (URL, Purpose) async throws -> Input = VoiceRecording.liveInput
+        openRecorder: @escaping @MainActor (URL) async throws -> Input = VoiceRecording.liveInput
     ) {
         self.requestPermission = requestPermission
         self.openRecorder = openRecorder
     }
 
-    func press(purpose: Purpose = .voiceNote, accessible: Bool = false, skipArmingDelay: Bool = false) {
+    func press(accessible: Bool = false) {
         guard phase == .idle else { return }
-        self.purpose = purpose
-        levels = []
         locksOnActivation = accessible
         phase = .arming
         let requestPermission = self.requestPermission
         activation = Task {
-            if !accessible && !skipArmingDelay {
+            if !accessible {
                 do { try await Task.sleep(for: .milliseconds(190)) } catch { return }
             }
             guard !Task.isCancelled else { return }
@@ -58,10 +53,7 @@ final class VoiceRecording {
             guard !Task.isCancelled else { return }
             guard allowed else {
                 discard()
-                error =
-                    purpose == .dictation
-                    ? String(localized: "Allow microphone access in Settings to use voice dictation.")
-                    : String(localized: "Allow microphone access in Settings to record a voice message.")
+                error = String(localized: "Allow microphone access in Settings to record a voice message.")
                 return
             }
             await start()
@@ -69,30 +61,18 @@ final class VoiceRecording {
     }
 
     // Core Audio can block while opening a route, particularly a simulator's host input.
-    @concurrent private static func openInput(at url: URL, purpose: Purpose) async throws -> sending AVAudioRecorder {
+    @concurrent private static func openInput(at url: URL) async throws -> sending AVAudioRecorder {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
         try session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
         try Task.checkCancellation()
-        let settings: [String: Any] =
-            switch purpose {
-            case .voiceNote:
-                [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
-                    AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000,
-                ]
-            case .dictation:
-                [
-                    AVFormatIDKey: kAudioFormatLinearPCM,
-                    AVSampleRateKey: 16_000,
-                    AVNumberOfChannelsKey: 1,
-                    AVLinearPCMBitDepthKey: 16,
-                    AVLinearPCMIsFloatKey: false,
-                    AVLinearPCMIsBigEndianKey: false,
-                ]
-            }
-        let input = try AVAudioRecorder(url: url, settings: settings)
+        let input = try AVAudioRecorder(
+            url: url,
+            settings: [
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48000,
+                AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 48000,
+            ])
         input.isMeteringEnabled = true
         try Task.checkCancellation()
         guard input.record() else { throw CocoaError(.fileWriteUnknown) }
@@ -102,8 +82,8 @@ final class VoiceRecording {
         return input
     }
 
-    private static func liveInput(at url: URL, purpose: Purpose) async throws -> Input {
-        let input = try await Self.openInput(at: url, purpose: purpose)
+    private static func liveInput(at url: URL) async throws -> Input {
+        let input = try await Self.openInput(at: url)
         return Input(
             isRecording: { input.isRecording },
             currentTime: { input.currentTime },
@@ -122,9 +102,7 @@ final class VoiceRecording {
             error = String(localized: "The microphone is still connecting. Try again in a moment.")
             return
         }
-        let activePurpose = purpose
-        let filename = activePurpose == .dictation ? "Dictation-\(UUID()).wav" : "Voice-\(UUID()).m4a"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Voice-\(UUID()).m4a")
         VoicePlayback.shared.beginRecording()
         let timeout = Task {
             do { try await Task.sleep(for: .seconds(4)) } catch { return }
@@ -135,7 +113,7 @@ final class VoiceRecording {
         activationTimeout = timeout
         defer { timeout.cancel() }
         do {
-            let input = try await openRecorder(url, activePurpose)
+            let input = try await openRecorder(url)
             if Task.isCancelled {
                 input.stop()
                 throw CancellationError()
@@ -151,12 +129,7 @@ final class VoiceRecording {
                         return
                     }
                     elapsed = input.currentTime()
-                    let power = pow(10, CGFloat(input.averagePower()) / 32)
-                    level = min(1, power)
-                    if activePurpose == .dictation {
-                        levels.append(min(1, max(0.08, power)))
-                        if levels.count > 300 { levels.removeFirst(levels.count - 300) }
-                    }
+                    level = min(1, pow(10, CGFloat(input.averagePower()) / 32))
                     try? await Task.sleep(for: .milliseconds(32))
                 }
             }
@@ -193,9 +166,7 @@ final class VoiceRecording {
         case .lock:
             lock()
         case nil:
-            if phase == .holding {
-                return purpose == .dictation ? true : finish()
-            }
+            if phase == .holding { return finish() }
             discard()
         }
         return false
@@ -209,7 +180,7 @@ final class VoiceRecording {
         case .cancel:
             discard()
         case nil:
-            if phase == .holding, purpose == .voiceNote { finish() } else { discard() }
+            if phase == .holding { finish() } else { discard() }
         }
     }
 
@@ -243,23 +214,6 @@ final class VoiceRecording {
         }
         phase = .preview
         return true
-    }
-
-    /// Stops a dictation recording and transfers ownership of the WAV file and waveform levels to `VoiceDictation`.
-    func takeDictationAudio() -> (url: URL, levels: [CGFloat])? {
-        guard purpose == .dictation, let recorder, let file, phase == .holding || phase == .locked else { return nil }
-        let duration = recorder.currentTime()
-        let capturedLevels = levels
-        stopInput()
-        DiguesHaptics.impact(.medium)
-        guard duration >= 0.25 else {
-            discard()
-            DiguesHaptics.error()
-            return nil
-        }
-        self.file = nil
-        discard()
-        return (file, capturedLevels)
     }
 
     func send(using callback: (URL) async -> Bool) async -> Bool {
@@ -306,7 +260,6 @@ final class VoiceRecording {
         elapsed = 0
         slide = .zero
         level = 0
-        levels = []
         phase = .idle
         abandoned = false
         locksOnActivation = false

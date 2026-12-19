@@ -340,113 +340,29 @@ struct ComposerAttachButton: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
 }
 
-/// The circular glass cancel button beside the transcribing pill, occupying the attach button's slot.
-struct ComposerCancelButton: UIViewRepresentable {
-    let color: Color
-    let glassTint: Color?
-    let action: () -> Void
-
-    static let size = CGSize(width: 40, height: 40)
-
-    final class Box: ComposerGlassCircle {
-        let icon = UIImageView(
-            image: UIImage(
-                systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
-
-        init() {
-            super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerCancelButton.size)))
-            control.content.addSubview(icon)
-        }
-    }
-
-    func makeUIView(context: Context) -> Box { Box() }
-
-    func updateUIView(_ box: Box, context: Context) {
-        box.control.onTap = action
-        box.icon.tintColor = UIColor(color)
-        box.setGlass(tint: glassTint)
-        box.control.accessibilityLabel = String(localized: "Cancel")
-    }
-
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
-}
-
-/// The microphone's resting glass; `MicrophoneTouch` above it takes the touches. Swaps between voice note and dictation
-/// icons with a scale-and-fade spring without rebuilding the glass effect.
+/// The microphone's resting glass; `MicrophoneTouch` above it takes the touches.
 struct ComposerMicrophoneGlyph: UIViewRepresentable {
-    let mode: TranscriptionSettings.ComposerVoiceMode
     let color: Color
     let glassTint: Color?
-    let reduceMotion: Bool
 
-    final class Box: ComposerGlassCircle {
-        let mic = UIImageView(
-            image: UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .medium)))
-        let dictation = UIImageView(
-            image: UIImage(
-                systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .semibold)))
-        var renderedMode: TranscriptionSettings.ComposerVoiceMode?
-
-        init() {
-            let control = ComposerRowControl(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
-            control.isAccessibilityElement = false
-            control.content.addSubview(mic)
-            control.content.addSubview(dictation)
-            super.init(control: control)
-            isUserInteractionEnabled = false
-        }
-
-        func apply(mode: TranscriptionSettings.ComposerVoiceMode, animated: Bool) {
-            let showDictation = mode == .dictation
-            let incoming = showDictation ? dictation : mic
-            let outgoing = showDictation ? mic : dictation
-            if !animated {
-                mic.layer.removeAllAnimations()
-                dictation.layer.removeAllAnimations()
-                mic.alpha = showDictation ? 0 : 1
-                mic.transform = .identity
-                dictation.alpha = showDictation ? 1 : 0
-                dictation.transform = .identity
-                return
-            }
-            UIView.animate(withDuration: 0.15, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) {
-                outgoing.alpha = 0
-                outgoing.transform = CGAffineTransform(scaleX: 0.3, y: 0.3)
-            }
-            incoming.layer.removeAllAnimations()
-            incoming.alpha = 0
-            incoming.transform = CGAffineTransform(scaleX: 0.3, y: 0.3)
-            UIView.animate(withDuration: 0.2, delay: 0.03, options: [.curveEaseOut, .beginFromCurrentState]) {
-                incoming.alpha = 1
-            }
-            UIView.animate(
-                withDuration: 0.42, delay: 0.03, usingSpringWithDamping: 0.72, initialSpringVelocity: 0.4,
-                options: [.beginFromCurrentState]
-            ) {
-                incoming.transform = .identity
-            }
-        }
-    }
-
-    func makeUIView(context: Context) -> Box {
-        let box = Box()
-        box.renderedMode = mode
-        box.apply(mode: mode, animated: false)
+    func makeUIView(context: Context) -> ComposerGlassCircle {
+        let control = ComposerRowControl(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        control.content.addSubview(
+            UIImageView(
+                image: UIImage(systemName: "mic", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .medium)))
+        )
+        control.isAccessibilityElement = false
+        let box = ComposerGlassCircle(control: control)
+        box.isUserInteractionEnabled = false
         return box
     }
 
-    func updateUIView(_ box: Box, context: Context) {
-        let tint = UIColor(color)
-        box.mic.tintColor = tint
-        box.dictation.tintColor = tint
+    func updateUIView(_ box: ComposerGlassCircle, context: Context) {
+        box.control.tintColor = UIColor(color)
         box.setGlass(tint: glassTint, interactive: false)
-        guard box.renderedMode != mode else { return }
-        let animated = box.renderedMode != nil && box.window != nil && !reduceMotion
-        box.renderedMode = mode
-        box.apply(mode: mode, animated: animated)
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerGlassCircle, context: Context) -> CGSize? {
         CGSize(width: 40, height: 40)
     }
 }
@@ -555,6 +471,41 @@ struct ComposerIconButton: UIViewRepresentable {
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerRowControl, context: Context) -> CGSize? { Self.size }
+}
+
+/// Starts a dictation: the waveform on a tinted 28pt circle, inside the field next to the sticker toggle.
+struct ComposerDictationToggle: UIViewRepresentable {
+    let color: Color
+    let action: () -> Void
+
+    static let size = CGSize(width: 32, height: 40)
+
+    final class Control: ComposerRowControl {
+        let circle = UIView(frame: CGRect(x: 2, y: 6, width: 28, height: 28))
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            circle.layer.cornerRadius = 14
+            circle.layer.cornerCurve = .continuous
+            content.addSubview(circle)
+            content.addSubview(
+                UIImageView(
+                    image: UIImage(
+                        systemName: "waveform", withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .semibold)))
+            )
+            accessibilityLabel = String(localized: "Dictate message")
+        }
+    }
+
+    func makeUIView(context: Context) -> Control { Control(frame: CGRect(origin: .zero, size: Self.size)) }
+
+    func updateUIView(_ control: Control, context: Context) {
+        control.onTap = action
+        control.tintColor = UIColor(color)
+        control.circle.backgroundColor = UIColor(color.opacity(0.14))
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { Self.size }
 }
 
 /// The glass follows the single-line radius even when the draft wraps.

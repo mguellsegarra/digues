@@ -412,12 +412,13 @@ struct ComposerBar: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 interruptRecording()
-                dictation.cancel()
+                interruptDictation()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
             if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
                 interruptRecording()
+                interruptDictation()
             }
         }
         .onDisappear {
@@ -605,6 +606,15 @@ struct ComposerBar: View {
             recording.discard()
         } else if recording.phase == .holding || recording.phase == .locked {
             recording.finish()
+        }
+    }
+
+    /// Saves spoken audio into the field on backgrounding or audio interruption, and lets an active transcription finish.
+    private func interruptDictation() {
+        if dictation.phase == .starting {
+            dictation.cancel()
+        } else if dictation.phase == .recording {
+            finishDictation(.insert)
         }
     }
 
