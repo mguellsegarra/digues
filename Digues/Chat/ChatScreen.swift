@@ -88,6 +88,8 @@ private struct ChatScreenContent: View {
     /// The map sheet: a message's place or session, or nil for everyone live in the chat.
     @State private var mapFocus: LocationMapFocus?
     @State private var keyboardHold = KeyboardHold()
+    @State private var emojiSuggestionQuery: String?
+    @State private var emojiStickerEvent: EmojiStickerSendEvent?
     @State private var confirmsBlock = false
     private struct VCardSheetTarget: Identifiable {
         let messageId: Int
@@ -180,6 +182,22 @@ private struct ChatScreenContent: View {
                 }
             }
             .ignoresSafeArea()
+            .overlay {
+                let stickers = suggestedEmojiStickers
+                InlineStickerSearchOverlay(
+                    stickers: stickers,
+                    query: emojiSuggestionQuery,
+                    leftInset: geometry.safeAreaInsets.leading,
+                    rightInset: geometry.safeAreaInsets.trailing,
+                    bottomInset: geometry.safeAreaInsets.bottom + InlineStickerSearchLayout.bottomGapAboveComposer,
+                    isDark: theme.isDark,
+                    stickerFlight: actions.stickerFlight,
+                    onSelect: sendSuggestedSticker
+                )
+                .padding(.top, geometry.safeAreaInsets.top)
+                .ignoresSafeArea()
+                .allowsHitTesting(!stickers.isEmpty)
+            }
             .overlay(alignment: .bottomTrailing) {
                 if let search, !search.filter.isEmpty, !search.ids.isEmpty, !search.showsList {
                     ChatSearchArrows(sideInset: searchSideInset, search: search, select: chooseMatch)
@@ -631,6 +649,33 @@ private struct ChatScreenContent: View {
 
     private var replyTarget: ChatMessage? {
         if case .reply(let message) = composerMode { message } else { nil }
+    }
+
+    private var suggestedEmojiStickers: [Sticker] {
+        guard search == nil, panelLift == 0, selectedMessageIds == nil, let query = emojiSuggestionQuery else { return [] }
+        return StickerLibrary.shared.stickers(matching: query)
+    }
+
+    private func sendSuggestedSticker(_ sticker: Sticker) {
+        let query = emojiSuggestionQuery
+        let quoting = replyTarget
+        let context = composerMode
+        let file = URL(fileURLWithPath: StickerLibrary.shared.path(sticker))
+        let launch = actions.stickerFlight.latestLaunch(for: file.path)
+        StickerLibrary.shared.noteSent(sticker)
+        if let query { emojiStickerEvent = .clear(query) }
+        Task {
+            let sent = await store.send(
+                [OutgoingAttachment(url: file, viewtype: "Sticker", filename: sticker.fileName)],
+                caption: nil, quoting: quoting
+            ).isEmpty
+            if sent {
+                if case .reply = context, composerMode == context { composerMode = nil }
+            } else {
+                if let launch { actions.stickerFlight.cancel(launch) }
+                if let query { emojiStickerEvent = .restore(query) }
+            }
+        }
     }
 
     /// The closures live as long as the screen, so they hold bindings and a weak store, never the view: a view copy
@@ -1495,7 +1540,9 @@ private struct ChatScreenContent: View {
                             return sent
                         },
                         onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                        captionSent: $captionSent, insertedCommand: $insertedCommand, panelLift: $panelLift,
+                        captionSent: $captionSent, insertedCommand: $insertedCommand,
+                        emojiSuggestionQuery: $emojiSuggestionQuery, emojiStickerEvent: $emojiStickerEvent,
+                        panelLift: $panelLift,
                         holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
                         loadChatStickers: { await store.stickersInChats() },
                         newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,

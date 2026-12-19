@@ -613,6 +613,9 @@ final class PanelSearchHostView: UIView {}
 
 @MainActor final class StickerGridCellView: UIView {
     let mediaContainer = UIView()
+    var mediaInset: CGFloat = 6 {
+        didSet { if mediaInset != oldValue { setNeedsLayout() } }
+    }
     private let imageView = UIImageView()
     private var lottiePlayer: LottieFramesPlayer?
     private var currentPath: String?
@@ -634,14 +637,14 @@ final class PanelSearchHostView: UIView {}
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let side = max(0, min(bounds.width, bounds.height) - 12)
+        let side = max(0, min(bounds.width, bounds.height) - mediaInset * 2)
         mediaContainer.frame = CGRect(
             x: (bounds.width - side) / 2, y: (bounds.height - side) / 2, width: side, height: side)
         imageView.frame = mediaContainer.bounds
         lottiePlayer?.frame = mediaContainer.bounds
     }
 
-    func configure(path: String, emoji: String) {
+    func configure(path: String, emoji: String, synchronousImage: Bool = false) {
         accessibilityLabel = emoji.isEmpty ? String(localized: "Sticker") : emoji
         guard currentPath != path else { return }
         currentPath = path
@@ -670,6 +673,8 @@ final class PanelSearchHostView: UIView {}
             imageView.isHidden = false
             if let cached = BubbleImageCache.cached(path)?.image {
                 imageView.image = cached
+            } else if synchronousImage, let image = UIImage.downsampled(contentsOfFile: path, maxPixelSize: 240) {
+                imageView.image = image
             } else {
                 imageView.image = nil
                 loadTask = Task { [weak self] in

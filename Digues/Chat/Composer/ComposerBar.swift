@@ -18,6 +18,8 @@ struct ComposerBar: View {
     let onPasteMedia: ([NSItemProvider], String) -> Void
     @Binding var captionSent: String?
     @Binding var insertedCommand: String?
+    @Binding var emojiSuggestionQuery: String?
+    @Binding var emojiStickerEvent: EmojiStickerSendEvent?
     /// How far the expanded sticker panel lifts the composer, up to the status bar; 0 while it has the keyboard's height.
     @Binding var panelLift: CGFloat
     /// Holds the chat's keyboard room for the sticker panel (true), or lets it go (false): to the system keyboard when
@@ -82,6 +84,8 @@ struct ComposerBar: View {
         onSendInline: @escaping (InlineResult, InlineQuery.Kind) async -> Bool = { _, _ in false },
         onPasteMedia: @escaping ([NSItemProvider], String) -> Void = { _, _ in },
         captionSent: Binding<String?> = .constant(nil), insertedCommand: Binding<String?> = .constant(nil),
+        emojiSuggestionQuery: Binding<String?> = .constant(nil),
+        emojiStickerEvent: Binding<EmojiStickerSendEvent?> = .constant(nil),
         panelLift: Binding<CGFloat> = .constant(0),
         holdKeyboardRoom: @escaping (Bool, Bool) -> Void = { _, _ in },
         loadChatStickers: @escaping () async -> [String] = { [] },
@@ -109,6 +113,8 @@ struct ComposerBar: View {
         self.onPasteMedia = onPasteMedia
         _captionSent = captionSent
         _insertedCommand = insertedCommand
+        _emojiSuggestionQuery = emojiSuggestionQuery
+        _emojiStickerEvent = emojiStickerEvent
         _panelLift = panelLift
         self.holdKeyboardRoom = holdKeyboardRoom
         self.loadChatStickers = loadChatStickers
@@ -161,6 +167,11 @@ struct ComposerBar: View {
     }
     /// The strip stays on the query whose result is being sent until the message lands, then fades.
     private var stripQuery: InlineQuery? { inlineQuery ?? sendingInline }
+    /// A single emoji in the field triggers the inline sticker suggestion sheet.
+    private var activeEmojiQuery: String? {
+        guard !isEditing, !panelActive, !isSearching, clearOnArrival == nil, sendingInline == nil else { return nil }
+        return EmojiStickerQuery.extract(from: text, hasSelection: hasSelection)
+    }
 
     static func dismissesKeyboard(translation: CGSize, predictedEnd: CGSize, hasSelection: Bool) -> Bool {
         !hasSelection && translation.height > 20 && predictedEnd.height - translation.height > 40
@@ -377,6 +388,26 @@ struct ComposerBar: View {
                 withTransaction(Transaction(animation: nil)) { text = "" }
             }
         }
+        .onChange(of: activeEmojiQuery, initial: true) { _, query in
+            emojiSuggestionQuery = query
+        }
+        .onChange(of: emojiStickerEvent) { _, event in
+            guard let event else { return }
+            emojiStickerEvent = nil
+            switch event {
+            case .clear(let sent):
+                if EmojiStickerQuery.extract(from: text) == sent {
+                    mention = nil
+                    dock?.clearNextHeightAnimation()
+                    withTransaction(Transaction(animation: nil)) { text = "" }
+                }
+            case .restore(let draft):
+                if text.isEmpty {
+                    dock?.clearNextHeightAnimation()
+                    withTransaction(Transaction(animation: nil)) { text = draft }
+                }
+            }
+        }
         .onChange(of: insertedCommand) { _, command in
             guard let command else { return }
             insertedCommand = nil
@@ -422,6 +453,7 @@ struct ComposerBar: View {
             }
         }
         .onDisappear {
+            emojiSuggestionQuery = nil
             recording.discard()
             dictation.cancel()
             dictation.discardFailed()
