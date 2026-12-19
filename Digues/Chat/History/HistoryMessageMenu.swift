@@ -608,13 +608,18 @@ final class HistoryMessageMenu: UIViewController {
         UIAccessibility.post(notification: .screenChanged, argument: nil)
     }
 
-    private func choose(_ emoji: String) {
-        let reaction = reactions.isOwn(emoji) ? nil : emoji
+    private func choose(_ emoji: String, haptic: Bool = true) {
+        let removing = reactions.isOwn(emoji)
+        if haptic {
+            if removing { DiguesHaptics.impact(.soft) } else { DiguesHaptics.tap() }
+        }
+        let reaction = removing ? nil : emoji
         close(reaction: true) { [actions, message] in actions.react(message, reaction) }
     }
 
     private func expand() {
         guard !expanded, !closing else { return }
+        DiguesHaptics.tap()
         expanded = true
         let panel = UIHostingController(
             rootView: ReactionPanel(
@@ -692,7 +697,7 @@ final class HistoryMessageMenu: UIViewController {
         if state == .ended, actionRows.contains(button) {
             button.sendActions(for: .touchUpInside)
         } else if state == .ended, let emoji = button.currentTitle {
-            choose(emoji)
+            choose(emoji, haptic: reactions.isOwn(emoji))
         } else if let highlight = rowHighlights[ObjectIdentifier(button)] {
             UIView.animate(withDuration: 0.3) { highlight.alpha = 0 }
         }

@@ -35,6 +35,7 @@ struct SettingsView: View {
     @State private var removalCheckTask: Task<Void, Never>?
     @State private var language = AppLanguage.selected()
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
+    @AppStorage(DiguesHaptics.enabledKey, store: DiguesHaptics.store) private var hapticsEnabled = true
     /// Read here, not in Notifications, so that screen's first frame already has its warnings.
     @State private var notificationsDenied = false
     @State private var pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
@@ -322,6 +323,14 @@ struct SettingsView: View {
                     Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                 } icon: {
                     SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
+            Toggle(isOn: $hapticsEnabled) {
+                Label {
+                    Text("Haptic Feedback").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "hand.tap.fill", color: .custom(Color(hex: 0xFF2D55)))
                 }
             }
             .tint(theme.list.switchOn)

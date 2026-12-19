@@ -68,6 +68,11 @@ final class MediaCropRotationDialView: UIView, UIGestureRecognizerDelegate {
     private var displayLink: ConstantDisplayLinkAnimator?
     private let hapticFeedback = HapticFeedback()
 
+    var hapticsEnabled: Bool {
+        get { self.hapticFeedback.isEnabled }
+        set { self.hapticFeedback.isEnabled = newValue }
+    }
+
     var shouldBeginChanging: (() -> Bool)?
     var didBeginChanging: (() -> Void)?
     var didEndChanging: (() -> Void)?

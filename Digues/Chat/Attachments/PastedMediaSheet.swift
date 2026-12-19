@@ -216,10 +216,10 @@ struct PastedMediaSheet: View {
     private func toggle(_ item: Prepared) {
         if excluded.contains(item.id) {
             excluded.remove(item.id)
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         } else {
             excluded.insert(item.id)
         }
+        DiguesHaptics.tap()
     }
 
     private func update(_ item: Prepared, _ edited: UIImage) {

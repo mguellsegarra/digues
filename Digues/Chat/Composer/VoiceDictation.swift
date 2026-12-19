@@ -95,7 +95,7 @@ final class VoiceDictation {
                 file = url
                 recorder = input
                 phase = .recording
-                DiguesHaptics.impact(.light)
+                DiguesHaptics.impact(.medium)
                 clock = Task {
                     while !Task.isCancelled, token == generation {
                         guard input.isRecording() else {

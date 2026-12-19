@@ -2,14 +2,24 @@ import UIKit
 
 /// Lightweight haptic feedback helper aligned with the UI spec haptic matrix.
 @MainActor
-public enum DiguesHaptics {
-    public enum ImpactStyle: Sendable, Hashable {
+enum DiguesHaptics {
+    enum ImpactStyle: Sendable, Hashable {
         case veryLight
         case light
         case medium
         case heavy
         case soft
         case rigid
+    }
+
+    static let enabledKey = "hapticFeedbackEnabled"
+    /// App-group suite so the share extension reads the same toggle.
+    static var store: UserDefaults { NotificationPreferences.store }
+
+    static var isEnabled: Bool { isEnabled(in: store) }
+
+    static func isEnabled(in defaults: UserDefaults) -> Bool {
+        defaults.object(forKey: enabledKey) as? Bool ?? true
     }
 
     private static let selectionGenerator = UISelectionFeedbackGenerator()
@@ -20,38 +30,57 @@ public enum DiguesHaptics {
     private static let softGenerator = UIImpactFeedbackGenerator(style: .soft)
     private static let rigidGenerator = UIImpactFeedbackGenerator(style: .rigid)
 
-    /// Subtle tick for selection changes, scrubbing, or reaction hover.
-    public static func tap() {
-        selectionGenerator.selectionChanged()
-    }
-
-    /// Physical impact for gesture thresholds (swipe-to-reply, context menu, voice lock).
-    public static func impact(_ style: ImpactStyle) {
+    private static func generator(for style: ImpactStyle) -> UIImpactFeedbackGenerator {
         switch style {
-        case .veryLight:
-            lightGenerator.impactOccurred(intensity: 0.35)
-        case .light:
-            lightGenerator.impactOccurred()
-        case .medium:
-            mediumGenerator.impactOccurred()
-        case .heavy:
-            heavyGenerator.impactOccurred()
-        case .soft:
-            softGenerator.impactOccurred()
-        case .rigid:
-            rigidGenerator.impactOccurred()
+        case .veryLight, .light: lightGenerator
+        case .medium: mediumGenerator
+        case .heavy: heavyGenerator
+        case .soft: softGenerator
+        case .rigid: rigidGenerator
         }
     }
 
-    public static func success() {
+    /// Warms up the selection generator ahead of an imminent hover or tap sequence.
+    static func prepareTap() {
+        guard isEnabled else { return }
+        selectionGenerator.prepare()
+    }
+
+    /// Subtle tick for selection changes, scrubbing, or reaction hover.
+    static func tap() {
+        guard isEnabled else { return }
+        selectionGenerator.selectionChanged()
+    }
+
+    /// Warms up the impact generator at gesture begin so threshold feedback has no latency.
+    static func prepareImpact(_ style: ImpactStyle = .medium) {
+        guard isEnabled else { return }
+        generator(for: style).prepare()
+    }
+
+    /// Physical impact for gesture thresholds (swipe-to-reply, context menu, voice lock).
+    static func impact(_ style: ImpactStyle = .medium) {
+        guard isEnabled else { return }
+        switch style {
+        case .veryLight:
+            lightGenerator.impactOccurred(intensity: 0.3)
+        default:
+            generator(for: style).impactOccurred()
+        }
+    }
+
+    static func success() {
+        guard isEnabled else { return }
         notificationGenerator.notificationOccurred(.success)
     }
 
-    public static func warning() {
+    static func warning() {
+        guard isEnabled else { return }
         notificationGenerator.notificationOccurred(.warning)
     }
 
-    public static func error() {
+    static func error() {
+        guard isEnabled else { return }
         notificationGenerator.notificationOccurred(.error)
     }
 }

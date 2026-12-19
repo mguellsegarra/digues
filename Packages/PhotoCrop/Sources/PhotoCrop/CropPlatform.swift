@@ -14,12 +14,25 @@ extension UIColor {
 
 final class HapticFeedback {
     enum Impact { case veryLight }
+    var isEnabled = true
     let light = UIImpactFeedbackGenerator(style: .light)
     let selection = UISelectionFeedbackGenerator()
-    func tap() { selection.selectionChanged() }
-    func prepareTap() { selection.prepare() }
-    func impact(_ style: Impact) { light.impactOccurred(intensity: 0.4) }
-    func prepareImpact(_ style: Impact) { light.prepare() }
+    func tap() {
+        guard isEnabled else { return }
+        selection.selectionChanged()
+    }
+    func prepareTap() {
+        guard isEnabled else { return }
+        selection.prepare()
+    }
+    func impact(_ style: Impact) {
+        guard isEnabled else { return }
+        light.impactOccurred(intensity: 0.3)
+    }
+    func prepareImpact(_ style: Impact) {
+        guard isEnabled else { return }
+        light.prepare()
+    }
 }
 
 final class ConstantDisplayLinkAnimator {

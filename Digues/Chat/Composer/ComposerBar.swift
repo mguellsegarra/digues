@@ -188,6 +188,7 @@ struct ComposerBar: View {
                     enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
                     discardedAt: discardedAt, reduceMotion: reduceMotion
                 ) {
+                    DiguesHaptics.impact(.light)
                     onAttach(isEditing ? "" : text)
                 }
             }

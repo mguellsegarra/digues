@@ -41,6 +41,7 @@ final class VoiceRecording {
 
     func press(accessible: Bool = false) {
         guard phase == .idle else { return }
+        DiguesHaptics.prepareImpact(.medium)
         locksOnActivation = accessible
         phase = .arming
         let requestPermission = self.requestPermission
@@ -203,12 +204,12 @@ final class VoiceRecording {
         guard let recorder, let file, phase == .holding || phase == .locked else { return false }
         elapsed = recorder.currentTime()
         stopInput()
-        DiguesHaptics.impact(.medium)
         guard elapsed >= 0.5 else {
             discard()
             DiguesHaptics.error()
             return false
         }
+        DiguesHaptics.impact(.medium)
         trim = VoiceRecordingTrim(source: file, duration: elapsed) { url in
             if VoicePlayback.shared.url == url { VoicePlayback.shared.stop() }
         }

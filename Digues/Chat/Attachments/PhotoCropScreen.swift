@@ -153,6 +153,7 @@ private struct CropSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> CropContainer {
         let view = MediaCropView(image: image, state: initial, hasRotationWheel: true, hasPerspective: true)
         view.isRound = round
+        view.hapticsEnabled = DiguesHaptics.isEnabled
         view.stateUpdated = { [initial] in changed = round ? $0 != initial : !$0.isDefault }
         Task { @MainActor in surface = view }
         return CropContainer(view)

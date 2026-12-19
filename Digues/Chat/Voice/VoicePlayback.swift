@@ -21,6 +21,7 @@ final class VoicePlayback {
     @ObservationIgnored private var proximityObserver: NSObjectProtocol?
 
     func cycleSpeed() {
+        DiguesHaptics.impact(.soft)
         VoicePlaybackRate.shared.cycle()
         player?.rate = Float(speed)
         MessageSpeech.shared.speedChanged()

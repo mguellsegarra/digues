@@ -18,10 +18,13 @@ struct PhotoAdjustments: View {
             VStack(alignment: .leading) {
                 Text("Brightness").fixedSize(horizontal: true, vertical: false)
                 Slider(value: $brightness, in: -0.5...0.5).accessibilityLabel("Brightness")
+                    .onChange(of: brightness) { old, new in detentHaptic(from: old, to: new, target: 0) }
                 Text("Contrast").fixedSize(horizontal: true, vertical: false)
                 Slider(value: $contrast, in: 0...2).accessibilityLabel("Contrast")
+                    .onChange(of: contrast) { old, new in detentHaptic(from: old, to: new, target: 1) }
                 Text("Saturation").fixedSize(horizontal: true, vertical: false)
                 Slider(value: $saturation, in: 0...2).accessibilityLabel("Saturation")
+                    .onChange(of: saturation) { old, new in detentHaptic(from: old, to: new, target: 1) }
             }.padding(.horizontal)
             HStack {
                 Button {
@@ -41,5 +44,10 @@ struct PhotoAdjustments: View {
             }.padding(.horizontal)
         }
         .background(.black).preferredColorScheme(.dark)
+    }
+
+    private func detentHaptic(from old: Double, to new: Double, target: Double) {
+        let crossed = (old < target && new >= target) || (old > target && new <= target)
+        if crossed { DiguesHaptics.tap() }
     }
 }

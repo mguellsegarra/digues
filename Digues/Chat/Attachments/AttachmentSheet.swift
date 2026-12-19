@@ -551,6 +551,7 @@ struct AttachmentSheet: View {
     private var selectedAssets: [PHAsset] { library.assets(withIdentifiers: selection) }
 
     private func toggle(_ id: String) {
+        DiguesHaptics.tap()
         if let index = selection.firstIndex(of: id) {
             selection.remove(at: index)
             if selection.isEmpty { showsSelectedOnly = false }

@@ -319,6 +319,12 @@ public final class MediaCropView: UIView, UIGestureRecognizerDelegate {
         return self.areaView.isTracking || !self.activeContentGestures.isEmpty || (self.rotationDialView?.isTracking ?? false)
     }
 
+    public var hapticsEnabled: Bool = true {
+        didSet {
+            self.rotationDialView?.hapticsEnabled = self.hapticsEnabled
+        }
+    }
+
     private func beginInteraction() {
         if self.isInteracting {
             return

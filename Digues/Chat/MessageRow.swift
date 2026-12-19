@@ -555,6 +555,11 @@ struct MessageRow: View {
             ReactionChip(
                 reaction: item.reaction, isOutgoing: message.isOutgoing, reactors: actions.reactors(item.owner)
             ) {
+                if item.reaction.isFromSelf {
+                    DiguesHaptics.impact(.soft)
+                } else {
+                    DiguesHaptics.tap()
+                }
                 actions.react(item.owner, item.reaction.isFromSelf ? nil : item.reaction.emoji)
             }
         }
