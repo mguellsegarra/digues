@@ -145441,100 +145441,6 @@
         }
       }
     },
-    "last seen at %@" : {
-      "localizations" : {
-        "ca" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "última activitat: %@"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "zuletzt um %@ online"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "últ. vez a las %@"
-          }
-        },
-        "eu" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "azken konexioa: %@"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "dernière connexion à %@"
-          }
-        },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "última conexión ás %@"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ultimo accesso alle %@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "最終オンライン：%@"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "마지막 접속: %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "darrèra connexion tàs %@"
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "última ligação às %@"
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ultima conectare la %@"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "в сети в %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "в мережі о %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次在线：%@"
-          }
-        }
-      }
-    },
     "last seen just now" : {
       "localizations" : {
         "ca" : {
@@ -148331,16 +148237,22 @@
     },
     "Back Up Now" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back Up Now"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fes còpia ara"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt sichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up Now"
           }
         },
         "es" : {
@@ -148355,22 +148267,16 @@
             "value" : "Egin babeskopia orain"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facer copia agora"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Far una còpia ara"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegarder maintenant"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facer copia agora"
           }
         },
         "it" : {
@@ -148379,10 +148285,22 @@
             "value" : "Esegui il backup ora"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fă backup acum"
+            "value" : "今すぐバックアップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 백업"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Far una còpia ara"
           }
         },
         "pt" : {
@@ -148391,28 +148309,10 @@
             "value" : "Fazer cópia agora"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Jetzt sichern"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即备份"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "今すぐバックアップ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створити копію зараз"
+            "value" : "Fă backup acum"
           }
         },
         "ru" : {
@@ -148421,26 +148321,38 @@
             "value" : "Создать копию сейчас"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지금 백업"
+            "value" : "Створити копію зараз"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即备份"
           }
         }
       }
     },
     "Back Up to iCloud" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back Up to iCloud"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Còpia a iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In iCloud sichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back Up to iCloud"
           }
         },
         "es" : {
@@ -148455,22 +148367,16 @@
             "value" : "Babeskopia iCloud-en"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia en iCloud"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còpia dins iCloud"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegarder sur iCloud"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia en iCloud"
           }
         },
         "it" : {
@@ -148479,10 +148385,22 @@
             "value" : "Backup su iCloud"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backup pe iCloud"
+            "value" : "iCloud にバックアップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 백업"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Còpia dins iCloud"
           }
         },
         "pt" : {
@@ -148491,28 +148409,10 @@
             "value" : "Cópia no iCloud"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "In iCloud sichern"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份到 iCloud"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud にバックアップ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Копіювати в iCloud"
+            "value" : "Backup pe iCloud"
           }
         },
         "ru" : {
@@ -148521,26 +148421,38 @@
             "value" : "Копировать в iCloud"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud에 백업"
+            "value" : "Копіювати в iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份到 iCloud"
           }
         }
       }
     },
     "Back up this profile to iCloud" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Back up this profile to iCloud"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fes còpia d'aquest perfil a iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieses Profil in iCloud sichern"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back up this profile to iCloud"
           }
         },
         "es" : {
@@ -148555,22 +148467,16 @@
             "value" : "Egin profil honen babeskopia iCloud-en"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facer copia deste perfil en iCloud"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Far una còpia d'aqueste perfil dins iCloud"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegarder ce profil sur iCloud"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facer copia deste perfil en iCloud"
           }
         },
         "it" : {
@@ -148579,10 +148485,22 @@
             "value" : "Esegui il backup di questo profilo su iCloud"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fă backup acestui profil pe iCloud"
+            "value" : "このプロフィールを iCloud にバックアップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "이 프로필을 iCloud에 백업"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Far una còpia d'aqueste perfil dins iCloud"
           }
         },
         "pt" : {
@@ -148591,28 +148509,10 @@
             "value" : "Fazer cópia deste perfil no iCloud"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dieses Profil in iCloud sichern"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将此个人资料备份到 iCloud"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "このプロフィールを iCloud にバックアップ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зберігати резервну копію цього профілю в iCloud"
+            "value" : "Fă backup acestui profil pe iCloud"
           }
         },
         "ru" : {
@@ -148621,26 +148521,38 @@
             "value" : "Сохранять резервную копию этого профиля в iCloud"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "이 프로필을 iCloud에 백업"
+            "value" : "Зберігати резервну копію цього профілю в iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "将此个人资料备份到 iCloud"
           }
         }
       }
     },
     "Backed up %@" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backed up %@"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Còpia feta: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesichert: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backed up %@"
           }
         },
         "es" : {
@@ -148655,22 +148567,16 @@
             "value" : "Babeskopia egina: %@"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia feita: %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còpia facha : %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegardé : %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia feita: %@"
           }
         },
         "it" : {
@@ -148679,10 +148585,22 @@
             "value" : "Backup eseguito: %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backup realizat: %@"
+            "value" : "バックアップ日時: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업됨: %@"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Còpia facha : %@"
           }
         },
         "pt" : {
@@ -148691,28 +148609,10 @@
             "value" : "Cópia efetuada: %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gesichert: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份时间：%@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップ日時: %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Резервна копія: %@"
+            "value" : "Backup realizat: %@"
           }
         },
         "ru" : {
@@ -148721,26 +148621,38 @@
             "value" : "Резервная копия: %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업됨: %@"
+            "value" : "Резервна копія: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份时间：%@"
           }
         }
       }
     },
     "Backing Up…" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backing Up…"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fent la còpia…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sichern…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backing Up…"
           }
         },
         "es" : {
@@ -148755,22 +148667,16 @@
             "value" : "Babeskopia egiten…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Facendo copia…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còpia en cors…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegarde en cours…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Facendo copia…"
           }
         },
         "it" : {
@@ -148779,10 +148685,22 @@
             "value" : "Backup in corso…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se face backup…"
+            "value" : "バックアップ中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 중…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Còpia en cors…"
           }
         },
         "pt" : {
@@ -148791,28 +148709,10 @@
             "value" : "A fazer cópia…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sichern…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在备份…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップ中…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Створення копії…"
+            "value" : "Se face backup…"
           }
         },
         "ru" : {
@@ -148821,26 +148721,38 @@
             "value" : "Создание копии…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 중…"
+            "value" : "Створення копії…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在备份…"
           }
         }
       }
     },
     "Backup File" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup File"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fitxer de còpia de seguretat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherungsdatei"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup File"
           }
         },
         "es" : {
@@ -148855,22 +148767,16 @@
             "value" : "Babeskopia-fitxategia"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ficheiro de copia de seguridade"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fichièr de còpia de seguretat"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fichier de sauvegarde"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ficheiro de copia de seguridade"
           }
         },
         "it" : {
@@ -148879,10 +148785,22 @@
             "value" : "File di backup"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fișier de backup"
+            "value" : "バックアップファイル"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 파일"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fichièr de còpia de seguretat"
           }
         },
         "pt" : {
@@ -148891,28 +148809,10 @@
             "value" : "Ficheiro de cópia de segurança"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sicherungsdatei"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份文件"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイル"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Файл резервної копії"
+            "value" : "Fișier de backup"
           }
         },
         "ru" : {
@@ -148921,26 +148821,38 @@
             "value" : "Файл резервной копии"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 파일"
+            "value" : "Файл резервної копії"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份文件"
           }
         }
       }
     },
     "Backup failed" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Backup failed"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La còpia ha fallat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherung fehlgeschlagen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Backup failed"
           }
         },
         "es" : {
@@ -148955,22 +148867,16 @@
             "value" : "Babeskopiak huts egin du"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fallou a copia"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La còpia a fracassat"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Échec de la sauvegarde"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallou a copia"
           }
         },
         "it" : {
@@ -148979,10 +148885,22 @@
             "value" : "Backup non riuscito"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backup eșuat"
+            "value" : "バックアップに失敗しました"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 실패"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La còpia a fracassat"
           }
         },
         "pt" : {
@@ -148991,28 +148909,10 @@
             "value" : "A cópia falhou"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sicherung fehlgeschlagen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "备份失败"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップに失敗しました"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Помилка резервного копіювання"
+            "value" : "Backup eșuat"
           }
         },
         "ru" : {
@@ -149021,26 +148921,38 @@
             "value" : "Ошибка резервного копирования"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 실패"
+            "value" : "Помилка резервного копіювання"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "备份失败"
           }
         }
       }
     },
     "Digues backs up about once a day while it's open or charging. The whole backup is encrypted and doesn't need your recovery key." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues backs up about once a day while it's open or charging. The whole backup is encrypted and doesn't need your recovery key."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues fa una còpia aproximadament un cop al dia mentre és obert o s'està carregant. Tota la còpia està xifrada i no necessita la clau de recuperació."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues erstellt etwa einmal täglich eine Sicherung, während die App geöffnet ist oder geladen wird. Die gesamte Sicherung ist verschlüsselt und benötigt deinen Wiederherstellungsschlüssel nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues backs up about once a day while it's open or charging. The whole backup is encrypted and doesn't need your recovery key."
           }
         },
         "es" : {
@@ -149055,22 +148967,16 @@
             "value" : "Digues-ek egunean behin inguru egiten du babeskopia irekita edo kargatzen dagoenean. Babeskopia osoa zifratuta dago eta ez du berreskuratze-gakorik behar."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues fai unha copia aproximadamente unha vez ao día mentres está aberta ou cargando. Toda a copia está cifrada e non precisa a túa clave de recuperación."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues fa una còpia aperaquí un còp per jorn mentre es dubèrt o en carga. Tota la còpia es chifrada e a pas besonh de vòstra clau de recuperacion."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues effectue une sauvegarde environ une fois par jour lorsqu'elle est ouverte ou en charge. Toute la sauvegarde est chiffrée et ne nécessite pas votre clé de récupération."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fai unha copia aproximadamente unha vez ao día mentres está aberta ou cargando. Toda a copia está cifrada e non precisa a túa clave de recuperación."
           }
         },
         "it" : {
@@ -149079,10 +148985,22 @@
             "value" : "Digues esegue un backup circa una volta al giorno mentre è aperta o in carica. L'intero backup è cifrato e non richiede la chiave di recupero."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues face backup aproximativ o dată pe zi cât timp este deschisă sau la încărcat. Întregul backup este criptat și nu necesită cheia de recuperare."
+            "value" : "Digues はアプリが開いているときや充電中に約 1 日 1 回バックアップします。バックアップ全体が暗号化され、復旧キーは不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 앱이 열려 있거나 충전 중일 때 하루에 한 번 정도 백업합니다. 전체 백업이 암호화되며 복구 키는 필요하지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa una còpia aperaquí un còp per jorn mentre es dubèrt o en carga. Tota la còpia es chifrada e a pas besonh de vòstra clau de recuperacion."
           }
         },
         "pt" : {
@@ -149091,28 +149009,10 @@
             "value" : "A Digues faz uma cópia cerca de uma vez por dia enquanto está aberta ou a carregar. Toda a cópia é encriptada e não precisa da sua chave de recuperação."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues erstellt etwa einmal täglich eine Sicherung, während die App geöffnet ist oder geladen wird. Die gesamte Sicherung ist verschlüsselt und benötigt deinen Wiederherstellungsschlüssel nicht."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 会在打开或充电时大约每天备份一次。整个备份均已加密，不需要你的恢复密钥。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues はアプリが開いているときや充電中に約 1 日 1 回バックアップします。バックアップ全体が暗号化され、復旧キーは不要です。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues створює резервну копію приблизно раз на день, коли відкритий або заряджається. Уся копія зашифрована й не потребує ключа відновлення."
+            "value" : "Digues face backup aproximativ o dată pe zi cât timp este deschisă sau la încărcat. Întregul backup este criptat și nu necesită cheia de recuperare."
           }
         },
         "ru" : {
@@ -149121,26 +149021,38 @@
             "value" : "Digues создаёт резервную копию примерно раз в день, пока приложение открыто или устройство заряжается. Вся копия зашифрована и не требует ключа восстановления."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues는 앱이 열려 있거나 충전 중일 때 하루에 한 번 정도 백업합니다. 전체 백업이 암호화되며 복구 키는 필요하지 않습니다."
+            "value" : "Digues створює резервну копію приблизно раз на день, коли відкритий або заряджається. Уся копія зашифрована й не потребує ключа відновлення."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 会在打开或充电时大约每天备份一次。整个备份均已加密，不需要你的恢复密钥。"
           }
         }
       }
     },
     "Digues backs up about once a day while it's open. The whole backup is encrypted and doesn't need your recovery key." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues backs up about once a day while it's open. The whole backup is encrypted and doesn't need your recovery key."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues fa una còpia aproximadament un cop al dia mentre és obert. Tota la còpia està xifrada i no necessita la clau de recuperació."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues erstellt etwa einmal täglich eine Sicherung, während die App geöffnet ist. Die gesamte Sicherung ist verschlüsselt und benötigt deinen Wiederherstellungsschlüssel nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues backs up about once a day while it's open. The whole backup is encrypted and doesn't need your recovery key."
           }
         },
         "es" : {
@@ -149155,22 +149067,16 @@
             "value" : "Digues-ek egunean behin inguru egiten du babeskopia irekita dagoenean. Babeskopia osoa zifratuta dago eta ez du berreskuratze-gakorik behar."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues fai unha copia aproximadamente unha vez ao día mentres está aberta. Toda a copia está cifrada e non precisa a túa clave de recuperación."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues fa una còpia aperaquí un còp per jorn mentre es dubèrt. Tota la còpia es chifrada e a pas besonh de vòstra clau de recuperacion."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues effectue une sauvegarde environ une fois par jour lorsqu'elle est ouverte. Toute la sauvegarde est chiffrée et ne nécessite pas votre clé de récupération."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fai unha copia aproximadamente unha vez ao día mentres está aberta. Toda a copia está cifrada e non precisa a túa clave de recuperación."
           }
         },
         "it" : {
@@ -149179,10 +149085,22 @@
             "value" : "Digues esegue un backup circa una volta al giorno mentre è aperta. L'intero backup è cifrato e non richiede la chiave di recupero."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues face backup aproximativ o dată pe zi cât timp este deschisă. Întregul backup este criptat și nu necesită cheia de recuperare."
+            "value" : "Digues はアプリが開いているときに約 1 日 1 回バックアップします。バックアップ全体が暗号化され、復旧キーは不要です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues는 앱이 열려 있을 때 하루에 한 번 정도 백업합니다. 전체 백업이 암호화되며 복구 키는 필요하지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues fa una còpia aperaquí un còp per jorn mentre es dubèrt. Tota la còpia es chifrada e a pas besonh de vòstra clau de recuperacion."
           }
         },
         "pt" : {
@@ -149191,28 +149109,10 @@
             "value" : "A Digues faz uma cópia cerca de uma vez por dia enquanto está aberta. Toda a cópia é encriptada e não precisa da sua chave de recuperação."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues erstellt etwa einmal täglich eine Sicherung, während die App geöffnet ist. Die gesamte Sicherung ist verschlüsselt und benötigt deinen Wiederherstellungsschlüssel nicht."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 会在打开时大约每天备份一次。整个备份均已加密，不需要你的恢复密钥。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues はアプリが開いているときに約 1 日 1 回バックアップします。バックアップ全体が暗号化され、復旧キーは不要です。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues створює резервну копію приблизно раз на день, коли відкритий. Уся копія зашифрована й не потребує ключа відновлення."
+            "value" : "Digues face backup aproximativ o dată pe zi cât timp este deschisă. Întregul backup este criptat și nu necesită cheia de recuperare."
           }
         },
         "ru" : {
@@ -149221,26 +149121,38 @@
             "value" : "Digues создаёт резервную копию примерно раз в день, пока приложение открыто. Вся копия зашифрована и не требует ключа восстановления."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues는 앱이 열려 있을 때 하루에 한 번 정도 백업합니다. 전체 백업이 암호화되며 복구 키는 필요하지 않습니다."
+            "value" : "Digues створює резервну копію приблизно раз на день, коли відкритий. Уся копія зашифрована й не потребує ключа відновлення."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 会在打开时大约每天备份一次。整个备份均已加密，不需要你的恢复密钥。"
           }
         }
       }
     },
     "Finish the call before backing up." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Finish the call before backing up."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Acaba la trucada abans de fer la còpia de seguretat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beende zuerst den Anruf, bevor du eine Sicherung erstellst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Finish the call before backing up."
           }
         },
         "es" : {
@@ -149255,22 +149167,16 @@
             "value" : "Amaitu deia babeskopia egin aurretik."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remata a chamada antes de facer a copia de seguridade."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Acabatz la sonada abans de far la còpia de seguretat."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Terminez l'appel avant de lancer une sauvegarde."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remata a chamada antes de facer a copia de seguridade."
           }
         },
         "it" : {
@@ -149279,10 +149185,22 @@
             "value" : "Termina la chiamata prima di eseguire il backup."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Încheie apelul înainte de a face backup."
+            "value" : "バックアップする前に通話を終了してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업하기 전에 통화를 종료하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Acabatz la sonada abans de far la còpia de seguretat."
           }
         },
         "pt" : {
@@ -149291,28 +149209,10 @@
             "value" : "Termine a chamada antes de fazer a cópia de segurança."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Beende zuerst den Anruf, bevor du eine Sicherung erstellst."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "请先结束通话再进行备份。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップする前に通話を終了してください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Завершіть дзвінок перед створенням резервної копії."
+            "value" : "Încheie apelul înainte de a face backup."
           }
         },
         "ru" : {
@@ -149321,26 +149221,38 @@
             "value" : "Завершите звонок перед созданием резервной копии."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업하기 전에 통화를 종료하세요."
+            "value" : "Завершіть дзвінок перед створенням резервної копії."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先结束通话再进行备份。"
           }
         }
       }
     },
     "Keeps an encrypted copy of your profile, chats, and media in iCloud Drive, so you can restore it on a new iPhone or Mac signed in to your Apple Account. It uses your iCloud storage. Anyone who can get into your Apple Account could also restore it." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Keeps an encrypted copy of your profile, chats, and media in iCloud Drive, so you can restore it on a new iPhone or Mac signed in to your Apple Account. It uses your iCloud storage. Anyone who can get into your Apple Account could also restore it."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desa una còpia xifrada del teu perfil, xats i fitxers a iCloud Drive per poder-la restaurar en un iPhone o Mac nou amb el teu compte d'Apple. Ocupa espai d'iCloud. Qualsevol persona amb accés al teu compte d'Apple també la podria restaurar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichert eine verschlüsselte Kopie deines Profils, deiner Chats und Medien in iCloud Drive, damit du sie auf einem neuen iPhone oder Mac mit deinem Apple Account wiederherstellen kannst. Nutzt deinen iCloud-Speicher. Jeder mit Zugriff auf deinen Apple Account könnte sie ebenfalls wiederherstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps an encrypted copy of your profile, chats, and media in iCloud Drive, so you can restore it on a new iPhone or Mac signed in to your Apple Account. It uses your iCloud storage. Anyone who can get into your Apple Account could also restore it."
           }
         },
         "es" : {
@@ -149355,22 +149267,16 @@
             "value" : "Zure profilaren, txaten eta fitxategien kopia zifratu bat gordetzen du iCloud Drive-n, Apple kontu berarekin iPhone edo Mac berri batean leheneratzeko. Zure iCloud biltegia erabiltzen du. Zure Apple kontura sar daitekeen edonork lehenera lezake."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garda unha copia cifrada do teu perfil, chats e ficheiros en iCloud Drive para poder restaurala nun iPhone ou Mac novo coa túa conta de Apple. Usa o teu almacenamento de iCloud. Calquera persoa con acceso á túa conta de Apple tamén podería restaurala."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Serva una còpia chifrada de vòstre perfil, discussions e mèdias dins iCloud Drive per la restaurar sus un iPhone o Mac novèl connectat a vòstre compte Apple. Utiliza vòstre emmagazinatge iCloud. Qual que siá qu'aja accès a vòstre compte Apple la poiriá tanben restaurar."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Conserve une copie chiffrée de votre profil, vos discussions et vos médias dans iCloud Drive pour pouvoir la restaurer sur un nouvel iPhone ou Mac connecté à votre compte Apple. Utilise votre stockage iCloud. Toute personne ayant accès à votre compte Apple pourrait également la restaurer."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garda unha copia cifrada do teu perfil, chats e ficheiros en iCloud Drive para poder restaurala nun iPhone ou Mac novo coa túa conta de Apple. Usa o teu almacenamento de iCloud. Calquera persoa con acceso á túa conta de Apple tamén podería restaurala."
           }
         },
         "it" : {
@@ -149379,10 +149285,22 @@
             "value" : "Conserva una copia cifrata del profilo, delle chat e dei file multimediali su iCloud Drive, così puoi ripristinarla su un nuovo iPhone o Mac connesso al tuo Apple Account. Usa il tuo spazio iCloud. Chiunque abbia accesso al tuo Apple Account potrebbe ripristinarla."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Păstrează o copie criptată a profilului, conversațiilor și fișierelor media în iCloud Drive, pentru a o putea restaura pe un iPhone sau Mac nou conectat la contul tău Apple. Folosește spațiul tău iCloud. Oricine are acces la contul tău Apple ar putea să o restaureze."
+            "value" : "プロフィール、チャット、メディアの暗号化コピーを iCloud Drive に保存し、同じ Apple Account でサインインした新しい iPhone や Mac で復元できるようにします。iCloud ストレージを使用します。あなたの Apple Account にアクセスできる人も復元できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필, 채팅, 미디어의 암호화된 사본을 iCloud Drive에 보관하여 동일한 Apple 계정에 로그인한 새 iPhone이나 Mac에서 복원할 수 있습니다. iCloud 저장 공간을 사용합니다. Apple 계정에 접근할 수 있는 사람도 복원할 수 있습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Serva una còpia chifrada de vòstre perfil, discussions e mèdias dins iCloud Drive per la restaurar sus un iPhone o Mac novèl connectat a vòstre compte Apple. Utiliza vòstre emmagazinatge iCloud. Qual que siá qu'aja accès a vòstre compte Apple la poiriá tanben restaurar."
           }
         },
         "pt" : {
@@ -149391,28 +149309,10 @@
             "value" : "Guarda uma cópia encriptada do seu perfil, conversas e ficheiros multimédia no iCloud Drive, para poder restaurá-la num novo iPhone ou Mac com a sua conta Apple. Usa o seu armazenamento iCloud. Quem tiver acesso à sua conta Apple também poderá restaurá-la."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Speichert eine verschlüsselte Kopie deines Profils, deiner Chats und Medien in iCloud Drive, damit du sie auf einem neuen iPhone oder Mac mit deinem Apple Account wiederherstellen kannst. Nutzt deinen iCloud-Speicher. Jeder mit Zugriff auf deinen Apple Account könnte sie ebenfalls wiederherstellen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "在 iCloud 云盘中保存你的个人资料、聊天记录和媒体的加密副本，以便在使用同一 Apple 账户的新 iPhone 或 Mac 上恢复。这会占用你的 iCloud 储存空间。任何能访问你 Apple 账户的人也可以恢复它。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィール、チャット、メディアの暗号化コピーを iCloud Drive に保存し、同じ Apple Account でサインインした新しい iPhone や Mac で復元できるようにします。iCloud ストレージを使用します。あなたの Apple Account にアクセスできる人も復元できます。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зберігає зашифровану копію профілю, чатів і медіа в iCloud Drive, щоб ви могли відновити її на новому iPhone або Mac із вашим обліковим записом Apple. Використовує сховище iCloud. Будь-хто з доступом до вашого облікового запису Apple також зможе її відновити."
+            "value" : "Păstrează o copie criptată a profilului, conversațiilor și fișierelor media în iCloud Drive, pentru a o putea restaura pe un iPhone sau Mac nou conectat la contul tău Apple. Folosește spațiul tău iCloud. Oricine are acces la contul tău Apple ar putea să o restaureze."
           }
         },
         "ru" : {
@@ -149421,26 +149321,38 @@
             "value" : "Хранит зашифрованную копию профиля, чатов и медиафайлов в iCloud Drive, чтобы вы могли восстановить её на новом iPhone или Mac с вашим аккаунтом Apple. Использует хранилище iCloud. Любой, у кого есть доступ к вашему аккаунту Apple, также сможет её восстановить."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "프로필, 채팅, 미디어의 암호화된 사본을 iCloud Drive에 보관하여 동일한 Apple 계정에 로그인한 새 iPhone이나 Mac에서 복원할 수 있습니다. iCloud 저장 공간을 사용합니다. Apple 계정에 접근할 수 있는 사람도 복원할 수 있습니다."
+            "value" : "Зберігає зашифровану копію профілю, чатів і медіа в iCloud Drive, щоб ви могли відновити її на новому iPhone або Mac із вашим обліковим записом Apple. Використовує сховище iCloud. Будь-хто з доступом до вашого облікового запису Apple також зможе її відновити."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在 iCloud 云盘中保存你的个人资料、聊天记录和媒体的加密副本，以便在使用同一 Apple 账户的新 iPhone 或 Mac 上恢复。这会占用你的 iCloud 储存空间。任何能访问你 Apple 账户的人也可以恢复它。"
           }
         }
       }
     },
     "Last Backup" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last Backup"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Última còpia"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Sicherung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Backup"
           }
         },
         "es" : {
@@ -149455,22 +149367,16 @@
             "value" : "Azken babeskopia"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Última copia"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Darrièra còpia"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernière sauvegarde"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Última copia"
           }
         },
         "it" : {
@@ -149479,10 +149385,22 @@
             "value" : "Ultimo backup"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ultimul backup"
+            "value" : "前回のバックアップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 백업"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darrièra còpia"
           }
         },
         "pt" : {
@@ -149491,28 +149409,10 @@
             "value" : "Última cópia"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Letzte Sicherung"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次备份"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前回のバックアップ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Остання копія"
+            "value" : "Ultimul backup"
           }
         },
         "ru" : {
@@ -149521,26 +149421,38 @@
             "value" : "Последняя копия"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마지막 백업"
+            "value" : "Остання копія"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次备份"
           }
         }
       }
     },
     "Last Saved" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last Saved"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Últim desat"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt gesichert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last Saved"
           }
         },
         "es" : {
@@ -149555,22 +149467,16 @@
             "value" : "Azkenekoz gordeta"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Último gardado"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Darrièr enregistrament"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernier enregistrement"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último gardado"
           }
         },
         "it" : {
@@ -149579,10 +149485,22 @@
             "value" : "Ultimo salvataggio"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ultima salvare"
+            "value" : "前回の保存"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 저장"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darrièr enregistrament"
           }
         },
         "pt" : {
@@ -149591,28 +149509,10 @@
             "value" : "Última gravação"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zuletzt gesichert"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次保存"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前回の保存"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Останнє збереження"
+            "value" : "Ultima salvare"
           }
         },
         "ru" : {
@@ -149621,26 +149521,38 @@
             "value" : "Последнее сохранение"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마지막 저장"
+            "value" : "Останнє збереження"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次保存"
           }
         }
       }
     },
     "Last backup failed: %@" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last backup failed: %@"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'última còpia ha fallat: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letzte Sicherung fehlgeschlagen: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last backup failed: %@"
           }
         },
         "es" : {
@@ -149655,22 +149567,16 @@
             "value" : "Azken babeskopiak huts egin du: %@"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fallou a última copia: %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La darrièra còpia a fracassat : %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "La dernière sauvegarde a échoué : %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fallou a última copia: %@"
           }
         },
         "it" : {
@@ -149679,10 +149585,22 @@
             "value" : "Ultimo backup non riuscito: %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ultimul backup a eșuat: %@"
+            "value" : "前回のバックアップに失敗しました: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 백업 실패: %@"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La darrièra còpia a fracassat : %@"
           }
         },
         "pt" : {
@@ -149691,28 +149609,10 @@
             "value" : "A última cópia falhou: %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Letzte Sicherung fehlgeschlagen: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次备份失败：%@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前回のバックアップに失敗しました: %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Помилка останньої копії: %@"
+            "value" : "Ultimul backup a eșuat: %@"
           }
         },
         "ru" : {
@@ -149721,26 +149621,38 @@
             "value" : "Ошибка последней копии: %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마지막 백업 실패: %@"
+            "value" : "Помилка останньої копії: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次备份失败：%@"
           }
         }
       }
     },
     "Last saved: %@" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Last saved: %@"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Últim desat: %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zuletzt gesichert: %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Last saved: %@"
           }
         },
         "es" : {
@@ -149755,22 +149667,16 @@
             "value" : "Azkenekoz gordeta: %@"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Último gardado: %@"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Darrièr enregistrament : %@"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernier enregistrement : %@"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Último gardado: %@"
           }
         },
         "it" : {
@@ -149779,10 +149685,22 @@
             "value" : "Ultimo salvataggio: %@"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ultima salvare: %@"
+            "value" : "前回の保存: %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "마지막 저장: %@"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Darrièr enregistrament : %@"
           }
         },
         "pt" : {
@@ -149791,28 +149709,10 @@
             "value" : "Última gravação: %@"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Zuletzt gesichert: %@"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "上次保存：%@"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "前回の保存: %@"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Останнє збереження: %@"
+            "value" : "Ultima salvare: %@"
           }
         },
         "ru" : {
@@ -149821,26 +149721,38 @@
             "value" : "Последнее сохранение: %@"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "마지막 저장: %@"
+            "value" : "Останнє збереження: %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "上次保存：%@"
           }
         }
       }
     },
     "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on %@, as well as its iCloud backup, so it stops working on your other devices too. Neither can be undone." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on %@, as well as its iCloud backup, so it stops working on your other devices too. Neither can be undone."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Elimina el perfil només l'esborra d'aquest iPhone. Suprimeix el compte també l'esborra amb els seus missatges a %@, així com la còpia d'iCloud, i deixarà de funcionar als altres dispositius. Cap de les dues accions es pot desfer."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "„Profil entfernen“ löscht es nur von diesem iPhone. „Konto löschen“ löscht es samt Nachrichten auch auf %@ sowie das iCloud-Backup, sodass es auf deinen anderen Geräten ebenfalls nicht mehr funktioniert. Beides lässt sich nicht rückgängig machen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on %@, as well as its iCloud backup, so it stops working on your other devices too. Neither can be undone."
           }
         },
         "es" : {
@@ -149855,22 +149767,16 @@
             "value" : "Kendu profila aukerak iPhone honetatik bakarrik ezabatzen du. Ezabatu kontua aukerak %@ zerbitzaritik eta haren mezuak ere ezabatzen ditu, baita iCloud babeskopia ere, eta gainerako gailuetan funtzionatzeari utziko dio. Biak ezin dira desegin."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eliminar perfil só o borra deste iPhone. Eliminar conta tamén o borra coas súas mensaxes en %@, así como a súa copia de iCloud, polo que deixará de funcionar nos teus outros dispositivos. Ningunha das dúas accións se pode desfacer."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Suprimir lo perfil lo suprimís pas que d'aqueste iPhone. Suprimir lo compte lo suprimís tanben amb sos messatges sus %@, aital coma sa còpia iCloud, e foncionarà pas mai sus vòstres autres aparelhs. Ni l'un ni l'autre se pòdon anullar."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer le profil le retire uniquement de cet iPhone. Supprimer le compte le supprime aussi avec ses messages sur %@, ainsi que sa sauvegarde iCloud, et il cessera de fonctionner sur vos autres appareils. Aucune de ces actions n'est réversible."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Eliminar perfil só o borra deste iPhone. Eliminar conta tamén o borra coas súas mensaxes en %@, así como a súa copia de iCloud, polo que deixará de funcionar nos teus outros dispositivos. Ningunha das dúas accións se pode desfacer."
           }
         },
         "it" : {
@@ -149879,10 +149785,22 @@
             "value" : "Rimuovi profilo lo elimina solo da questo iPhone. Elimina account elimina anche il profilo e i suoi messaggi su %@, oltre al backup su iCloud, quindi smetterà di funzionare anche sugli altri dispositivi. Nessuna delle due azioni può essere annullata."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Elimină profilul îl șterge doar de pe acest iPhone. Șterge contul îl șterge și pe %@ împreună cu mesajele sale, precum și backup-ul din iCloud, astfel că nu va mai funcționa nici pe celelalte dispozitive. Niciuna dintre acțiuni nu poate fi anulată."
+            "value" : "「プロフィールを削除」はこの iPhone からのみ削除します。「アカウントを削除」は %@ 上のアカウントとメッセージおよび iCloud バックアップも削除するため、ほかのデバイスでも使えなくなります。どちらも取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필 제거는 이 iPhone에서만 삭제합니다. 계정 삭제는 %@의 계정과 메시지 및 iCloud 백업도 함께 삭제하므로 다른 기기에서도 더 이상 작동하지 않습니다. 두 작업 모두 되돌릴 수 없습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suprimir lo perfil lo suprimís pas que d'aqueste iPhone. Suprimir lo compte lo suprimís tanben amb sos messatges sus %@, aital coma sa còpia iCloud, e foncionarà pas mai sus vòstres autres aparelhs. Ni l'un ni l'autre se pòdon anullar."
           }
         },
         "pt" : {
@@ -149891,28 +149809,10 @@
             "value" : "Remover perfil apaga-o apenas deste iPhone. Eliminar conta também o apaga com as respetivas mensagens em %@, bem como a cópia no iCloud, deixando de funcionar nos outros dispositivos. Nenhuma das ações pode ser anulada."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "„Profil entfernen“ löscht es nur von diesem iPhone. „Konto löschen“ löscht es samt Nachrichten auch auf %@ sowie das iCloud-Backup, sodass es auf deinen anderen Geräten ebenfalls nicht mehr funktioniert. Beides lässt sich nicht rückgängig machen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "“移除个人资料”只会从此 iPhone 删除它。“删除账户”还会删除 %@ 上的账户和消息以及 iCloud 备份，因此它也会停止在你的其他设备上使用。这两项操作都无法撤销。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「プロフィールを削除」はこの iPhone からのみ削除します。「アカウントを削除」は %@ 上のアカウントとメッセージおよび iCloud バックアップも削除するため、ほかのデバイスでも使えなくなります。どちらも取り消せません。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "«Вилучити профіль» видаляє його лише з цього iPhone. «Видалити обліковий запис» також видаляє його й повідомлення на %@, а ще резервну копію в iCloud, тому він перестане працювати й на інших пристроях. Жодну з дій не можна скасувати."
+            "value" : "Elimină profilul îl șterge doar de pe acest iPhone. Șterge contul îl șterge și pe %@ împreună cu mesajele sale, precum și backup-ul din iCloud, astfel că nu va mai funcționa nici pe celelalte dispozitive. Niciuna dintre acțiuni nu poate fi anulată."
           }
         },
         "ru" : {
@@ -149921,26 +149821,38 @@
             "value" : "«Удалить профиль» удаляет его только с этого iPhone. «Удалить аккаунт» также удаляет его вместе с сообщениями на %@ и резервную копию в iCloud, поэтому он перестанет работать и на других устройствах. Оба действия необратимы."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "프로필 제거는 이 iPhone에서만 삭제합니다. 계정 삭제는 %@의 계정과 메시지 및 iCloud 백업도 함께 삭제하므로 다른 기기에서도 더 이상 작동하지 않습니다. 두 작업 모두 되돌릴 수 없습니다."
+            "value" : "«Вилучити профіль» видаляє його лише з цього iPhone. «Видалити обліковий запис» також видаляє його й повідомлення на %@, а ще резервну копію в iCloud, тому він перестане працювати й на інших пристроях. Жодну з дій не можна скасувати."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“移除个人资料”只会从此 iPhone 删除它。“删除账户”还会删除 %@ 上的账户和消息以及 iCloud 备份，因此它也会停止在你的其他设备上使用。这两项操作都无法撤销。"
           }
         }
       }
     },
     "Restore from Backup File…" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restore from Backup File…"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restaura des d'un fitxer de còpia…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aus Sicherungsdatei wiederherstellen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore from Backup File…"
           }
         },
         "es" : {
@@ -149955,22 +149867,16 @@
             "value" : "Leheneratu babeskopia-fitxategitik…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restaurar desde ficheiro de copia…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Restaurar dempuèi un fichièr de còpia…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Restaurer depuis un fichier de sauvegarde…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar desde ficheiro de copia…"
           }
         },
         "it" : {
@@ -149979,10 +149885,22 @@
             "value" : "Ripristina da file di backup…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restaurează din fișier de backup…"
+            "value" : "バックアップファイルから復元…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 파일에서 복원…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restaurar dempuèi un fichièr de còpia…"
           }
         },
         "pt" : {
@@ -149991,28 +149909,10 @@
             "value" : "Restaurar a partir de ficheiro de cópia…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aus Sicherungsdatei wiederherstellen…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从备份文件恢复…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイルから復元…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Відновити з файлу резервної копії…"
+            "value" : "Restaurează din fișier de backup…"
           }
         },
         "ru" : {
@@ -150021,26 +149921,38 @@
             "value" : "Восстановить из файла резервной копии…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 파일에서 복원…"
+            "value" : "Відновити з файлу резервної копії…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "从备份文件恢复…"
           }
         }
       }
     },
     "Save Backup File…" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Save Backup File…"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desa fitxer de còpia…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sicherungsdatei sichern…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save Backup File…"
           }
         },
         "es" : {
@@ -150055,22 +149967,16 @@
             "value" : "Gorde babeskopia-fitxategia…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gardar ficheiro de copia…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistrar lo fichièr de còpia…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistrer le fichier de sauvegarde…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gardar ficheiro de copia…"
           }
         },
         "it" : {
@@ -150079,10 +149985,22 @@
             "value" : "Salva file di backup…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salvează fișierul de backup…"
+            "value" : "バックアップファイルを保存…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 파일 저장…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrar lo fichièr de còpia…"
           }
         },
         "pt" : {
@@ -150091,28 +150009,10 @@
             "value" : "Guardar ficheiro de cópia…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sicherungsdatei sichern…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存备份文件…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイルを保存…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зберегти файл резервної копії…"
+            "value" : "Salvează fișierul de backup…"
           }
         },
         "ru" : {
@@ -150121,26 +150021,38 @@
             "value" : "Сохранить файл резервной копии…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 파일 저장…"
+            "value" : "Зберегти файл резервної копії…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存备份文件…"
           }
         }
       }
     },
     "Saves a .tar file you can keep in Files, on a computer, or anywhere else. Chats and contacts in it are locked with your recovery key. Photos and files are not, so keep it somewhere private." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Saves a .tar file you can keep in Files, on a computer, or anywhere else. Chats and contacts in it are locked with your recovery key. Photos and files are not, so keep it somewhere private."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desa un fitxer .tar que pots guardar a Fitxers, en un ordinador o on vulguis. Els xats i contactes queden bloquejats amb la clau de recuperació. Les fotos i els fitxers no, així que guarda'l en un lloc privat."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Speichert eine .tar-Datei für Dateien, einen Computer oder einen anderen Ort. Chats und Kontakte darin sind mit deinem Wiederherstellungsschlüssel gesperrt. Fotos und Dateien nicht, bewahre sie daher privat auf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves a .tar file you can keep in Files, on a computer, or anywhere else. Chats and contacts in it are locked with your recovery key. Photos and files are not, so keep it somewhere private."
           }
         },
         "es" : {
@@ -150155,22 +150067,16 @@
             "value" : "Fitxategietan, ordenagailu batean edo beste edonon gorde dezakezun .tar fitxategi bat sortzen du. Txatak eta kontaktuak zure berreskuratze-gakoarekin blokeatuta daude. Argazkiak eta fitxategiak ez, beraz gorde leku pribatu batean."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Garda un ficheiro .tar que podes conservar en Ficheiros, nun ordenador ou noutro lugar. Os chats e contactos van protexidos coa túa clave de recuperación. As fotos e ficheiros non, así que gárdao nun lugar privado."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enregistra un fichièr .tar que podètz servar dins Fichièrs, sus un ordenador o endacòm mai. Las discussions e contactes son varrolhats amb vòstra clau de recuperacion. Las fòtos e fichièrs o son pas, doncas servatz-lo dins un lòc privat."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Enregistre un fichier .tar à conserver dans Fichiers, sur un ordinateur ou ailleurs. Les discussions et contacts sont verrouillés par votre clé de récupération. Les photos et fichiers ne le sont pas : conservez-le dans un endroit privé."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garda un ficheiro .tar que podes conservar en Ficheiros, nun ordenador ou noutro lugar. Os chats e contactos van protexidos coa túa clave de recuperación. As fotos e ficheiros non, así que gárdao nun lugar privado."
           }
         },
         "it" : {
@@ -150179,10 +150085,22 @@
             "value" : "Salva un file .tar che puoi conservare in File, su un computer o altrove. Chat e contatti sono protetti dalla tua chiave di recupero. Foto e file non lo sono, quindi conservalo in un luogo privato."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salvează un fișier .tar pe care îl poți păstra în Fișiere, pe un computer sau oriunde altundeva. Conversațiile și contactele sunt blocate cu cheia ta de recuperare. Fotografiile și fișierele nu sunt, așa că păstrează-l într-un loc privat."
+            "value" : "「ファイル」やコンピュータなどに保存できる .tar ファイルを書き出します。チャットと連絡先は復旧キーで保護されますが、写真やファイルは暗号化されないため、安全な場所に保管してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "파일 앱, 컴퓨터 또는 원하는 곳에 보관할 수 있는 .tar 파일을 저장합니다. 채팅과 연락처는 복구 키로 잠깁니다. 사진과 파일은 암호화되지 않으므로 안전한 곳에 보관하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistra un fichièr .tar que podètz servar dins Fichièrs, sus un ordenador o endacòm mai. Las discussions e contactes son varrolhats amb vòstra clau de recuperacion. Las fòtos e fichièrs o son pas, doncas servatz-lo dins un lòc privat."
           }
         },
         "pt" : {
@@ -150191,28 +150109,10 @@
             "value" : "Guarda um ficheiro .tar que pode manter em Ficheiros, num computador ou noutro local. As conversas e contactos ficam bloqueados com a sua chave de recuperação. As fotos e ficheiros não ficam, por isso guarde-o num local privado."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Speichert eine .tar-Datei für Dateien, einen Computer oder einen anderen Ort. Chats und Kontakte darin sind mit deinem Wiederherstellungsschlüssel gesperrt. Fotos und Dateien nicht, bewahre sie daher privat auf."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "保存一个 .tar 文件，可存放在“文件”、电脑或其他地方。其中的聊天记录和联系人会用你的恢复密钥加密。照片和文件不会加密，请妥善保存在私密位置。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "「ファイル」やコンピュータなどに保存できる .tar ファイルを書き出します。チャットと連絡先は復旧キーで保護されますが、写真やファイルは暗号化されないため、安全な場所に保管してください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Зберігає файл .tar, який можна тримати у «Файлах», на комп'ютері чи будь-де ще. Чати й контакти в ньому захищені ключем відновлення. Фото й файли — ні, тому зберігайте його в приватному місці."
+            "value" : "Salvează un fișier .tar pe care îl poți păstra în Fișiere, pe un computer sau oriunde altundeva. Conversațiile și contactele sunt blocate cu cheia ta de recuperare. Fotografiile și fișierele nu sunt, așa că păstrează-l într-un loc privat."
           }
         },
         "ru" : {
@@ -150221,26 +150121,38 @@
             "value" : "Сохраняет файл .tar, который можно хранить в «Файлах», на компьютере или в другом месте. Чаты и контакты в нём защищены ключом восстановления. Фото и файлы — нет, поэтому храните его в надёжном месте."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "파일 앱, 컴퓨터 또는 원하는 곳에 보관할 수 있는 .tar 파일을 저장합니다. 채팅과 연락처는 복구 키로 잠깁니다. 사진과 파일은 암호화되지 않으므로 안전한 곳에 보관하세요."
+            "value" : "Зберігає файл .tar, який можна тримати у «Файлах», на комп'ютері чи будь-де ще. Чати й контакти в ньому захищені ключем відновлення. Фото й файли — ні, тому зберігайте його в приватному місці."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存一个 .tar 文件，可存放在“文件”、电脑或其他地方。其中的聊天记录和联系人会用你的恢复密钥加密。照片和文件不会加密，请妥善保存在私密位置。"
           }
         }
       }
     },
     "Size" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Size"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mida"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Größe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Size"
           }
         },
         "es" : {
@@ -150255,22 +150167,16 @@
             "value" : "Tamaina"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tamaño"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Talha"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tamaño"
           }
         },
         "it" : {
@@ -150279,10 +150185,22 @@
             "value" : "Dimensioni"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dimensiune"
+            "value" : "サイズ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "크기"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talha"
           }
         },
         "pt" : {
@@ -150291,28 +150209,10 @@
             "value" : "Tamanho"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Größe"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "大小"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "サイズ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Розмір"
+            "value" : "Dimensiune"
           }
         },
         "ru" : {
@@ -150321,26 +150221,38 @@
             "value" : "Размер"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "크기"
+            "value" : "Розмір"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "大小"
           }
         }
       }
     },
     "Turn Off & Delete" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn Off & Delete"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Desactiva i esborra"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Deaktivieren & löschen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn Off & Delete"
           }
         },
         "es" : {
@@ -150355,22 +150267,16 @@
             "value" : "Desaktibatu eta ezabatu"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar e eliminar"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar e suprimir"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver et supprimer"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar e eliminar"
           }
         },
         "it" : {
@@ -150379,10 +150285,22 @@
             "value" : "Disattiva ed elimina"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezactivează și șterge"
+            "value" : "オフにして削除"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "끄고 삭제"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar e suprimir"
           }
         },
         "pt" : {
@@ -150391,28 +150309,10 @@
             "value" : "Desativar e apagar"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Deaktivieren & löschen"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭并删除"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "オフにして削除"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вимкнути й видалити"
+            "value" : "Dezactivează și șterge"
           }
         },
         "ru" : {
@@ -150421,26 +150321,38 @@
             "value" : "Отключить и удалить"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "끄고 삭제"
+            "value" : "Вимкнути й видалити"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭并删除"
           }
         }
       }
     },
     "Turn off iCloud Backup?" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Turn off iCloud Backup?"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vols desactivar la còpia a iCloud?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Backup deaktivieren?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off iCloud Backup?"
           }
         },
         "es" : {
@@ -150455,22 +150367,16 @@
             "value" : "iCloud babeskopia desaktibatu?"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Queres desactivar a copia en iCloud?"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Desactivar la còpia iCloud ?"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Désactiver la sauvegarde iCloud ?"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Queres desactivar a copia en iCloud?"
           }
         },
         "it" : {
@@ -150479,10 +150385,22 @@
             "value" : "Disattivare il backup su iCloud?"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dezactivezi backup-ul iCloud?"
+            "value" : "iCloud バックアップをオフにしますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 백업을 끌까요?"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Desactivar la còpia iCloud ?"
           }
         },
         "pt" : {
@@ -150491,28 +150409,10 @@
             "value" : "Desativar a cópia no iCloud?"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud-Backup deaktivieren?"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "关闭 iCloud 备份？"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud バックアップをオフにしますか？"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Вимкнути резервне копіювання в iCloud?"
+            "value" : "Dezactivezi backup-ul iCloud?"
           }
         },
         "ru" : {
@@ -150521,26 +150421,38 @@
             "value" : "Отключить резервное копирование в iCloud?"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud 백업을 끌까요?"
+            "value" : "Вимкнути резервне копіювання в iCloud?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭 iCloud 备份？"
           }
         }
       }
     },
     "Uploading to iCloud…" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Uploading to iCloud…"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pujant a iCloud…"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird in iCloud hochgeladen…"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Uploading to iCloud…"
           }
         },
         "es" : {
@@ -150555,22 +150467,16 @@
             "value" : "iCloud-era igotzen…"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subindo a iCloud…"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Mandadís cap a iCloud…"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Envoi vers iCloud…"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Subindo a iCloud…"
           }
         },
         "it" : {
@@ -150579,10 +150485,22 @@
             "value" : "Caricamento su iCloud…"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se încarcă în iCloud…"
+            "value" : "iCloud にアップロード中…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud에 업로드 중…"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mandadís cap a iCloud…"
           }
         },
         "pt" : {
@@ -150591,28 +150509,10 @@
             "value" : "A enviar para o iCloud…"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wird in iCloud hochgeladen…"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在上传到 iCloud…"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud にアップロード中…"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Завантаження в iCloud…"
+            "value" : "Se încarcă în iCloud…"
           }
         },
         "ru" : {
@@ -150621,26 +150521,38 @@
             "value" : "Загрузка в iCloud…"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud에 업로드 중…"
+            "value" : "Завантаження в iCloud…"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在上传到 iCloud…"
           }
         }
       }
     },
     "You need this key to restore a backup file. It's kept only on this Mac, so save a copy in a password manager or write it down. iCloud Backup doesn't use it." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You need this key to restore a backup file. It's kept only on this Mac, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Necessites aquesta clau per restaurar un fitxer de còpia. Només es guarda en aquest Mac, així que desa'n una còpia en un gestor de contrasenyes o apunta-la. La còpia a iCloud no la fa servir."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du brauchst diesen Schlüssel, um eine Sicherungsdatei wiederherzustellen. Er ist nur auf diesem Mac gespeichert – sichere ihn in einem Passwortmanager oder schreibe ihn auf. Das iCloud-Backup nutzt ihn nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need this key to restore a backup file. It's kept only on this Mac, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
           }
         },
         "es" : {
@@ -150655,22 +150567,16 @@
             "value" : "Gako hau behar duzu babeskopia-fitxategi bat leheneratzeko. Mac honetan bakarrik gordetzen da, beraz gorde kopia bat pasahitz-kudeatzaile batean edo idatzi nonbait. iCloud babeskopiak ez du erabiltzen."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Necesitas esta clave para restaurar un ficheiro de copia. Só se garda neste Mac, así que garda unha copia nun xestor de contrasinais ou apúntaa. A copia en iCloud non a usa."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avètz besonh d'aquesta clau per restaurar un fichièr de còpia. Es servada pas que sus aqueste Mac, doncas gardatz-ne una còpia dins un gestionari de senhals o notatz-la. La còpia iCloud l'utiliza pas."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous avez besoin de cette clé pour restaurer un fichier de sauvegarde. Elle n'est conservée que sur ce Mac : enregistrez-en une copie dans un gestionnaire de mots de passe ou notez-la. La sauvegarde iCloud ne l'utilise pas."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas esta clave para restaurar un ficheiro de copia. Só se garda neste Mac, así que garda unha copia nun xestor de contrasinais ou apúntaa. A copia en iCloud non a usa."
           }
         },
         "it" : {
@@ -150679,10 +150585,22 @@
             "value" : "Ti serve questa chiave per ripristinare un file di backup. È salvata solo su questo Mac, quindi fanne una copia in un gestore di password o annotala. Il backup su iCloud non la usa."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ai nevoie de această cheie pentru a restaura un fișier de backup. Este păstrată doar pe acest Mac, așa că salvează o copie într-un manager de parole sau noteaz-o. Backup-ul iCloud nu o folosește."
+            "value" : "バックアップファイルを復元するにはこのキーが必要です。この Mac にのみ保存されるため、パスワードマネージャに保存するか書き留めてください。iCloud バックアップでは使用しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 파일을 복원하려면 이 키가 필요합니다. 이 Mac에만 저장되므로 암호 관리자에 보관하거나 적어 두세요. iCloud 백업에서는 사용하지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avètz besonh d'aquesta clau per restaurar un fichièr de còpia. Es servada pas que sus aqueste Mac, doncas gardatz-ne una còpia dins un gestionari de senhals o notatz-la. La còpia iCloud l'utiliza pas."
           }
         },
         "pt" : {
@@ -150691,28 +150609,10 @@
             "value" : "Precisa desta chave para restaurar um ficheiro de cópia. É guardada apenas neste Mac, por isso guarde uma cópia num gestor de palavras-passe ou anote-a. A cópia no iCloud não a utiliza."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du brauchst diesen Schlüssel, um eine Sicherungsdatei wiederherzustellen. Er ist nur auf diesem Mac gespeichert – sichere ihn in einem Passwortmanager oder schreibe ihn auf. Das iCloud-Backup nutzt ihn nicht."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复备份文件需要此密钥。它只保存在这台 Mac 上，请将其保存在密码管理器中或写下来。iCloud 备份不使用此密钥。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイルを復元するにはこのキーが必要です。この Mac にのみ保存されるため、パスワードマネージャに保存するか書き留めてください。iCloud バックアップでは使用しません。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цей ключ потрібен для відновлення з файлу резервної копії. Він зберігається лише на цьому Mac, тому збережіть його в менеджері паролів або запишіть. Резервне копіювання в iCloud його не використовує."
+            "value" : "Ai nevoie de această cheie pentru a restaura un fișier de backup. Este păstrată doar pe acest Mac, așa că salvează o copie într-un manager de parole sau noteaz-o. Backup-ul iCloud nu o folosește."
           }
         },
         "ru" : {
@@ -150721,26 +150621,38 @@
             "value" : "Этот ключ нужен для восстановления из файла резервной копии. Он хранится только на этом Mac, поэтому сохраните его в менеджере паролей или запишите. Резервное копирование в iCloud его не использует."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 파일을 복원하려면 이 키가 필요합니다. 이 Mac에만 저장되므로 암호 관리자에 보관하거나 적어 두세요. iCloud 백업에서는 사용하지 않습니다."
+            "value" : "Цей ключ потрібен для відновлення з файлу резервної копії. Він зберігається лише на цьому Mac, тому збережіть його в менеджері паролів або запишіть. Резервне копіювання в iCloud його не використовує."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复备份文件需要此密钥。它只保存在这台 Mac 上，请将其保存在密码管理器中或写下来。iCloud 备份不使用此密钥。"
           }
         }
       }
     },
     "You need this key to restore a backup file. It's kept only on this iPhone, so save a copy in a password manager or write it down. iCloud Backup doesn't use it." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You need this key to restore a backup file. It's kept only on this iPhone, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Necessites aquesta clau per restaurar un fitxer de còpia. Només es guarda en aquest iPhone, així que desa'n una còpia en un gestor de contrasenyes o apunta-la. La còpia a iCloud no la fa servir."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du brauchst diesen Schlüssel, um eine Sicherungsdatei wiederherzustellen. Er ist nur auf diesem iPhone gespeichert – sichere ihn in einem Passwortmanager oder schreibe ihn auf. Das iCloud-Backup nutzt ihn nicht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You need this key to restore a backup file. It's kept only on this iPhone, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
           }
         },
         "es" : {
@@ -150755,22 +150667,16 @@
             "value" : "Gako hau behar duzu babeskopia-fitxategi bat leheneratzeko. iPhone honetan bakarrik gordetzen da, beraz gorde kopia bat pasahitz-kudeatzaile batean edo idatzi nonbait. iCloud babeskopiak ez du erabiltzen."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Necesitas esta clave para restaurar un ficheiro de copia. Só se garda neste iPhone, así que garda unha copia nun xestor de contrasinais ou apúntaa. A copia en iCloud non a usa."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avètz besonh d'aquesta clau per restaurar un fichièr de còpia. Es servada pas que sus aqueste iPhone, doncas gardatz-ne una còpia dins un gestionari de senhals o notatz-la. La còpia iCloud l'utiliza pas."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vous avez besoin de cette clé pour restaurer un fichier de sauvegarde. Elle n'est conservée que sur cet iPhone : enregistrez-en une copie dans un gestionnaire de mots de passe ou notez-la. La sauvegarde iCloud ne l'utilise pas."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Necesitas esta clave para restaurar un ficheiro de copia. Só se garda neste iPhone, así que garda unha copia nun xestor de contrasinais ou apúntaa. A copia en iCloud non a usa."
           }
         },
         "it" : {
@@ -150779,10 +150685,22 @@
             "value" : "Ti serve questa chiave per ripristinare un file di backup. È salvata solo su questo iPhone, quindi fanne una copia in un gestore di password o annotala. Il backup su iCloud non la usa."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ai nevoie de această cheie pentru a restaura un fișier de backup. Este păstrată doar pe acest iPhone, așa că salvează o copie într-un manager de parole sau noteaz-o. Backup-ul iCloud nu o folosește."
+            "value" : "バックアップファイルを復元するにはこのキーが必要です。この iPhone にのみ保存されるため、パスワードマネージャに保存するか書き留めてください。iCloud バックアップでは使用しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "백업 파일을 복원하려면 이 키가 필요합니다. 이 iPhone에만 저장되므로 암호 관리자에 보관하거나 적어 두세요. iCloud 백업에서는 사용하지 않습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avètz besonh d'aquesta clau per restaurar un fichièr de còpia. Es servada pas que sus aqueste iPhone, doncas gardatz-ne una còpia dins un gestionari de senhals o notatz-la. La còpia iCloud l'utiliza pas."
           }
         },
         "pt" : {
@@ -150791,28 +150709,10 @@
             "value" : "Precisa desta chave para restaurar um ficheiro de cópia. É guardada apenas neste iPhone, por isso guarde uma cópia num gestor de palavras-passe ou anote-a. A cópia no iCloud não a utiliza."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du brauchst diesen Schlüssel, um eine Sicherungsdatei wiederherzustellen. Er ist nur auf diesem iPhone gespeichert – sichere ihn in einem Passwortmanager oder schreibe ihn auf. Das iCloud-Backup nutzt ihn nicht."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "恢复备份文件需要此密钥。它只保存在这台 iPhone 上，请将其保存在密码管理器中或写下来。iCloud 备份不使用此密钥。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "バックアップファイルを復元するにはこのキーが必要です。この iPhone にのみ保存されるため、パスワードマネージャに保存するか書き留めてください。iCloud バックアップでは使用しません。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Цей ключ потрібен для відновлення з файлу резервної копії. Він зберігається лише на цьому iPhone, тому збережіть його в менеджері паролів або запишіть. Резервне копіювання в iCloud його не використовує."
+            "value" : "Ai nevoie de această cheie pentru a restaura un fișier de backup. Este păstrată doar pe acest iPhone, așa că salvează o copie într-un manager de parole sau noteaz-o. Backup-ul iCloud nu o folosește."
           }
         },
         "ru" : {
@@ -150821,26 +150721,38 @@
             "value" : "Этот ключ нужен для восстановления из файла резервной копии. Он хранится только на этом iPhone, поэтому сохраните его в менеджере паролей или запишите. Резервное копирование в iCloud его не использует."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "백업 파일을 복원하려면 이 키가 필요합니다. 이 iPhone에만 저장되므로 암호 관리자에 보관하거나 적어 두세요. iCloud 백업에서는 사용하지 않습니다."
+            "value" : "Цей ключ потрібен для відновлення з файлу резервної копії. Він зберігається лише на цьому iPhone, тому збережіть його в менеджері паролів або запишіть. Резервне копіювання в iCloud його не використовує."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "恢复备份文件需要此密钥。它只保存在这台 iPhone 上，请将其保存在密码管理器中或写下来。iCloud 备份不使用此密钥。"
           }
         }
       }
     },
     "Your iCloud storage is full, so the latest backup hasn't been uploaded." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your iCloud storage is full, so the latest backup hasn't been uploaded."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "L'espai d'iCloud és ple, així que l'última còpia no s'ha pogut pujar."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein iCloud-Speicher ist voll, daher wurde die neueste Sicherung nicht hochgeladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your iCloud storage is full, so the latest backup hasn't been uploaded."
           }
         },
         "es" : {
@@ -150855,22 +150767,16 @@
             "value" : "Zure iCloud biltegia beteta dago, beraz azken babeskopia ez da igo."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu almacenamento de iCloud está cheo, así que non se puido subir a última copia."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòstre emmagazinatge iCloud es plen, doncas la darrièra còpia s'es pas poguda mandar."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre stockage iCloud est saturé ; la dernière sauvegarde n'a pas pu être envoyée."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu almacenamento de iCloud está cheo, así que non se puido subir a última copia."
           }
         },
         "it" : {
@@ -150879,10 +150785,22 @@
             "value" : "Lo spazio su iCloud è pieno, quindi l'ultimo backup non è stato caricato."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spațiul tău iCloud este plin, așa că ultimul backup nu a fost încărcat."
+            "value" : "iCloud ストレージの空き容量が不足しているため、最新のバックアップがアップロードされていません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 저장 공간이 가득 차서 최신 백업이 업로드되지 않았습니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòstre emmagazinatge iCloud es plen, doncas la darrièra còpia s'es pas poguda mandar."
           }
         },
         "pt" : {
@@ -150891,28 +150809,10 @@
             "value" : "O seu armazenamento iCloud está cheio, pelo que a última cópia não foi enviada."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein iCloud-Speicher ist voll, daher wurde die neueste Sicherung nicht hochgeladen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的 iCloud 储存空间已满，最新备份尚未上传。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud ストレージの空き容量が不足しているため、最新のバックアップがアップロードされていません。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваше сховище iCloud заповнене, тому останню копію не завантажено."
+            "value" : "Spațiul tău iCloud este plin, așa că ultimul backup nu a fost încărcat."
           }
         },
         "ru" : {
@@ -150921,26 +150821,38 @@
             "value" : "Хранилище iCloud заполнено, поэтому последняя копия не загружена."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud 저장 공간이 가득 차서 최신 백업이 업로드되지 않았습니다."
+            "value" : "Ваше сховище iCloud заповнене, тому останню копію не завантажено."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的 iCloud 储存空间已满，最新备份尚未上传。"
           }
         }
       }
     },
     "Your profile stays on this Mac, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your profile stays on this Mac, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "El teu perfil es queda en aquest Mac, però la còpia xifrada a iCloud s'esborrarà i Digues no el podrà restaurar en un dispositiu nou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil bleibt auf diesem Mac, aber das verschlüsselte Backup in iCloud wird gelöscht und Digues kann es auf einem neuen Gerät nicht wiederherstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your profile stays on this Mac, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device."
           }
         },
         "es" : {
@@ -150955,22 +150867,16 @@
             "value" : "Zure profila Mac honetan geratuko da, baina iCloud-eko babeskopia zifratua ezabatu egingo da eta Digues-ek ezin izango du gailu berri batean leheneratu."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu perfil queda neste Mac, pero a súa copia cifrada en iCloud eliminarase e Digues non poderá restauralo nun dispositivo novo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòstre perfil demòra sus aqueste Mac, mas sa còpia chifrada dins iCloud serà suprimida e Digues o poirà pas restaurar sus un aparelh novèl."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre profil reste sur ce Mac, mais sa sauvegarde chiffrée sur iCloud sera supprimée et Digues ne pourra pas le restaurer sur un nouvel appareil."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil queda neste Mac, pero a súa copia cifrada en iCloud eliminarase e Digues non poderá restauralo nun dispositivo novo."
           }
         },
         "it" : {
@@ -150979,10 +150885,22 @@
             "value" : "Il tuo profilo rimane su questo Mac, ma il backup cifrato su iCloud verrà eliminato e Digues non potrà ripristinarlo su un nuovo dispositivo."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Profilul tău rămâne pe acest Mac, dar backup-ul său criptat din iCloud va fi șters și Digues nu îl va putea restaura pe un dispozitiv nou."
+            "value" : "プロフィールはこの Mac に残りますが、iCloud 上の暗号化バックアップは削除され、新しいデバイスで復元できなくなります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필은 이 Mac에 유지되지만 iCloud의 암호화된 백업이 삭제되며 새 기기에서 복원할 수 없게 됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòstre perfil demòra sus aqueste Mac, mas sa còpia chifrada dins iCloud serà suprimida e Digues o poirà pas restaurar sus un aparelh novèl."
           }
         },
         "pt" : {
@@ -150991,28 +150909,10 @@
             "value" : "O seu perfil mantém-se neste Mac, mas a cópia encriptada no iCloud será apagada e a Digues não o poderá restaurar num novo dispositivo."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Profil bleibt auf diesem Mac, aber das verschlüsselte Backup in iCloud wird gelöscht und Digues kann es auf einem neuen Gerät nicht wiederherstellen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的个人资料仍保留在这台 Mac 上，但 iCloud 中的加密备份将被删除，Digues 将无法在新设备上恢复它。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールはこの Mac に残りますが、iCloud 上の暗号化バックアップは削除され、新しいデバイスで復元できなくなります。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профіль залишиться на цьому Mac, але його зашифровану копію в iCloud буде видалено, і Digues не зможе відновити його на новому пристрої."
+            "value" : "Profilul tău rămâne pe acest Mac, dar backup-ul său criptat din iCloud va fi șters și Digues nu îl va putea restaura pe un dispozitiv nou."
           }
         },
         "ru" : {
@@ -151021,26 +150921,38 @@
             "value" : "Ваш профиль останется на этом Mac, но его зашифрованная копия в iCloud будет удалена, и Digues не сможет восстановить его на новом устройстве."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "프로필은 이 Mac에 유지되지만 iCloud의 암호화된 백업이 삭제되며 새 기기에서 복원할 수 없게 됩니다."
+            "value" : "Ваш профіль залишиться на цьому Mac, але його зашифровану копію в iCloud буде видалено, і Digues не зможе відновити його на новому пристрої."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的个人资料仍保留在这台 Mac 上，但 iCloud 中的加密备份将被删除，Digues 将无法在新设备上恢复它。"
           }
         }
       }
     },
     "Your profile stays on this iPhone, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Your profile stays on this iPhone, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "El teu perfil es queda en aquest iPhone, però la còpia xifrada a iCloud s'esborrarà i Digues no el podrà restaurar en un dispositiu nou."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Profil bleibt auf diesem iPhone, aber das verschlüsselte Backup in iCloud wird gelöscht und Digues kann es auf einem neuen Gerät nicht wiederherstellen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your profile stays on this iPhone, but its encrypted backup in iCloud will be deleted and Digues won't be able to restore it on a new device."
           }
         },
         "es" : {
@@ -151055,22 +150967,16 @@
             "value" : "Zure profila iPhone honetan geratuko da, baina iCloud-eko babeskopia zifratua ezabatu egingo da eta Digues-ek ezin izango du gailu berri batean leheneratu."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O teu perfil queda neste iPhone, pero a súa copia cifrada en iCloud eliminarase e Digues non poderá restauralo nun dispositivo novo."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vòstre perfil demòra sus aqueste iPhone, mas sa còpia chifrada dins iCloud serà suprimida e Digues o poirà pas restaurar sus un aparelh novèl."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre profil reste sur cet iPhone, mais sa sauvegarde chiffrée sur iCloud sera supprimée et Digues ne pourra pas le restaurer sur un nouvel appareil."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O teu perfil queda neste iPhone, pero a súa copia cifrada en iCloud eliminarase e Digues non poderá restauralo nun dispositivo novo."
           }
         },
         "it" : {
@@ -151079,10 +150985,22 @@
             "value" : "Il tuo profilo rimane su questo iPhone, ma il backup cifrato su iCloud verrà eliminato e Digues non potrà ripristinarlo su un nuovo dispositivo."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Profilul tău rămâne pe acest iPhone, dar backup-ul său criptat din iCloud va fi șters și Digues nu îl va putea restaura pe un dispozitiv nou."
+            "value" : "プロフィールはこの iPhone に残りますが、iCloud 上の暗号化バックアップは削除され、新しいデバイスで復元できなくなります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "프로필은 이 iPhone에 유지되지만 iCloud의 암호화된 백업이 삭제되며 새 기기에서 복원할 수 없게 됩니다."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vòstre perfil demòra sus aqueste iPhone, mas sa còpia chifrada dins iCloud serà suprimida e Digues o poirà pas restaurar sus un aparelh novèl."
           }
         },
         "pt" : {
@@ -151091,28 +151009,10 @@
             "value" : "O seu perfil mantém-se neste iPhone, mas a cópia encriptada no iCloud será apagada e a Digues não o poderá restaurar num novo dispositivo."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein Profil bleibt auf diesem iPhone, aber das verschlüsselte Backup in iCloud wird gelöscht und Digues kann es auf einem neuen Gerät nicht wiederherstellen."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "你的个人资料仍保留在这台 iPhone 上，但 iCloud 中的加密备份将被删除，Digues 将无法在新设备上恢复它。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "プロフィールはこの iPhone に残りますが、iCloud 上の暗号化バックアップは削除され、新しいデバイスで復元できなくなります。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ваш профіль залишиться на цьому iPhone, але його зашифровану копію в iCloud буде видалено, і Digues не зможе відновити його на новому пристрої."
+            "value" : "Profilul tău rămâne pe acest iPhone, dar backup-ul său criptat din iCloud va fi șters și Digues nu îl va putea restaura pe un dispozitiv nou."
           }
         },
         "ru" : {
@@ -151121,26 +151021,38 @@
             "value" : "Ваш профиль останется на этом iPhone, но его зашифрованная копия в iCloud будет удалена, и Digues не сможет восстановить его на новом устройстве."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "프로필은 이 iPhone에 유지되지만 iCloud의 암호화된 백업이 삭제되며 새 기기에서 복원할 수 없게 됩니다."
+            "value" : "Ваш профіль залишиться на цьому iPhone, але його зашифровану копію в iCloud буде видалено, і Digues не зможе відновити його на новому пристрої."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "你的个人资料仍保留在这台 iPhone 上，但 iCloud 中的加密备份将被删除，Digues 将无法在新设备上恢复它。"
           }
         }
       }
     },
     "iCloud Backup" : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud Backup"
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Còpia a iCloud"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud-Backup"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Backup"
           }
         },
         "es" : {
@@ -151155,22 +151067,16 @@
             "value" : "iCloud babeskopia"
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Copia en iCloud"
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Còpia iCloud"
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sauvegarde iCloud"
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copia en iCloud"
           }
         },
         "it" : {
@@ -151179,10 +151085,22 @@
             "value" : "Backup su iCloud"
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Backup iCloud"
+            "value" : "iCloud バックアップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 백업"
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Còpia iCloud"
           }
         },
         "pt" : {
@@ -151191,28 +151109,10 @@
             "value" : "Cópia no iCloud"
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud-Backup"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud 备份"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud バックアップ"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Резервне копіювання в iCloud"
+            "value" : "Backup iCloud"
           }
         },
         "ru" : {
@@ -151221,26 +151121,38 @@
             "value" : "Резервное копирование в iCloud"
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "iCloud 백업"
+            "value" : "Резервне копіювання в iCloud"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 备份"
           }
         }
       }
     },
     "iCloud Keychain isn't available right now. Try again in a moment." : {
       "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud Keychain isn't available right now. Try again in a moment."
-          }
-        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "El Clauer d'iCloud no està disponible ara mateix. Torna-ho a provar d'aquí a un moment."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der iCloud-Schlüsselbund ist derzeit nicht verfügbar. Versuche es gleich noch einmal."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud Keychain isn't available right now. Try again in a moment."
           }
         },
         "es" : {
@@ -151255,22 +151167,16 @@
             "value" : "iCloud giltzatakia ez dago erabilgarri une honetan. Saiatu berriro une batean."
           }
         },
-        "gl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O chaveiro de iCloud non está dispoñible agora mesmo. Ténteo de novo nun momento."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lo pòrtaclaus iCloud es pas disponible ara meteis. Tornatz ensajar dins un moment."
-          }
-        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le trousseau iCloud n'est pas disponible pour le moment. Réessayez dans un instant."
+          }
+        },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O chaveiro de iCloud non está dispoñible agora mesmo. Ténteo de novo nun momento."
           }
         },
         "it" : {
@@ -151279,10 +151185,22 @@
             "value" : "Il portachiavi iCloud non è disponibile al momento. Riprova tra un attimo."
           }
         },
-        "ro" : {
+        "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Portcheiul iCloud nu este disponibil acum. Încearcă din nou într-un moment."
+            "value" : "現在 iCloud キーチェーンを利用できません。しばらくしてからもう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 iCloud 키체인을 사용할 수 없습니다. 잠시 후 다시 시도하세요."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lo pòrtaclaus iCloud es pas disponible ara meteis. Tornatz ensajar dins un moment."
           }
         },
         "pt" : {
@@ -151291,28 +151209,10 @@
             "value" : "O Porta-chaves iCloud não está disponível neste momento. Tente novamente dentro de instantes."
           }
         },
-        "de" : {
+        "ro" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Der iCloud-Schlüsselbund ist derzeit nicht verfügbar. Versuche es gleich noch einmal."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud 钥匙串目前不可用。请稍后再试。"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "現在 iCloud キーチェーンを利用できません。しばらくしてからもう一度お試しください。"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "В'язка ключів iCloud зараз недоступна. Спробуйте ще раз за хвилину."
+            "value" : "Portcheiul iCloud nu este disponibil acum. Încearcă din nou într-un moment."
           }
         },
         "ru" : {
@@ -151321,10 +151221,16 @@
             "value" : "Связка ключей iCloud сейчас недоступна. Попробуйте ещё раз через минуту."
           }
         },
-        "ko" : {
+        "uk" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "지금 iCloud 키체인을 사용할 수 없습니다. 잠시 후 다시 시도하세요."
+            "value" : "В'язка ключів iCloud зараз недоступна. Спробуйте ще раз за хвилину."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud 钥匙串目前不可用。请稍后再试。"
           }
         }
       }

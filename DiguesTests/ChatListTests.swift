@@ -166,10 +166,18 @@ struct ChatListTests {
     }
 
     @Test func contactStatus() {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        #expect(ContactStatus.text(lastSeen: 0, now: now) == nil)
-        #expect(ContactStatus.text(lastSeen: 1_800_000_000 - 30, now: now) == "last seen just now")
-        #expect(ContactStatus.text(lastSeen: 1_800_000_000 - 120, now: now) == "last seen 2 minutes ago")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12, minute: 0))!
+        let locale = Locale(identifier: "en_GB")
+        let stamp = Int64(now.timeIntervalSince1970)
+        #expect(ContactStatus.text(lastSeen: 0, now: now, calendar: calendar, locale: locale) == nil)
+        #expect(ContactStatus.text(lastSeen: stamp - 30, now: now, calendar: calendar, locale: locale) == "last seen just now")
+        #expect(
+            ContactStatus.text(lastSeen: stamp - 120, now: now, calendar: calendar, locale: locale) == "last seen 2 minutes ago")
+        #expect(
+            ContactStatus.text(lastSeen: stamp - 3 * 3600, now: now, calendar: calendar, locale: locale)
+                == "last seen today at 9:00")
     }
 
     @Test func contactStatusAroundMidnight() {

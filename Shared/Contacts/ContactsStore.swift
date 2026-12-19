@@ -135,12 +135,12 @@ extension CoreClient {
 
 enum ContactStatus {
     /// The "last seen …" line; Delta Chat knows only when a contact last sent something.
-    /// Like the profile's, but today drops the word and a contact never seen gets no line.
+    /// Matches the profile's wording, except a contact never seen gets no line.
     static func text(
         lastSeen: Int64, now: Date = .now, calendar: Calendar = .current,
         locale: Locale = .current
     ) -> String? {
         guard lastSeen > 0 else { return nil }
-        return PeerStatus.lastSeen(lastSeen, now: now, calendar: calendar, locale: locale, namesToday: false)
+        return PeerStatus.lastSeen(lastSeen, now: now, calendar: calendar, locale: locale)
     }
 }

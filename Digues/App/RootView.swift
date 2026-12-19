@@ -266,6 +266,7 @@ private struct MainTabView: View {
         .onChange(of: model.scenePhase) { _, phase in
             if phase == .active {
                 chats.reload()
+                contacts.reload()
                 folders.syncNow()
                 Task {
                     await PushToken.registerCurrentTokenIfNeeded(

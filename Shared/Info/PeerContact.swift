@@ -64,10 +64,10 @@ extension CoreClient {
 }
 
 enum PeerStatus {
-    /// "Last seen" strings, fed with core's last-seen time. Without `namesToday`, a time today stands alone.
+    /// "Last seen" strings, fed with core's last-seen time.
     static func lastSeen(
         _ timestamp: Int64, now: Date = .now, calendar: Calendar = .current,
-        locale: Locale = .current, namesToday: Bool = true
+        locale: Locale = .current
     ) -> String {
         guard timestamp > 0 else { return String(localized: "last seen a long time ago") }
         let date = Date(timeIntervalSince1970: TimeInterval(timestamp))
@@ -79,8 +79,7 @@ enum PeerStatus {
                 date: .omitted, time: .shortened, locale: locale,
                 calendar: calendar, timeZone: calendar.timeZone))
         if calendar.isDate(date, inSameDayAs: now) {
-            return namesToday
-                ? String(localized: "last seen today at \(time)") : String(localized: "last seen at \(time)")
+            return String(localized: "last seen today at \(time)")
         }
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
             return String(localized: "last seen yesterday at \(time)")

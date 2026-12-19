@@ -106,6 +106,7 @@ struct ContactsView: View {
                 },
             ]
         }
+        .onAppear { store.reload() }
         .onChange(of: store.contacts) { _, contacts in
             let valid = Set(contacts.filter { $0.id > 9 }.map(\.id))
             selection.formIntersection(valid)
