@@ -128,6 +128,24 @@ struct BubbleLayoutTests {
         #expect(ReactionFooterPacking.pack([chip, chip], meta: meta, width: 120, dateDrop: 1).meta.y == CGFloat(36))
     }
 
+    @Test(arguments: [CGFloat(95).nextDown, 95 - CGFloat(1) / 3, 95 - ReactionFooterPacking.fitSlack])
+    func dateKeepsItsRowWhenPlacedAFractionNarrower(width: CGFloat) {
+        let chip = CGSize(width: 50, height: 30), meta = CGSize(width: 40, height: 13)
+        let r = ReactionFooterPacking.pack([chip], meta: meta, width: width)
+        #expect(r.meta.y == 20)
+        #expect(r.size == CGSize(width: 95, height: 34))
+    }
+
+    @Test func dateKeepsItsRowAfterPaddingRoundTripAndWrapsWhenTooNarrow() {
+        let chip = CGSize(width: 60, height: 30), meta = CGSize(width: 40.37, height: 13)
+        let measured = ReactionFooterPacking.pack([chip], meta: meta, width: 300)
+        let afterPadding = (measured.size.width + 28) - 28
+        let placed = ReactionFooterPacking.pack([chip], meta: meta, width: afterPadding.nextDown)
+        #expect(placed.meta.y == measured.meta.y)
+        #expect(placed.size == measured.size)
+        #expect(ReactionFooterPacking.pack([chip], meta: meta, width: measured.size.width - 1).meta.y == 36)
+    }
+
     @Test func stickyDatePinsUnderTheBarAndIsPushedByTheNextDay() {
         // Every day row still at or below the bar: nothing pinned.
         #expect(StickyDatePlacement.place(dayTops: [100, 400], rowHeight: 34, top: 100) == nil)

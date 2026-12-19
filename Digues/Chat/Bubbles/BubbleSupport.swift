@@ -57,6 +57,8 @@ enum ReactionFooterPacking {
     static let topInset: CGFloat = 3
     /// Gap the date keeps from the last reaction when they share a row (the date's leading inset).
     static let dateGap: CGFloat = 5
+    /// Width rounding between measuring and placing must not push the date off a row it was measured on.
+    static let fitSlack: CGFloat = 0.5
 
     struct Result: Equatable {
         var chips: [CGPoint]
@@ -84,7 +86,7 @@ enum ReactionFooterPacking {
         widest = max(widest, rowWidth)
         let packHeight = positions.isEmpty ? 0 : positions[positions.count - 1].y - topInset + rowHeight
         let metaWidth = meta.width + dateGap
-        if rowWidth + metaWidth > width {
+        if rowWidth + metaWidth > width + fitSlack {
             // The date takes its own line under the last row.
             let height = topInset + packHeight + 1 + meta.height
             let w = max(widest, meta.width)
