@@ -314,4 +314,47 @@ struct HistoryScrollTests {
         controller.setInsets(top: 80, bottom: 60)
         #expect(abs(list.contentOffset.y - (-list.contentInset.top)) <= 2)
     }
+
+    @Test func layoutPassDuringOverscrollDoesNotSnapOffset() throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.apply(try makeItems(ids: [1, 2]), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+
+        // Simulate rubber-banding past the top on a short chat and an unrelated parent layout pass.
+        let overscrolled = -list.contentInset.top + 80
+        list.contentOffset.y = overscrolled
+        controller.view.setNeedsLayout()
+        controller.view.layoutIfNeeded()
+        #expect(abs(list.contentOffset.y - overscrolled) <= 1)
+    }
+
+    @Test func overscrollOnShortChatDoesNotShowNewestButtonOrStickyDate() throws {
+        let (window, controller, list) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.apply(try makeItems(ids: [1, 2]), jumpTarget: .constant(nil))
+        list.layoutIfNeeded()
+
+        // Pull down past the 40pt threshold on a short chat: the scroll-to-newest button must stay hidden.
+        list.contentOffset.y = -list.contentInset.top + 80
+        controller.scrollViewDidScroll(list)
+        let newestButton = controller.view.subviews.flatMap(\.subviews).compactMap { $0 as? UIButton }.first {
+            $0.accessibilityLabel == String(localized: "Scroll to newest message")
+        }
+        #expect(newestButton == nil)
+
+        // Pull up past the bottom on a short chat so the day row crosses above the nav bar: no sticky date pill.
+        list.contentOffset.y = -list.contentInset.top - 500
+        controller.scrollViewDidScroll(list)
+        let dayCells = list.visibleCells.compactMap { $0 as? HistoryMessageCell }.filter {
+            if case .day = $0.item { return true }
+            return false
+        }
+        #expect(!dayCells.isEmpty)
+        for cell in dayCells {
+            #expect(cell.contentView.alpha == 1)
+        }
+        let floatingOverlay = controller.view.subviews.first { $0 !== list && !$0.isHidden }
+        #expect(floatingOverlay == nil)
+    }
 }

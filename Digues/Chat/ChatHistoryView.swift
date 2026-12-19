@@ -446,8 +446,19 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             cancelPremeasure()
             if collectionView.superview != nil { collectionView.removeFromSuperview() }
         } else if collectionView.superview == nil {
-            collectionView.frame = collectionFrame(for: view.bounds)
+            applyCollectionGeometry(for: view.bounds)
             view.insertSubview(collectionView, at: 0)
+        }
+    }
+
+    /// Flipped collection view: size and center keep `contentOffset` intact when `viewDidLayoutSubviews` runs.
+    private func applyCollectionGeometry(for bounds: CGRect) {
+        let target = collectionFrame(for: bounds)
+        let targetCenter = CGPoint(x: target.midX, y: target.midY)
+        guard collectionView.bounds.size != target.size || collectionView.center != targetCenter else { return }
+        UIView.performWithoutAnimation {
+            collectionView.bounds.size = target.size
+            collectionView.center = targetCenter
         }
     }
 
@@ -455,15 +466,12 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         super.viewDidLayoutSubviews()
         var preResizeAnchor: (id: String, displacement: CGFloat)?
         if collectionView.superview != nil {
-            let target = collectionFrame(for: view.bounds)
-            if collectionView.frame != target {
-                if collectionView.bounds.width != target.width, dataSource != nil, !isAtNewest, unreadOpening == nil,
-                    centeredSearchRow == nil, !scrollingToNewest, readingAnchor == nil
-                {
-                    preResizeAnchor = visibleAnchor()
-                }
-                UIView.performWithoutAnimation { collectionView.frame = target }
+            if collectionView.bounds.width != view.bounds.width, dataSource != nil, !isAtNewest, unreadOpening == nil,
+                centeredSearchRow == nil, !scrollingToNewest, readingAnchor == nil
+            {
+                preResizeAnchor = visibleAnchor()
             }
+            applyCollectionGeometry(for: view.bounds)
         }
         if showsNewest { positionNewestButton() }
         relayoutForGeometryChangeIfNeeded(preResizeAnchor: preResizeAnchor)
@@ -1371,9 +1379,14 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             else { return nil }
             return (entry.id, entry.date, collectionView.convert(frame, to: view).minY)
         }
-        let placement = StickyDatePlacement.place(
-            dayTops: days.map(\.top), rowHeight: DiguesMetrics.Pills.dateRowHeight,
-            top: navigationInset)
+        // A short chat that fits completely in the viewport never detaches a sticky date pill during rubber-band bounces.
+        let isScrollable = maxScrollableOffset > -collectionView.contentInset.top + 0.5
+        let placement =
+            isScrollable
+            ? StickyDatePlacement.place(
+                dayTops: days.map(\.top), rowHeight: DiguesMetrics.Pills.dateRowHeight,
+                top: navigationInset)
+            : nil
         for case let cell as HistoryMessageCell in collectionView.visibleCells {
             cell.contentView.alpha = placement.map { cell.item?.id == days[$0.index].id } == true ? 0 : 1
         }
@@ -1467,11 +1480,13 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var isAtNewest: Bool { collectionView.contentOffset.y <= -collectionView.contentInset.top + 2 }
 
     private func clampedOffset(_ offset: CGFloat) -> CGFloat {
+        max(-collectionView.contentInset.top, min(maxScrollableOffset, offset))
+    }
+
+    private var maxScrollableOffset: CGFloat {
         max(
             -collectionView.contentInset.top,
-            min(
-                collectionView.contentSize.height - collectionView.bounds.height
-                    + collectionView.contentInset.bottom, offset))
+            collectionView.contentSize.height - collectionView.bounds.height + collectionView.contentInset.bottom)
     }
 
     private func scrollToNewest(animated: Bool = false) {
@@ -1606,9 +1621,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     private func updateNewestButton() {
+        let scrollableOffset = min(collectionView.contentOffset.y, maxScrollableOffset)
         let show =
             !view.isHidden && searchQuery == nil
-            && (hasNewer || collectionView.contentOffset.y + collectionView.contentInset.top >= 40)
+            && (hasNewer || scrollableOffset + collectionView.contentInset.top >= 40)
         newest.isAccessibilityElement = show
         newest.accessibilityElementsHidden = !show
         newest.accessibilityLabel = show ? String(localized: "Scroll to newest message") : nil
@@ -1906,8 +1922,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                 }
             }
             menu.show(over: self)
+            DiguesHaptics.prepareTap()
         }
-        DiguesHaptics.impact(.light)
+        DiguesHaptics.impact(.medium)
         menuRequest += 1
         let isMultiUser = actions.isMultiUser()
         let needsReceipts = message.isOutgoing && (isMultiUser ? message.state >= 26 : message.state == 28)
@@ -1941,6 +1958,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             swipeCell = messageRow(at: start)
             swipeMessage = swipeCell?.message
             crossedThreshold = false
+            DiguesHaptics.prepareImpact(.heavy)
             // The swipe takes the touch from the long press, as a scroll does.
             press.cancel()
             let badge = HistoryReplyBadge(theme: theme)
