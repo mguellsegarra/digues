@@ -101,6 +101,8 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     }
     /// Rows currently rendered in main or archived mode; differs from active store only inside `applyRows`.
     private var rows: [ChatListStore.Row] = []
+    /// Media previews last applied to `rows`, so preview-only changes reconfigure just those visible cells.
+    private var renderedMediaPreviews: [Int: ChatListMediaPreview] = [:]
     /// Rows currently rendered in search mode.
     private var searchRows: [SearchRow] = []
     private var renderedQuery: String?
@@ -518,8 +520,10 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func applyMainRows() {
         let new = mainRows
         let top = store.archivedTop
+        let previews = store.mediaPreviews
         guard mode == .main else { return }
         applyStoreRows(new)
+        refreshChangedMediaCells(to: previews)
         // The newest date or individual unread states can change while the count and names stay the same.
         if isViewLoaded, case .archive(let unread, _)? = new.first,
             let cell = tableView.view(atColumn: 0, row: 0, makeIfNecessary: false) as? ArchiveRowCellView
@@ -531,10 +535,26 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func applyArchivedRows() {
         guard let archivedStore else { return }
         let new = archivedStore.rows
+        let previews = archivedStore.mediaPreviews
         archiveReadAllButton.isHidden = mode != .archived || archivedStore.unread == 0
         header.needsLayout = true
         guard mode == .archived else { return }
         applyStoreRows(new)
+        refreshChangedMediaCells(to: previews)
+    }
+
+    private func refreshChangedMediaCells(to previews: [Int: ChatListMediaPreview]) {
+        let previous = renderedMediaPreviews
+        renderedMediaPreviews = previews
+        guard previous != previews, isViewLoaded else { return }
+        let visible = tableView.rows(in: tableView.visibleRect)
+        guard visible.length > 0 else { return }
+        for index in visible.location..<(visible.location + visible.length) where rows.indices.contains(index) {
+            guard case .chat(let item) = rows[index], previous[item.id] != previews[item.id],
+                let cell = tableView.view(atColumn: 0, row: index, makeIfNecessary: false) as? ChatListCellView
+            else { continue }
+            cell.configure(item, selfName: selfName(), mediaPreview: previews[item.id])
+        }
     }
 
     private func applyStoreRows(_ new: [ChatListStore.Row]) {
@@ -602,7 +622,9 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
     private func configure(_ cell: NSView?, _ row: ChatListStore.Row) {
         if let cell = cell as? SidebarAvatarCell { cell.show(row); return }
         switch row {
-        case .chat(let item): (cell as? ChatListCellView)?.configure(item, selfName: selfName())
+        case .chat(let item):
+            (cell as? ChatListCellView)?.configure(
+                item, selfName: selfName(), mediaPreview: activeStore.mediaPreview(for: item.id))
         case .archive(let unread, _):
             (cell as? ArchiveLinkCellView)?.configure(unread: unread)
             (cell as? ArchiveRowCellView)?.configure(unread: unread, top: store.archivedTop)

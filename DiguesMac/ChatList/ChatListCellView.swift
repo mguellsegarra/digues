@@ -62,11 +62,16 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
     private let date = NSTextField(labelWithString: "")
     private let sender = NSTextField(labelWithString: "")
     private let preview = NSTextField(wrappingLabelWithString: "")
+    private let mediaThumb = ChatListMediaThumbView()
     private let badge = UnreadBadge()
     private let pin = NSImageView()
     var menuForCell: ((ChatListCellView) -> NSMenu?)?
     private var item: ChatListItem?
+    private var mediaPreview: ChatListMediaPreview?
     private var selfName: String?
+    private var thumbTask: Task<Void, Never>?
+    private static let thumbSide: CGFloat = 15
+    private static let thumbGap: CGFloat = 5
     var colors = SidebarColors.initial {
         didSet {
             deliveryStatus.colors = colors
@@ -106,7 +111,9 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         pin.image = Self.pinImage
         pin.imageScaling = .scaleNone
 
-        for view in [avatar, title, deviceBadge, muteIcon, deliveryStatus, date, sender, preview, badge, pin] as [NSView] {
+        for view in [avatar, title, deviceBadge, muteIcon, deliveryStatus, date, sender, preview, mediaThumb, badge, pin]
+            as [NSView]
+        {
             addSubview(view)
         }
     }
@@ -136,9 +143,10 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         return image
     }()
 
-    func configure(_ item: ChatListItem, selfName: String? = nil) {
+    func configure(_ item: ChatListItem, selfName: String? = nil, mediaPreview: ChatListMediaPreview? = nil) {
         self.item = item
         self.selfName = selfName
+        self.mediaPreview = mediaPreview
         avatar.show(item)
         title.stringValue = item.name
         deviceBadge.isHidden = !item.isDeviceTalk
@@ -149,8 +157,38 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         badge.count = item.freshMessageCounter
         badge.isMuted = item.isMuted
         pin.isHidden = !item.isPinned || item.freshMessageCounter > 0
+        updateMediaThumb()
         applyColors()
         needsLayout = true
+    }
+
+    private var showsMediaThumb: Bool {
+        mediaPreview != nil && !isDraft && actionPreview == nil
+    }
+
+    private func updateMediaThumb() {
+        thumbTask?.cancel()
+        thumbTask = nil
+        guard showsMediaThumb, let mediaPreview else {
+            mediaThumb.isHidden = true
+            mediaThumb.show(image: nil, showsPlayIcon: false)
+            return
+        }
+        mediaThumb.isHidden = false
+        if let entry = ChatListThumbnailCache.cached(mediaPreview.file) {
+            mediaThumb.show(image: entry.image, showsPlayIcon: mediaPreview.showsPlayIcon)
+            return
+        }
+        mediaThumb.show(image: nil, showsPlayIcon: mediaPreview.showsPlayIcon)
+        guard !ChatListThumbnailCache.hasFailed(mediaPreview.file) else { return }
+        let targetFile = mediaPreview.file
+        let isVideo = mediaPreview.isVideo
+        let showsPlay = mediaPreview.showsPlayIcon
+        thumbTask = Task { [weak self] in
+            let entry = await ChatListThumbnailCache.load(targetFile, isVideo: isVideo)
+            guard !Task.isCancelled, let self, self.mediaPreview?.file == targetFile, self.showsMediaThumb else { return }
+            self.mediaThumb.show(image: entry?.image, showsPlayIcon: showsPlay)
+        }
     }
 
     override func accessibilityLabel() -> String? {
@@ -193,6 +231,8 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         sender.isHidden = !senderOnOwnLine
         preview.maximumNumberOfLines = senderOnOwnLine ? 1 : 2
         preview.attributedStringValue = previewText
+        mediaThumb.setPlaceholderColor(
+            isSelected ? colors.selectedText.withAlphaComponent(0.2) : colors.rowText.withAlphaComponent(0.16))
     }
 
     /// Core puts its translated "Draft" (or the sender) in summaryText1; the state tells a draft apart.
@@ -234,6 +274,12 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         let summary = MessageMarkup.preview(item.summaryText2).replacingOccurrences(of: " > ", with: " ")
         text.append(NSAttributedString(string: summary, attributes: [.foregroundColor: body]))
         text.addAttribute(.font, value: MacTypography.chatListPreview, range: NSRange(location: 0, length: text.length))
+        if showsMediaThumb {
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.firstLineHeadIndent = Self.thumbSide + Self.thumbGap
+            paragraph.lineBreakMode = .byWordWrapping
+            text.addAttribute(.paragraphStyle, value: paragraph, range: NSRange(location: 0, length: text.length))
+        }
         return text
     }
 
@@ -289,6 +335,63 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         } else {
             preview.frame = CGRect(x: textX, y: 29, width: previewWidth, height: 34)
         }
+        if showsMediaThumb {
+            mediaThumb.frame = CGRect(x: textX, y: preview.frame.minY + 1, width: Self.thumbSide, height: Self.thumbSide)
+        }
+    }
+}
+
+/// Miniature square media thumbnail (2pt corner radius, optional centered play icon) for Mac chat list rows.
+@MainActor
+private final class ChatListMediaThumbView: NSView {
+    private let playIcon = NSImageView()
+    private let scrim = NSView()
+    private var placeholderColor: NSColor = .labelColor.withAlphaComponent(0.1)
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.cornerRadius = 2
+        layer?.masksToBounds = true
+        layer?.contentsGravity = .resizeAspectFill
+
+        scrim.wantsLayer = true
+        scrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.24).cgColor
+        scrim.isHidden = true
+        addSubview(scrim)
+
+        playIcon.image = NSImage(systemSymbolName: "play.fill", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 7, weight: .bold))
+        playIcon.contentTintColor = .white
+        playIcon.imageScaling = .scaleNone
+        playIcon.isHidden = true
+        addSubview(playIcon)
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func setPlaceholderColor(_ color: NSColor) {
+        placeholderColor = color
+        needsDisplay = true
+    }
+
+    override func updateLayer() {
+        layer?.backgroundColor = placeholderColor.cgColor
+    }
+
+    func show(image: CGImage?, showsPlayIcon: Bool) {
+        layer?.contents = image
+        scrim.isHidden = !showsPlayIcon
+        playIcon.isHidden = !showsPlayIcon
+    }
+
+    override func layout() {
+        super.layout()
+        scrim.frame = bounds
+        playIcon.frame = bounds.offsetBy(dx: 0.5, dy: 0)
     }
 }
 

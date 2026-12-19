@@ -36,6 +36,7 @@ struct ChatListCollection: UIViewControllerRepresentable {
     let archiveHidden: Bool
     let isEditing: Bool
     var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
+    var mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
     @Binding var selection: Set<String>
     let actions: ChatListRowActions
 
@@ -47,7 +48,8 @@ struct ChatListCollection: UIViewControllerRepresentable {
         controller.onSelectionChange = { selection = $0 }
         controller.update(
             rows: rows, showsSearchBand: showsSearchBand, extraTopBandHeight: extraTopBandHeight,
-            archiveHidden: archiveHidden, theme: context.environment.diguesTheme, tagsProvider: tagsProvider)
+            archiveHidden: archiveHidden, theme: context.environment.diguesTheme, tagsProvider: tagsProvider,
+            mediaPreviewProvider: mediaPreviewProvider)
         controller.setEditing(isEditing, selection: selection)
     }
 }
@@ -74,6 +76,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var theme = DiguesTheme.classic
     private var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     private var tagsByRowId: [String: [ChatFolder]] = [:]
+    private var mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
+    private var mediaPreviewsByRowId: [String: ChatListMediaPreview] = [:]
     private var hasApplied = false
     private var swipedRowIds: Set<String> = []
     private var confirmedHighlightRowId: String?
@@ -152,11 +156,14 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private func configure(_ cell: UICollectionViewListCell, row: ChatListStore.Row) {
         let theme = theme, archiveHidden = archiveHidden, accountId = actions.accountId, selfName = actions.selfName
         let folderTags = row.chat.map { tagsProvider($0) } ?? []
+        let mediaPreview = row.chat.flatMap { mediaPreviewProvider($0) }
         cell.contentConfiguration = UIHostingConfiguration {
             Group {
                 switch row {
                 case .chat(let item):
-                    ChatListRow(item: item, accountId: accountId, selfName: selfName, folderTags: folderTags)
+                    ChatListRow(
+                        item: item, accountId: accountId, selfName: selfName, folderTags: folderTags,
+                        mediaPreview: mediaPreview)
                 case .archive(let unread, let names): ArchivedChatsRow(unread: unread, names: names, isHidden: archiveHidden)
                 }
             }
@@ -211,7 +218,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     func update(
         rows newRows: [ChatListStore.Row], showsSearchBand: Bool, extraTopBandHeight: CGFloat = 0,
         archiveHidden: Bool, showsEmptyFolderState: Bool = false, theme: DiguesTheme,
-        tagsProvider: @escaping (ChatListItem) -> [ChatFolder] = { _ in [] }
+        tagsProvider: @escaping (ChatListItem) -> [ChatFolder] = { _ in [] },
+        mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
     ) {
         let newTagsByRowId = Dictionary(
             newRows.compactMap { row -> (String, [ChatFolder])? in
@@ -220,18 +228,27 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
             },
             uniquingKeysWith: { _, last in last }
         )
+        let newMediaByRowId = Dictionary(
+            newRows.compactMap { row -> (String, ChatListMediaPreview)? in
+                guard let chat = row.chat, let preview = mediaPreviewProvider(chat) else { return nil }
+                return (row.id, preview)
+            },
+            uniquingKeysWith: { _, last in last }
+        )
         let bandChanged = extraTopBandHeight != self.extraTopBandHeight
         let restyle =
             theme != self.theme || archiveHidden != self.archiveHidden || Self.hasPinned(newRows) != Self.hasPinned(rows)
         let tagsChanged = newTagsByRowId != tagsByRowId
+        let mediaChanged = newMediaByRowId != mediaPreviewsByRowId
         let emptyChanged = showsEmptyFolderState != self.showsEmptyFolderState
         guard
-            restyle || tagsChanged || bandChanged || emptyChanged || newRows != rows || showsSearchBand != self.showsSearchBand
-                || !hasApplied
+            restyle || tagsChanged || mediaChanged || bandChanged || emptyChanged || newRows != rows
+                || showsSearchBand != self.showsSearchBand || !hasApplied
         else { return }
         let changed = Set(
             newRows.filter { row in
                 (rowsById[row.id].map { $0 != row } ?? false) || newTagsByRowId[row.id] != tagsByRowId[row.id]
+                    || newMediaByRowId[row.id] != mediaPreviewsByRowId[row.id]
             }.map(\.id))
         let removedAbove = removedHeightAboveViewport(keeping: Set(newRows.map(\.id)))
         self.theme = theme
@@ -241,6 +258,8 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         self.showsEmptyFolderState = showsEmptyFolderState
         self.tagsProvider = tagsProvider
         self.tagsByRowId = newTagsByRowId
+        self.mediaPreviewProvider = mediaPreviewProvider
+        self.mediaPreviewsByRowId = newMediaByRowId
         collectionView.verticalScrollIndicatorInsets.top = showsSearchBand ? SearchPill.bandHeight + extraTopBandHeight : 0
         updateEmptyFolderView(visible: showsEmptyFolderState && newRows.isEmpty)
         rows = newRows

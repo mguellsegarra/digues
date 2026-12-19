@@ -127,6 +127,74 @@ struct ChatListTests {
         #expect(core.getMessagesCalls == 1)
     }
 
+    @Test func mediaPreviewEnrichesPhotosVideosGifsAndImageFiles() async {
+        let core = MediaPreviewListCore()
+        let store = ChatListStore(client: core, accountId: 7)
+        await store.load()
+
+        #expect(
+            store.rows.map(\.chat?.summaryText2) == [
+                String(localized: "Photo"),
+                "Cotxe Carrer 66%",
+                String(localized: "Video"),
+                "Clip caption",
+                String(localized: "GIF"),
+                "Forwarded: \(String(localized: "Photo"))",
+                "photo.png",
+                "Alice reacted 👍 to \"📷 Image\"",
+                "📷 Image",  // draft
+                "📎 notes.pdf",
+            ])
+
+        #expect(store.mediaPreview(for: 1) == ChatListMediaPreview(file: "/tmp/p1.jpg", isVideo: false, showsPlayIcon: false))
+        #expect(store.mediaPreview(for: 2) == ChatListMediaPreview(file: "/tmp/p2.jpg", isVideo: false, showsPlayIcon: false))
+        #expect(store.mediaPreview(for: 3) == ChatListMediaPreview(file: "/tmp/v1.mp4", isVideo: true, showsPlayIcon: true))
+        #expect(store.mediaPreview(for: 4) == ChatListMediaPreview(file: "/tmp/v2.mp4", isVideo: true, showsPlayIcon: true))
+        #expect(store.mediaPreview(for: 5) == ChatListMediaPreview(file: "/tmp/g1.gif", isVideo: false, showsPlayIcon: false))
+        #expect(store.mediaPreview(for: 6) == ChatListMediaPreview(file: "/tmp/p3.jpg", isVideo: false, showsPlayIcon: false))
+        #expect(store.mediaPreview(for: 7) == ChatListMediaPreview(file: "/tmp/f1.png", isVideo: false, showsPlayIcon: false))
+        // Reaction overlay, draft, and non-image PDF get no thumbnail.
+        #expect(store.mediaPreview(for: 8) == nil)
+        #expect(store.mediaPreview(for: 9) == nil)
+        #expect(store.mediaPreview(for: 10) == nil)
+        #expect(core.getMessagesCalls == 1)
+
+        // Second reload uses the cache without hitting get_messages again.
+        await store.load()
+        #expect(core.getMessagesCalls == 1)
+
+        // When a reaction arrives on the same lastMessageId, the cached media preview is invalidated.
+        core.chat1Summary = "Bob reacted ❤️ to \"📷 Image\""
+        await store.load()
+        #expect(store.rows.first?.chat?.summaryText2 == "Bob reacted ❤️ to \"📷 Image\"")
+        #expect(store.mediaPreview(for: 1) == nil)
+    }
+
+    @Test(
+        arguments: [
+            ("Gif", "funny cat", "/tmp/a.gif", "a.gif", "image/gif", false, "Done", "GIF – funny cat", "funny cat"),
+            ("File", "my scan", "/tmp/a.png", "photo.png", "image/png", false, "Done", "📎 photo.png – my scan", "my scan"),
+            ("File", "", "/tmp/a.svg", "icon.svg", "image/svg+xml", false, "Done", "📎 icon.svg", nil),
+            ("Image", "", "/tmp/a.jpg", "a.jpg", "image/jpeg", false, "Available", "📷 Image", nil),
+            ("Image", "", "/tmp/a.jpg", "a.jpg", "image/jpeg", true, "Done", "📷 Image", nil),
+        ] as [(String, String, String, String, String, Bool, String, String, String?)])
+    func mediaSummaryHandlesEdgeCases(
+        viewType: String, text: String, file: String, fileName: String, mime: String, forwarded: Bool,
+        downloadState: String, coreSummary: String, expectedText: String?
+    ) throws {
+        let json = """
+            {"id":1,"chatId":1,"fromId":1,"text":"\(text)","state":20,"timestamp":1,"sortTimestamp":1,\
+            "receivedTimestamp":1,"file":"\(file)","fileName":"\(fileName)","fileMime":"\(mime)",\
+            "isForwarded":\(forwarded),"downloadState":"\(downloadState)",\
+            "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
+            "viewType":"\(viewType)","dimensionsWidth":100,"dimensionsHeight":100,"isInfo":false,\
+            "systemMessageType":"Unknown"}
+            """
+        let message = try JSONDecoder().decode(ChatMessage.self, from: Data(json.utf8))
+        let result = ChatListMediaSummary.preview(for: message, coreSummary: coreSummary)
+        #expect(result?.text == expectedText)
+    }
+
     @Test func pinningMovesTheChatWhereCoreListsIt() throws {
         let rows = [
             ChatListStore.Row.archive(unread: 0, names: []), try chat(1, pinned: true, updated: 5),
@@ -539,6 +607,75 @@ private final class StickerListCore: CoreClient, @unchecked Sendable {
                         "timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"file":"\(file)","fileName":"\(name)",\
                         "fileBytes":\(bytes),"sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
                         "viewType":"\(type)","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
+                        """
+                }.joined(separator: ",") + "}"
+        default:
+            throw CoreError.rpc(code: -32601, message: method)
+        }
+        return try JSONDecoder().decode(R.self, from: Data(json.utf8))
+    }
+}
+
+/// Core double exercising photo, video, GIF, forwarded photo, image file, reaction overlay, draft, and PDF summaries.
+private final class MediaPreviewListCore: CoreClient, @unchecked Sendable {
+    var getMessagesCalls = 0
+    var chat1Summary = "📷 Image"
+
+    func request<R: Decodable & Sendable>(
+        _ method: String, _ params: [any Encodable & Sendable], as: R.Type
+    ) async throws -> R {
+        let json: String
+        switch method {
+        case "get_chatlist_entries":
+            json = "[1,2,3,4,5,6,7,8,9,10]"
+        case "get_chatlist_items_by_entries":
+            let rows: [(Int, String, String, Int)] = [
+                (1, chat1Summary, "Image", 20),
+                (2, "📷 Cotxe Carrer 66%", "Image", 20),
+                (3, "🎥 Video", "Video", 20),
+                (4, "🎥 Clip caption", "Video", 20),
+                (5, "GIF", "Gif", 20),
+                (6, "Forwarded: 📷 Image", "Image", 20),
+                (7, "📎 photo.png", "File", 20),
+                (8, "Alice reacted 👍 to \"📷 Image\"", "Image", 20),
+                (9, "📷 Image", "Image", 19),  // draft
+                (10, "📎 notes.pdf", "File", 20),
+            ]
+            json =
+                "{"
+                + rows.map { id, summary, type, status in
+                    let escaped = summary.replacingOccurrences(of: "\"", with: "\\\"")
+                    return """
+                        "\(id)":{"kind":"ChatListItem","id":\(id),"name":"c\(id)","color":"#876492","chatType":"Single",\
+                        "summaryText1":"","summaryText2":"\(escaped)","summaryStatus":\(status),"freshMessageCounter":0,\
+                        "lastUpdated":0,"isGroup":false,"isDeviceTalk":false,"isSelfTalk":false,"isArchived":false,\
+                        "isPinned":false,"isMuted":false,"isContactRequest":false,"lastMessageId":\(id + 200),\
+                        "lastMessageType":"\(type)"}
+                        """
+                }.joined(separator: ",") + "}"
+        case "get_messages":
+            getMessagesCalls += 1
+            let specs: [Int: (viewType: String, text: String, file: String, fileName: String, mime: String, forwarded: Bool)] = [
+                201: ("Image", "", "/tmp/p1.jpg", "p1.jpg", "image/jpeg", false),
+                202: ("Image", "Cotxe Carrer 66%", "/tmp/p2.jpg", "p2.jpg", "image/jpeg", false),
+                203: ("Video", "", "/tmp/v1.mp4", "v1.mp4", "video/mp4", false),
+                204: ("Video", "Clip caption", "/tmp/v2.mp4", "v2.mp4", "video/mp4", false),
+                205: ("Gif", "", "/tmp/g1.gif", "g1.gif", "image/gif", false),
+                206: ("Image", "", "/tmp/p3.jpg", "p3.jpg", "image/jpeg", true),
+                207: ("File", "", "/tmp/f1.png", "photo.png", "image/png", false),
+                208: ("Image", "", "/tmp/p4.jpg", "p4.jpg", "image/jpeg", false),
+            ]
+            json =
+                "{"
+                + (params[1] as? [Int] ?? []).compactMap { id -> String? in
+                    guard let s = specs[id] else { return nil }
+                    return """
+                        "\(id)":{"kind":"message","id":\(id),"chatId":\(id - 200),"fromId":1,"text":"\(s.text)","state":20,\
+                        "timestamp":1,"sortTimestamp":1,"receivedTimestamp":1,"file":"\(s.file)","fileName":"\(s.fileName)",\
+                        "fileMime":"\(s.mime)","isForwarded":\(s.forwarded),"downloadState":"Done",\
+                        "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},\
+                        "viewType":"\(s.viewType)","dimensionsWidth":100,"dimensionsHeight":100,"isInfo":false,\
+                        "systemMessageType":"Unknown"}
                         """
                 }.joined(separator: ",") + "}"
         default:

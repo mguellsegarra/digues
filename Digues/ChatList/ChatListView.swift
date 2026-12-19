@@ -525,6 +525,9 @@ struct ChatListContent: View {
         let tagsProvider: (ChatListItem) -> [ChatFolder] = { item in
             folderStore?.tags(for: item) ?? []
         }
+        let mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { item in
+            store.mediaPreview(for: item.id)
+        }
         return Group {
             if let folderStore, showsFolderBar {
                 ChatFolderPager(
@@ -537,6 +540,7 @@ struct ChatListContent: View {
                     archiveHidden: store.archiveHidden,
                     isEditing: editMode?.wrappedValue.isEditing == true,
                     tagsProvider: tagsProvider,
+                    mediaPreviewProvider: mediaPreviewProvider,
                     selection: $selection,
                     pager: pager,
                     actionsForTab: { tab in rowActions(for: tab) },
@@ -549,6 +553,7 @@ struct ChatListContent: View {
                 ChatListCollection(
                     rows: baseRows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
                     isEditing: editMode?.wrappedValue.isEditing == true, tagsProvider: tagsProvider,
+                    mediaPreviewProvider: mediaPreviewProvider,
                     selection: $selection, actions: rowActions(for: .allChats)
                 )
             }
@@ -816,7 +821,7 @@ struct ChatListContent: View {
                 ])
             },
             preview: { environment, onReady in
-                let card = ArchivePreviewCard(items: store.archivedTop)
+                let card = ArchivePreviewCard(items: store.archivedTop, mediaPreviews: store.mediaPreviews)
                 let controller = UIHostingController(rootView: card.environment(\.self, environment))
                 controller.view.backgroundColor = .clear
                 onReady()
@@ -902,6 +907,7 @@ struct ArchiveToastView: View {
 /// Long-press peek of the archive: its newest chats under an "Archived Chats" title.
 struct ArchivePreviewCard: View {
     let items: [ChatListItem]
+    var mediaPreviews: [Int: ChatListMediaPreview] = [:]
     @Environment(\.diguesTheme) private var theme
 
     private static let titleHeight: CGFloat = 56
@@ -916,7 +922,7 @@ struct ArchivePreviewCard: View {
                 .font(DiguesTypography.navTitle)
                 .foregroundStyle(theme.chatList.titleText)
                 .frame(height: Self.titleHeight)
-            ForEach(items, id: \.id) { ChatListRow(item: $0) }
+            ForEach(items, id: \.id) { ChatListRow(item: $0, mediaPreview: mediaPreviews[$0.id]) }
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1025,6 +1031,7 @@ struct ChatListRow: View {
     var accountId: Int? = nil
     var selfName: String? = nil
     var folderTags: [ChatFolder] = []
+    var mediaPreview: ChatListMediaPreview? = nil
     @Environment(\.diguesTheme) private var theme
 
     private var isSilent: Bool {
@@ -1109,6 +1116,7 @@ struct ChatListRow: View {
         let header =
             action == nil && !item.summaryText1.isEmpty && (isDraft || item.chatType == "Group")
         let hasTags = !folderTags.isEmpty
+        let inlineMedia = isDraft ? nil : mediaPreview
         if let action {
             VStack(alignment: .leading, spacing: 3) {
                 Text(action).italic().foregroundStyle(theme.chatList.previewText)
@@ -1121,19 +1129,181 @@ struct ChatListRow: View {
                     Text(item.summaryText1)
                         .foregroundStyle(isDraft ? theme.chatList.draftText : theme.chatList.authorPrefixText)
                 }
-                Text(hasTags ? "\(item.summaryText1): \(previewText)" : previewText)
-                    .foregroundStyle(theme.chatList.previewText)
+                ChatListPreviewLine(
+                    prefix: hasTags ? "\(item.summaryText1): " : "",
+                    text: previewText,
+                    mediaPreview: inlineMedia,
+                    lineLimit: 1,
+                    lineSpacing: 0
+                )
+                .foregroundStyle(theme.chatList.previewText)
                 if hasTags { ChatFolderTagsStrip(tags: folderTags) }
             }
             .font(DiguesTypography.chatListPreview)
             .lineLimit(1)
         } else {
             VStack(alignment: .leading, spacing: 3) {
-                Text(previewText).foregroundStyle(theme.chatList.previewText)
-                    .font(DiguesTypography.chatListPreview).lineSpacing(2).lineLimit(hasTags ? 1 : 2)
+                ChatListPreviewLine(
+                    text: previewText,
+                    mediaPreview: inlineMedia,
+                    lineLimit: hasTags ? 1 : 2,
+                    lineSpacing: 2
+                )
+                .foregroundStyle(theme.chatList.previewText)
+                .font(DiguesTypography.chatListPreview)
                 if hasTags { ChatFolderTagsStrip(tags: folderTags) }
             }
         }
+    }
+}
+
+/// Preview text with an optional leading miniature media thumbnail (18pt square at default size, 2pt radius, 5pt gap)
+/// inline so multi-line captions wrap cleanly underneath the thumbnail.
+private struct ChatListPreviewLine: View {
+    var prefix: String = ""
+    let text: String
+    let mediaPreview: ChatListMediaPreview?
+    let lineLimit: Int
+    let lineSpacing: CGFloat
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var loaded: ChatListThumbnailCache.Entry?
+
+    private var fontSize: CGFloat { DiguesTypography.scaled(15, for: dynamicTypeSize) }
+    private var side: CGFloat { max(10, min(28, floor(fontSize * 18 / 15))) }
+
+    var body: some View {
+        Group {
+            if let mediaPreview {
+                let entry = ChatListThumbnailCache.entry(loaded, for: mediaPreview.file)
+                let thumb = ChatListInlineThumb.image(
+                    for: mediaPreview,
+                    source: entry?.image,
+                    side: side,
+                    scale: displayScale,
+                    isDark: theme.isDark,
+                    placeholder: UIColor(theme.chatList.previewText).withAlphaComponent(0.12)
+                )
+                let capHeight = UIFont.systemFont(ofSize: fontSize).capHeight
+                // Shift down by half the excess over cap height so the square sits centered in the line box.
+                let baselineShift = -((side - capHeight) / 2)
+                let thumbText = Text(Image(uiImage: thumb)).baselineOffset(baselineShift)
+                Group {
+                    if prefix.isEmpty {
+                        Text("\(thumbText)\(text)")
+                    } else {
+                        Text("\(prefix)\(thumbText)\(text)")
+                    }
+                }
+                .accessibilityLabel(accessibilityText(for: mediaPreview))
+                .task(id: mediaPreview.file) {
+                    guard ChatListThumbnailCache.cached(mediaPreview.file) == nil,
+                        !ChatListThumbnailCache.hasFailed(mediaPreview.file)
+                    else { return }
+                    let result = await ChatListThumbnailCache.load(mediaPreview.file, isVideo: mediaPreview.isVideo)
+                    guard !Task.isCancelled else { return }
+                    loaded = result
+                }
+            } else {
+                Text(prefix.isEmpty ? text : "\(prefix)\(text)")
+            }
+        }
+        .lineSpacing(lineSpacing)
+        .lineLimit(lineLimit)
+    }
+
+    private func accessibilityText(for media: ChatListMediaPreview) -> String {
+        let base = prefix.isEmpty ? text : "\(prefix)\(text)"
+        let kind = media.showsPlayIcon ? String(localized: "Video") : String(localized: "Photo")
+        let lower = text.lowercased()
+        if lower == kind.lowercased() || lower == String(localized: "GIF").lowercased()
+            || lower.hasSuffix(": \(kind.lowercased())")
+        {
+            return base
+        }
+        return prefix.isEmpty ? "\(kind), \(text)" : "\(prefix)\(kind), \(text)"
+    }
+}
+
+/// Renders and caches the square rounded-2pt chat list thumbnail with a 5pt trailing gap (and optional video play
+/// icon) as a single `UIImage` for inline `Text` embedding.
+@MainActor
+private enum ChatListInlineThumb {
+    private static let trailingGap: CGFloat = 5
+    private static let cornerRadius: CGFloat = 2
+    // shortcut: core blob paths are content-addressed, so keying by path doesn't need mtime invalidation.
+    private static let cache: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.countLimit = 256
+        return cache
+    }()
+
+    static func image(
+        for preview: ChatListMediaPreview, source: CGImage?, side: CGFloat, scale: CGFloat, isDark: Bool,
+        placeholder: UIColor
+    ) -> UIImage {
+        let pixelScale = max(1, scale)
+        let key: NSString
+        if source != nil {
+            key = "\(preview.file)|\(Int(side))|\(preview.showsPlayIcon ? 1 : 0)|\(Int(pixelScale))" as NSString
+        } else {
+            key = "placeholder|\(Int(side))|\(preview.showsPlayIcon ? 1 : 0)|\(Int(pixelScale))|\(isDark ? 1 : 0)" as NSString
+        }
+        if let hit = cache.object(forKey: key) { return hit }
+        let rendered = render(
+            source: source, showsPlayIcon: preview.showsPlayIcon, side: side, scale: pixelScale, placeholder: placeholder)
+        cache.setObject(rendered, forKey: key)
+        return rendered
+    }
+
+    private static func render(
+        source: CGImage?, showsPlayIcon: Bool, side: CGFloat, scale: CGFloat, placeholder: UIColor
+    ) -> UIImage {
+        let totalSize = CGSize(width: side + trailingGap, height: side)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = scale
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: totalSize, format: format).image { context in
+            let square = CGRect(x: 0, y: 0, width: side, height: side)
+            let clipPath = UIBezierPath(roundedRect: square, cornerRadius: cornerRadius)
+            context.cgContext.saveGState()
+            clipPath.addClip()
+            if let source, source.width > 0, source.height > 0 {
+                let imageWidth = CGFloat(source.width)
+                let imageHeight = CGFloat(source.height)
+                let fillScale = max(side / imageWidth, side / imageHeight)
+                let drawWidth = imageWidth * fillScale
+                let drawHeight = imageHeight * fillScale
+                let drawRect = CGRect(
+                    x: (side - drawWidth) / 2, y: (side - drawHeight) / 2, width: drawWidth, height: drawHeight)
+                UIImage(cgImage: source).draw(in: drawRect)
+            } else {
+                placeholder.setFill()
+                context.fill(square, blendMode: .normal)
+            }
+            if showsPlayIcon {
+                // Subtle dark scrim so the white play triangle reads cleanly on bright video frames.
+                UIColor.black.withAlphaComponent(0.24).setFill()
+                context.fill(square, blendMode: .normal)
+                let symbolSize = max(7, round(side * 0.44))
+                let config = UIImage.SymbolConfiguration(pointSize: symbolSize, weight: .bold)
+                if let play = UIImage(systemName: "play.fill", withConfiguration: config)?
+                    .withTintColor(.white, renderingMode: .alwaysOriginal)
+                {
+                    let iconSize = play.size
+                    let iconRect = CGRect(
+                        x: (side - iconSize.width) / 2 + 0.5,
+                        y: (side - iconSize.height) / 2,
+                        width: iconSize.width,
+                        height: iconSize.height
+                    )
+                    play.draw(in: iconRect)
+                }
+            }
+            context.cgContext.restoreGState()
+        }
+        .withRenderingMode(.alwaysOriginal)
     }
 }
 

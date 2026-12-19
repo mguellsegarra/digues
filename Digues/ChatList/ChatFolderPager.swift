@@ -13,6 +13,7 @@ struct ChatFolderPager: UIViewControllerRepresentable {
     let archiveHidden: Bool
     let isEditing: Bool
     let tagsProvider: (ChatListItem) -> [ChatFolder]
+    let mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview?
     @Binding var selection: Set<String>
     let pager: ChatFolderPagerState
     let actionsForTab: (ChatFolderTabId) -> ChatListRowActions
@@ -31,6 +32,7 @@ struct ChatFolderPager: UIViewControllerRepresentable {
             archiveHidden: archiveHidden,
             isEditing: isEditing,
             tagsProvider: tagsProvider,
+            mediaPreviewProvider: mediaPreviewProvider,
             selection: selection,
             onSelectionChange: { selection = $0 },
             pager: pager,
@@ -129,6 +131,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         archiveHidden: Bool,
         isEditing: Bool,
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder],
+        mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
         selection: Set<String>,
         onSelectionChange: @escaping (Set<String>) -> Void,
         pager: ChatFolderPagerState,
@@ -188,7 +191,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
                 archiveHidden: archiveHidden,
                 showsEmptyFolderState: tab != .allChats,
                 theme: environment.diguesTheme,
-                tagsProvider: tagsProvider
+                tagsProvider: tagsProvider,
+                mediaPreviewProvider: mediaPreviewProvider
             )
             child.setEditing(isEditing, selection: selection)
         }
