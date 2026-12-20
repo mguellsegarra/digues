@@ -224,16 +224,37 @@ struct ComposerKeyboardRecordingTests {
     @Test func panelDockConsumesPendingHeightAnimationOnceAndRespectsExpiryAndClear() {
         let dock = ComposerPanelDock()
         #expect(dock.consumeNextHeightAnimation() == nil)
-        dock.animateNextHeight(ComposerTextView.heightAnimation)
-        #expect(dock.consumeNextHeightAnimation() == ComposerTextView.heightAnimation)
+        dock.animateNextHeight(ComposerTextView.heightCurve)
+        #expect(dock.consumeNextHeightAnimation() == ComposerTextView.heightCurve)
         #expect(dock.consumeNextHeightAnimation() == nil)
 
-        dock.animateNextHeight(ComposerTextView.heightAnimation)
+        dock.animateNextHeight(ComposerTextView.heightCurve)
         dock.clearNextHeightAnimation()
         #expect(dock.consumeNextHeightAnimation() == nil)
 
-        dock.animateNextHeight(ComposerTextView.heightAnimation, window: -0.01)
+        dock.animateNextHeight(ComposerTextView.heightCurve, window: -0.01)
         #expect(dock.consumeNextHeightAnimation() == nil)
+    }
+
+    @Test func historyInsetCurveUsesRenderServerCoreAnimationOnScrollView() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        let scrollView = UIScrollView(frame: window.bounds)
+        scrollView.contentSize = CGSize(width: 390, height: 2000)
+        window.addSubview(scrollView)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        HistoryInsetCurve.spring(duration: 0.3).animate {
+            scrollView.contentOffset.y = -52
+        }
+
+        let boundsAnimations = (scrollView.layer.animationKeys() ?? [])
+            .compactMap { scrollView.layer.animation(forKey: $0) as? CASpringAnimation }
+            .filter { $0.keyPath?.hasPrefix("bounds") == true }
+        let animation = try #require(boundsAnimations.first)
+        #expect(animation.isAdditive)
     }
 
     @Test func cancelledDictationDeletesAudioAndIgnoresLateResult() async throws {

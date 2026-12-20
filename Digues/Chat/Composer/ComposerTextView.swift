@@ -38,7 +38,7 @@ struct ComposerTextView: UIViewRepresentable {
     /// At most 12 lines, then the field scrolls.
     static let maxLines = 12
     /// Curve used when typing wraps or unwraps a line, shared with `ComposerLift` and `ChatHistoryView`.
-    static let heightAnimation: Animation = .easeInOut(duration: 0.1)
+    static let heightCurve: HistoryInsetCurve = .easeInOut(duration: 0.1)
     /// The placeholder's font (`DiguesTypography.composerInput`) at the current text size.
     static func font(_ dynamicTypeSize: DynamicTypeSize) -> UIFont {
         .systemFont(ofSize: DiguesTypography.composerInput().pointSize(for: dynamicTypeSize))
@@ -213,8 +213,8 @@ struct ComposerTextView: UIViewRepresentable {
             let animates =
                 heightChanged && !UIAccessibility.isReduceMotionEnabled && PowerSaving.shared.allows(.interfaceEffects)
             if animates {
-                dock?.animateNextHeight(ComposerTextView.heightAnimation)
-                withAnimation(ComposerTextView.heightAnimation) { parent.text = view.text }
+                dock?.animateNextHeight(ComposerTextView.heightCurve)
+                withAnimation(ComposerTextView.heightCurve.animation) { parent.text = view.text }
             } else {
                 parent.text = view.text
             }
