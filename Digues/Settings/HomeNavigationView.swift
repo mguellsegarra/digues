@@ -31,7 +31,9 @@ struct HomeNavigationView: View {
         List {
             previewSection
             presetsSection
-            topBarSection
+            if canCustomizeLeading {
+                topBarSection
+            }
             bottomBarSection
             foldersAndListSection
             resetSection
@@ -60,8 +62,8 @@ struct HomeNavigationView: View {
     private var presetsSection: some View {
         Section {
             LazyVGrid(
-                columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)],
-                spacing: 10
+                columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                spacing: 12
             ) {
                 ForEach(ModernLayout.Preset.allCases) { preset in
                     LayoutPresetCard(
@@ -73,7 +75,7 @@ struct HomeNavigationView: View {
                     }
                 }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .listRowInsets(EdgeInsets())
         } header: {
@@ -101,28 +103,8 @@ struct HomeNavigationView: View {
                 Text("None").tag(ModernLayout.TopLeadingButton.none)
             }
             .font(DiguesTypography.listRowTitle)
-            .disabled(!canCustomizeLeading)
-
-            Picker(
-                "Right Button",
-                selection: Binding(
-                    get: { layout.trailing },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.trailing = value }
-                        }
-                    }
-                )
-            ) {
-                Text("Compose").tag(ModernLayout.TopTrailingButton.compose)
-                Text("Edit").tag(ModernLayout.TopTrailingButton.edit)
-            }
-            .font(DiguesTypography.listRowTitle)
-            .disabled(true)
         } header: {
             Text("Top Bar")
-        } footer: {
-            Text("Top bar buttons adjust automatically so Settings and Compose always stay reachable.")
         }
     }
 
@@ -161,10 +143,6 @@ struct HomeNavigationView: View {
             }
         } header: {
             Text("Bottom Bar")
-        } footer: {
-            if layout.bottom == .tabs {
-                Text("Chats is always shown. Compose, Search, and Settings stay reachable automatically.")
-            }
         }
     }
 

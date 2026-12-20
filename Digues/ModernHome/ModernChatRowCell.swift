@@ -193,7 +193,8 @@ final class ModernChatRowCell: UICollectionViewListCell {
         mediaThumbView.layer.cornerRadius = 3
         mediaThumbView.clipsToBounds = true
         mediaThumbView.setContentHuggingPriority(.required, for: .horizontal)
-        mediaThumbView.setContentCompressionResistancePriority(.required, for: .horizontal)
+        mediaThumbView.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        mediaThumbView.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
 
         mediaPlayIcon.translatesAutoresizingMaskIntoConstraints = false
         mediaPlayIcon.image = UIImage(

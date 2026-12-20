@@ -212,7 +212,7 @@ struct ModernAppearanceView: View {
                         .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 6)
             }
             .scrollIndicators(.hidden)
@@ -288,6 +288,7 @@ private struct ModernAppearancePreviewCard: View {
         let accent = Color(hex: accentHex)
         let accentOnText = accentContrastInk(for: accentHex)
         let outgoingHex = flavour.outgoingBubbleHex(accentRGB: accentHex)
+        let outgoingTextColor = Color(hex: flavour.outgoingTextHex(accentRGB: accentHex))
         let outgoingBorderHex = ModernThemeCatalog.mixRGB(
             palette.border, with: accentHex, amount: flavour.isMonospacedBordered ? 0.45 : 0.28)
         let authorColor = Color(hex: flavour.family.groupAuthorPalette.first ?? accentHex)
@@ -361,18 +362,18 @@ private struct ModernAppearancePreviewCard: View {
 
                 HStack {
                     Spacer(minLength: 24)
-                    HStack(alignment: .lastTextBaseline, spacing: 5) {
+                    HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text("Looks great, shipping now!")
                             .font(previewFont(size: 12, weight: .regular))
-                            .foregroundStyle(Color(hex: palette.primaryText))
+                            .foregroundStyle(outgoingTextColor)
                             .lineLimit(1)
                         HStack(spacing: 2) {
                             Text(verbatim: "19:21")
                                 .font(previewFont(size: 9.5, weight: .regular))
-                                .foregroundStyle(Color(hex: palette.secondaryText))
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 8.5, weight: .bold))
-                                .foregroundStyle(accent)
+                                .foregroundStyle(outgoingTextColor.opacity(0.75))
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(outgoingTextColor.opacity(0.9))
                         }
                     }
                     .padding(.horizontal, 10)
@@ -382,8 +383,10 @@ private struct ModernAppearancePreviewCard: View {
                             .fill(Color(hex: outgoingHex))
                     )
                     .overlay {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .strokeBorder(Color(hex: outgoingBorderHex), lineWidth: 0.75)
+                        if flavour.isMonospacedBordered {
+                            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                                .strokeBorder(Color(hex: outgoingBorderHex), lineWidth: 0.75)
+                        }
                     }
                 }
 

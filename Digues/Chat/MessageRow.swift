@@ -572,16 +572,23 @@ struct MessageRow: View {
         case .text:
             textColumn {
                 if let preview = shownPreview {
-                    // Link preview layout: text, the block 3pt (less a pixel) under it, the date on its own line
-                    // 3pt (plus a pixel) under the block. The block takes the full column, so a preview widens the
-                    // bubble to its maximum.
-                    VStack(alignment: .leading, spacing: 0) {
-                        textView(bodyText).fixedSize(horizontal: false, vertical: true)
-                        LinkPreviewBlock(preview: preview, isOutgoing: message.isOutgoing)
-                            .padding(.top, modernChat ? 6 : 3 - hairline)
-                            .padding(.bottom, showsInlineTimestamp || showsInsideReactions ? 3 + hairline : 0)
-                        if showsInlineTimestamp || showsInsideReactions {
-                            bodyAndFooter(text: nil)
+                    if modernChat {
+                        VStack(alignment: .leading, spacing: 6) {
+                            LinkPreviewBlock(preview: preview, isOutgoing: message.isOutgoing)
+                            bodyAndFooter(text: bodyText, fillsWidth: true)
+                        }
+                    } else {
+                        // Link preview layout: text, the block 3pt (less a pixel) under it, the date on its own line
+                        // 3pt (plus a pixel) under the block. The block takes the full column, so a preview widens the
+                        // bubble to its maximum.
+                        VStack(alignment: .leading, spacing: 0) {
+                            textView(bodyText).fixedSize(horizontal: false, vertical: true)
+                            LinkPreviewBlock(preview: preview, isOutgoing: message.isOutgoing)
+                                .padding(.top, 3 - hairline)
+                                .padding(.bottom, showsInlineTimestamp || showsInsideReactions ? 3 + hairline : 0)
+                            if showsInlineTimestamp || showsInsideReactions {
+                                bodyAndFooter(text: nil)
+                            }
                         }
                     }
                 } else {
@@ -657,6 +664,7 @@ struct MessageRow: View {
                     BubbleTimestampLayout(
                         measure: FormattedMessageText.timestampMeasure(
                             MessageMarkup.format(text), base: bodySize, mentions: mentions, linksCommands: linksCommands),
+                        inlineGap: modernChat ? 8 : DiguesMetrics.Bubble.timestampInlineGap,
                         baselineOffset: 1 - hairline, fillsWidth: fillsWidth
                     ) {
                         textView(text)

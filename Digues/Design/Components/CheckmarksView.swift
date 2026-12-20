@@ -33,7 +33,12 @@ public struct CheckmarksView: View {
         let isList = context == .chatList
         // The date advances 13pt for an 11pt receipt, including the space before it.
         // The second stroke can draw into the bubble's trailing inset.
-        let receiptWidth = max(0, size * 13 / 11 - DiguesMetrics.Bubble.timestampItemSpacing)
+        let receiptWidth: CGFloat =
+            if modernChat, status == .sent || status == .delivered || status == .read {
+                max(10, size) * 1.45 + 1
+            } else {
+                max(0, size * 13 / 11 - DiguesMetrics.Bubble.timestampItemSpacing)
+            }
         return Group {
             switch status {
             case .sending:
@@ -154,20 +159,23 @@ private struct SignalDoubleCheckView: View {
                 ctx.blendMode = .destinationOut
                 ctx.stroke(checkPath(center: rightCenter, radius: r), with: .color(.black), style: checkStyle)
             } else {
-                // Outlined circle(s) with crisp checkmark inside.
+                // Outlined circle(s) with crisp checkmark inside both circles when delivered.
                 if isDelivered {
                     ctx.stroke(
                         circlePath(center: leftCenter, radius: r - strokeWidth / 2),
-                        with: .color(color.opacity(0.8)), lineWidth: strokeWidth)
+                        with: .color(color.opacity(0.85)), lineWidth: strokeWidth)
+                    ctx.stroke(
+                        checkPath(center: leftCenter, radius: r * 0.85),
+                        with: .color(color.opacity(0.85)), style: checkStyle)
                     ctx.blendMode = .destinationOut
-                    ctx.fill(circlePath(center: rightCenter, radius: r + 0.4), with: .color(.black))
+                    ctx.fill(circlePath(center: rightCenter, radius: r + 0.5), with: .color(.black))
                     ctx.blendMode = .normal
                 }
                 let mainCenter = isDelivered ? rightCenter : leftCenter
                 ctx.stroke(
                     circlePath(center: mainCenter, radius: r - strokeWidth / 2),
-                    with: .color(color.opacity(0.9)), lineWidth: strokeWidth)
-                ctx.stroke(checkPath(center: mainCenter, radius: r * 0.85), with: .color(color.opacity(0.9)), style: checkStyle)
+                    with: .color(color.opacity(0.95)), lineWidth: strokeWidth)
+                ctx.stroke(checkPath(center: mainCenter, radius: r * 0.85), with: .color(color.opacity(0.95)), style: checkStyle)
             }
         }
         .compositingGroup()

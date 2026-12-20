@@ -577,7 +577,9 @@ struct ComposerBar: View {
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         ComposerStickerToggle(
-            showsKeyboard: keyboard == .panel, color: theme.composer.placeholderText, reduceMotion: reduceMotion
+            showsKeyboard: keyboard == .panel,
+            color: modernChat ? theme.composer.inputText : theme.composer.placeholderText,
+            reduceMotion: reduceMotion
         ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
             if keyboard == .text { holdKeyboardRoom(true, true) }
