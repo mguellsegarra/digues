@@ -15,6 +15,8 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     private let scanQRButton = NSButton(title: String(localized: "Scan Server QR Code"), target: nil, action: nil)
     private let testStatus = NSTextField(wrappingLabelWithString: "")
     private let languagePopup = NSPopUpButton()
+    private var dictationNote: NSView?
+    private var styleViews: [NSView] = []
     private var serverViews: [NSView] = []
     private let httpNote = NSTextField(wrappingLabelWithString: TranscriptionSettings.plainHTTPWarning)
     private var ttsToggle: SettingsToggle?
@@ -22,6 +24,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     private var testTask: Task<Void, Never>?
 
     override func loadView() {
+        form.heading(String(localized: "Dictation"))
         let dictationToggle = SettingsToggle(
             String(localized: "Voice Dictation"), on: settings.dictationEnabled
         ) { [weak self, settings] on in
@@ -30,6 +33,7 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         }
         form.addArrangedSubview(dictationToggle)
         form.note(String(localized: "Adds a dictation button to the message bar."))
+        dictationNote = form.arrangedSubviews.last
 
         stylePopup.addItems(withTitles: [
             String(localized: "Original"),
@@ -39,13 +43,22 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         stylePopup.selectItem(at: styleIndex)
         stylePopup.target = self
         stylePopup.action = #selector(styleChanged)
-        form.addArrangedSubview(labeledRow(String(localized: "Style"), stylePopup, width: nil))
+        let styleRow = labeledRow(String(localized: "Style"), stylePopup, width: nil)
+        form.addArrangedSubview(styleRow)
 
         stylePreview.font = .preferredFont(forTextStyle: .subheadline)
         stylePreview.textColor = .secondaryLabelColor
         stylePreview.preferredMaxLayoutWidth = 540
         form.addArrangedSubview(stylePreview)
-        form.note(String(localized: "Applies to messages you dictate. Voice messages you receive stay as they are."))
+
+        let styleNote = NSTextField(
+            wrappingLabelWithString: String(
+                localized: "Applies to messages you dictate. Voice messages you receive stay as they are."))
+        styleNote.font = .preferredFont(forTextStyle: .subheadline)
+        styleNote.textColor = .secondaryLabelColor
+        styleNote.preferredMaxLayoutWidth = 540
+        form.addArrangedSubview(styleNote)
+        styleViews = [styleRow, stylePreview, styleNote]
         updateStyleState()
 
         form.heading(String(localized: "Transcribe On"))
@@ -57,6 +70,19 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         enginePopup.target = self
         enginePopup.action = #selector(engineChanged)
         form.addArrangedSubview(labeledRow(String(localized: "Engine"), enginePopup, width: nil))
+
+        languagePopup.addItem(withTitle: String(localized: "Automatic"))
+        languagePopup.addItems(withTitles: TranscriptionSettings.languages.map(\.name))
+        if let index = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
+            languagePopup.selectItem(at: index + 1)
+        } else {
+            languagePopup.selectItem(at: 0)
+        }
+        languagePopup.target = self
+        languagePopup.action = #selector(languageChanged)
+        let langRow = labeledRow(String(localized: "Language"), languagePopup, width: nil)
+        form.addArrangedSubview(langRow)
+        form.note(String(localized: "Used for dictation and received voice messages."))
 
         urlField.placeholderString = "https://host/v1"
         urlField.stringValue = settings.serverURL
@@ -97,7 +123,10 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         httpNote.textColor = .systemOrange
         httpNote.preferredMaxLayoutWidth = 540
 
-        serverViews = [urlRow, modelRow, keyRow, testRow, keyNote]
+        let serverHeading = NSTextField(labelWithString: String(localized: "Server"))
+        serverHeading.font = .preferredFont(forTextStyle: .headline)
+        if let last = form.arrangedSubviews.last { form.setCustomSpacing(24, after: last) }
+        serverViews = [serverHeading, urlRow, modelRow, keyRow, testRow, keyNote]
         for row in serverViews { form.addArrangedSubview(row) }
         form.insertArrangedSubview(httpNote, at: form.arrangedSubviews.firstIndex(of: urlRow).map { $0 + 1 } ?? 0)
         form.addArrangedSubview(scanQRButton)
@@ -118,20 +147,6 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
         ttsViews = [ttsHeading, ttsToggle, ttsNote]
         form.setCustomSpacing(24, after: scanQRButton)
         for row in ttsViews { form.addArrangedSubview(row) }
-
-        languagePopup.addItem(withTitle: String(localized: "Automatic"))
-        languagePopup.addItems(withTitles: TranscriptionSettings.languages.map(\.name))
-        if let index = TranscriptionSettings.languages.firstIndex(where: { $0.code == settings.language }) {
-            languagePopup.selectItem(at: index + 1)
-        } else {
-            languagePopup.selectItem(at: 0)
-        }
-        languagePopup.target = self
-        languagePopup.action = #selector(languageChanged)
-        let langRow = labeledRow(String(localized: "Language"), languagePopup, width: nil)
-        form.setCustomSpacing(24, after: ttsNote)
-        form.addArrangedSubview(langRow)
-        form.note(String(localized: "Used for dictation and received voice messages."))
 
         updateServerVisibility()
         view = form.page()
@@ -164,8 +179,9 @@ final class VoiceTranscriptionSettingsViewController: NSViewController, NSTextFi
     }
 
     private func updateStyleState() {
-        stylePopup.isEnabled = settings.dictationEnabled
-        stylePreview.alphaValue = settings.dictationEnabled ? 1 : 0.45
+        let showStyle = settings.dictationEnabled
+        for row in styleViews { row.isHidden = !showStyle }
+        if let dictationNote { form.setCustomSpacing(showStyle ? 12 : 24, after: dictationNote) }
         let sample = DictationFormatter.format(
             String(localized: "Hi Marc, I'm on my way. See you at 8."),
             style: settings.dictationStyle,

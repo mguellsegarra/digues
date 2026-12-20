@@ -32,28 +32,6 @@ struct VoiceTranscriptionSettingsView: View {
     var body: some View {
         List {
             Section {
-                Toggle(isOn: $settings.dictationEnabled) {
-                    Text("Voice Dictation")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
-                }
-                .tint(theme.list.switchOn)
-            } footer: {
-                Text("Adds a dictation button to the message bar.")
-            }
-
-            Section {
-                styleRow(.original, title: "Original")
-                styleRow(.casual, title: "Casual")
-            } header: {
-                Text("Dictation Style")
-            } footer: {
-                Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
-            }
-            .disabled(!settings.dictationEnabled)
-            .opacity(settings.dictationEnabled ? 1 : 0.45)
-
-            Section {
                 engineRow(
                     .onDevice,
                     title: "This Device",
@@ -66,6 +44,21 @@ struct VoiceTranscriptionSettingsView: View {
                 )
             } header: {
                 Text("Transcribe On")
+            } footer: {
+                Text("Used for the Transcribe button on voice messages and for dictation.")
+            }
+
+            Section {
+                Picker(selection: $settings.language) {
+                    Text("Automatic").tag("")
+                    ForEach(TranscriptionSettings.languages, id: \.code) { item in
+                        Text(verbatim: item.name).tag(item.code)
+                    }
+                } label: {
+                    Text("Language")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
             }
 
             if settings.engine == .customServer {
@@ -74,6 +67,7 @@ struct VoiceTranscriptionSettingsView: View {
                         Text("URL")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
+                            .layoutPriority(1)
                         TextField(text: $settings.serverURL, prompt: Text(verbatim: "https://host/v1")) {
                             Text("URL")
                         }
@@ -90,6 +84,7 @@ struct VoiceTranscriptionSettingsView: View {
                         Text("Model")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
+                            .layoutPriority(1)
                         TextField(text: $settings.model, prompt: Text(verbatim: TranscriptionSettings.defaultModel)) {
                             Text("Model")
                         }
@@ -105,6 +100,7 @@ struct VoiceTranscriptionSettingsView: View {
                         Text("API Key")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.list.primaryText)
+                            .layoutPriority(1)
                         SecureField(text: $apiKey, prompt: Text("Token")) {
                             Text("API Key")
                         }
@@ -143,10 +139,29 @@ struct VoiceTranscriptionSettingsView: View {
                             case .failed:
                                 Image(systemName: "exclamationmark.triangle.fill")
                                     .foregroundStyle(.red)
+                                    .accessibilityLabel("Connection failed")
                             }
                         }
                     }
                     .disabled(testState == .running || !hasValidServerURL)
+                    Button {
+                        focusedField = nil
+                        scanningQR = true
+                    } label: {
+                        Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
+                            .font(DiguesTypography.listRowTitle)
+                            .foregroundStyle(theme.accent)
+                    }
+                    if hasValidServerURL {
+                        Button {
+                            focusedField = nil
+                            sharingQR = true
+                        } label: {
+                            Label("Share Server QR Code", systemImage: "qrcode")
+                                .font(DiguesTypography.listRowTitle)
+                                .foregroundStyle(theme.accent)
+                        }
+                    }
                 } header: {
                     Text("Server")
                 } footer: {
@@ -174,41 +189,40 @@ struct VoiceTranscriptionSettingsView: View {
                 } footer: {
                     Text("Uses your server for Speak, with automatic language detection.")
                 }
-            }
-
-            Section {
-                Picker(selection: $settings.language) {
-                    Text("Automatic").tag("")
-                    ForEach(TranscriptionSettings.languages, id: \.code) { item in
-                        Text(verbatim: item.name).tag(item.code)
-                    }
-                } label: {
-                    Text("Language")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
-                }
-            } footer: {
-                Text("Used for dictation and received voice messages.")
-            }
-
-            Section {
-                Button {
-                    focusedField = nil
-                    scanningQR = true
-                } label: {
-                    Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.accent)
-                }
-                if settings.engine == .customServer && hasValidServerURL {
+            } else {
+                Section {
                     Button {
                         focusedField = nil
-                        sharingQR = true
+                        scanningQR = true
                     } label: {
-                        Label("Share Server QR Code", systemImage: "qrcode")
+                        Label("Scan Server QR Code", systemImage: "qrcode.viewfinder")
                             .font(DiguesTypography.listRowTitle)
                             .foregroundStyle(theme.accent)
                     }
+                }
+            }
+
+            Section {
+                Toggle(isOn: $settings.dictationEnabled.animation()) {
+                    Text("Voice Dictation")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
+                .tint(theme.list.switchOn)
+            } header: {
+                Text("Dictation")
+            } footer: {
+                Text("Adds a dictation button to the message bar.")
+            }
+
+            if settings.dictationEnabled {
+                Section {
+                    styleRow(.original, title: "Original")
+                    styleRow(.casual, title: "Casual")
+                } header: {
+                    Text("Dictation Style")
+                } footer: {
+                    Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
                 }
             }
         }
@@ -310,7 +324,9 @@ struct VoiceTranscriptionSettingsView: View {
     {
         Button {
             focusedField = nil
-            settings.engine = engine
+            withAnimation {
+                settings.engine = engine
+            }
             testState = .idle
         } label: {
             HStack {
