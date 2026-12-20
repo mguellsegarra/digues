@@ -348,12 +348,28 @@ private struct MainTabView: View {
     }
 }
 
-/// While the core opens: the chat list's plain background, the same colour as the launch screen, so the
-/// list arrives complete over it with nothing to swap out.
+/// Matches `LaunchScreen.storyboard` so the handoff from the system launch screen has no shift or flash.
 private struct StartingView: View {
-    @Environment(\.diguesTheme) private var theme
-
     var body: some View {
-        theme.chatList.background.ignoresSafeArea()
+        ZStack {
+            Image("LaunchBackground")
+                .resizable()
+                .ignoresSafeArea()
+            Image("LaunchMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 280, height: 280)
+                .offset(y: -24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .ignoresSafeArea()
+            VStack {
+                Spacer()
+                Text(verbatim: "Digues")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color("LaunchWordmarkColor"))
+                    .padding(.bottom, 12)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
