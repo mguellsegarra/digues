@@ -860,7 +860,6 @@ final class PeerInfoViewController: NSViewController {
         addMuteMenuItem(to: menu, title: String(localized: "Mute for 1 Hour"), tag: 3600)
         addMuteMenuItem(to: menu, title: String(localized: "Mute for 8 Hours"), tag: 8 * 3600)
         addMuteMenuItem(to: menu, title: String(localized: "Mute for 2 Days"), tag: 2 * 86400)
-        addMuteMenuItem(to: menu, title: String(localized: "Mute for 1 Week"), tag: 7 * 86400)
         menu.addItem(.separator())
         addMuteMenuItem(to: menu, title: String(localized: "Mute Forever"), tag: -1)
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
@@ -885,7 +884,7 @@ final class PeerInfoViewController: NSViewController {
         management.clear()
         if let peer, !chat.isSelfTalk, !chat.isDeviceChat {
             management.add(
-                peer.isBlocked ? String(localized: "Unblock User") : String(localized: "Block User"),
+                peer.isBlocked ? String(localized: "Unblock Contact") : String(localized: "Block Contact"),
                 symbol: peer.isBlocked ? "hand.raised.slash" : "hand.raised", target: self,
                 action: peer.isBlocked ? #selector(unblockPeer) : #selector(confirmBlockPeer))
         }
@@ -1002,7 +1001,7 @@ final class PeerInfoViewController: NSViewController {
         guard let window = view.window else { return }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = String(localized: "Remove photo?")
+        alert.messageText = String(localized: "Remove Photo?")
         alert.addButton(withTitle: String(localized: "Remove")).hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: window) { [weak self] response in
@@ -1158,7 +1157,7 @@ final class PeerInfoViewController: NSViewController {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = String(localized: "Block \(peer.displayName)?")
-        let block = alert.addButton(withTitle: String(localized: "Block User"))
+        let block = alert.addButton(withTitle: String(localized: "Block Contact"))
         block.hasDestructiveAction = true
         alert.addButton(withTitle: String(localized: "Cancel"))
         alert.beginSheetModal(for: window) { [weak self] response in

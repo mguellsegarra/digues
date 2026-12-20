@@ -18,13 +18,12 @@ struct AppCatalogSettingsView: View {
         List {
             Section {
                 row(.digues, title: "Digues", detail: Text("Default catalog at apps.digues.me"))
-                row(.official, title: "Official", detail: Text("Maintained by webxdc at apps.testrun.org"))
                 row(.store, title: "xdc store", detail: Text("Community catalog at experintellia.github.io"))
                 row(
                     .custom, title: "Custom",
                     detail: catalogue.customAddress?.host().map { Text(verbatim: $0) } ?? Text("Use your own web address"))
             } footer: {
-                Text("Used in the App tab when attaching a chat app. Digues and Official list the same apps.")
+                Text("Used in the App tab when attaching a chat app")
             }
             if editingCustom || catalogue.source == .custom {
                 Section {

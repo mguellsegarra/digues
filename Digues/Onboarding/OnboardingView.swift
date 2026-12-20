@@ -28,7 +28,7 @@ struct OnboardingView: View {
                         LabeledContent("Relay", value: relay.domain)
                     }
                 } footer: {
-                    Text("Your messages go through this chatmail relay, end-to-end encrypted.")
+                    Text("Your messages go through this relay, end-to-end encrypted")
                 }
 
                 if let error {

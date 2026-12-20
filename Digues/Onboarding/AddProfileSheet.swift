@@ -36,7 +36,7 @@ struct InviteCodeView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Invitation Code", text: $code, axis: .vertical)
+                TextField("Invite Link or Code", text: $code, axis: .vertical)
                     .font(.system(.footnote, design: .monospaced))
                     .lineLimit(3...6)
                     .autocorrectionDisabled()

@@ -38,7 +38,7 @@ struct ChatFoldersSettingsView: View {
         .scrollContentBackground(.hidden)
         .background(theme.list.blocksBackground)
         .environment(\.editMode, $editMode)
-        .navigationTitle("Folders")
+        .navigationTitle("Chat Folders")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .onAppear {
@@ -89,24 +89,17 @@ struct ChatFoldersSettingsView: View {
 
     private var headerSection: some View {
         Section {
-            VStack(spacing: 12) {
-                Image("FoldersHeader")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(height: 82)
-                    .accessibilityHidden(true)
-                Text("Create folders for different groups of chats and quickly switch between them.")
-                    .font(DiguesTypography.listSectionFooter)
-                    .foregroundStyle(theme.list.secondaryText)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 4)
-            .padding(.bottom, 6)
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
+            Image("FoldersHeader")
+                .resizable()
+                .scaledToFit()
+                .frame(height: 82)
+                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 4)
+                .padding(.bottom, 6)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
         }
     }
 
@@ -141,8 +134,6 @@ struct ChatFoldersSettingsView: View {
             }
         } header: {
             Text("Folders")
-        } footer: {
-            Text("Tap 'Edit' to change the order or delete folders.")
         }
     }
 
@@ -205,8 +196,9 @@ struct ChatFoldersSettingsView: View {
                             folderStore.addRecommended(preset)
                         }
                     } label: {
-                        Text("ADD")
-                            .font(.system(size: 13, weight: .bold))
+                        Text("Add")
+                            // Pixel-locked font for the fixed 28pt capsule pill.
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 28)
@@ -229,8 +221,6 @@ struct ChatFoldersSettingsView: View {
                     .foregroundStyle(theme.list.primaryText)
             }
             .tint(theme.list.switchOn)
-        } footer: {
-            Text("Display folder names for each chat in the chat list.")
         }
     }
 
@@ -242,8 +232,6 @@ struct ChatFoldersSettingsView: View {
                     .foregroundStyle(theme.list.primaryText)
             }
             .tint(theme.list.switchOn)
-        } header: {
-            Text("iCloud Sync")
         } footer: {
             Text(iCloudFooterText)
         }
@@ -252,7 +240,7 @@ struct ChatFoldersSettingsView: View {
     private var iCloudFooterText: String {
         switch folderStore.cloudStatus {
         case .off:
-            String(localized: "Optionally save your folders in iCloud Drive to keep them in sync across your devices.")
+            String(localized: "Keeps folders the same on your devices")
         case .syncing:
             String(localized: "Syncing folders with iCloud Drive…")
         case .synced(let date):

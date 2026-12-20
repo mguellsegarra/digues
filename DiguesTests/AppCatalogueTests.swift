@@ -26,9 +26,9 @@ struct AppCatalogueTests {
 
     @Test func resolvesFilesAgainstTheCatalogueTheyCameFrom() throws {
         let json = #"[{"app_id": "a", "name": "A", "icon_relname": "a.png", "cache_relname": "a.xdc"}]"#
-        let app = try #require(AppCatalogue.decode(Data(json.utf8), base: AppCatalogue.officialBase)?.first)
-        #expect(app.fileURL?.absoluteString == "https://apps.testrun.org/a.xdc")
-        #expect(app.iconURL?.absoluteString == "https://apps.testrun.org/a.png")
+        let app = try #require(AppCatalogue.decode(Data(json.utf8), base: AppCatalogue.storeBase)?.first)
+        #expect(app.fileURL?.absoluteString == "https://experintellia.github.io/potential-octo-parakeet/a.xdc")
+        #expect(app.iconURL?.absoluteString == "https://experintellia.github.io/potential-octo-parakeet/a.png")
     }
 
     @Test(arguments: ["", "../secret.xdc", "dir/app.xdc"])

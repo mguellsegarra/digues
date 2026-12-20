@@ -179,20 +179,20 @@ extension ChatViewController {
         add(String(localized: "Search in chat"), "magnifyingglass") { [weak self] in self?.findInChat() }
         if let chat = store.chat {
             if chat.isMuted {
-                add(String(localized: "Unmute"), "speaker.wave.2") { [weak self] in self?.performChatChange(.mute(0)) }
+                add(String(localized: "Unmute"), "bell") { [weak self] in self?.performChatChange(.mute(0)) }
             } else {
                 let mute = NSMenuItem(title: String(localized: "Mute"), action: nil, keyEquivalent: "")
-                mute.image = NSImage(systemSymbolName: "speaker.slash", accessibilityDescription: nil)
+                mute.image = NSImage(systemSymbolName: "bell.slash", accessibilityDescription: nil)
                 if #available(macOS 27, *) { mute.preferredImageVisibility = .visible }
                 let durations = NSMenu(title: String(localized: "Mute"))
                 for (title, seconds) in [
                     (String(localized: "Mute for 1 Hour"), 3600), (String(localized: "Mute for 8 Hours"), 8 * 3600),
-                    (String(localized: "Mute for 3 Days"), 3 * 86400),
+                    (String(localized: "Mute for 2 Days"), 2 * 86400),
                 ] as [(String, Int64)] {
                     add(title, "clock", to: durations) { [weak self] in self?.performChatChange(.mute(seconds)) }
                 }
                 durations.addItem(.separator())
-                add(String(localized: "Mute Forever"), "infinity", to: durations) { [weak self] in
+                add(String(localized: "Mute Forever"), "bell.slash", to: durations) { [weak self] in
                     self?.performChatChange(.mute(nil))
                 }
                 mute.submenu = durations
@@ -210,14 +210,14 @@ extension ChatViewController {
         menu.addItem(.separator())
         if chat.chatType == "Single", !chat.isSelfTalk, !chat.isDeviceChat, let peer = store.peer {
             if peer.isBlocked {
-                add(String(localized: "Unblock User"), "hand.raised.slash") { [weak self] in
+                add(String(localized: "Unblock Contact"), "hand.raised.slash") { [weak self] in
                     self?.performChatChange(.block(contactId: peer.id, false))
                 }
             } else {
                 add(String(localized: "Block Contact…"), "hand.raised") { [weak self] in
                     self?.confirmChatChange(
                         .block(contactId: peer.id, true), question: String(localized: "Block \(peer.displayName)?"),
-                        action: String(localized: "Block User"))
+                        action: String(localized: "Block Contact"))
                 }
             }
         }

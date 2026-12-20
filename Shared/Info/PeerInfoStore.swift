@@ -326,6 +326,11 @@ final class PeerInfoStore {
         }
     }
 
+    /// Whether replies and mentions still notify when a group is muted (true unless explicitly turned off).
+    func notifiesMentionsWhenMuted() async -> Bool {
+        (try? await client.getConfig(accountId: accountId, key: "ui.mute_mentions_if_muted")) != "1"
+    }
+
     func clearHistory() async {
         do {
             let ids = try await client.getMessageIds(accountId: accountId, chatId: chatId)

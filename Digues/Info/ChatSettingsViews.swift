@@ -20,34 +20,30 @@ enum DisappearingTimer {
     }
 }
 
-/// Chat Info → Notifications: Default (sound + Lock Screen), Silent (Lock Screen without sound), or Muted.
+/// Chat Info → Notifications: On, No Sound, or Muted, plus temporary mute durations.
 struct ChatNotificationsView: View {
     let store: PeerInfoStore
     let chatStore: ChatStore
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
     @AppStorage(NotificationPreferences.playSoundKey, store: NotificationPreferences.store) private var playsSound = true
+    @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsEnabled = true
     @State private var saving = false
+    @State private var notifiesMentionsWhenMuted = true
     @Environment(\.diguesTheme) private var theme
 
     private enum Mode: CaseIterable {
-        case `default`, silent, muted
+        case on, noSound, muted
 
         var title: LocalizedStringKey {
             switch self {
-            case .default: "Default"
-            case .silent: "Silent"
+            case .on: "On"
+            case .noSound: "No Sound"
             case .muted: "Muted"
             }
         }
-
-        var detail: LocalizedStringKey {
-            switch self {
-            case .default: "Lock Screen with sound"
-            case .silent: "Lock Screen without sound"
-            case .muted: "No notifications"
-            }
-        }
     }
+
+    private var isGroup: Bool { chatStore.chat?.chatType == "Group" }
 
     private var isSilent: Bool {
         NotificationPreferences.silentChatKeys(from: silentChats)
@@ -56,7 +52,19 @@ struct ChatNotificationsView: View {
 
     private var current: Mode {
         if chatStore.chat?.isMuted == true { return .muted }
-        return isSilent ? .silent : .default
+        return isSilent ? .noSound : .on
+    }
+
+    private func detail(for mode: Mode) -> LocalizedStringKey? {
+        switch mode {
+        case .on:
+            playsSound ? nil : "Sound is off in Settings"
+        case .noSound:
+            "Alerts without sound on this iPhone"
+        case .muted:
+            // shortcut: core's JSON-RPC only exposes `is_muted`, not the mute end time.
+            isGroup && notifiesMentionsWhenMuted ? "Only replies and mentions" : "No alerts"
+        }
     }
 
     var body: some View {
@@ -66,11 +74,18 @@ struct ChatNotificationsView: View {
                     row(mode, selected: mode == current)
                 }
             } footer: {
-                if !playsSound {
-                    Text("Notification sound is off in Settings. Incoming calls still ring.")
-                } else {
-                    Text("Silent notifications apply on this device only. Incoming calls still ring.")
+                if !notificationsEnabled {
+                    Text("Notifications are off in Settings")
+                } else if !isGroup {
+                    Text("Calls still ring unless the chat is muted")
                 }
+            }
+            Section {
+                durationRow("1 Hour", seconds: 3600)
+                durationRow("8 Hours", seconds: 8 * 3600)
+                durationRow("2 Days", seconds: 2 * 86400)
+            } header: {
+                Text("Mute For")
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -78,6 +93,12 @@ struct ChatNotificationsView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: store.chatId) {
+            guard isGroup else { return }
+            let value = await store.notifiesMentionsWhenMuted()
+            guard !Task.isCancelled else { return }
+            notifiesMentionsWhenMuted = value
+        }
     }
 
     private func row(_ mode: Mode, selected: Bool) -> some View {
@@ -85,7 +106,13 @@ struct ChatNotificationsView: View {
             select(mode)
         } label: {
             HStack {
-                SettingsRowText(mode.title, detail: mode.detail)
+                if let detail = detail(for: mode) {
+                    SettingsRowText(mode.title, detail: detail)
+                } else {
+                    Text(mode.title)
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
                 Spacer(minLength: 8)
                 // Always laid out, so choosing another row moves nothing.
                 Image(systemName: "checkmark")
@@ -100,17 +127,31 @@ struct ChatNotificationsView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private func durationRow(_ title: LocalizedStringKey, seconds: Int64) -> some View {
+        Button {
+            guard !saving else { return }
+            setMuted(seconds: seconds)
+        } label: {
+            Text(title)
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(theme.list.primaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(saving)
+    }
+
     private func select(_ mode: Mode) {
         guard mode != current, !saving else { return }
         switch mode {
-        case .default:
+        case .on:
             NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: store.chatId)
             if chatStore.chat?.isMuted == true { setMuted(seconds: 0) }
-        case .silent:
+        case .noSound:
             NotificationPreferences.setSilent(true, accountId: store.accountId, chatId: store.chatId)
             if chatStore.chat?.isMuted == true { setMuted(seconds: 0) }
         case .muted:
-            NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: store.chatId)
             setMuted(seconds: nil)
         }
     }

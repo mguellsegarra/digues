@@ -87,14 +87,14 @@ struct ChatSelectionBar: View {
             ) {
                 if canDeleteForAll {
                     [
-                        DiguesAlertAction("Delete for everyone", style: .defaultDestructive, action: onDeleteForAll),
-                        DiguesAlertAction("Delete for me", style: .destructive, action: onDeleteForMe),
+                        DiguesAlertAction("Delete for Everyone", style: .defaultDestructive, action: onDeleteForAll),
+                        DiguesAlertAction("Delete for Me", style: .destructive, action: onDeleteForMe),
                         .cancel(),
                     ]
                 } else {
                     [
                         .cancel(),
-                        DiguesAlertAction("Delete for me", style: .defaultDestructive, action: onDeleteForMe),
+                        DiguesAlertAction("Delete for Me", style: .defaultDestructive, action: onDeleteForMe),
                     ]
                 }
             }

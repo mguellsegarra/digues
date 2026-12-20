@@ -66,7 +66,7 @@ struct RelaysView: View {
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
 
                 HStack {
-                    TextField("Custom server name", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
+                    TextField("Relay Address", text: $customDomain, prompt: Text(verbatim: "relay.example.org"))
                         .font(DiguesTypography.listRowTitle)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()

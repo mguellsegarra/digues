@@ -584,7 +584,7 @@ struct ChatListContent: View {
                 get: { pendingBlock != nil },
                 set: { if !$0 { pendingBlock = nil } })
         ) {
-            Button("Block & Delete", role: .destructive) {
+            Button("Block and Delete", role: .destructive) {
                 if let pendingBlock { store.blockChat(pendingBlock.id) }
             }
             Button("Cancel", role: .cancel) {}
@@ -754,19 +754,64 @@ struct ChatListContent: View {
             ] : []
         return RowContextMenu(
             menu: {
-                let silentAction: [UIMenuElement] =
-                    !item.isMuted && !item.isSelfTalk && !item.isDeviceTalk
-                    ? [
-                        {
-                            let silent = NotificationPreferences.isSilent(accountId: store.accountId, chatId: item.id)
-                            return UIAction(
-                                title: silent ? String(localized: "Turn Sound On") : String(localized: "Mute Sound"),
-                                image: UIImage(systemName: silent ? "speaker.wave.2" : "speaker.slash")
+                let notificationMenu: [UIMenuElement]
+                if !item.isSelfTalk && !item.isDeviceTalk {
+                    let silent = NotificationPreferences.isSilent(accountId: store.accountId, chatId: item.id)
+                    var sections: [UIMenuElement] = []
+                    if item.isMuted {
+                        sections.append(
+                            UIAction(title: String(localized: "Unmute"), image: UIImage(systemName: "bell")) { _ in
+                                store.setMuted(item, seconds: 0)
+                            })
+                    } else {
+                        let soundAction =
+                            silent
+                            ? UIAction(
+                                title: String(localized: "Turn Sound On"), image: UIImage(systemName: "speaker.wave.2")
                             ) { _ in
-                                NotificationPreferences.setSilent(!silent, accountId: store.accountId, chatId: item.id)
+                                NotificationPreferences.setSilent(false, accountId: store.accountId, chatId: item.id)
                             }
-                        }()
-                    ] : []
+                            : UIAction(
+                                title: String(localized: "Turn Sound Off"), image: UIImage(systemName: "speaker.slash")
+                            ) { _ in
+                                NotificationPreferences.setSilent(true, accountId: store.accountId, chatId: item.id)
+                            }
+                        sections.append(UIMenu(options: .displayInline, children: [soundAction]))
+                    }
+                    let durations = UIMenu(
+                        options: .displayInline,
+                        children: [
+                            UIAction(
+                                title: String(localized: "Mute for 1 Hour"), image: UIImage(systemName: "clock")
+                            ) { _ in
+                                store.setMuted(item, seconds: 3600)
+                            },
+                            UIAction(title: String(localized: "Mute for 8 Hours"), image: UIImage(systemName: "moon")) { _ in
+                                store.setMuted(item, seconds: 8 * 3600)
+                            },
+                            UIAction(
+                                title: String(localized: "Mute for 2 Days"), image: UIImage(systemName: "calendar")
+                            ) { _ in
+                                store.setMuted(item, seconds: 2 * 86400)
+                            },
+                            UIAction(
+                                title: String(localized: "Mute Forever"),
+                                image: UIImage(systemName: "bell.slash")
+                            ) { _ in
+                                store.setMuted(item, seconds: nil)
+                            },
+                        ])
+                    sections.append(durations)
+                    let menuIcon = item.isMuted ? "bell.slash" : (silent ? "speaker.slash" : "bell")
+                    notificationMenu = [
+                        UIMenu(
+                            title: String(localized: "Notifications"),
+                            image: UIImage(systemName: menuIcon),
+                            children: sections)
+                    ]
+                } else {
+                    notificationMenu = []
+                }
                 return UIMenu(
                     children: folderElements + request + [
                         UIAction(
@@ -777,11 +822,7 @@ struct ChatListContent: View {
                             title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
                             image: UIImage(systemName: item.isPinned ? "pin.slash" : "pin")
                         ) { _ in store.setPinned(item, !item.isPinned) },
-                        UIAction(
-                            title: item.isMuted ? String(localized: "Unmute") : String(localized: "Mute"),
-                            image: UIImage(systemName: item.isMuted ? "bell" : "bell.slash")
-                        ) { _ in store.setMuted(item, !item.isMuted) },
-                    ] + silentAction + [
+                    ] + notificationMenu + [
                         UIAction(
                             title: store.archived ? String(localized: "Unarchive") : String(localized: "Archive"),
                             image: UIImage(systemName: "archivebox")

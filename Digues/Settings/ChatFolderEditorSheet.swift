@@ -383,8 +383,6 @@ struct ChatFolderEditorSheet: View {
                 }
             }
             .animation(DiguesMotion.standardSpring, value: draft.color)
-        } footer: {
-            Text("This color will be used for the folder's tag in the chat list.")
         }
     }
 

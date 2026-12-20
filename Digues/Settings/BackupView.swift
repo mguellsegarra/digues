@@ -84,7 +84,7 @@ struct BackupView: View {
             iCloudProgress = value
         }
         .alert("Turn off iCloud Backup?", isPresented: $confirmsICloudRemoval) {
-            Button("Turn Off & Delete", role: .destructive) {
+            Button("Turn Off and Delete", role: .destructive) {
                 model.removeICloudBackup(for: address, accountId: accountId)
                 reloadState()
                 uploadState = nil

@@ -18,7 +18,19 @@ extension PowerSaving {
             batteryObserver = nil
             device.isBatteryMonitoringEnabled = false
         }
-        let active = Self.isActive(threshold: threshold, batteryLevel: needsBattery ? device.batteryLevel : -1)
+        if followLowPowerMode, lowPowerObserver == nil {
+            lowPowerObserver = NotificationCenter.default.addObserver(
+                forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+        } else if !followLowPowerMode, let observer = lowPowerObserver {
+            NotificationCenter.default.removeObserver(observer)
+            lowPowerObserver = nil
+        }
+        let lowPower = followLowPowerMode && ProcessInfo.processInfo.isLowPowerModeEnabled
+        let active = Self.isActive(
+            threshold: threshold, batteryLevel: needsBattery ? device.batteryLevel : -1, lowPowerMode: lowPower)
         if isActive != active { isActive = active }
     }
 }
@@ -32,12 +44,19 @@ struct PowerSavingView: View {
         List {
             Section {
                 thresholdControl
+                Toggle(isOn: $power.followLowPowerMode) {
+                    Text("Turn On in Low Power Mode")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                }
+                .tint(theme.list.switchOn)
+                .disabled(power.threshold >= 100)
             } header: {
                 Text("Power Saving Mode")
             } footer: {
                 // The longest sentence reserves the height at any text size, so dragging never moves the switches below.
                 ZStack(alignment: .topLeading) {
-                    belowExplanation(95).hidden()
+                    belowWithLowPowerExplanation(95).hidden()
                     thresholdExplanation
                 }
                 .font(DiguesTypography.listSectionFooter)
@@ -53,7 +72,7 @@ struct PowerSavingView: View {
                     .stickerAnimations, "Sticker Animations", detail: "Play animated stickers in chats",
                     icon: "face.smiling.inverse", color: .green)
                 row(
-                    .interfaceEffects, "Interface Effects", detail: "Spoilers, message menus and the composer",
+                    .interfaceEffects, "Interface Effects", detail: "Spoilers, message menus and composer effects",
                     icon: "sparkles", color: .cyan)
                 row(
                     .preloadMedia, "Preload Media", detail: "Link previews and nearby videos", icon: "photo.fill", color: .blue)
@@ -68,7 +87,7 @@ struct PowerSavingView: View {
     private var thresholdControl: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Text("Never")
+                Text("Off")
                     .foregroundStyle(theme.list.secondaryText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 4) {
@@ -101,7 +120,7 @@ struct PowerSavingView: View {
 
     private var thresholdLabel: Text {
         switch power.threshold {
-        case ...0: Text("Never")
+        case ...0: Text("Off")
         case 100...: Text("Always")
         default: Text("When Below \(power.threshold)%")
         }
@@ -109,14 +128,19 @@ struct PowerSavingView: View {
 
     private var thresholdExplanation: Text {
         switch power.threshold {
-        case ...0: Text("Power saving never turns on by itself")
+        case ...0: power.followLowPowerMode ? Text("Turns on only in Low Power Mode") : Text("Power saving is off")
         case 100...: Text("The features below are always off")
-        default: belowExplanation(power.threshold)
+        default:
+            power.followLowPowerMode ? belowWithLowPowerExplanation(power.threshold) : belowExplanation(power.threshold)
         }
     }
 
     private func belowExplanation(_ percent: Int) -> Text {
         Text("Turns off the features below when your battery is under \(percent)%")
+    }
+
+    private func belowWithLowPowerExplanation(_ percent: Int) -> Text {
+        Text("Turns off the features below in Low Power Mode or when your battery is under \(percent)%")
     }
 
     private func row(

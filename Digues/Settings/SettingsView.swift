@@ -38,7 +38,7 @@ struct SettingsView: View {
     @AppStorage(DiguesHaptics.enabledKey, store: DiguesHaptics.store) private var hapticsEnabled = true
     /// Read here, not in Notifications, so that screen's first frame already has its warnings.
     @State private var notificationsDenied = false
-    @State private var pushRelayState: ChatmailRelay.PushRelayState = .notNeeded
+    @State private var pushRelayState: ChatmailRelay.PushRelayState?
     @State private var pushRelayTransports: [String]?
     @State private var pushRelayPrimaryAddress: String?
     @State private var pushRelayRefreshTask: Task<Void, Never>?
@@ -86,7 +86,7 @@ struct SettingsView: View {
             },
             presenting: removal
         ) { profile in
-            Button("Remove Profile", role: .destructive) {
+            Button("Remove from This iPhone", role: .destructive) {
                 editing = false
                 model.run(
                     LinkPrompt.Action(title: "") { [model] in
@@ -94,7 +94,7 @@ struct SettingsView: View {
                     })
             }
             if removalHasRelayAccount {
-                Button("Delete Account", role: .destructive) {
+                Button("Delete Everywhere", role: .destructive) {
                     editing = false
                     model.run(
                         LinkPrompt.Action(title: "") { [model] in
@@ -108,15 +108,15 @@ struct SettingsView: View {
         } message: { _ in
             if removalHasRelayAccount, removalInICloud {
                 Text(
-                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), as well as its iCloud backup, so it stops working on your other devices too. Neither can be undone."
+                    "Delete Everywhere also deletes its messages on \(ChatmailRelay.pushDomain) and its iCloud backup. You can't undo either."
                 )
             } else if removalHasRelayAccount {
                 Text(
-                    "Remove Profile deletes it from this iPhone only. Delete Account also deletes it and its messages on \(ChatmailRelay.pushDomain), so it stops working on your other devices too. Neither can be undone."
+                    "Delete Everywhere also deletes its messages on \(ChatmailRelay.pushDomain). You can't undo either."
                 )
             } else {
                 Text(
-                    "This deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back."
+                    "Deletes its chats, contacts and keys from this iPhone. Without a backup or another device, you can't get them back."
                 )
             }
         }
@@ -257,25 +257,50 @@ struct SettingsView: View {
             } label: {
                 BackupRow(address: profile.address)
             }
+            ProfileConfigToggle(client: client, accountId: accountId, key: "bcc_self") {
+                Label {
+                    SettingsRowText(
+                        "Send Copies to My Devices", detail: "Keep on if you use this profile on other devices")
+                } icon: {
+                    SettingsIconBadge(systemName: "arrow.triangle.2.circlepath", color: .blue)
+                }
+            }
+        } header: {
+            Text("Account")
+        }
+        Section {
+            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
+                Label {
+                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "airplane", color: .orange)
+                }
+            }
+            .tint(theme.list.switchOn)
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId, events: events)
             } label: {
                 SettingsRow(
                     title: "Relays", icon: "server.rack", color: .teal, detail: profile.relayCount.map { $0.formatted() })
             }
+            TabNavigationLink {
+                ProxySettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Proxy", icon: "network", color: .gray)
+            }
         } header: {
-            Text("Account")
+            Text("Connection")
         }
         Section {
             TabNavigationLink {
                 NotificationSettingsView(
                     client: client, accountId: accountId, deniedInSystem: notificationsDenied,
-                    pushRelayState: pushRelayState, pushRelayTransports: pushRelayTransports,
+                    pushRelayState: pushRelayState ?? .notNeeded, pushRelayTransports: pushRelayTransports,
                     pushRelayPrimaryAddress: pushRelayPrimaryAddress)
             } label: {
                 SettingsRow(
                     title: "Notifications", icon: "bell.badge.fill", color: .red,
-                    detail: notificationsOn && !notificationsDenied ? String(localized: "On") : String(localized: "Off"))
+                    detail: notificationStatusValue)
             }
             // Read again on coming back from iOS Settings.
             .task(id: scenePhase) {
@@ -315,18 +340,15 @@ struct SettingsView: View {
             }
             // Scanned before the screen opens, so its first frame has the packs.
             .onAppear { StickerLibrary.shared.reload() }
+            TabNavigationLink {
+                AttachmentBarSettingsView(client: client, accountId: accountId)
+            } label: {
+                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
+            }
         } header: {
             Text("Personalization")
         }
         Section {
-            Toggle(isOn: Bindable(SyncPause.shared).isOn) {
-                Label {
-                    Text("Offline Mode").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
-                } icon: {
-                    SettingsIconBadge(systemName: "airplane", color: .orange)
-                }
-            }
-            .tint(theme.list.switchOn)
             Toggle(isOn: $hapticsEnabled) {
                 Label {
                     Text("Haptic Feedback").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
@@ -356,22 +378,6 @@ struct SettingsView: View {
                 SettingsRow(
                     title: "Voice & Transcription", icon: "waveform", color: .indigo,
                     detail: TranscriptionSettings.shared.summaryDetail)
-            }
-            TabNavigationLink {
-                AppCatalogSettingsView(client: client, accountId: accountId)
-            } label: {
-                SettingsRow(
-                    title: "App Catalog", icon: "square.grid.2x2.fill", color: .teal, detail: appCatalogValue)
-            }
-            TabNavigationLink {
-                AttachmentBarSettingsView(client: client, accountId: accountId)
-            } label: {
-                SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
-            }
-            TabNavigationLink {
-                AdvancedSettingsView(client: client, accountId: accountId)
-            } label: {
-                SettingsRow(title: "Advanced", icon: "gearshape.2.fill", color: .gray)
             }
         } header: {
             Text("General")
@@ -418,18 +424,16 @@ struct SettingsView: View {
         return components?.url
     }
 
+    private var notificationStatusValue: String? {
+        if !notificationsOn || notificationsDenied { return String(localized: "Off") }
+        guard let pushRelayState else { return nil }
+        if pushRelayState != .notNeeded { return String(localized: "Needs Setup") }
+        return String(localized: "On")
+    }
+
     private var attachmentBarValue: String {
         AttachmentBar.shared.entries.map(\.displayName)
             .formatted(.list(type: .and, width: .narrow))
-    }
-
-    private var appCatalogValue: String {
-        switch AppCatalogue.shared.source {
-        case .digues: "Digues"
-        case .official: String(localized: "Official")
-        case .store: "xdc store"
-        case .custom: String(localized: "Custom")
-        }
     }
 
     @ViewBuilder
@@ -446,7 +450,7 @@ struct SettingsView: View {
             TextField("Bio", text: $draftBio, axis: .vertical)
                 .lineLimit(1...5)
         } footer: {
-            Text("A few words about you. Delta Chat apps show it in your profile")
+            Text("Shown in your profile")
         }
         if let saveError { Section { Text(saveError).foregroundStyle(theme.list.destructive) } }
         Section {
@@ -465,7 +469,7 @@ struct SettingsView: View {
 
     private var powerSavingValue: String {
         switch PowerSaving.shared.threshold {
-        case ...0: String(localized: "Off")
+        case ...0: PowerSaving.shared.followLowPowerMode ? String(localized: "Low Power Mode") : String(localized: "Off")
         case 100...: String(localized: "Always")
         default: String(localized: "Below \(PowerSaving.shared.threshold)%")
         }

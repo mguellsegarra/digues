@@ -180,7 +180,7 @@ struct PushRelaySheet: View {
             presenting: confirmRemoval
         ) { address in
             Button("Cancel", role: .cancel) {}
-            Button("Remove & Replace", role: .destructive) {
+            Button("Remove and Replace", role: .destructive) {
                 Task { await replaceSelected(address) }
             }
         } message: { _ in
@@ -313,7 +313,7 @@ struct PushRelaySheet: View {
                 .font(DiguesTypography.stageTitle)
                 .foregroundStyle(theme.list.primaryText)
                 .multilineTextAlignment(.center)
-            Text("Contacts will start sending messages through chat.digues.me as their apps update.")
+            Text("Alerts start once your contacts' apps pick up the new relay")
                 .font(DiguesTypography.onboardingSubtitle)
                 .foregroundStyle(theme.list.secondaryText)
                 .multilineTextAlignment(.center)

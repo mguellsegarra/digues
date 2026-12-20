@@ -39,7 +39,14 @@ struct AttachmentBarSettingsView: View {
                 }
                 .disabled(isFull)
             } footer: {
-                Text("Up to 3 apps. The first one sits next to Contact; the others come after App.")
+                Text("Up to 3 apps")
+            }
+            Section {
+                TabNavigationLink {
+                    AppCatalogSettingsView(client: client, accountId: accountId)
+                } label: {
+                    SettingsValueRow(title: "App Catalog", value: appCatalogValue)
+                }
             }
             Section {
                 Button("Reset to Default") { bar.reset() }
@@ -57,6 +64,14 @@ struct AttachmentBarSettingsView: View {
         }
         .environment(\.editMode, $editMode)
         .onChange(of: bar.entries.isEmpty) { _, isEmpty in if isEmpty { editMode = .inactive } }
+    }
+
+    private var appCatalogValue: String {
+        switch AppCatalogue.shared.source {
+        case .digues: "Digues"
+        case .store: "xdc store"
+        case .custom: String(localized: "Custom")
+        }
     }
 }
 
@@ -302,7 +317,7 @@ private struct AttachmentBarAddView: View {
     }
 
     private var sources: [AppCatalogue.Source] {
-        AppCatalogue.shared.customAddress == nil ? [.digues, .official, .store] : AppCatalogue.Source.allCases
+        AppCatalogue.shared.customAddress == nil ? [.digues, .store] : [.digues, .store, .custom]
     }
 
     private var shownApps: [AppCatalogue.App] {
@@ -398,7 +413,6 @@ private struct AttachmentBarAddView: View {
     private func sourceName(_ source: AppCatalogue.Source) -> String {
         switch source {
         case .digues: "Digues"
-        case .official: String(localized: "Official")
         case .store: "xdc store"
         case .custom: AppCatalogue.shared.customAddress?.host() ?? String(localized: "Custom")
         }

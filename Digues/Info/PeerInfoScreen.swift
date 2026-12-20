@@ -47,6 +47,7 @@ struct PeerInfoScreen: View {
     @State private var keyComparisonTask: Task<Void, Never>?
     @State private var openChatTask: Task<Void, Never>?
     @AppStorage(NotificationPreferences.silentChatsKey, store: NotificationPreferences.store) private var silentChats = ""
+    @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsEnabled = true
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
@@ -192,7 +193,7 @@ struct PeerInfoScreen: View {
             actions.append(.cancel())
             return actions
         }
-        .alert("Remove photo?", isPresented: $confirmingPhotoRemoval) {
+        .alert("Remove Photo?", isPresented: $confirmingPhotoRemoval) {
             Button("Cancel", role: .cancel) {}
             Button("Remove", role: .destructive) { savePhoto(nil) }
         }
@@ -234,7 +235,7 @@ struct PeerInfoScreen: View {
         .diguesAlert(item: $confirmation) { kind in
             DiguesAlertModel(
                 title: confirmationTitle,
-                message: nil,
+                message: confirmationMessage(kind),
                 layout: .automatic,
                 actions: [
                     .cancel(),
@@ -486,7 +487,8 @@ struct PeerInfoScreen: View {
                 if chat.isMuted {
                     actionButton(String(localized: "unmute"), icon: "bell.slash.fill", expansion: expansion, height: height) {
                         Task {
-                            await store.setMuted(seconds: 0); chatStore.reload()
+                            await store.setMuted(seconds: 0)
+                            chatStore.reload()
                         }
                     }
                 } else {
@@ -498,21 +500,21 @@ struct PeerInfoScreen: View {
                                         false, accountId: chatStore.accountId, chatId: chatStore.chatId)
                                 }
                             } else {
-                                Button("Mute Sound", systemImage: "speaker.slash") {
+                                Button("Turn Sound Off", systemImage: "speaker.slash") {
                                     NotificationPreferences.setSilent(
                                         true, accountId: chatStore.accountId, chatId: chatStore.chatId)
                                 }
                             }
                         }
                         Section {
-                            Button("Mute for 1 Hour", systemImage: "bell.badge") { mute(3600) }
+                            Button("Mute for 1 Hour", systemImage: "clock") { mute(3600) }
                             Button("Mute for 8 Hours", systemImage: "moon") { mute(8 * 3600) }
                             Button("Mute for 2 Days", systemImage: "calendar") { mute(2 * 86400) }
-                            Button("Mute Forever", systemImage: "bell.slash", role: .destructive) { mute(nil) }
+                            Button("Mute Forever", systemImage: "bell.slash") { mute(nil) }
                         }
                     } label: {
                         actionLabel(
-                            isSilent ? String(localized: "silent") : String(localized: "mute"),
+                            String(localized: "mute"),
                             icon: isSilent ? "speaker.slash.fill" : "bell.fill",
                             expansion: expansion, height: height)
                     }
@@ -548,13 +550,13 @@ struct PeerInfoScreen: View {
                         }
                     } else if !chat.isSelfTalk, !chat.isDeviceChat, let peer {
                         if peer.isBlocked {
-                            Button("Unblock User", systemImage: "hand.raised.slash") {
+                            Button("Unblock Contact", systemImage: "hand.raised.slash") {
                                 Task {
                                     await store.setBlocked(peer, false); chatStore.reload()
                                 }
                             }
                         } else {
-                            Button("Block User", systemImage: "hand.raised", role: .destructive) { confirmation = .block }
+                            Button("Block Contact", systemImage: "hand.raised", role: .destructive) { confirmation = .block }
                         }
                     }
                 } label: {
@@ -925,10 +927,16 @@ struct PeerInfoScreen: View {
             let timer = chat.canSend != false ? store.ephemeralTimer : nil
             let showsEncryption = isGroup || sharedGroupsPeer != nil
             if showsNotifications || timer != nil || showsEncryption {
-                let notificationValue =
-                    chat.isMuted
-                    ? String(localized: "Muted")
-                    : (isSilent ? String(localized: "Silent") : String(localized: "Default"))
+                let notificationValue: String =
+                    if !notificationsEnabled {
+                        String(localized: "Off in Settings")
+                    } else if chat.isMuted {
+                        String(localized: "Muted")
+                    } else if isSilent {
+                        String(localized: "No Sound")
+                    } else {
+                        String(localized: "On")
+                    }
                 VStack(spacing: 0) {
                     if showsNotifications {
                         settingsRow("Notifications", value: notificationValue) {
@@ -947,12 +955,7 @@ struct PeerInfoScreen: View {
                         if showsNotifications || timer != nil {
                             Rectangle().fill(theme.list.separator).frame(height: 1 / 3).padding(.leading, 16)
                         }
-                        settingsRow(
-                            "Encryption",
-                            value: String(
-                                localized: "End-to-End",
-                                comment: "Encryption: messages with this contact are end-to-end encrypted")
-                        ) {
+                        settingsRow("Encryption", value: "") {
                             showEncryption()
                         }
                     }
@@ -1400,10 +1403,18 @@ struct PeerInfoScreen: View {
         }
     }
 
+    private func confirmationMessage(_ kind: Confirmation) -> String? {
+        switch kind {
+        case .clear: String(localized: "Deletes all messages in this chat on all your devices. You can't undo this.")
+        case .block: String(localized: "You won't get their messages or calls. They aren't told.")
+        case .leave, .remove: nil
+        }
+    }
+
     private func confirmationAction(_ kind: Confirmation) -> String {
         switch kind {
         case .clear: String(localized: "Clear Messages")
-        case .block: String(localized: "Block User")
+        case .block: String(localized: "Block Contact")
         case .leave: String(localized: "Leave Group")
         case .remove: String(localized: "Remove")
         }

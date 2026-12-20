@@ -12,11 +12,18 @@ enum PowerFeature: String, CaseIterable {
 @MainActor @Observable final class PowerSaving {
     static let shared = PowerSaving(defaults: .standard)
     nonisolated static let thresholdKey = "powerSavingThreshold"
+    nonisolated static let followLowPowerModeKey = "powerSavingFollowLowPowerMode"
 
-    /// Battery percentage below which power saving starts: 0 never, 100 always.
+    /// Battery percentage below which power saving starts: 0 off, 100 always.
     var threshold: Int {
         didSet {
             defaults.set(threshold, forKey: Self.thresholdKey)
+            update()
+        }
+    }
+    var followLowPowerMode: Bool {
+        didSet {
+            defaults.set(followLowPowerMode, forKey: Self.followLowPowerModeKey)
             update()
         }
     }
@@ -24,12 +31,14 @@ enum PowerFeature: String, CaseIterable {
     private var switchedOff: Set<PowerFeature>
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored var batteryObserver: NSObjectProtocol?
+    @ObservationIgnored var lowPowerObserver: NSObjectProtocol?
     /// The Mac keeps its connection open in the background when enabled.
     @ObservationIgnored var onBackgroundUpdatesChange: (() -> Void)?
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
         threshold = defaults.object(forKey: Self.thresholdKey) as? Int ?? 15
+        followLowPowerMode = defaults.object(forKey: Self.followLowPowerModeKey) as? Bool ?? false
         switchedOff = Set(PowerFeature.allCases.filter { defaults.object(forKey: $0.rawValue) as? Bool == false })
         update()
     }
@@ -47,7 +56,8 @@ enum PowerFeature: String, CaseIterable {
     func allows(_ feature: PowerFeature) -> Bool { self[isOn: feature] && (feature == .backgroundUpdates || !isActive) }
 
     /// iOS reports -1 while the level is unknown.
-    nonisolated static func isActive(threshold: Int, batteryLevel: Float) -> Bool {
+    nonisolated static func isActive(threshold: Int, batteryLevel: Float, lowPowerMode: Bool = false) -> Bool {
+        if lowPowerMode { return true }
         if threshold >= 100 { return true }
         return batteryLevel >= 0 && Int((batteryLevel * 100).rounded()) < threshold
     }

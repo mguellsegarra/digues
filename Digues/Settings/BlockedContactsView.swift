@@ -60,7 +60,8 @@ struct BlockedContactsView: View {
         .diguesAlert(item: $confirmingDelete) { contact in
             DiguesAlertModel(
                 title: String(localized: "Delete \(contact.displayName)?"),
-                message: String(localized: "This removes the contact from your list. Existing chats and messages are kept."),
+                message: String(
+                    localized: "Removes them from your contacts. If you share a chat, they stay here, still blocked."),
                 layout: .automatic,
                 actions: [
                     .cancel(),

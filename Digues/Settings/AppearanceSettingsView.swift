@@ -27,8 +27,6 @@ struct AppearanceSettingsView: View {
                 } label: {
                     Text("Chat Wallpaper").font(DiguesTypography.listRowTitle)
                 }
-            } header: {
-                Text("Chat Theme")
             }
             NightModeSection()
             Section {

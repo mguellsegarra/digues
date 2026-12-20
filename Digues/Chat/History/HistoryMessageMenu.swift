@@ -635,15 +635,15 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     private func confirmDelete() {
-        let alert = UIAlertController(title: String(localized: "Delete message?"), message: nil, preferredStyle: .actionSheet)
+        let alert = UIAlertController(title: String(localized: "Delete Message?"), message: nil, preferredStyle: .actionSheet)
         alert.addAction(
-            UIAlertAction(title: String(localized: "Delete for me"), style: .destructive) { [weak self] _ in
+            UIAlertAction(title: String(localized: "Delete for Me"), style: .destructive) { [weak self] _ in
                 guard let self else { return }
                 close { [actions, message] in actions.deleteForMe(message) }
             })
         if message.isOutgoing {
             alert.addAction(
-                UIAlertAction(title: String(localized: "Delete for everyone"), style: .destructive) { [weak self] _ in
+                UIAlertAction(title: String(localized: "Delete for Everyone"), style: .destructive) { [weak self] _ in
                     guard let self else { return }
                     close { [actions, message] in actions.deleteForAll(message) }
                 })

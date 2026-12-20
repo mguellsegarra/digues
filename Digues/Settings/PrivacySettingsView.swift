@@ -104,7 +104,7 @@ struct PrivacySettingsView: View {
                 Text("Opening Links")
             }
         }
-        .alert("Custom filter list", isPresented: $editingFilter) {
+        .alert("Custom Filter List", isPresented: $editingFilter) {
             TextField("URL", text: $filterURL)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
             Button("Apply") {
@@ -118,7 +118,7 @@ struct PrivacySettingsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Enter a $removeparam list URL, or clear it to use the built-in rules.")
+            Text("Enter a filter list URL, or clear it to use the built-in rules")
         }
         .onDisappear { download?.cancel() }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

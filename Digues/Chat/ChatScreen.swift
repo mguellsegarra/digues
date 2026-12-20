@@ -361,7 +361,7 @@ private struct ChatScreenContent: View {
                 return true
             }
             .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
-                Button("Block & Delete", role: .destructive) {
+                Button("Block and Delete", role: .destructive) {
                     Task { if await store.block() { tabRouter?.pop() } }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -1421,7 +1421,7 @@ private struct ChatScreenContent: View {
 
     private var bulkDeleteTitle: String {
         let count = selectedMessageIds?.count ?? 0
-        return count == 1 ? String(localized: "Delete message?") : String(localized: "Delete \(count) messages?")
+        return count == 1 ? String(localized: "Delete Message?") : String(localized: "Delete \(count) Messages?")
     }
 
     private func deleteSelected(forAll: Bool) {

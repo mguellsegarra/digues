@@ -1468,18 +1468,18 @@ final class ChatListViewController: NSViewController, NSTableViewDataSource, NST
                 action: #selector(contextToggleArchive))
             if item.isMuted {
                 addMenuItem(
-                    to: menu, title: String(localized: "Unmute"), symbol: "speaker.wave.2",
+                    to: menu, title: String(localized: "Unmute"), symbol: "bell",
                     action: #selector(contextUnmute))
             } else {
-                let muteParent = addMenuItem(to: menu, title: String(localized: "Mute"), symbol: "speaker.slash", action: nil)
+                let muteParent = addMenuItem(to: menu, title: String(localized: "Mute"), symbol: "bell.slash", action: nil)
                 let submenu = NSMenu(title: String(localized: "Mute"))
                 addMuteOption(to: submenu, title: String(localized: "Mute for 1 Hour"), tag: 3600)
                 addMuteOption(to: submenu, title: String(localized: "Mute for 8 Hours"), tag: 8 * 3600)
-                addMuteOption(to: submenu, title: String(localized: "Mute for 3 Days"), tag: 3 * 86400)
+                addMuteOption(to: submenu, title: String(localized: "Mute for 2 Days"), tag: 2 * 86400)
                 submenu.addItem(.separator())
                 addMenuItem(
                     to: submenu, title: String(localized: "Mute Until…"), symbol: "calendar", action: #selector(contextMuteUntil))
-                addMuteOption(to: submenu, title: String(localized: "Mute Forever"), symbol: "infinity", tag: -1)
+                addMuteOption(to: submenu, title: String(localized: "Mute Forever"), symbol: "bell.slash", tag: -1)
                 muteParent.submenu = submenu
             }
             menu.addItem(.separator())

@@ -32,7 +32,7 @@ struct SecondDeviceView: View {
             }
 
             Section("QR code") {
-                TextField("DCBACKUP…", text: $code, axis: .vertical)
+                TextField("Code", text: $code, axis: .vertical)
                     .font(.system(.footnote, design: .monospaced))
                     .lineLimit(3...6)
                     .autocorrectionDisabled()
@@ -93,7 +93,7 @@ struct SecondDeviceView: View {
             }
         }
         .alert("Recovery Key", isPresented: $askingPassphrase) {
-            TextField("Recovery key", text: $backupPassphrase)
+            TextField("Recovery Key", text: $backupPassphrase)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.characters)
             Button("Restore") {

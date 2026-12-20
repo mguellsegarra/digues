@@ -13,6 +13,11 @@ struct PowerSavingTests {
         #expect(PowerSaving.isActive(threshold: threshold, batteryLevel: level) == active)
     }
 
+    @Test func lowPowerModeActivatesPowerSavingEvenWhenThresholdIsOff() {
+        #expect(PowerSaving.isActive(threshold: 0, batteryLevel: 1, lowPowerMode: true))
+        #expect(!PowerSaving.isActive(threshold: 0, batteryLevel: 1, lowPowerMode: false))
+    }
+
     /// 0 and 100 don't depend on the battery, so nothing here touches the device's monitoring.
     @Test func powerSavingTurnsFeaturesOffAndKeepsTheStoredChoices() throws {
         let domain = "PowerSavingTests-\(UUID().uuidString)"

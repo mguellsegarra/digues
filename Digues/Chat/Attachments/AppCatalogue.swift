@@ -6,12 +6,11 @@ import UIKit
 @MainActor @Observable final class AppCatalogue {
     static let shared = AppCatalogue(cacheDirectory: .cachesDirectory)
 
-    /// Where the catalogue comes from; chosen in Settings → General → App Catalog.
-    enum Source: String, CaseIterable, Sendable { case digues, official, store, custom }
+    /// Where the catalogue comes from; chosen in Settings → Personalization → Attachment Bar → App Catalog.
+    enum Source: String, CaseIterable, Sendable { case digues, store, custom }
 
     /// Digues's mirror of the xdcget catalogue (app-catalogue/), in the same format as the export it copies.
     nonisolated static let diguesBase = URL(string: "https://apps.digues.me/")
-    nonisolated static let officialBase = URL(string: "https://apps.testrun.org/")
     nonisolated static let storeBase = URL(string: "https://experintellia.github.io/potential-octo-parakeet/")
     private nonisolated static let sourceKey = "appCatalogueSource"
     private nonisolated static let addressKey = "appCatalogueAddress"
@@ -23,7 +22,6 @@ import UIKit
 
     nonisolated static func base(for source: Source) -> URL? {
         switch source {
-        case .official: officialBase
         case .store: storeBase
         case .custom: UserDefaults.standard.url(forKey: addressKey) ?? diguesBase
         case .digues: diguesBase
