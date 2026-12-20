@@ -28,10 +28,15 @@ private struct AppIconSection: View {
     /// The Home Screen's corner, about 22.4% of the side.
     private static let radius: CGFloat = 13.5
 
+    private static var fixedChoices: [AppIconChoice] {
+        AppIconChoice.allCases.filter { $0 != .standard }
+    }
+
     var body: some View {
         Section {
+            defaultRow
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 4), spacing: 12) {
-                ForEach(AppIconChoice.allCases) { icon in
+                ForEach(Self.fixedChoices) { icon in
                     tile(icon)
                 }
             }
@@ -45,6 +50,40 @@ private struct AppIconSection: View {
         } message: {
             Text(error ?? "")
         }
+    }
+
+    private var defaultRow: some View {
+        let isSelected = AppIconChoice.standard.alternateName == selected
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button {
+            select(.standard)
+        } label: {
+            HStack(spacing: 12) {
+                Image(AppIconChoice.standard.previewName)
+                    .resizable()
+                    .frame(width: 44, height: 44)
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1) }
+                    .accessibilityIgnoresInvertColors()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(AppIconChoice.standard.title)
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                    Text("Matches Light and Dark Mode")
+                        .font(DiguesTypography.contactSubtitle)
+                        .foregroundStyle(theme.list.secondaryText)
+                }
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(DiguesTypography.listRowTitle)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(theme.accent)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func tile(_ icon: AppIconChoice) -> some View {
