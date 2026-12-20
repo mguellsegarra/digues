@@ -29,6 +29,10 @@ struct ContactsView: View {
                     await router?.openChat(id, session: session, accountId: store.accountId)
                 }
             }
+        } header: {
+            if !isEditing, store.query.isEmpty, !store.contacts.isEmpty {
+                ContactActionRow(title: "Invite Someone", systemImage: "person.badge.plus", isFirst: true, action: addContact)
+            }
         }
         .environment(\.editMode, $editMode)
         .onScrollGeometryChange(for: CGFloat.self) { geometry in
