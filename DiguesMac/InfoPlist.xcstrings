@@ -5,6 +5,12 @@
       "comment" : "Shown when macOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues الكاميرا لالتقاط الصور والفيديوهات، ومسح رموز QR، وإجراء مكالمات الفيديو."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35,6 +41,12 @@
             "value" : "Diguesek kamera erabiltzen du argazkiak ateratzeko, bideoak grabatzeko, QR kodeak eskaneatzeko eta bideo-deiak egiteko."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از دوربین برای گرفتن عکس و ویدیو، اسکن کدهای QR و برقراری تماس‌های تصویری استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45,6 +57,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a cámara para facer fotos, gravar vídeos, escanear códigos QR e facer videochamadas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues फ़ोटो और वीडियो लेने, QR कोड स्कैन करने और वीडियो कॉल करने के लिए कैमरे का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan kamera untuk mengambil foto dan video, memindai kode QR, dan melakukan panggilan video."
           }
         },
         "it" : {
@@ -65,10 +89,22 @@
             "value" : "Digues는 사진과 동영상 촬영, QR 코드 스캔, 영상 통화에 카메라를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt de camera om foto's en video's te maken, QR-codes te scannen en videogesprekken te voeren."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues use era camèra entà hèr fòtos, enregistrar vidèos, escanejar còdis QR e hèr telefonades de vidèo."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa kamery do robienia zdjęć i nagrywania wideo, skanowania kodów QR oraz połączeń wideo."
           }
         },
         "pt" : {
@@ -89,16 +125,34 @@
             "value" : "Digues использует камеру для съёмки фото и видео, сканирования QR-кодов и видеозвонков."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, fotoğraf ve video çekmek, QR kodlarını taramak ve görüntülü aramalar yapmak için kamerayı kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує камеру, щоб робити фото, записувати відео, сканувати QR-коди й здійснювати відеодзвінки."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng camera để chụp ảnh và quay video, quét mã QR và thực hiện cuộc gọi video."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用相机拍照、录像、扫描二维码和进行视频通话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用相機來拍攝照片與影片、掃描 QR 碼以及進行視訊通話。"
           }
         }
       }
@@ -107,6 +161,12 @@
       "comment" : "Shown when macOS asks for location access",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues موقعك عند إرساله أو مشاركته مباشرةً في محادثة."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -137,6 +197,12 @@
             "value" : "Diguesek zure kokapena erabiltzen du txat batean bidaltzen edo denbora errealean partekatzen duzunean."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues هنگام ارسال یا اشتراک‌گذاری زنده موقعیت مکانی در چت، از موقعیت شما استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -147,6 +213,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a túa localización cando a envías ou a compartes en tempo real nunha conversa."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब आप अपना स्थान भेजते हैं या चैट में लाइव साझा करते हैं, तो Digues आपके स्थान का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan lokasi Anda saat Anda mengirimkannya atau membagikannya secara langsung di obrolan."
           }
         },
         "it" : {
@@ -167,10 +245,22 @@
             "value" : "Digues는 채팅에서 내 위치를 보내거나 실시간으로 공유할 때 위치 정보를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt je locatie wanneer je deze verstuurt of live deelt in een chat."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues utilize era tua ubicacion quan l'envies o la compartisses en temps reau en ua convèrsa."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa Twojej lokalizacji, gdy ją wysyłasz lub udostępniasz na żywo na czacie."
           }
         },
         "pt" : {
@@ -191,16 +281,34 @@
             "value" : "Digues использует твою геопозицию, когда ты отправляешь её в чат или делишься ею в реальном времени."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, bir sohbette gönderdiğinizde veya canlı olarak paylaştığınızda konumunuzu kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує твою геопозицію, коли ти надсилаєш її в чат або ділишся нею в реальному часі."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng vị trí của bạn khi bạn gửi hoặc chia sẻ trực tiếp trong cuộc trò chuyện."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "你在聊天中发送位置或共享实时位置时，Digues 会使用你的位置信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 會在你傳送位置或在聊天室中即時分享位置時使用你的位置資訊。"
           }
         }
       }
@@ -209,6 +317,12 @@
       "comment" : "Shown when macOS asks for location access",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues موقعك عند إرساله أو مشاركته مباشرةً في محادثة."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -239,6 +353,12 @@
             "value" : "Diguesek zure kokapena erabiltzen du txat batean bidaltzen edo denbora errealean partekatzen duzunean."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues هنگام ارسال یا اشتراک‌گذاری زنده موقعیت مکانی در چت، از موقعیت شما استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -249,6 +369,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a túa localización cando a envías ou a compartes en tempo real nunha conversa."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "जब आप अपना स्थान भेजते हैं या चैट में लाइव साझा करते हैं, तो Digues आपके स्थान का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan lokasi Anda saat Anda mengirimkannya atau membagikannya secara langsung di obrolan."
           }
         },
         "it" : {
@@ -269,10 +401,22 @@
             "value" : "Digues는 채팅에서 내 위치를 보내거나 실시간으로 공유할 때 위치 정보를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt je locatie wanneer je deze verstuurt of live deelt in een chat."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues utilize era tua ubicacion quan l'envies o la compartisses en temps reau en ua convèrsa."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa Twojej lokalizacji, gdy ją wysyłasz lub udostępniasz na żywo na czacie."
           }
         },
         "pt" : {
@@ -293,16 +437,34 @@
             "value" : "Digues использует твою геопозицию, когда ты отправляешь её в чат или делишься ею в реальном времени."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, bir sohbette gönderdiğinizde veya canlı olarak paylaştığınızda konumunuzu kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує твою геопозицію, коли ти надсилаєш її в чат або ділишся нею в реальному часі."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng vị trí của bạn khi bạn gửi hoặc chia sẻ trực tiếp trong cuộc trò chuyện."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "你在聊天中发送位置或共享实时位置时，Digues 会使用你的位置信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 會在你傳送位置或在聊天室中即時分享位置時使用你的位置資訊。"
           }
         }
       }
@@ -311,6 +473,12 @@
       "comment" : "Shown when macOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues الميكروفون لتسجيل الرسائل الصوتية وإجراء المكالمات."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341,6 +509,12 @@
             "value" : "Diguesek mikrofonoa erabiltzen du ahots-mezuak grabatzeko eta deietarako."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از میکروفون برای ضبط پیام‌های صوتی و برقراری تماس‌ها استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -351,6 +525,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa o micrófono para gravar mensaxes de voz e para as chamadas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues वॉइस संदेश रिकॉर्ड करने और कॉल के लिए माइक्रोफ़ोन का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan mikrofon untuk merekam pesan suara dan melakukan panggilan."
           }
         },
         "it" : {
@@ -371,10 +557,22 @@
             "value" : "Digues는 음성 메시지를 녹음하거나 통화할 때 마이크를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt de microfoon om spraakberichten op te nemen en voor gesprekken."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues use eth microfòn entà enregistrar messatges de votz e entàs telefonades."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa mikrofonu do nagrywania wiadomości głosowych oraz połączeń."
           }
         },
         "pt" : {
@@ -395,10 +593,22 @@
             "value" : "Digues использует микрофон для записи голосовых сообщений и для звонков."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, sesli mesaj kaydetmek ve aramalar yapmak için mikrofonu kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує мікрофон для запису голосових повідомлень і для дзвінків."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng micrô để ghi âm tin nhắn thoại và thực hiện cuộc gọi."
           }
         },
         "zh-Hans" : {
@@ -406,12 +616,24 @@
             "state" : "translated",
             "value" : "Digues 使用麦克风录制语音消息和进行通话。"
           }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用麥克風來錄製語音訊息及進行通話。"
+          }
         }
       }
     },
     "NSSpeechRecognitionUsageDescription" : {
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues التعرّف على الكلام لتفريغ الرسائل الصوتية على جهاز Mac الخاص بك."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -442,6 +664,12 @@
             "value" : "Diguesek ahots-ezagutza erabiltzen du zure Mac-ean ahots-mezuak transkribatzeko."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از تشخیص گفتار برای رونویسی پیام‌های صوتی در مک شما استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -452,6 +680,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa o recoñecemento de voz para transcribir as mensaxes de voz no teu Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपके Mac पर वॉइस संदेशों को ट्रांसक्राइब करने के लिए स्पीच रिकग्निशन का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan pengenalan ucapan untuk mentranskripsi pesan suara di Mac Anda."
           }
         },
         "it" : {
@@ -472,10 +712,22 @@
             "value" : "Digues는 Mac에서 음성 인식을 사용해 음성 메시지를 텍스트로 변환합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt spraakherkenning om spraakberichten op je Mac te transcriberen."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues utilize era reconeishença vocau entà transcríuer es messatges de votz en tòn Mac."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa rozpoznawania mowy do transkrypcji wiadomości głosowych na Twoim Macu."
           }
         },
         "pt" : {
@@ -496,16 +748,34 @@
             "value" : "Digues использует распознавание речи, чтобы расшифровывать голосовые сообщения на твоём Mac."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, Mac'inizde sesli mesajları yazıya dökmek için konuşma tanımayı kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує розпізнавання мовлення, щоб перетворювати голосові повідомлення на текст на твоєму Mac."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng nhận dạng giọng nói để chép lời tin nhắn thoại trên máy Mac của bạn."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用语音识别在你的 Mac 上将语音消息转为文字。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 會使用語音辨識在你的 Mac 上將語音訊息轉成文字。"
           }
         }
       }

@@ -28,10 +28,27 @@ through the `chatmail-swift` package (`import Chatmail`) and is reached over the
 - User-visible strings are English and must stay localizable (`String(localized:)` / `LocalizedStringKey`).
 - **Every user-visible string ships translated.** Any change that adds or edits text (labels, buttons, titles,
   footers, alerts, accessibility labels, settings) must land in `Shared/Localizable.xcstrings` with a translation in
-  all 16 app languages (en, ca, es, eu, gl, oc, fr, it, ro, pt, de, zh-Hans, ja, uk, ru, ko) before you commit, push
+  all 25 app languages (en, ca, es, eu, gl, oc, fr, it, ro, pt, de, nl, pl, tr, id, vi, hi, zh-Hans, zh-Hant, ja, uk, ru, ko, ar, fa) before you commit, push
   or call the work finished. Xcode only extracts new keys when the IDE builds, so command-line work must run
   `scripts/check-strings.py`; it adds missing keys, drops unused ones and fails until nothing is untranslated.
   Never pass text to a view as a plain `String` variable or `Text(verbatim:)` unless it is user content or a name.
+- **Professional translation quality and language-specific skills.** Treat every localization change as professional
+  software localization, not literal translation. When adding, editing or auditing strings, load the matching project
+  localization skill under `.agents/skills/` before writing or reviewing strings:
+  - **Catalan (`ca`)** — `.agents/skills/l10n-ca/SKILL.md`: Softcatalà (*Guia d'estil*, *Recull de termes*), TERMCAT
+    (Cercaterm), and IEC normatives.
+  - **Iberian & Occitan (`es`, `eu`, `gl`, `oc`)** — `.agents/skills/l10n-iberian/SKILL.md`: RAE/Fundéu (`es`),
+    Euskaltzaindia + Librezale (`eu`), RAG + Proxecto Trasno (`gl`), IEA-AALO / Lo Congrès (`oc`).
+  - **Romance (`fr`, `it`, `pt`, `ro`)** — `.agents/skills/l10n-romance/SKILL.md`: Apple platform glossaries and native
+    typography (French spacing, Romanian comma-below `ș`/`ț`).
+  - **European (`de`, `nl`, `pl`, `uk`, `ru`, `tr`)** — `.agents/skills/l10n-european/SKILL.md`: Duden/Apple DE (`de`),
+    Taalunie/Apple NL (`nl`), TDK/Apple TR (`tr`), and full 4-form CLDR plurals (`pl`, `uk`, `ru`).
+  - **Asian (`zh-Hans`, `zh-Hant`, `ja`, `ko`, `id`, `vi`, `hi`)** — `.agents/skills/l10n-asian/SKILL.md`: regional Apple
+    UI conventions (Taiwan/HK terminology for `zh-Hant` distinct from `zh-Hans`, natural mobile copy in `id`/`vi`/`hi`).
+  - **RTL (`ar`, `fa`)** — `.agents/skills/l10n-rtl/SKILL.md`: Modern Standard Arabic with all 6 CLDR plural forms
+    (`zero`/`one`/`two`/`few`/`many`/`other`), standard Persian with ZWNJ half-spaces, and RTL verification on iOS.
+  - Keep "Digues" untranslated, preserve all format specifiers (`%@`, `%lld`, positional `%1$@`) and never name other
+    messengers.
 
 ## Licensing: what may be copied
 

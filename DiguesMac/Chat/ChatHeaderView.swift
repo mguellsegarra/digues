@@ -76,25 +76,30 @@ final class ChatHeaderView: NSView {
 
     override func layout() {
         super.layout()
+        let rtl = isRTL
         let inset = Self.inset, side = Self.capsule
         let buttons = [audio, video, search, more].filter { !$0.isHidden }
         let actionsWidth = CGFloat(buttons.count) * side + 8
-        actionsGlass.frame = CGRect(x: bounds.width - inset - actionsWidth, y: inset, width: actionsWidth, height: side)
+        let actionsRect = CGRect(x: bounds.width - inset - actionsWidth, y: inset, width: actionsWidth, height: side)
+        actionsGlass.frame = flipFrameForRTL(actionsRect)
         for (index, button) in buttons.enumerated() {
-            button.frame = CGRect(x: 4 + CGFloat(index) * side, y: 0, width: side, height: side)
+            button.frame = flipFrameForRTL(
+                CGRect(x: 4 + CGFloat(index) * side, y: 0, width: side, height: side), in: actionsWidth)
         }
         // Avatar 32 with 4 around it, 8 to the text, 14 after it; the text gets at least 160.
         let text = max(160, ceil(max(title.intrinsicContentSize.width, subtitle.intrinsicContentSize.width)))
-        let available = actionsGlass.frame.minX - 10 - inset
+        let available = actionsRect.minX - 10 - inset
         let width = max(side, min(available, 4 + 32 + 8 + text + 14))
-        titleGlass.frame = CGRect(x: inset, y: inset, width: width, height: side)
-        avatar.frame = CGRect(x: 4, y: 4, width: 32, height: 32)
+        titleGlass.frame = flipFrameForRTL(CGRect(x: inset, y: inset, width: width, height: side))
+        avatar.frame = flipFrameForRTL(CGRect(x: 4, y: 4, width: 32, height: 32), in: width)
         let textWidth = max(0, width - 44 - 14)
         let titleHeight = ceil(title.intrinsicContentSize.height)
         let subtitleHeight = subtitle.isHidden ? 0 : ceil(subtitle.intrinsicContentSize.height)
         let top = floor((side - titleHeight - subtitleHeight) / 2)
-        title.frame = CGRect(x: 44, y: top, width: textWidth, height: titleHeight)
-        subtitle.frame = CGRect(x: 44, y: top + titleHeight, width: textWidth, height: subtitleHeight)
+        title.alignment = rtl ? .right : .left
+        subtitle.alignment = rtl ? .right : .left
+        title.frame = flipFrameForRTL(CGRect(x: 44, y: top, width: textWidth, height: titleHeight), in: width)
+        subtitle.frame = flipFrameForRTL(CGRect(x: 44, y: top + titleHeight, width: textWidth, height: subtitleHeight), in: width)
         info.frame = titleGlass.bounds
     }
 

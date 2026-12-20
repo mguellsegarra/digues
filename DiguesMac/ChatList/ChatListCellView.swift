@@ -104,7 +104,7 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         deviceBadge.isHidden = true
 
         muteIcon.image = NSImage(
-            systemSymbolName: "speaker.slash.fill", accessibilityDescription: String(localized: "Muted"))
+            systemSymbolName: "bell.slash.fill", accessibilityDescription: String(localized: "Muted"))
         muteIcon.symbolConfiguration = .init(pointSize: 10, weight: .regular)
         muteIcon.isHidden = true
 
@@ -285,21 +285,27 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
 
     override func layout() {
         super.layout()
+        let rtl = isRTL
+        title.alignment = rtl ? .right : .left
+        date.alignment = rtl ? .left : .right
+        sender.alignment = rtl ? .right : .left
+        preview.alignment = rtl ? .right : .left
+
         let inset = MacMetrics.chatListInset
         let size = MacMetrics.chatListAvatar
-        avatar.frame = CGRect(x: inset, y: inset, width: size, height: size)
+        avatar.frame = flipFrameForRTL(CGRect(x: inset, y: inset, width: size, height: size))
         let textX = inset * 2 + size
         let right = bounds.width - 9
 
         let dateWidth = date.stringValue.isEmpty ? 0 : ceil(date.fittingSize.width)
         // Labels pad their text by 2 pt; shift so the time's last digit lines up with the badge edge.
-        date.frame = CGRect(x: right - dateWidth + 2, y: 10, width: dateWidth, height: 17)
+        date.frame = flipFrameForRTL(CGRect(x: right - dateWidth + 2, y: 10, width: dateWidth, height: 17))
 
         var topRightLimit = dateWidth > 0 ? (right - dateWidth - 6) : right
         if !deliveryStatus.isHidden {
             let statusWidth = deliveryStatus.intrinsicWidth
             let statusX = topRightLimit - statusWidth
-            deliveryStatus.frame = CGRect(x: statusX, y: 12, width: statusWidth, height: 13)
+            deliveryStatus.frame = flipFrameForRTL(CGRect(x: statusX, y: 12, width: statusWidth, height: 13))
             topRightLimit = statusX - 4
         }
 
@@ -310,33 +316,39 @@ final class ChatListCellView: NSTableCellView, SidebarThemedCell {
         let maxTitleWidth = max(0, topRightLimit - textX - titleIconsWidth)
         let naturalTitleWidth = ceil(title.fittingSize.width)
         let usedTitleWidth = min(maxTitleWidth, naturalTitleWidth)
-        title.frame = CGRect(x: textX, y: 8, width: usedTitleWidth, height: 19)
+        let titleRect = CGRect(x: textX, y: 8, width: usedTitleWidth, height: 19)
+        title.frame = flipFrameForRTL(titleRect)
 
         var iconX = textX + usedTitleWidth + 2
         // Icons centre on the name's capitals, not on its line box, which carries the descender below.
         let capsMid =
-            title.frame.minY + 1 + ceil(MacTypography.chatListTitle.ascender) - MacTypography.chatListTitle.capHeight / 2
+            titleRect.minY + 1 + ceil(MacTypography.chatListTitle.ascender) - MacTypography.chatListTitle.capHeight / 2
         if !deviceBadge.isHidden {
-            deviceBadge.frame = CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14)
+            deviceBadge.frame = flipFrameForRTL(CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14))
             iconX += 17
         }
         if !muteIcon.isHidden {
-            muteIcon.frame = CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14)
+            muteIcon.frame = flipFrameForRTL(CGRect(x: iconX, y: round(capsMid - 8), width: 14, height: 14))
         }
 
         let badgeSize = badge.isHidden ? .zero : badge.fittingSize
-        badge.frame = CGRect(x: right - badgeSize.width, y: 40, width: badgeSize.width, height: badgeSize.height)
-        pin.frame = CGRect(x: right - 16, y: 38, width: 16, height: 16)
+        badge.frame = flipFrameForRTL(
+            CGRect(x: right - badgeSize.width, y: 40, width: badgeSize.width, height: badgeSize.height))
+        pin.frame = flipFrameForRTL(CGRect(x: right - 16, y: 38, width: 16, height: 16))
         let trailing = badge.isHidden ? (pin.isHidden ? 0 : 22) : badgeSize.width + 6
         let previewWidth = max(0, right - trailing - textX)
+        let previewMinY: CGFloat
         if senderOnOwnLine {
-            sender.frame = CGRect(x: textX, y: 29, width: previewWidth, height: 17)
-            preview.frame = CGRect(x: textX, y: 46, width: previewWidth, height: 17)
+            sender.frame = flipFrameForRTL(CGRect(x: textX, y: 29, width: previewWidth, height: 17))
+            preview.frame = flipFrameForRTL(CGRect(x: textX, y: 46, width: previewWidth, height: 17))
+            previewMinY = 46
         } else {
-            preview.frame = CGRect(x: textX, y: 29, width: previewWidth, height: 34)
+            preview.frame = flipFrameForRTL(CGRect(x: textX, y: 29, width: previewWidth, height: 34))
+            previewMinY = 29
         }
         if showsMediaThumb {
-            mediaThumb.frame = CGRect(x: textX, y: preview.frame.minY + 1, width: Self.thumbSide, height: Self.thumbSide)
+            mediaThumb.frame = flipFrameForRTL(
+                CGRect(x: textX, y: previewMinY + 1, width: Self.thumbSide, height: Self.thumbSide))
         }
     }
 }
@@ -605,7 +617,7 @@ final class ChatListRowView: NSTableRowView {
             return
         }
         colors.separator.setFill()
-        CGRect(x: separatorX, y: bounds.height - 1, width: bounds.width - separatorX, height: 1).fill()
+        flipFrameForRTL(CGRect(x: separatorX, y: bounds.height - 1, width: bounds.width - separatorX, height: 1)).fill()
     }
 
     override func drawSelection(in dirtyRect: NSRect) {}

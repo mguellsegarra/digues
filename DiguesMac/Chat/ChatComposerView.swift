@@ -454,26 +454,35 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
 
     override func layout() {
         super.layout()
+        let rtl = isRTL
         let side = Self.button, bottom = max(0, bounds.height - Self.edge)
-        attachGlass.frame = CGRect(x: Self.edge, y: bottom - side, width: side, height: side)
-        primaryBox.frame = CGRect(x: bounds.width - Self.edge - side, y: bottom - side, width: side, height: side)
+        let attachRect = CGRect(x: Self.edge, y: bottom - side, width: side, height: side)
+        attachGlass.frame = flipFrameForRTL(attachRect)
+        primaryBox.frame = flipFrameForRTL(
+            CGRect(x: bounds.width - Self.edge - side, y: bottom - side, width: side, height: side))
         primaryBox.alphaValue = 1 - field.sendSpace / (Self.gap + side)
         primaryBox.isHidden = field.sendSpace >= Self.gap + side
         for child in [primaryGlass, primaryFill, primary] { child.frame = primaryBox.bounds }
         preparation.frame = CGRect(x: (side - 16) / 2, y: (side - 16) / 2, width: 16, height: 16)
         let width = fieldWidth(bounds.width) + field.sendSpace
-        fieldGlass.frame = CGRect(x: attachGlass.frame.maxX + Self.gap, y: 0, width: width, height: bottom)
+        fieldGlass.frame = flipFrameForRTL(CGRect(x: attachRect.maxX + Self.gap, y: 0, width: width, height: bottom))
         let statusTop = field.noticeSpace - statusHeight
-        reason.frame = CGRect(x: 14, y: statusTop - errorHeight + 6, width: width - 28, height: 16)
-        accessory.frame = CGRect(x: 14, y: statusTop + 8, width: max(1, width - (retry.isHidden ? 50 : 116)), height: 18)
-        cancel.frame = CGRect(x: width - 38, y: statusTop + 3, width: 28, height: 26)
-        retry.frame = CGRect(x: width - 104, y: statusTop + 2, width: 60, height: 28)
+        reason.alignment = rtl ? .right : .left
+        accessory.alignment = rtl ? .right : .left
+        dictationLabel.alignment = rtl ? .right : .left
+        reason.frame = flipFrameForRTL(CGRect(x: 14, y: statusTop - errorHeight + 6, width: width - 28, height: 16), in: width)
+        accessory.frame = flipFrameForRTL(
+            CGRect(x: 14, y: statusTop + 8, width: max(1, width - (retry.isHidden ? 50 : 116)), height: 18), in: width)
+        cancel.frame = flipFrameForRTL(CGRect(x: width - 38, y: statusTop + 3, width: 28, height: 26), in: width)
+        retry.frame = flipFrameForRTL(CGRect(x: width - 104, y: statusTop + 2, width: 60, height: 28), in: width)
         let clipHeight = min(field.textSlot, textHeight)
         let slotTop = bottom - field.textSlot
         voicePanel.frame = CGRect(x: 0, y: slotTop, width: width, height: field.textSlot)
-        scroll.frame = CGRect(
-            x: Self.textLeft, y: slotTop + floor((field.textSlot - clipHeight) / 2), width: textWidth(bounds.width),
-            height: clipHeight)
+        scroll.frame = flipFrameForRTL(
+            CGRect(
+                x: Self.textLeft, y: slotTop + floor((field.textSlot - clipHeight) / 2), width: textWidth(bounds.width),
+                height: clipHeight),
+            in: width)
         let overflows = textHeight > field.textSlot
         if scroll.hasVerticalScroller != overflows { scroll.hasVerticalScroller = overflows }
         let cardHeight = ChatComposerAccessoryView.height
@@ -487,20 +496,27 @@ final class ChatComposerView: NSView, NSTextViewDelegate, NSPopoverDelegate {
         }
         linkCard.frame = lastCard
         card.frame = showsLink ? lastCard.offsetBy(dx: 0, dy: -cardHeight - 10) : lastCard
-        emoji.frame = CGRect(x: fieldWidth(bounds.width) - side, y: bottom - side, width: side, height: side)
-        dictate.frame = CGRect(
-            x: dictation.isActive ? width - side : emoji.frame.minX - 32,
+        let emojiRect = CGRect(x: fieldWidth(bounds.width) - side, y: bottom - side, width: side, height: side)
+        emoji.frame = flipFrameForRTL(emojiRect, in: width)
+        let dictateRect = CGRect(
+            x: dictation.isActive ? width - side : emojiRect.minX - 32,
             y: bottom - side, width: dictation.isActive ? side : 32, height: side)
-        dictationSpinner.frame = CGRect(x: Self.textLeft, y: bottom - side + (side - 16) / 2, width: 16, height: 16)
-        let labelX = dictationSpinner.isHidden ? Self.textLeft : dictationSpinner.frame.maxX + 8
-        dictationLabel.frame = CGRect(
-            x: labelX, y: bottom - side + (side - 18) / 2, width: max(40, dictate.frame.minX - labelX - 8), height: 18)
+        dictate.frame = flipFrameForRTL(dictateRect, in: width)
+        let spinnerRect = CGRect(x: Self.textLeft, y: bottom - side + (side - 16) / 2, width: 16, height: 16)
+        dictationSpinner.frame = flipFrameForRTL(spinnerRect, in: width)
+        let labelX = dictationSpinner.isHidden ? Self.textLeft : spinnerRect.maxX + 8
+        dictationLabel.frame = flipFrameForRTL(
+            CGRect(
+                x: labelX, y: bottom - side + (side - 18) / 2, width: max(40, dictateRect.minX - labelX - 8), height: 18),
+            in: width)
         let capsuleSize = ChatComposerSendCapsule.size, inset = ChatComposerSendCapsule.inset
         // The glass grows to meet the send button; its flight never crosses the emoji button.
         let expandedWidth = fieldWidth(bounds.width) + Self.gap + side
-        capsule.frame = CGRect(
-            x: expandedWidth - inset - capsuleSize.width, y: bottom - inset - capsuleSize.height, width: capsuleSize.width,
-            height: capsuleSize.height)
+        capsule.frame = flipFrameForRTL(
+            CGRect(
+                x: expandedWidth - inset - capsuleSize.width, y: bottom - inset - capsuleSize.height,
+                width: capsuleSize.width, height: capsuleSize.height),
+            in: width)
     }
 
     /// The text field in window coordinates, where a sent bubble starts its flight.

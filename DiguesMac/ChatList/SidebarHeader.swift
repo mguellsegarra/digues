@@ -164,10 +164,11 @@ final class SidebarHeader: NSView {
 
     override func layout() {
         super.layout()
+        let rtl = isRTL
         var x = bounds.width - 14
         for button in trailing.reversed() where !button.isHidden {
             x -= 30
-            button.frame = CGRect(x: x, y: 10, width: 30, height: 30)
+            button.frame = flipFrameForRTL(CGRect(x: x, y: 10, width: 30, height: 30))
         }
         let trailingInset = bounds.width - x + 4
         var titleLeading = trailingInset
@@ -176,21 +177,28 @@ final class SidebarHeader: NSView {
             for type in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                 guard let button = window?.standardWindowButton(type), !button.isHiddenOrHasHiddenAncestor else { continue }
                 let frame = convert(button.bounds, from: button)
-                if frame.intersects(bounds) { leading = max(leading, frame.maxX + 8) }
+                if frame.intersects(bounds) {
+                    let edge = rtl ? bounds.width - frame.minX + 8 : frame.maxX + 8
+                    leading = max(leading, edge)
+                }
             }
-            back.frame = CGRect(x: leading, y: 10, width: 30, height: 30)
-            titleLeading = back.frame.maxX + 4
+            back.frame = flipFrameForRTL(CGRect(x: leading, y: 10, width: 30, height: 30))
+            titleLeading = leading + 30 + 4
         }
         let height = ceil(title.intrinsicContentSize.height)
-        title.frame = CGRect(
-            x: titleLeading, y: floor((Self.titleRow - height) / 2) - 2,
-            width: max(0, bounds.width - titleLeading - trailingInset), height: height)
+        title.frame = flipFrameForRTL(
+            CGRect(
+                x: titleLeading, y: floor((Self.titleRow - height) / 2) - 2,
+                width: max(0, bounds.width - titleLeading - trailingInset), height: height))
         outline.frame = CGRect(x: 10, y: Self.titleRow, width: max(0, bounds.width - 20), height: 30)
         // The borderless field editor starts at its frame origin; reserve the glass and centre the editing line itself.
         let line = ceil(MacTypography.chatListPreview.ascender - MacTypography.chatListPreview.descender) + 2
-        search.frame = CGRect(
-            x: outline.frame.minX + 26, y: floor(outline.frame.midY - line / 2),
-            width: max(0, outline.frame.width - 32), height: line)
+        search.alignment = rtl ? .right : .left
+        idleText.alignment = rtl ? .right : .left
+        search.frame = flipFrameForRTL(
+            CGRect(
+                x: outline.frame.minX + 26, y: floor(outline.frame.midY - line / 2),
+                width: max(0, outline.frame.width - 32), height: line))
         effectiveAppearance.performAsCurrentDrawingAppearance {
             outline.layer?.borderColor = NSColor.labelColor.withAlphaComponent(0.1).cgColor
         }
@@ -202,23 +210,36 @@ final class SidebarHeader: NSView {
         guard search.frame.width > 0 else { return }
         let text = idleText.intrinsicContentSize
         let centered = !focused && search.stringValue.isEmpty
+        let logicalSearchMinX = outline.frame.minX + 26
+        let logicalSearchMaxX = logicalSearchMinX + max(0, outline.frame.width - 32)
         let iconX =
             centered
             ? floor(outline.frame.midX - (20 + text.width) / 2)
             : outline.frame.minX + 7
-        let textX = centered ? iconX + 20 : search.frame.minX + 2
+        let textX = centered ? iconX + 20 : logicalSearchMinX + 2
         let middle = outline.frame.midY
-        idleIcon.slideHorizontally(to: CGRect(x: iconX, y: middle - 8, width: 16, height: 16), duration: animated ? 0.2 : 0)
-        spinner.slideHorizontally(to: CGRect(x: iconX + 1, y: middle - 7, width: 14, height: 14), duration: animated ? 0.2 : 0)
+        idleIcon.slideHorizontally(
+            to: flipFrameForRTL(CGRect(x: iconX, y: middle - 8, width: 16, height: 16)), duration: animated ? 0.2 : 0)
+        spinner.slideHorizontally(
+            to: flipFrameForRTL(CGRect(x: iconX + 1, y: middle - 7, width: 14, height: 14)), duration: animated ? 0.2 : 0)
         idleText.slideHorizontally(
-            to: CGRect(
-                x: textX, y: floor(middle - text.height / 2),
-                width: min(ceil(text.width), max(0, search.frame.maxX - textX - 10)), height: text.height),
+            to: flipFrameForRTL(
+                CGRect(
+                    x: textX, y: floor(middle - text.height / 2),
+                    width: min(ceil(text.width), max(0, logicalSearchMaxX - textX - 10)), height: text.height)),
             duration: animated ? 0.2 : 0)
     }
 }
 
 extension NSView {
+    var isRTL: Bool { userInterfaceLayoutDirection == .rightToLeft }
+
+    func flipFrameForRTL(_ rect: CGRect, in width: CGFloat? = nil) -> CGRect {
+        guard isRTL else { return rect }
+        let containerWidth = width ?? bounds.width
+        return CGRect(x: containerWidth - rect.maxX, y: rect.minY, width: rect.width, height: rect.height)
+    }
+
     func slideHorizontally(to frame: CGRect, duration: TimeInterval) {
         guard self.frame != frame else { return }
         let from = self.frame.minX + (layer?.presentation()?.affineTransform().tx ?? 0)

@@ -12,7 +12,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "Shared/Localizable.xcstrings"
-LANGUAGES = "ca es eu gl oc fr it ro pt de zh-Hans ja uk ru ko".split()
+LANGUAGES = "ca es eu gl oc fr it ro pt de nl pl tr id vi hi zh-Hans zh-Hant ja uk ru ko ar fa".split()
 
 stringsdata = [
     str(p)

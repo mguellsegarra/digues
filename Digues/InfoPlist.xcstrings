@@ -5,6 +5,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues الكاميرا لالتقاط الصور والفيديوهات التي ترسلها، ولمسح رموز QR ولمكالمات الفيديو."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -35,6 +41,12 @@
             "value" : "Diguesek kamera erabiltzen du bidaltzen dituzun argazkiak eta bideoak egiteko, QR kodeak eskaneatzeko eta bideodeietarako."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از دوربین برای گرفتن عکس و ویدیو جهت ارسال، اسکن کدهای QR و تماس‌های تصویری استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -45,6 +57,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a cámara para facer as fotos e gravar os vídeos que envías, para escanear códigos QR e para as videochamadas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपके द्वारा भेजे जाने वाले फ़ोटो और वीडियो लेने, QR कोड स्कैन करने और वीडियो कॉल के लिए कैमरे का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan kamera untuk mengambil foto dan video yang Anda kirim, memindai kode QR, serta melakukan panggilan video."
           }
         },
         "it" : {
@@ -65,10 +89,22 @@
             "value" : "Digues는 보낼 사진과 비디오를 촬영하거나 QR 코드를 스캔하거나 영상 통화를 할 때 카메라를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt de camera om foto's en video's te maken die je verstuurt, om QR-codes te scannen en voor videogesprekken."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues use era camèra entà hèr es fòtos e enregistrar es vidèos qu’envies, entà escanejar còdis QR e entàs telefonades de vidèo."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa aparatu do robienia zdjęć i nagrywania wideo do wysłania, skanowania kodów QR oraz połączeń wideo."
           }
         },
         "pt" : {
@@ -89,16 +125,34 @@
             "value" : "Digues использует камеру для съёмки фото и видео, которые ты отправляешь, для сканирования QR-кодов и для видеозвонков."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, göndereceğiniz fotoğraf ve videoları çekmek, QR kodlarını taramak ve görüntülü aramalar yapmak için kamerayı kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує камеру, щоб знімати фото й відео для надсилання, сканувати QR-коди та здійснювати відеодзвінки."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng camera để chụp ảnh và quay video bạn gửi, quét mã QR và thực hiện cuộc gọi video."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用相机拍摄要发送的照片和视频、扫描 QR 码和进行视频通话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用相機來拍攝要傳送的照片與影片、掃描 QR 碼以及進行視訊通話。"
           }
         }
       }
@@ -107,16 +161,28 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
-        "en" : {
+        "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues uses Face ID to confirm it is you before it links another device to your profile."
+            "value" : "يستخدم Digues ميزة Face ID للتحقّق من هويتك قبل ربط جهاز آخر بملفك الشخصي."
           }
         },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues fa servir el Face ID per comprovar que ets tu abans d'enllaçar un altre dispositiu amb el teu perfil."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues verwendet Face ID, um deine Identität zu bestätigen, bevor ein weiteres Gerät mit deinem Profil verknüpft wird."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues uses Face ID to confirm it is you before it links another device to your profile."
           }
         },
         "es" : {
@@ -131,16 +197,10 @@
             "value" : "Diguesek Face ID erabiltzen du zure identitatea egiaztatzeko beste gailu bat zure profilari estekatu aurretik."
           }
         },
-        "gl" : {
+        "fa" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues usa Face ID para confirmar a túa identidade antes de vincular outro dispositivo ao teu perfil."
-          }
-        },
-        "oc" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues use Face ID entà confirmar era tua identitat abans de vincular un aute dispositiu ath tòn perfil."
+            "value" : "Digues از Face ID برای تأیید هویت شما پیش از اتصال دستگاه دیگر به پروفایلتان استفاده می‌کند."
           }
         },
         "fr" : {
@@ -149,34 +209,28 @@
             "value" : "Digues utilise Face ID pour vérifier ton identité avant d’associer un autre appareil à ton profil."
           }
         },
+        "gl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues usa Face ID para confirmar a túa identidade antes de vincular outro dispositivo ao teu perfil."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपकी प्रोफ़ाइल से दूसरा डिवाइस लिंक करने से पहले आपकी पहचान की पुष्टि करने के लिए Face ID का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan Face ID untuk memastikan bahwa ini Anda sebelum menautkan perangkat lain ke profil Anda."
+          }
+        },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa Face ID per verificare la tua identità prima di collegare un altro dispositivo al tuo profilo."
-          }
-        },
-        "ro" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues folosește Face ID pentru a-ți verifica identitatea înainte de a asocia un alt dispozitiv cu profilul tău."
-          }
-        },
-        "pt" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "O Digues usa o Face ID para confirmar a tua identidade antes de associar outro dispositivo ao teu perfil."
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues verwendet Face ID, um deine Identität zu bestätigen, bevor ein weiteres Gerät mit deinem Profil verknüpft wird."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Digues 会在将其他设备关联到你的个人资料前，使用 Face ID 验证你的身份。"
           }
         },
         "ja" : {
@@ -185,10 +239,40 @@
             "value" : "Diguesは、別のデバイスをプロフィールにリンクする前に、Face IDで本人確認を行います。"
           }
         },
-        "uk" : {
+        "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues використовує Face ID, щоб перевірити твою особу, перш ніж прив’язати інший пристрій до твого профілю."
+            "value" : "Digues는 내 프로필에 다른 기기를 연결하기 전에 Face ID로 본인인지 확인합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt Face ID om te bevestigen dat jij het bent voordat een ander apparaat aan je profiel wordt gekoppeld."
+          }
+        },
+        "oc" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues use Face ID entà confirmar era tua identitat abans de vincular un aute dispositiu ath tòn perfil."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa Face ID, aby potwierdzić Twoją tożsamość przed połączeniem innego urządzenia z profilem."
+          }
+        },
+        "pt" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "O Digues usa o Face ID para confirmar a tua identidade antes de associar outro dispositivo ao teu perfil."
+          }
+        },
+        "ro" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues folosește Face ID pentru a-ți verifica identitatea înainte de a asocia un alt dispozitiv cu profilul tău."
           }
         },
         "ru" : {
@@ -197,10 +281,34 @@
             "value" : "Digues использует Face ID, чтобы подтвердить твою личность перед привязкой другого устройства к твоему профилю."
           }
         },
-        "ko" : {
+        "tr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Digues는 내 프로필에 다른 기기를 연결하기 전에 Face ID로 본인인지 확인합니다."
+            "value" : "Digues, profilinize başka bir aygıt bağlamadan önce siz olduğunuzu doğrulamak için Face ID kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues використовує Face ID, щоб перевірити твою особу, перш ніж прив’язати інший пристрій до твого профілю."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng Face ID để xác nhận danh tính của bạn trước khi liên kết thiết bị khác với hồ sơ của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 会在将其他设备关联到你的个人资料前，使用 Face ID 验证你的身份。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用 Face ID 來確認你的身分，才能將另一部裝置連結至你的個人檔案。"
           }
         }
       }
@@ -209,6 +317,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues شبكتك المحلية لنقل ملف شخصي بين أجهزتك."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -239,6 +353,12 @@
             "value" : "Diguesek zure sare lokala erabiltzen du profil bat zure gailuen artean transferitzeko."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از شبکه محلی شما برای انتقال پروفایل میان دستگاه‌هایتان استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -249,6 +369,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a túa rede local para transferir un perfil entre os teus dispositivos."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपके डिवाइसों के बीच प्रोफ़ाइल ट्रांसफ़र करने के लिए आपके स्थानीय नेटवर्क का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan jaringan lokal Anda untuk mentransfer profil antarperangkat Anda."
           }
         },
         "it" : {
@@ -269,10 +401,22 @@
             "value" : "Digues는 로컬 네트워크를 사용하여 기기 간에 프로필을 전송합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt je lokale netwerk om een profiel tussen je apparaten over te dragen."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues utiliza vòstra ret locala per transferir un perfil entre vòstres aparelhs."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa sieci lokalnej do przenoszenia profilu między Twoimi urządzeniami."
           }
         },
         "pt" : {
@@ -293,16 +437,34 @@
             "value" : "Digues использует локальную сеть для переноса профиля между вашими устройствами."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, aygıtlarınız arasında profil aktarmak için yerel ağınızı kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує локальну мережу для перенесення профілю між вашими пристроями."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng mạng cục bộ của bạn để truyền hồ sơ giữa các thiết bị."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用你的本地网络在设备之间传输个人资料。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用區域網路，以便在你的裝置之間傳輸個人檔案。"
           }
         }
       }
@@ -311,6 +473,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues موقعك لإرساله إلى محادثة أو مشاركته مباشرةً مع الأشخاص الذين تختارهم."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -341,6 +509,12 @@
             "value" : "Diguesek zure kokapena erabiltzen du txat batera bidaltzeko edo aukeratzen dituzun pertsonekin denbora errealean partekatzeko."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از موقعیت مکانی شما برای ارسال در چت یا اشتراک‌گذاری زنده با افرادی که انتخاب می‌کنید استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -351,6 +525,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa a túa localización para enviala a unha conversa ou compartila en tempo real coas persoas que escollas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues चैट में भेजने या आपके चुने हुए लोगों के साथ लाइव साझा करने के लिए आपके स्थान का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan lokasi Anda untuk mengirimkannya ke obrolan atau membagikannya secara langsung dengan orang yang Anda pilih."
           }
         },
         "it" : {
@@ -371,10 +557,22 @@
             "value" : "Digues는 내 위치를 채팅으로 보내거나 내가 선택한 사람들과 실시간으로 공유할 때 위치 정보를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt je locatie om deze naar een chat te sturen of live te delen met de mensen die je kiest."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues utilize era tua ubicacion entà enviar-la a ua convèrsa o compartir-la en temps reau damb es persones que causisques."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa Twojej lokalizacji, aby wysłać ją na czacie lub udostępnić na żywo wybranym osobom."
           }
         },
         "pt" : {
@@ -395,16 +593,34 @@
             "value" : "Digues использует твою геопозицию, чтобы отправлять её в чат или делиться ею в реальном времени с выбранными тобой людьми."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, bir sohbete göndermek veya seçtiğiniz kişilerle canlı olarak paylaşmak için konumunuzu kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує твою геопозицію, щоб ти міг надсилати її в чат або ділитися нею наживо з вибраними людьми."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng vị trí của bạn để gửi vào cuộc trò chuyện hoặc chia sẻ trực tiếp với những người bạn chọn."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用你的位置信息，以便你在聊天中发送位置，或与你选择的人共享实时位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用你的位置，以便將位置傳送至聊天室或與你選擇的對象即時分享。"
           }
         }
       }
@@ -413,6 +629,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يستخدم Digues الميكروفون لتسجيل الرسائل الصوتية وإجراء المكالمات."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -443,6 +665,12 @@
             "value" : "Diguesek mikrofonoa erabiltzen du ahots-mezuak grabatzeko eta deietarako."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues از میکروفون برای ضبط پیام‌های صوتی و برقراری تماس‌ها استفاده می‌کند."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -453,6 +681,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues usa o micrófono para gravar mensaxes de voz e para as chamadas."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues वॉइस संदेश रिकॉर्ड करने और कॉल के लिए माइक्रोफ़ोन का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menggunakan mikrofon untuk merekam pesan suara dan melakukan panggilan."
           }
         },
         "it" : {
@@ -473,10 +713,22 @@
             "value" : "Digues는 음성 메시지를 녹음하거나 통화할 때 마이크를 사용합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues gebruikt de microfoon om spraakberichten op te nemen en voor gesprekken."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues use eth microfòn entà enregistrar messatges de votz e entàs telefonades."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues używa mikrofonu do nagrywania wiadomości głosowych oraz połączeń."
           }
         },
         "pt" : {
@@ -497,16 +749,34 @@
             "value" : "Digues использует микрофон для записи голосовых сообщений и для звонков."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, sesli mesaj kaydetmek ve aramalar yapmak için mikrofonu kullanır."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues використовує мікрофон для запису голосових повідомлень і для дзвінків."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues sử dụng micrô để ghi âm tin nhắn thoại và thực hiện cuộc gọi."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 使用麦克风录制语音消息和进行通话。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 需要使用麥克風來錄製語音訊息及進行通話。"
           }
         }
       }
@@ -515,6 +785,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يعرض Digues صورك وفيديوهاتك لتتمكن من إرسالها."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -545,6 +821,12 @@
             "value" : "Diguesek zure argazkiak eta bideoak erakusten ditu, bidali ahal izan ditzazun."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues عکس‌ها و ویدیوهای شما را نشان می‌دهد تا بتوانید آن‌ها را ارسال کنید."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -555,6 +837,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues amosa as túas fotos e vídeos para que os poidas enviar."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपकी फ़ोटो और वीडियो दिखाता है ताकि आप उन्हें भेज सकें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues menampilkan foto dan video Anda agar Anda dapat mengirimkannya."
           }
         },
         "it" : {
@@ -575,10 +869,22 @@
             "value" : "Digues는 보낼 사진과 비디오를 선택할 수 있도록 사진과 비디오를 표시합니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues toont je foto's en video's zodat je ze kunt versturen."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues mòstre es tues fòtos e es tòns vidèos entà que les posques enviar."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues wyświetla Twoje zdjęcia i wideo, aby umożliwić ich wysyłanie."
           }
         },
         "pt" : {
@@ -599,16 +905,34 @@
             "value" : "Digues показывает твои фото и видео для выбора и отправки."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, gönderebilmeniz için fotoğraf ve videolarınızı gösterir."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues показує твої фото й відео, щоб ти міг вибрати їх для надсилання."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues hiển thị ảnh và video của bạn để bạn có thể gửi chúng."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 显示你的照片和视频，以便你发送。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 會顯示你的照片與影片，方便你選取並傳送。"
           }
         }
       }
@@ -617,6 +941,12 @@
       "comment" : "Shown when iOS asks for permission",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحوّل Digues الرسائل الصوتية إلى نص على جهاز iPhone الخاص بك. لا يغادر الصوت الجهاز أبدًا."
+          }
+        },
         "ca" : {
           "stringUnit" : {
             "state" : "translated",
@@ -647,6 +977,12 @@
             "value" : "Diguesek ahots-mezuak testu bihurtzen ditu zure iPhonean. Audioa ez da inoiz gailutik ateratzen."
           }
         },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues پیام‌های صوتی را در آیفون شما به متن تبدیل می‌کند. صدا هرگز از دستگاه خارج نمی‌شود."
+          }
+        },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
@@ -657,6 +993,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues converte as mensaxes de voz en texto no teu iPhone. O audio nunca sae do dispositivo."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues आपके iPhone पर वॉइस संदेशों को टेक्स्ट में बदलता है। ऑडियो कभी डिवाइस से बाहर नहीं जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues mengubah pesan suara menjadi teks di iPhone Anda. Audio tidak pernah meninggalkan perangkat."
           }
         },
         "it" : {
@@ -677,10 +1025,22 @@
             "value" : "Digues는 iPhone에서 음성 메시지를 텍스트로 변환합니다. 오디오는 기기 외부로 전송되지 않습니다."
           }
         },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues zet spraakberichten om in tekst op je iPhone. De audio verlaat het apparaat nooit."
+          }
+        },
         "oc" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues convertís es messatges de votz en tèxte en tòn iPhone. Er àudio non ges jamès deth dispositiu."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues zamienia wiadomości głosowe na tekst na Twoim iPhonie. Dźwięk nigdy nie opuszcza urządzenia."
           }
         },
         "pt" : {
@@ -701,16 +1061,34 @@
             "value" : "Digues превращает голосовые сообщения в текст на твоём iPhone. Аудиозапись всегда остаётся на устройстве."
           }
         },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues, iPhone'unuzda sesli mesajları metne dönüştürür. Ses aygıttan asla dışarı çıkmaz."
+          }
+        },
         "uk" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues перетворює голосові повідомлення на текст на твоєму iPhone. Аудіозапис ніколи не залишає пристрій."
           }
         },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues chuyển tin nhắn thoại thành văn bản ngay trên iPhone của bạn. Âm thanh không bao giờ rời khỏi thiết bị."
+          }
+        },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Digues 在你的 iPhone 上将语音消息转为文字。音频不会离开此设备。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Digues 會在你的 iPhone 上將語音訊息轉成文字，音訊絕不會離開此裝置。"
           }
         }
       }

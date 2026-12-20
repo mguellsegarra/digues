@@ -7,7 +7,9 @@ nonisolated enum AppLanguage {
     static let all: [(code: String, name: String)] = [
         ("ca", "Català"), ("oc", "Aranés"), ("eu", "Euskara"), ("gl", "Galego"), ("es", "Castellano"), ("en", "English"),
         ("fr", "Français"), ("it", "Italiano"), ("ro", "Română"), ("pt", "Português"), ("de", "Deutsch"),
-        ("zh-Hans", "简体中文"), ("ja", "日本語"), ("uk", "Українська"), ("ru", "Русский"), ("ko", "한국어"),
+        ("nl", "Nederlands"), ("pl", "Polski"), ("tr", "Türkçe"), ("id", "Bahasa Indonesia"), ("vi", "Tiếng Việt"),
+        ("hi", "हिन्दी"), ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("ja", "日本語"), ("uk", "Українська"),
+        ("ru", "Русский"), ("ko", "한국어"), ("ar", "العربية"), ("fa", "فارسی"),
     ]
 
     /// The same key the Language row of the system's Settings writes.
