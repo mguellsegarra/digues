@@ -255,6 +255,7 @@ struct StickerContent: View {
     let message: ChatMessage
     let status: MessageDeliveryStatus?
     @Environment(\.chatActions) private var actions
+    @Environment(\.modernChat) private var modernChat
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
     @State private var entry: BubbleImageCache.Entry?
     @State private var animated: (file: String, image: UIImage)?

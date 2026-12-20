@@ -19,6 +19,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case dataStorage
     case chatFolders
     case appearance
+    case homeNavigation
     case stickers
     case attachmentBar
     case haptics
@@ -46,6 +47,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .dataStorage: "chart.pie.fill"
         case .chatFolders: "folder.fill"
         case .appearance: "paintbrush.fill"
+        case .homeNavigation: "rectangle.3.group"
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
         case .haptics: "hand.tap.fill"
@@ -75,6 +77,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .dataStorage: .green
         case .chatFolders: .blue
         case .appearance: .cyan
+        case .homeNavigation: .indigo
         case .stickers: .indigo
         case .attachmentBar: .orange
         case .haptics: .custom(Color(hex: 0xFF2D55))
@@ -163,6 +166,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case storageUsage
     case chatFolders
     case appearance
+    case homeNavigation
     case chatThemes
     case editCurrentTheme
     case createNewTheme
@@ -280,7 +284,7 @@ nonisolated enum SettingsSearchEngine {
         return result
     }
 
-    static func catalog(hasAvatar: Bool, canLinkDevice: Bool) -> [SettingsSearchItem] {
+    static func catalog(hasAvatar: Bool, canLinkDevice: Bool, isModernMode: Bool = false) -> [SettingsSearchItem] {
         var items: [SettingsSearchItem] = []
 
         // Profile & Account
@@ -548,106 +552,160 @@ nonisolated enum SettingsSearchEngine {
 
         // Appearance
         let appearanceTitle = String(localized: "Appearance")
-        let chatThemesTitle = String(localized: "Chat Themes")
-        items.append(
-            SettingsSearchItem(
-                id: "appearance",
-                title: appearanceTitle,
-                alternate: ["colors", "dark mode", "light mode", "style"],
-                icon: .appearance,
-                action: .appearance
+        if isModernMode {
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance",
+                    title: appearanceTitle,
+                    alternate: ["colors", "theme", "themes", "dark mode", "light mode", "style", "font", "accent", "oled"],
+                    icon: .appearance,
+                    action: .appearance
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes",
-                title: chatThemesTitle,
-                alternate: ["color", "accent", "classic", "day", "night"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .chatThemes
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/text-size",
+                    title: String(localized: "Text Size"),
+                    alternate: ["font", "dynamic type", "scale", "bigger", "smaller"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .textSize
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/edit",
-                title: String(localized: "Edit Current Theme"),
-                alternate: ["edit colors", "customize", "accent"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .editCurrentTheme
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/app-icon",
+                    title: String(localized: "App Icon"),
+                    alternate: ["icon", "home screen"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .appearance
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/create",
-                title: String(localized: "Create a New Theme"),
-                alternate: ["new theme", "custom theme"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .createNewTheme
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/tap-edges",
+                    title: String(localized: "Tap Edges to Browse"),
+                    alternate: ["photos", "media viewer", "gallery"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .appearance
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/wallpaper",
-                title: String(localized: "Chat Wallpaper"),
-                alternate: ["background", "pattern", "photo"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .chatWallpaper
+            items.append(
+                SettingsSearchItem(
+                    id: "home-navigation",
+                    title: String(localized: "Home & Navigation"),
+                    alternate: [
+                        "home", "navigation", "layout", "tabs", "bottom bar", "top bar", "folders", "density",
+                        "preset", "search pill",
+                    ],
+                    icon: .homeNavigation,
+                    action: .homeNavigation
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/auto-night",
-                title: String(localized: "Auto-Night Mode"),
-                alternate: ["dark mode", "automatic", "scheduled", "sunset", "sunrise"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .autoNightMode
+        } else {
+            let chatThemesTitle = String(localized: "Chat Themes")
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance",
+                    title: appearanceTitle,
+                    alternate: ["colors", "dark mode", "light mode", "style"],
+                    icon: .appearance,
+                    action: .appearance
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/text-size",
-                title: String(localized: "Text Size"),
-                alternate: ["font", "dynamic type", "scale", "bigger", "smaller"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .textSize
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes",
+                    title: chatThemesTitle,
+                    alternate: ["color", "accent", "classic", "day", "night"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .chatThemes
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/message-corners",
-                title: String(localized: "Message Corners"),
-                alternate: ["bubbles", "radius", "rounded"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .messageCorners
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes/edit",
+                    title: String(localized: "Edit Current Theme"),
+                    alternate: ["edit colors", "customize", "accent"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle, chatThemesTitle],
+                    action: .editCurrentTheme
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/app-icon",
-                title: String(localized: "App Icon"),
-                alternate: ["icon", "home screen"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .appearance
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes/create",
+                    title: String(localized: "Create a New Theme"),
+                    alternate: ["new theme", "custom theme"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle, chatThemesTitle],
+                    action: .createNewTheme
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/tap-edges",
-                title: String(localized: "Tap Edges to Browse"),
-                alternate: ["photos", "media viewer", "gallery"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .appearance
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/wallpaper",
+                    title: String(localized: "Chat Wallpaper"),
+                    alternate: ["background", "pattern", "photo"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .chatWallpaper
+                )
             )
-        )
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/auto-night",
+                    title: String(localized: "Auto-Night Mode"),
+                    alternate: ["dark mode", "automatic", "scheduled", "sunset", "sunrise"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .autoNightMode
+                )
+            )
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/text-size",
+                    title: String(localized: "Text Size"),
+                    alternate: ["font", "dynamic type", "scale", "bigger", "smaller"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .textSize
+                )
+            )
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/message-corners",
+                    title: String(localized: "Message Corners"),
+                    alternate: ["bubbles", "radius", "rounded"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .messageCorners
+                )
+            )
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/app-icon",
+                    title: String(localized: "App Icon"),
+                    alternate: ["icon", "home screen"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .appearance
+                )
+            )
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/tap-edges",
+                    title: String(localized: "Tap Edges to Browse"),
+                    alternate: ["photos", "media viewer", "gallery"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .appearance
+                )
+            )
+        }
 
         // Stickers & Attachment Bar
         items.append(

@@ -1,6 +1,21 @@
 import ImageIO
 import SwiftUI
 
+/// How the iPhone home chat list is presented, selected in Appearance settings.
+enum HomeDisplayMode: String, Codable, Hashable, CaseIterable, Identifiable {
+    case classic
+    case modern
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .classic: String(localized: "Classic")
+        case .modern: String(localized: "Modern")
+        }
+    }
+}
+
 /// What the user picked on the Appearance screen. Stored as JSON in UserDefaults and resolved into the
 /// `DiguesTheme` the root view puts in the environment.
 struct AppearanceSettings: Codable, Hashable {
@@ -32,6 +47,14 @@ struct AppearanceSettings: Codable, Hashable {
     var nightRule: NightRule?
     /// An explicit preset replaces the desktop's initial system palette, even when its name is the default.
     var selectedMacPresets: Set<DiguesThemePreset>?
+    /// Optional so preferences saved before the Modern home mode still decode.
+    var homeMode: HomeDisplayMode?
+    var modern: ModernAppearance?
+    var layout: ModernLayout?
+
+    var resolvedHomeMode: HomeDisplayMode { homeMode ?? .classic }
+    var resolvedModern: ModernAppearance { modern ?? ModernAppearance() }
+    var resolvedLayout: ModernLayout { (layout ?? ModernLayout()).normalized() }
 
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 
@@ -82,7 +105,10 @@ struct AppearanceSettings: Codable, Hashable {
 
     /// Forced appearance for a fixed theme, so system controls match it; nil follows the system.
     var colorScheme: ColorScheme? {
-        followsSystem ? nil : (fixedTheme.isDark ? .dark : .light)
+        if resolvedHomeMode == .modern {
+            return resolvedModern.preferredColorScheme
+        }
+        return followsSystem ? nil : (fixedTheme.isDark ? .dark : .light)
     }
 
     /// Selects a theme the way tapping its thumbnail does. While following the system, a theme for the
@@ -112,6 +138,9 @@ struct AppearanceSettings: Codable, Hashable {
         _ preset: DiguesThemePreset, chat: String? = nil,
         photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
+        if resolvedHomeMode == .modern {
+            return ModernThemeCatalog.theme(for: resolvedModern, isDark: preset.isDark)
+        }
         var theme = preset.theme
         baseStyle(for: currentStyleID).apply(to: &theme)
         let key = themeKey(preset)
@@ -407,7 +436,22 @@ final class AppearanceStore {
     }
 
     func theme(isDark: Bool, chat: String? = nil) -> DiguesTheme {
-        theme(settings.preset(isDark: isDark), chat: chat)
+        if settings.resolvedHomeMode == .modern {
+            return ModernThemeCatalog.theme(for: settings.resolvedModern, isDark: isDark)
+        }
+        return theme(settings.preset(isDark: isDark), chat: chat)
+    }
+
+    func updateModern(_ change: (inout ModernAppearance) -> Void) {
+        var next = settings.resolvedModern
+        change(&next)
+        settings.modern = next
+    }
+
+    func updateLayout(_ change: (inout ModernLayout) -> Void) {
+        var next = settings.resolvedLayout
+        change(&next)
+        settings.layout = next.normalized()
     }
 
     func photo(named file: String) -> WallpaperImage? { photos[file] }

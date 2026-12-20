@@ -53,6 +53,9 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
     private var theme = DiguesTheme.classic
     private var showsSearchBand = false
+    var displayMode: HomeDisplayMode = .classic
+    var topContentInset: CGFloat = 0
+    var bottomContentInset: CGFloat = 0
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
@@ -181,6 +184,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
                 }
                 self.updateHeaderBackground()
             }
+            child.fillsHeaderAbovePinned = false
+            child.displayMode = displayMode
+            child.topContentInset = topContentInset
+            child.bottomContentInset = bottomContentInset
             child.actions = tabActions
             child.environment = environment
             child.onSelectionChange = onSelectionChange
@@ -269,6 +276,13 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     }
 
     private func updateHeaderBackground() {
+        if displayMode == .modern {
+            headerBackgroundView.isHidden = true
+            edgeEffectView.isHidden = true
+            return
+        }
+        headerBackgroundView.isHidden = false
+        edgeEffectView.isHidden = false
         guard isViewLoaded, !tabs.isEmpty else {
             headerBackgroundView.frame = .zero
             edgeEffectView.frame = .zero

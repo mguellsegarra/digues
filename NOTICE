@@ -134,3 +134,18 @@ See LICENSE for the full license text.
 - Upstream path: `src/message_key_comparison.vala`
 - Upstream license: GPL-3.0
 - Local changes (2026-12-14): ported OpenPGP fingerprint parsing and SHA-256 emoji code generation to Swift using CryptoKit and NSRegularExpression.
+
+### Inter font (`Digues/Resources/Fonts/Inter-Variable.ttf`)
+
+- Upstream: Inter by Rasmus Andersson (https://github.com/rsms/inter, mirrored via https://github.com/google/fonts/tree/main/ofl/inter)
+- Upstream license: SIL Open Font License 1.1 (OFL-1.1)
+- Local use (2026-12-19): bundled variable typeface registered at runtime for the Modern Home display mode.
+
+### Open-source color palettes (`Shared/Design/ModernThemeCatalog.swift`)
+
+- Catppuccin (https://github.com/catppuccin/catppuccin) — MIT
+- Tokyo Night (https://github.com/folke/tokyonight.nvim) — Apache-2.0
+- Monokai (https://github.com/monokai/monokai) — MIT
+- Gruvbox (https://github.com/morhetz/gruvbox) — MIT
+- Everforest (https://github.com/sainnhe/everforest) — MIT
+- Solarized (https://github.com/altercation/solarized) — MIT

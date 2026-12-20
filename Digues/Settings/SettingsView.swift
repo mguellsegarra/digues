@@ -13,6 +13,7 @@ struct SettingsView: View {
     let folderStore: ChatFolderStore
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
@@ -84,7 +85,7 @@ struct SettingsView: View {
         } action: {
             scrolled = $1
         }
-        .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
+        .navigationTitle(headerScrolledAway && !editing ? profile.name : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .rootTabBarHidden(editing || searching)
@@ -270,6 +271,27 @@ struct SettingsView: View {
         }
         ProfilesSection(accountId: accountId) { confirmRemoval($0) }
         Section {
+            Toggle(
+                isOn: Binding(
+                    get: { appearance.settings.resolvedHomeMode == .modern },
+                    set: { enabled in
+                        appearance.settings.homeMode = enabled ? .modern : .classic
+                    }
+                )
+            ) {
+                Label {
+                    Text("New Digues Design")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "flask", color: .purple)
+                }
+            }
+            .tint(theme.list.switchOn)
+        } footer: {
+            Text("Try the redesigned home screen and interface. You can switch back anytime.")
+        }
+        Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
             if model.profiles.profiles.count < 2 {
                 Button {
@@ -366,10 +388,23 @@ struct SettingsView: View {
             Text("Chats")
         }
         Section {
-            TabNavigationLink {
-                AppearanceSettingsView(profile: profile)
-            } label: {
-                SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+            if appearance.settings.resolvedHomeMode == .modern {
+                TabNavigationLink {
+                    ModernAppearanceView()
+                } label: {
+                    SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+                }
+                TabNavigationLink {
+                    HomeNavigationView()
+                } label: {
+                    SettingsRow(title: "Home & Navigation", icon: "rectangle.3.group", color: .indigo)
+                }
+            } else {
+                TabNavigationLink {
+                    AppearanceSettingsView(profile: profile)
+                } label: {
+                    SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+                }
             }
             TabNavigationLink {
                 StickerSettingsView()
@@ -519,11 +554,6 @@ struct SettingsView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .principal) {
-            Text(profile.name)
-                .font(DiguesTypography.navigationTitle)
-                .opacity(headerScrolledAway && !editing ? 1 : 0)
-        }
         if editing {
             ToolbarItem(placement: .topBarLeading) {
                 Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }
@@ -550,8 +580,14 @@ struct SettingsView: View {
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") {
-                    beginEditing()
+                if appearance.settings.resolvedHomeMode == .modern {
+                    Button("Edit", systemImage: "pencil") {
+                        beginEditing()
+                    }
+                } else {
+                    Button("Edit") {
+                        beginEditing()
+                    }
                 }
             }
         }
@@ -567,7 +603,8 @@ struct SettingsView: View {
     private var searchItems: [SettingsSearchItem] {
         SettingsSearchEngine.catalog(
             hasAvatar: profile.avatar != nil,
-            canLinkDevice: model.calls.call?.accountId != accountId
+            canLinkDevice: model.calls.call?.accountId != accountId,
+            isModernMode: appearance.settings.resolvedHomeMode == .modern
         )
     }
 
@@ -627,7 +664,13 @@ struct SettingsView: View {
         case .chatFolders:
             router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
         case .appearance:
-            router?.push(AppearanceSettingsView(profile: profile))
+            if appearance.settings.resolvedHomeMode == .modern {
+                router?.push(ModernAppearanceView())
+            } else {
+                router?.push(AppearanceSettingsView(profile: profile))
+            }
+        case .homeNavigation:
+            router?.push(HomeNavigationView())
         case .chatThemes:
             router?.push(ChatThemesView())
         case .editCurrentTheme:

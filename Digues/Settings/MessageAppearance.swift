@@ -11,6 +11,12 @@ struct MessageAppearance: Equatable, Sendable {
     /// nil follows the system text size.
     var textSize: DynamicTypeSize?
     var cornerRadius = DiguesMetrics.Bubble.mainRadius
+    /// Non-persisted Modern chat presentation flag; set by `ChatScreen` from `AppearanceSettings`.
+    var modern = false
+    /// Non-persisted Modern font family so `ChatHistoryViewController`'s row height cache invalidates on font changes.
+    var fontFamily: ModernFontFamily = .inter
+
+    var resolvedCornerRadius: CGFloat { modern ? 18 : cornerRadius }
 
     /// The message point size at `size`, as shown to the user.
     static func points(_ size: DynamicTypeSize) -> String {
@@ -57,12 +63,22 @@ final class MessageAppearanceStore {
 extension EnvironmentValues {
     /// The main corner radius of message bubbles.
     @Entry var bubbleCornerRadius = DiguesMetrics.Bubble.mainRadius
+    /// The merged inner corner radius of grouped message bubbles.
+    @Entry var bubbleAuxiliaryRadius = DiguesMetrics.Bubble.auxiliaryRadius
+    /// The horizontal gutter reserved for the curved bubble tail (`0` for tailless bubbles).
+    @Entry var bubbleTailGutter = DiguesMetrics.Bubble.tailProtrusion
+    /// True when the conversation uses the Modern presentation.
+    @Entry var modernChat = false
 }
 
 extension View {
     /// Draws the messages below with the picked text size and corners.
     func messageAppearance(_ appearance: MessageAppearance) -> some View {
-        environment(\.bubbleCornerRadius, appearance.cornerRadius)
+        environment(\.bubbleCornerRadius, appearance.resolvedCornerRadius)
+            .environment(\.bubbleAuxiliaryRadius, appearance.modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius)
+            .environment(\.bubbleTailGutter, appearance.modern ? 0 : DiguesMetrics.Bubble.tailProtrusion)
+            .environment(\.modernChat, appearance.modern)
+            .environment(\.modernFontFamily, appearance.modern ? appearance.fontFamily : nil)
             .transformEnvironment(\.dynamicTypeSize) { if let size = appearance.textSize { $0 = size } }
     }
 }

@@ -28,19 +28,89 @@ public struct DiguesFont: Sendable {
         DiguesTypography.scaled(size, for: dynamicTypeSize)
     }
 
-    public func font(for dynamicTypeSize: DynamicTypeSize) -> Font {
-        var font = Font.system(size: pointSize(for: dynamicTypeSize), weight: weight, design: design)
-        if italic { font = font.italic() }
-        if monospacedDigit { font = font.monospacedDigit() }
-        return font
+    func font(for dynamicTypeSize: DynamicTypeSize, family: ModernFontFamily? = nil) -> Font {
+        let scaled = pointSize(for: dynamicTypeSize)
+        guard let family else {
+            var font = Font.system(size: scaled, weight: weight, design: design)
+            if italic { font = font.italic() }
+            if monospacedDigit { font = font.monospacedDigit() }
+            return font
+        }
+        let resolvedFamily: ModernFontFamily = design == .monospaced ? .monospaced : family
+        let resolved = ModernFont.uiFont(
+            size: scaled, weight: Self.uiWeight(weight), family: resolvedFamily,
+            italic: italic, monospacedDigit: monospacedDigit)
+        return Font(resolved)
     }
+
+    func uiFont(for dynamicTypeSize: DynamicTypeSize, family: ModernFontFamily? = nil) -> UIFont {
+        let scaled = pointSize(for: dynamicTypeSize)
+        let resolvedWeight = Self.uiWeight(weight)
+        guard let family else {
+            var font: UIFont =
+                switch design {
+                case .monospaced:
+                    .monospacedSystemFont(ofSize: scaled, weight: resolvedWeight)
+                case .rounded:
+                    {
+                        let base = UIFont.systemFont(ofSize: scaled, weight: resolvedWeight)
+                        return base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: scaled) }
+                            ?? base
+                    }()
+                case .serif:
+                    {
+                        let base = UIFont.systemFont(ofSize: scaled, weight: resolvedWeight)
+                        return base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: scaled) }
+                            ?? base
+                    }()
+                default:
+                    .systemFont(ofSize: scaled, weight: resolvedWeight)
+                }
+            if italic,
+                let descriptor = font.fontDescriptor.withSymbolicTraits(
+                    font.fontDescriptor.symbolicTraits.union(.traitItalic))
+            {
+                font = UIFont(descriptor: descriptor, size: scaled)
+            }
+            if monospacedDigit, design != .monospaced {
+                font = ModernFont.withMonospacedDigits(font, size: scaled)
+            }
+            return font
+        }
+        let resolvedFamily: ModernFontFamily = design == .monospaced ? .monospaced : family
+        return ModernFont.uiFont(
+            size: scaled, weight: resolvedWeight, family: resolvedFamily,
+            italic: italic, monospacedDigit: monospacedDigit)
+    }
+
+    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Active font family in Modern mode; `nil` in Classic mode so system typography stays pixel-identical.
+    @Entry var modernFontFamily: ModernFontFamily? = nil
 }
 
 private struct DiguesFontModifier: ViewModifier {
     let token: DiguesFont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.modernFontFamily) private var modernFontFamily
 
-    func body(content: Content) -> some View { content.font(token.font(for: dynamicTypeSize)) }
+    func body(content: Content) -> some View {
+        content.font(token.font(for: dynamicTypeSize, family: modernFontFamily))
+    }
 }
 
 public extension View {
@@ -84,7 +154,19 @@ public enum DiguesTypography {
         (font.ascender - font.descender) * 0.12
     }
 
-    static func messageLineSpacing(size: CGFloat) -> CGFloat { messageLineSpacing(for: .systemFont(ofSize: size)) }
+    static func messageLineSpacing(for size: CGFloat, family: ModernFontFamily? = nil) -> CGFloat {
+        let font: UIFont =
+            if let family {
+                ModernFont.uiFont(size: size, weight: .regular, family: family)
+            } else {
+                .systemFont(ofSize: size)
+            }
+        return messageLineSpacing(for: font)
+    }
+
+    static func messageLineSpacing(size: CGFloat, family: ModernFontFamily? = nil) -> CGFloat {
+        messageLineSpacing(for: size, family: family)
+    }
 
     static let messageBodyLineSpacing = messageLineSpacing(for: .systemFont(ofSize: defaultBaseSize))
 

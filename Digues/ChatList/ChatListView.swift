@@ -1501,7 +1501,7 @@ struct ChatListRowLayout<Avatar: View, Title: View, Accessory: View, Preview: Vi
 }
 
 /// Above the tab bar while offline mode is on, so the pause isn't forgotten and ends with one tap.
-private struct SyncPausedBar: View {
+struct SyncPausedBar: View {
     @Environment(\.diguesTheme) private var theme
 
     var body: some View {

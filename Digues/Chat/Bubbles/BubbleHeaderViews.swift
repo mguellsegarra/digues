@@ -6,10 +6,12 @@ struct ReplyQuoteView: View {
     let quote: MessageQuote
     let isOutgoing: Bool
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
     @Environment(\.chatActions) private var actions
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     var body: some View {
+        let authorColor = modernChat && isOutgoing ? theme.bubbles.outgoingText : accent
         HStack(spacing: 6) {
             if let path = quote.image {
                 // Keep the same slot while a quoted image is unavailable.
@@ -22,32 +24,47 @@ struct ReplyQuoteView: View {
                             Image(uiImage: image).resizable().scaledToFill()
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: modernChat ? 8 : 4, style: .continuous))
                     .background(SendSourceMarker(kind: .quoteImage))
                     .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
                 if let author {
-                    Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(accent)
+                    Text(author).font(DiguesTypography.replyAuthor).foregroundStyle(authorColor)
+                        .lineLimit(1)
                         .background(SendSourceMarker(kind: .quoteTitle))
                 }
                 Text(snippet)
                     .font(DiguesTypography.replySnippet)
-                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
+                    .foregroundStyle(isOutgoing ? theme.bubbles.outgoingText.opacity(0.92) : theme.bubbles.incomingText)
+                    .lineLimit(modernChat ? 2 : 1)
                     .background(SendSourceMarker(kind: .quoteText))
             }
-            .lineLimit(1)
             .opacity(entrance?.quoteTextHidden == true ? 0 : 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, 9)
+        .padding(.leading, modernChat ? 11 : 9)
         .padding(.trailing, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, modernChat ? 6 : 3)
         .background {
-            InlineBlockBackground(color: accent)
-                .opacity(entrance?.quoteBackgroundHidden == true ? 0 : 1)
-                .background(SendSourceMarker(kind: .quoteBackground))
+            Group {
+                if modernChat {
+                    let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    shape
+                        .fill(isOutgoing ? Color.black.opacity(0.22) : theme.list.primaryText.opacity(0.08))
+                        .overlay(alignment: .leading) {
+                            Rectangle()
+                                .fill(isOutgoing ? Color.white : accent)
+                                .frame(width: 3)
+                        }
+                        .clipShape(shape)
+                } else {
+                    InlineBlockBackground(color: accent)
+                }
+            }
+            .opacity(entrance?.quoteBackgroundHidden == true ? 0 : 1)
+            .background(SendSourceMarker(kind: .quoteBackground))
         }
         .contentShape(Rectangle())
         .onTapGesture { if quote.messageId != nil { actions.jumpToQuote(quote) } }
@@ -104,34 +121,23 @@ struct ReactionChip: View {
     var reactors: MessageReactors?
     let action: () -> Void
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
+    @Environment(\.modernFontFamily) private var modernFontFamily
 
     private static let avatarSize: CGFloat = 20
     /// Each avatar after the first covers the previous one's trailing third.
     private static let avatarStep: CGFloat = 14
+    private static let modernAvatarSize: CGFloat = 16
+    private static let modernAvatarStep: CGFloat = 11
 
     var body: some View {
         let avatars = reactors?.avatars(for: reaction)
         Button(action: action) {
-            HStack(spacing: avatars == nil ? 2 : 4) {
-                Text(reaction.emoji)
-                    .font(.system(size: 17))
-                    // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
-                    .fixedSize()
-                    .frame(width: 20, height: 20)
-                if let avatars {
-                    avatarStack(avatars)
-                } else if reaction.count > 0 {
-                    Text(BubbleFormat.compactCount(Int(reaction.count)))
-                        .font(DiguesTypography.reactionCount)
-                        .monospacedDigit()
-                        .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
-                }
+            if modernChat {
+                modernBody(avatars: avatars)
+            } else {
+                classicBody(avatars: avatars)
             }
-            .padding(.leading, 11)
-            // Without a count the chip is 41pt wide; avatars sit 5pt from the end, like the emoji's optical inset.
-            .padding(.trailing, avatars != nil ? 5 : reaction.count > 0 ? 11 : 10)
-            .frame(height: 30)
-            .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -142,9 +148,71 @@ struct ReactionChip: View {
         .accessibilityAddTraits(reaction.isFromSelf ? .isSelected : [])
     }
 
+    private func classicBody(avatars: [ContactInfo]?) -> some View {
+        HStack(spacing: avatars == nil ? 2 : 4) {
+            Text(reaction.emoji)
+                .font(.system(size: 17))
+                // The 17pt emoji is wider than 20pt; fixedSize lets it overflow the slot instead of clipping.
+                .fixedSize()
+                .frame(width: 20, height: 20)
+            if let avatars {
+                avatarStack(avatars, size: Self.avatarSize, step: Self.avatarStep)
+            } else if reaction.count > 0 {
+                Text(BubbleFormat.compactCount(Int(reaction.count)))
+                    .font(DiguesTypography.reactionCount)
+                    .monospacedDigit()
+                    .foregroundStyle(reaction.isFromSelf ? colors.activeForeground ?? bubbleFill : colors.inactiveForeground)
+            }
+        }
+        .padding(.leading, 11)
+        // Without a count the chip is 41pt wide; avatars sit 5pt from the end, like the emoji's optical inset.
+        .padding(.trailing, avatars != nil ? 5 : reaction.count > 0 ? 11 : 10)
+        .frame(height: 30)
+        .background(Capsule().fill(reaction.isFromSelf ? colors.activeBackground : colors.inactiveBackground))
+    }
+
+    private func modernBody(avatars: [ContactInfo]?) -> some View {
+        let cutoutColor = theme.wallpaper.baseBackground
+        let pillFill =
+            reaction.isFromSelf
+            ? theme.accent.opacity(theme.isDark ? 0.24 : 0.14)
+            : theme.bubbles.incomingFill
+        let countFont = DiguesFont(size: 12, weight: .medium, monospacedDigit: true)
+            .font(for: .large, family: modernFontFamily)
+        return HStack(spacing: avatars == nil ? 3 : 4) {
+            Text(reaction.emoji)
+                .font(.system(size: 14))
+                .fixedSize()
+                .frame(width: 16, height: 16)
+            if let avatars {
+                avatarStack(avatars, size: Self.modernAvatarSize, step: Self.modernAvatarStep)
+            } else if reaction.count > 0 {
+                Text(BubbleFormat.compactCount(Int(reaction.count)))
+                    .font(countFont)
+                    .foregroundStyle(reaction.isFromSelf ? theme.accent : theme.list.primaryText)
+            }
+        }
+        .padding(.leading, 8)
+        .padding(.trailing, avatars != nil ? 4 : 8)
+        .frame(height: 24)
+        .background {
+            Capsule()
+                .fill(cutoutColor)
+                .overlay(Capsule().fill(pillFill))
+        }
+        .overlay {
+            if reaction.isFromSelf {
+                Capsule().strokeBorder(theme.accent, lineWidth: 1.5)
+            }
+        }
+        .background {
+            // 2pt cutout ring outside the pill edge so it cleanly separates from the bubble underneath.
+            Capsule().stroke(cutoutColor, lineWidth: 4)
+        }
+    }
+
     /// Overlapping avatars; each one cuts a gap into the one before it, so the chip shows through on any fill.
-    private func avatarStack(_ contacts: [ContactInfo]) -> some View {
-        let size = Self.avatarSize, step = Self.avatarStep
+    private func avatarStack(_ contacts: [ContactInfo], size: CGFloat, step: CGFloat) -> some View {
         return ZStack(alignment: .leading) {
             ForEach(Array(contacts.enumerated()), id: \.element.id) { index, contact in
                 AvatarView(

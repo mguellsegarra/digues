@@ -166,6 +166,17 @@ class ComposerGlassCircle: UIView {
         effect.isInteractive = interactive
         glass.effect = effect
     }
+
+    func setGlassVisible(_ visible: Bool, tint: Color?, interactive: Bool = true) {
+        guard visible else {
+            if self.tint != nil || glass.effect != nil {
+                self.tint = nil
+                glass.effect = nil
+            }
+            return
+        }
+        setGlass(tint: tint, interactive: interactive)
+    }
 }
 
 /// Takes the microphone's place while the sticker panel shows: lifts the panel to the status bar and back.
@@ -252,12 +263,14 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
         static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
+        static let modernSymbol = UIImage.SymbolConfiguration(pointSize: 20, weight: .medium)
         let paperclip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
         let trash = UIImageView(image: UIImage(systemName: "trash", withConfiguration: Box.symbol))
         let fadingClip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
         var discardedAt: Date?
+        var isModern: Bool?
 
         init() {
             super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size)))
@@ -322,6 +335,17 @@ struct ComposerAttachButton: UIViewRepresentable {
 
     func updateUIView(_ box: Box, context: Context) {
         box.control.onTap = action
+        let isModern = context.environment.modernChat
+        if box.isModern != isModern {
+            box.isModern = isModern
+            let image = UIImage(
+                systemName: isModern ? "plus" : "paperclip",
+                withConfiguration: isModern ? Box.modernSymbol : Box.symbol)
+            box.paperclip.image = image
+            box.fadingClip.image = image
+            box.control.setNeedsLayout()
+            box.overlay.setNeedsLayout()
+        }
         box.paperclip.tintColor = UIColor(color)
         box.fadingClip.tintColor = UIColor(color)
         box.setGlass(tint: glassTint)
@@ -359,7 +383,7 @@ struct ComposerMicrophoneGlyph: UIViewRepresentable {
 
     func updateUIView(_ box: ComposerGlassCircle, context: Context) {
         box.control.tintColor = UIColor(color)
-        box.setGlass(tint: glassTint, interactive: false)
+        box.setGlassVisible(!context.environment.modernChat, tint: glassTint, interactive: false)
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerGlassCircle, context: Context) -> CGSize? {
@@ -384,6 +408,7 @@ struct ComposerSendButton: UIViewRepresentable {
         let capsule = UIView()
         let icon = UIImageView()
         var editing: Bool?
+        var isModern = false
         var animateEntrance = false
         private var didAnimateEntrance = false
 
@@ -404,9 +429,18 @@ struct ComposerSendButton: UIViewRepresentable {
         }
 
         override func layoutSubviews() {
+            if isModern {
+                let side: CGFloat = 32
+                capsule.frame = CGRect(
+                    x: bounds.maxX - 4 - side, y: (bounds.height - side) / 2, width: side, height: side)
+                capsule.layer.cornerRadius = side / 2
+                iconArea = capsule.frame
+            } else {
+                capsule.frame = bounds.insetBy(dx: 3, dy: 3)
+                capsule.layer.cornerRadius = min(capsule.bounds.width, capsule.bounds.height) / 2
+                iconArea = nil
+            }
             super.layoutSubviews()
-            capsule.frame = bounds.insetBy(dx: 3, dy: 3)
-            capsule.layer.cornerRadius = min(capsule.bounds.width, capsule.bounds.height) / 2
         }
     }
 
@@ -425,16 +459,22 @@ struct ComposerSendButton: UIViewRepresentable {
         control.isEnabled = enabled
         control.accessibilityLabel = label
         control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
-        guard control.editing != editing,
-            let image = UIImage(
-                systemName: editing ? "checkmark" : "paperplane.fill",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: editing ? 19 : 18, weight: editing ? .bold : .regular))
-        else {
-            return
+        let isModern = context.environment.modernChat
+        guard control.editing != editing || control.isModern != isModern else { return }
+        let symbolName: String
+        let configuration: UIImage.SymbolConfiguration
+        if isModern {
+            symbolName = editing ? "checkmark" : "arrow.up"
+            configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
+        } else {
+            symbolName = editing ? "checkmark" : "paperplane.fill"
+            configuration = UIImage.SymbolConfiguration(pointSize: editing ? 19 : 18, weight: editing ? .bold : .regular)
         }
+        guard let image = UIImage(systemName: symbolName, withConfiguration: configuration) else { return }
         // Swapped at once, as the SwiftUI image did.
         control.icon.image = image
         control.editing = editing
+        control.isModern = isModern
         control.setNeedsLayout()
     }
 

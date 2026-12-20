@@ -18,13 +18,33 @@ struct SystemTabs: UIViewControllerRepresentable {
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
 
     func makeUIViewController(context: Context) -> TabNavigationController {
+        ModernPalette.bind(appearance)
         let people = tab(
             String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
-        let messages = tab(
-            String(localized: "Chats"), image: "TabChats", router: chatRouter,
-            root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+        let messages: UINavigationController
+        var modernHome: ModernHomeViewController?
+        if appearance.settings.resolvedHomeMode == .modern {
+            let modern = ModernHomeViewController(
+                session: session,
+                store: chats,
+                contacts: contacts,
+                folderStore: folders,
+                model: model,
+                appearance: appearance,
+                router: chatRouter,
+                profile: $profile)
+            modernHome = modern
+            messages = UINavigationController(rootViewController: chatRouter.attach(modern))
+            messages.setNavigationBarHidden(true, animated: false)
+            messages.tabBarItem = UITabBarItem(
+                title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
+        } else {
+            messages = tab(
+                String(localized: "Chats"), image: "TabChats", router: chatRouter,
+                root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+        }
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(
@@ -36,13 +56,25 @@ struct SystemTabs: UIViewControllerRepresentable {
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }
+        if let modernHome {
+            tabs.onSearchTab = { [weak modernHome] in
+                modernHome?.presentSearch()
+            }
+            tabs.applyModernLayout(appearance.settings.resolvedLayout)
+        }
         model.screens.tabs = tabs
         return tabs
     }
 
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
+        ModernPalette.bind(appearance)
         let theme = context.environment.diguesTheme
         tabs.view.tintColor = UIColor(theme.accent)
+        if appearance.settings.resolvedHomeMode == .modern {
+            tabs.applyModernLayout(appearance.settings.resolvedLayout)
+        } else {
+            tabs.applyModernLayout(nil)
+        }
         tabs.showUnreadCount(
             unread, otherProfiles: otherProfilesUnread, background: UIColor(theme.chrome.tabBadgeBackground),
             text: UIColor(theme.chrome.tabBadgeText))
@@ -81,6 +113,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     var appBadge: Int?
     /// Handles a tap on the already-selected tab before falling back to scrolling its list to the top.
     var onReselect: ((UIViewController) -> Bool)?
+    /// Handles a tap on the Modern Home native search tab.
+    var onSearchTab: (() -> Void)?
     let tabs = UITabBarController()
     private let root: SplitRoot
     private let emptyDetail: UIViewController
@@ -89,8 +123,15 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
+    private let searchTabPlaceholder: UIViewController = {
+        let controller = UIViewController()
+        controller.tabBarItem = UITabBarItem(tabBarSystemItem: .search, tag: 0)
+        return controller
+    }()
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
+    private var hidesTabBarInModernMode = false
+    private var appliedModernLayout: ModernLayout?
     /// Counts bar swaps, so a late one does not show the tab's bar during the next.
     private var barSwaps = 0
     /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
@@ -400,6 +441,14 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     /// Tapping the tab already shown lets the tab handle it first (closing search or jumping to the first folder),
     /// then scrolls its list to the top like a tap on the status bar.
     func tabBarController(_ tabBarController: UITabBarController, shouldSelect tab: UIViewController) -> Bool {
+        if tab === searchTabPlaceholder {
+            if tabBarController.selectedViewController !== chats {
+                tabBarController.selectedViewController = chats
+                root.title = chats.tabBarItem.title
+            }
+            onSearchTab?()
+            return false
+        }
         guard tab === tabBarController.selectedViewController, let window = view.window else { return true }
         if onReselect?(tab) == true { return false }
         var queue: [UIView] = [tab.view]
@@ -484,6 +533,58 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         setDetail([emptyDetail])
     }
 
+    func applyModernLayout(_ layout: ModernLayout?) {
+        guard layout != appliedModernLayout else { return }
+        appliedModernLayout = layout
+
+        guard let layout else {
+            hidesTabBarInModernMode = false
+            let standard: [UIViewController] = [contacts, chats, settings]
+            if tabs.viewControllers != standard {
+                let current = tabs.selectedViewController
+                tabs.setViewControllers(standard, animated: false)
+                if let current, standard.contains(where: { $0 === current }) {
+                    tabs.selectedViewController = current
+                } else {
+                    tabs.selectedViewController = chats
+                }
+            }
+            return
+        }
+
+        let showTabBar = layout.bottom == .tabs
+        hidesTabBarInModernMode = !showTabBar
+
+        if showTabBar {
+            var desired: [UIViewController] = layout.tabs.map { tab in
+                switch tab {
+                case .chats: chats
+                case .contacts: contacts
+                case .settings: settings
+                }
+            }
+            desired.append(searchTabPlaceholder)
+            if tabs.viewControllers != desired {
+                let current = tabs.selectedViewController
+                tabs.setViewControllers(desired, animated: false)
+                if let current, desired.contains(where: { $0 === current }), current !== searchTabPlaceholder {
+                    tabs.selectedViewController = current
+                    root.title = current.tabBarItem.title
+                } else {
+                    tabs.selectedViewController = chats
+                    root.title = chats.tabBarItem.title
+                }
+            }
+            setRootModeHidden(false, animated: false)
+        } else {
+            if tabs.selectedViewController !== chats {
+                tabs.selectedViewController = chats
+                root.title = chats.tabBarItem.title
+            }
+            setRootModeHidden(true, animated: false)
+        }
+    }
+
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {
         guard hidden != hiddenForRootMode else { return }
         hiddenForRootMode = hidden
@@ -510,7 +611,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             suspended[tab] = opened
         }
         dismiss(animated: false)
-        setRootModeHidden(false, animated: false)
+        setRootModeHidden(hidesTabBarInModernMode, animated: false)
         tabs.selectedViewController = chats
         suspended[chats] = nil
         root.title = chats.tabBarItem.title
@@ -623,6 +724,11 @@ final class SplitRoot: UIViewController {
     func host(_ view: some View) -> UIViewController {
         let controller = UIHostingController(
             rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        source = controller
+        return controller
+    }
+
+    func attach(_ controller: UIViewController) -> UIViewController {
         source = controller
         return controller
     }

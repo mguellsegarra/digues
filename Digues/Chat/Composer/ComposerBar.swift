@@ -40,6 +40,8 @@ struct ComposerBar: View {
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
 
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
+    @Environment(\.modernFontFamily) private var modernFontFamily
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
@@ -182,6 +184,8 @@ struct ComposerBar: View {
         let insets = DiguesMetrics.Composer.insets(
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
+        let horizontalInset: CGFloat = (modernChat && !keyboardPresented) ? 16 : insets.horizontal
+        let externalTrailingButton = modernChat ? (dictationActive || (panelShown && !showSend)) : !showSend
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !panelActive {
                 ComposerAttachButton(
@@ -238,7 +242,7 @@ struct ComposerBar: View {
                     }
                 }
                 // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
-                .padding(.trailing, showSend ? Self.sendSlotWidth : 0)
+                .padding(.trailing, externalTrailingButton ? 0 : Self.sendSlotWidth)
                 .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)
@@ -265,14 +269,14 @@ struct ComposerBar: View {
                     focused = false
                 }
             )
-            .padding(.trailing, showSend ? 0 : 40 + DiguesMetrics.Composer.elementGap)
+            .padding(.trailing, externalTrailingButton ? 40 + DiguesMetrics.Composer.elementGap : 0)
         }
         .overlay(alignment: .bottomTrailing) {
             RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
                 .opacity(hideOuterMic ? 0 : 1)
                 .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
-                .offset(x: showSend ? 56 : 0)
-                .scaleEffect(dictationActive ? 0.6 : 1)
+                .offset(x: !modernChat && showSend ? 56 : 0)
+                .scaleEffect(dictationActive || (modernChat && showSend) ? 0.6 : 1)
                 .allowsHitTesting(!hideOuterMic)
                 .accessibilityHidden(hideOuterMic)
         }
@@ -288,7 +292,7 @@ struct ComposerBar: View {
         .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: showSend)
         .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: panelShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: panelActive)
-        .padding(.horizontal, insets.horizontal)
+        .padding(.horizontal, horizontalInset)
         // Over the history, 8pt above the bar, so the history doesn't move when results come and go.
         .overlay(alignment: .top) {
             if let stripQuery {
@@ -485,7 +489,9 @@ struct ComposerBar: View {
     }
 
     /// One line of the field: the send button fills it and the icons inside the field stay centred on it.
-    private var fieldRow: CGFloat { ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize)) }
+    private var fieldRow: CGFloat {
+        ComposerTextView.singleLineHeight(ComposerTextView.font(dynamicTypeSize, family: modernFontFamily))
+    }
     private var fieldRadius: CGFloat { floor(fieldRow / 2) }
     private var rowLift: CGFloat { ((fieldRow - DiguesMetrics.Composer.rowHeight) / 2).rounded() }
 
@@ -605,7 +611,8 @@ struct ComposerBar: View {
             label: voicePreview
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
-            color: theme.composer.sendButtonIcon, background: theme.composer.sendButtonBackground, height: fieldRow,
+            color: modernChat ? theme.bubbles.outgoingText : theme.composer.sendButtonIcon,
+            background: modernChat ? theme.accent : theme.composer.sendButtonBackground, height: fieldRow,
             animateEntrance: appeared && !reduceMotion
         ) {
             if voicePreview { sendVoice() } else { sendText() }

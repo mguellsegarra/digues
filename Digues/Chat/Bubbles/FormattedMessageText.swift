@@ -21,43 +21,66 @@ enum MessageTextStyle {
 
     static func cellSize(base: CGFloat) -> CGFloat { (base * 0.82).rounded() }
 
-    static func font(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil) -> Font {
+    static func font(
+        _ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil
+    ) -> Font {
         if let cell {
             let font = Font.system(
                 size: cellSize(base: base), weight: cell == .header ? .semibold : weight(style).0, design: .monospaced)
             return style.contains(.italic) ? font.italic() : font
         }
-        let font = Font.system(
-            size: size(style, base: base), weight: weight(style).0,
-            design: style.contains(.code) ? .monospaced : .default)
-        return style.contains(.italic) ? font.italic() : font
+        if style.contains(.code) {
+            let font = Font.system(size: size(style, base: base), weight: weight(style).0, design: .monospaced)
+            return style.contains(.italic) ? font.italic() : font
+        }
+        guard let family else {
+            let font = Font.system(size: size(style, base: base), weight: weight(style).0, design: .default)
+            return style.contains(.italic) ? font.italic() : font
+        }
+        return Font(uiFont(style, base: base, cell: nil, family: family))
     }
 
-    static func uiFont(_ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil) -> UIFont {
+    static func uiFont(
+        _ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil
+    ) -> UIFont {
         let size = cell == nil ? size(style, base: base) : cellSize(base: base)
         let weight = cell == .header ? .semibold : weight(style).1
-        var font =
-            cell != nil || style.contains(.code)
-            ? UIFont.monospacedSystemFont(ofSize: size, weight: weight)
-            : UIFont.systemFont(ofSize: size, weight: weight)
-        if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
-            font = UIFont(descriptor: descriptor, size: size)
+        if cell != nil || style.contains(.code) {
+            var font = UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+            if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
+                font = UIFont(descriptor: descriptor, size: size)
+            }
+            return font
         }
-        return font
+        guard let family else {
+            var font = UIFont.systemFont(ofSize: size, weight: weight)
+            if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
+                font = UIFont(descriptor: descriptor, size: size)
+            }
+            return font
+        }
+        return ModernFont.uiFont(size: size, weight: weight, family: family, italic: style.contains(.italic))
     }
 
-    static func mentionFont(base: CGFloat, cell: Cell? = nil) -> Font {
+    static func mentionFont(base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil) -> Font {
         if cell != nil {
             return Font.system(size: cellSize(base: base), weight: .semibold, design: .monospaced)
         }
-        return Font.system(size: size([], base: base), weight: .semibold)
+        guard let family else {
+            return Font.system(size: size([], base: base), weight: .semibold)
+        }
+        return Font(mentionUIFont(base: base, cell: nil, family: family))
     }
 
-    static func mentionUIFont(base: CGFloat, cell: Cell? = nil) -> UIFont {
+    static func mentionUIFont(base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil) -> UIFont {
         let fontSize = cell == nil ? size([], base: base) : cellSize(base: base)
-        return cell != nil
-            ? UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
-            : UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        if cell != nil {
+            return UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
+        }
+        guard let family else {
+            return UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        }
+        return ModernFont.uiFont(size: fontSize, weight: .semibold, family: family)
     }
 
     /// True when no styled markup run overlaps `range`, so a mention takes its semibold weight without overriding markup.
@@ -68,21 +91,23 @@ enum MessageTextStyle {
     /// The same text and fonts as the drawn Text, for BubbleTimestampLayout and the long-press link lookup.
     static func measure(
         _ inline: MessageMarkup.Inline, base: CGFloat, cell: Cell? = nil, mentions: MentionRoster = MentionRoster(),
-        linksCommands: Bool = false
+        linksCommands: Bool = false, family: ModernFontFamily? = nil
     ) -> NSAttributedString {
-        let result = NSMutableAttributedString(string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell)])
+        let result = NSMutableAttributedString(
+            string: inline.text, attributes: [.font: uiFont([], base: base, cell: cell, family: family)])
         for run in inline.runs {
             if !run.style.isEmpty {
-                result.addAttribute(.font, value: uiFont(run.style, base: base, cell: cell), range: run.range)
+                result.addAttribute(
+                    .font, value: uiFont(run.style, base: base, cell: cell, family: family), range: run.range)
             }
             if let link = run.link { result.addAttribute(.link, value: link, range: run.range) }
         }
         for mention in mentions.spans(in: inline.text) where isPlain(mention.range, in: inline) {
-            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell), range: mention.range)
+            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell, family: family), range: mention.range)
         }
         for span in linksCommands && cell == nil ? BotCommands.spans(in: inline.text) : []
         where isPlain(span.range, in: inline) {
-            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell), range: span.range)
+            result.addAttribute(.font, value: mentionUIFont(base: base, cell: cell, family: family), range: span.range)
         }
         return result
     }
@@ -148,11 +173,13 @@ struct FormattedMessageText: View {
         _ formatted: MessageMarkup.Formatted,
         base: CGFloat = DiguesTypography.defaultBaseSize,
         mentions: MentionRoster = MentionRoster(),
-        linksCommands: Bool = false
+        linksCommands: Bool = false,
+        family: ModernFontFamily? = nil
     ) -> BubbleTextMeasure {
         guard case .paragraph(let last) = formatted.blocks.last else { return BubbleTextMeasure(last: nil, blocksAbove: true) }
         return BubbleTextMeasure(
-            last: MessageTextStyle.measure(last, base: base, mentions: mentions, linksCommands: linksCommands),
+            last: MessageTextStyle.measure(
+                last, base: base, mentions: mentions, linksCommands: linksCommands, family: family),
             blocksAbove: formatted.blocks.count > 1)
     }
 }
@@ -167,6 +194,7 @@ struct InlineMarkupText: View {
     /// Set for a table cell, which draws monospaced.
     var cell: MessageTextStyle.Cell?
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernFontFamily) private var modernFontFamily
     @Environment(\.historySearchQuery) private var searchQuery
     @Environment(\.historyMentions) private var mentions
     @Environment(\.historyLinksCommands) private var linksCommands
@@ -174,12 +202,13 @@ struct InlineMarkupText: View {
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
     var body: some View {
+        let lineSpacing = DiguesTypography.messageLineSpacing(for: base, family: cell == nil ? modernFontFamily : nil)
         let text = Self.text(
             inline, base: base, textColor: textColor, linkColor: linkColor, hidingSpoilers: inline.hasSpoiler && !revealed,
-            query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell
+            query: searchQuery, mentions: mentions, linksCommands: linksCommands, cell: cell, family: modernFontFamily
         )
-        .font(MessageTextStyle.font([], base: base, cell: cell))
-        .lineSpacing(DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
+        .font(MessageTextStyle.font([], base: base, cell: cell, family: modernFontFamily))
+        .lineSpacing(lineSpacing)
         .foregroundStyle(textColor)
         // The history finds links under a long press from this frame (MessageLinks.link(at:)). Table cells have none:
         // a preview cuts them, and their links stay reachable full screen.
@@ -187,8 +216,8 @@ struct InlineMarkupText: View {
             if cell == nil {
                 HistoryTextMarker(
                     measure: MessageTextStyle.measure(
-                        inline, base: base, mentions: mentions, linksCommands: linksCommands),
-                    lineSpacing: DiguesTypography.messageLineSpacing(for: .systemFont(ofSize: base)))
+                        inline, base: base, mentions: mentions, linksCommands: linksCommands, family: modernFontFamily),
+                    lineSpacing: lineSpacing)
             }
         }
         if inline.hasSpoiler {
@@ -212,14 +241,15 @@ struct InlineMarkupText: View {
     static func text(
         _ inline: MessageMarkup.Inline, base: CGFloat, textColor: Color, linkColor: Color,
         hidingSpoilers: Bool, query: String, mentions: MentionRoster = MentionRoster(), linksCommands: Bool = false,
-        cell: MessageTextStyle.Cell? = nil
+        cell: MessageTextStyle.Cell? = nil, family: ModernFontFamily? = nil
     ) -> Text {
         let source = inline.text as NSString
         guard inline.hasSpoiler else {
             // One AttributedString draws faster than a chain of Texts.
             var styled = inline.runs.reduce(into: AttributedString()) {
                 $0 += piece(
-                    $1, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: false, cell: cell)
+                    $1, source: source, base: base, linkColor: linkColor, textColor: textColor, hidden: false,
+                    cell: cell, family: family)
             }
             // shortcut: mentions inside a spoiler paragraph stay plain; mark them there too if anyone notices.
             for mention in mentions.spans(in: inline.text) {
@@ -227,7 +257,7 @@ struct InlineMarkupText: View {
                 styled[range].link = MessageTextAction.url(mentioning: mention.contactId)
                 styled[range].foregroundColor = linkColor
                 if MessageTextStyle.isPlain(mention.range, in: inline) {
-                    styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
+                    styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell, family: family)
                 }
             }
             // No link in `measure`, so a long press keeps the message menu; `measure` still gets the semibold font.
@@ -236,7 +266,7 @@ struct InlineMarkupText: View {
                 guard let range = Range(span.range, in: styled) else { continue }
                 styled[range].link = MessageTextAction.url(command: span.command)
                 styled[range].foregroundColor = linkColor
-                styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell)
+                styled[range].font = MessageTextStyle.mentionFont(base: base, cell: cell, family: family)
             }
             return styled.markingSearch(query)
         }
@@ -244,7 +274,7 @@ struct InlineMarkupText: View {
             let spoiler = run.style.contains(.spoiler)
             let styled = piece(
                 run, source: source, base: base, linkColor: linkColor, textColor: textColor,
-                hidden: spoiler && hidingSpoilers, cell: cell)
+                hidden: spoiler && hidingSpoilers, cell: cell, family: family)
             let text = spoiler && hidingSpoilers ? Text(styled) : styled.markingSearch(query)
             return Text("\(result)\(spoiler ? text.customAttribute(SpoilerMark()) : text)")
         }
@@ -253,11 +283,11 @@ struct InlineMarkupText: View {
     /// A hidden spoiler keeps no link, so a tap on it only reveals.
     private static func piece(
         _ run: MessageMarkup.Run, source: NSString, base: CGFloat, linkColor: Color,
-        textColor: Color, hidden: Bool, cell: MessageTextStyle.Cell?
+        textColor: Color, hidden: Bool, cell: MessageTextStyle.Cell?, family: ModernFontFamily?
     ) -> AttributedString {
         let raw = source.substring(with: run.range)
         var string = AttributedString(raw)
-        if !run.style.isEmpty { string.font = MessageTextStyle.font(run.style, base: base, cell: cell) }
+        if !run.style.isEmpty { string.font = MessageTextStyle.font(run.style, base: base, cell: cell, family: family) }
         if run.style.contains(.strike) { string.strikethroughStyle = .single }
         guard !hidden else { return string }
         if run.style.contains(.code) {
@@ -440,14 +470,17 @@ extension MessageMarkup {
     }
 
     /// Composer styling: the markers stay, dimmed, and the text between them takes its style.
-    static func style(_ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle) {
+    static func style(
+        _ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle,
+        family: ModernFontFamily? = nil
+    ) {
         let text = storage.string
         let length = (text as NSString).length
         storage.beginEditing()
         defer { storage.endEditing() }
         storage.setAttributes(
             [
-                .font: MessageTextStyle.uiFont([], base: base), .foregroundColor: textColor,
+                .font: MessageTextStyle.uiFont([], base: base, family: family), .foregroundColor: textColor,
                 .paragraphStyle: paragraph,
             ], range: NSRange(location: 0, length: length))
         // Restyled on every keystroke, so a huge paste stays plain rather than stalling typing.
@@ -463,7 +496,10 @@ extension MessageMarkup {
             var style = styles[start]
             if !style.isDisjoint(with: .headings) { style.subtract(.headings); style.insert(.bold) }
             let range = NSRange(location: start, length: k - start)
-            if !style.isEmpty { storage.addAttribute(.font, value: MessageTextStyle.uiFont(style, base: base), range: range) }
+            if !style.isEmpty {
+                storage.addAttribute(
+                    .font, value: MessageTextStyle.uiFont(style, base: base, family: family), range: range)
+            }
             if style.contains(.strike) {
                 storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             }

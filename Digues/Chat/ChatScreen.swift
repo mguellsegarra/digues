@@ -101,8 +101,20 @@ private struct ChatScreenContent: View {
     @State private var busyVCardIds: Set<Int> = []
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isModern: Bool { appearance.settings.resolvedHomeMode == .modern }
+
+    private var chatMessageAppearance: MessageAppearance {
+        var value = MessageAppearanceStore.shared.appearance
+        if isModern {
+            value.modern = true
+            value.fontFamily = appearance.settings.resolvedModern.resolvedFont
+        }
+        return value
+    }
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem?, initialMessageId: Int?) {
         self.session = session
@@ -142,6 +154,7 @@ private struct ChatScreenContent: View {
                     store.protectVisible(visible)
                     if older { store.loadOlder() } else { store.loadNewer() }
                 },
+                messageAppearance: chatMessageAppearance,
                 mentions: effectiveMentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
                 saveLinks: store.saveLinks,
                 selectedIds: selectedMessageIds,
@@ -290,14 +303,18 @@ private struct ChatScreenContent: View {
                 // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
                 ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
                     .sharedBackgroundVisibility(.hidden)
-                // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-                ToolbarItem(placement: .topBarTrailing) {
-                    headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                if !isModern {
+                    // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
+                    ToolbarItem(placement: .topBarTrailing) {
+                        headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                 }
-                .sharedBackgroundVisibility(.hidden)
             }
         }
         .environment(\.chatActions, actions)
+        .environment(\.modernChat, isModern)
+        .environment(\.modernFontFamily, isModern ? appearance.settings.resolvedModern.resolvedFont : nil)
     }
 
     var body: some View {
@@ -1150,11 +1167,11 @@ private struct ChatScreenContent: View {
         }
         .mask {
             ZStack {
-                edgeMask(extent: insets.top + 34, ramp: 80, top: true)
+                edgeMask(extent: insets.top + (isModern ? 48 : 34), ramp: isModern ? 56 : 80, top: true)
                 edgeMask(extent: insets.bottom + 20, ramp: 60, top: false)
             }
         }
-        .opacity(palette.kind == .solid ? 0.85 : 0.75)
+        .opacity(isModern ? 1.0 : (palette.kind == .solid ? 0.85 : 0.75))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -1298,18 +1315,40 @@ private struct ChatScreenContent: View {
 
     private var headerLabel: some View {
         FlexibleMinWidthLayout(preferredMinWidth: 150) {
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
-                    if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
+            if isModern {
+                HStack(spacing: 8) {
+                    avatar(size: 28)
+                        .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                            if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
+                                VerifiedBadgeView(kind: .deviceSystem, size: 15)
+                            }
+                        }
+                        if let subtitle {
+                            Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
                 }
-                if let subtitle {
-                    Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+            } else {
+                VStack(spacing: 0) {
+                    HStack(spacing: 4) {
+                        Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                        if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
+                            VerifiedBadgeView(kind: .deviceSystem, size: 15)
+                        }
+                    }
+                    if let subtitle {
+                        Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+                    }
                 }
             }
         }
-        // Title capsule: content at least 150pt wide when the bar has room, 14pt side insets, 44pt tall.
-        .padding(.horizontal, 14)
+        // Title capsule: content at least 150pt wide when the bar has room, 44pt tall.
+        // In Modern mode the 28pt circular avatar sits 8pt from the pill edge, concentric with the 22pt capsule radius.
+        .padding(.leading, isModern ? 8 : 14)
+        .padding(.trailing, 14)
         .frame(height: 44)
         .contentShape(Capsule())
         .diguesGlassPill(.panel, interactive: true)
@@ -1324,7 +1363,7 @@ private struct ChatScreenContent: View {
         Button {
             openInfo(fromAvatar: true)
         } label: {
-            avatar.frame(width: 44, height: 44).contentShape(Circle())
+            avatar(size: 38).frame(width: 44, height: 44).contentShape(Circle())
                 .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
                 .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
                 .diguesGlassCircle(.panel, interactive: true)
@@ -1377,29 +1416,29 @@ private struct ChatScreenContent: View {
         .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
     }
 
-    @ViewBuilder private var avatar: some View {
+    @ViewBuilder private func avatar(size: CGFloat) -> some View {
         if let chat = store.chat {
             avatar(
                 id: chat.id, name: chat.name, coreColor: chat.avatarContactColor, image: chat.profileImage,
-                device: chat.isDeviceChat, saved: chat.isSelfTalk)
+                device: chat.isDeviceChat, saved: chat.isSelfTalk, size: size)
         } else if let seed {
             avatar(
                 id: seed.id, name: seed.name, coreColor: seed.avatarContactColor, image: seed.avatarPath,
-                device: seed.isDeviceTalk, saved: seed.isSelfTalk)
+                device: seed.isDeviceTalk, saved: seed.isSelfTalk, size: size)
         }
     }
 
-    @ViewBuilder private func avatar(id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool)
-        -> some View
-    {
+    @ViewBuilder private func avatar(
+        id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool, size: CGFloat
+    ) -> some View {
         if device {
-            AvatarView(style: .deviceMessages, size: 38)
+            AvatarView(style: .deviceMessages, size: size)
         } else if saved {
-            AvatarView(style: .savedMessages, size: 38)
+            AvatarView(style: .savedMessages, size: size)
         } else {
             AvatarView(
                 id: id, name: name, coreColor: coreColor,
-                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
+                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
         }
     }
 
@@ -1616,31 +1655,53 @@ private struct ChatPinnedBar: View {
     let count: Int
     let onTap: () -> Void
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
 
     var body: some View {
         let cleans = !message.isOutgoing && UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
         let summary = PastedLinkCleaner.cleanedShown(message.pinnedSummary, enabled: cleans) ?? message.pinnedSummary
         Button(action: onTap) {
-            HStack(spacing: 10) {
-                Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
-                        .font(.system(size: 15, weight: .semibold))
+            if modernChat {
+                HStack(spacing: 10) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(theme.accent)
                     Text(summary)
-                        .font(.system(size: 15))
+                        .font(DiguesFont(size: 14))
                         .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if count > 1 {
+                        Text(verbatim: "\(number)/\(count)")
+                            .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "pin")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .contentShape(Capsule())
+            } else {
+                HStack(spacing: 10) {
+                    Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(theme.accent)
+                        Text(summary)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.primary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "pin")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.leading, 18)
+                .padding(.trailing, 16)
+                .frame(height: 44)
+                .contentShape(Capsule())
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 16)
-            .frame(height: 44)
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .diguesGlassPill(.panel, interactive: true)

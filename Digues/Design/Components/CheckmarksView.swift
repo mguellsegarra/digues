@@ -5,6 +5,7 @@ import SwiftUI
 public struct CheckmarksView: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.historyRowId) private var historyRowId
+    @Environment(\.modernChat) private var modernChat
     @Environment(\.accessibilityReduceMotion) private var systemReducesMotion
     private var reduceMotion: Bool { systemReducesMotion || !PowerSaving.shared.allows(.interfaceEffects) }
 
@@ -47,12 +48,25 @@ public struct CheckmarksView: View {
                 ListChecksShape(isRead: status == .read)
                     .stroke(resolvedTint, style: StrokeStyle(lineWidth: 4.0 / 3, lineCap: .round, lineJoin: .round))
             case .sent, .delivered, .read:
-                // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
-                // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
-                DoubleChecksShape(isRead: status == .read)
-                    .stroke(resolvedTint, style: StrokeStyle(lineWidth: 0.99 * size / 11, lineCap: .round, lineJoin: .round))
-                    .frame(width: checkWidth, height: size * 9 / 11)
-                    .padding(.leading, checkLeadingInset)
+                if modernChat {
+                    SignalDoubleCheckView(
+                        isRead: status == .read,
+                        isDelivered: status == .delivered || status == .read,
+                        color: resolvedTint,
+                        size: size
+                    )
+                    .padding(.leading, 1)
+                } else {
+                    // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
+                    // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
+                    DoubleChecksShape(isRead: status == .read)
+                        .stroke(
+                            resolvedTint,
+                            style: StrokeStyle(lineWidth: 0.99 * size / 11, lineCap: .round, lineJoin: .round)
+                        )
+                        .frame(width: checkWidth, height: size * 9 / 11)
+                        .padding(.leading, checkLeadingInset)
+                }
             case .failed:
                 FailedIndicatorView(
                     color: theme.bubbles.failedIndicator,
@@ -94,6 +108,71 @@ public struct CheckmarksView: View {
     }
 
     private var accessibilityLabel: String { status.label }
+}
+
+/// Signal-style overlapping double-circle checkmarks for Modern mode bubbles:
+/// outlined double circles for sent/delivered, filled circles with cutout checkmarks for read.
+private struct SignalDoubleCheckView: View {
+    let isRead: Bool
+    let isDelivered: Bool
+    let color: Color
+    let size: CGFloat
+
+    var body: some View {
+        let d = max(10, size)
+        let overlap = d * 0.45
+        let totalWidth = d + overlap
+        Canvas { ctx, canvasSize in
+            let r = d / 2
+            let cy = canvasSize.height / 2
+            let leftCenter = CGPoint(x: r, y: cy)
+            let rightCenter = CGPoint(x: r + overlap, y: cy)
+            let strokeWidth = max(1.0, d * 0.11)
+
+            func circlePath(center: CGPoint, radius: CGFloat) -> Path {
+                Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+            }
+
+            func checkPath(center: CGPoint, radius: CGFloat) -> Path {
+                var p = Path()
+                p.move(to: CGPoint(x: center.x - radius * 0.46, y: center.y + radius * 0.04))
+                p.addLine(to: CGPoint(x: center.x - radius * 0.12, y: center.y + radius * 0.36))
+                p.addLine(to: CGPoint(x: center.x + radius * 0.48, y: center.y - radius * 0.30))
+                return p
+            }
+
+            let checkStyle = StrokeStyle(lineWidth: max(1.1, d * 0.13), lineCap: .round, lineJoin: .round)
+
+            if isRead {
+                // Two overlapping filled circles with cutout checkmarks and a crisp separator gap.
+                ctx.fill(circlePath(center: leftCenter, radius: r - 0.3), with: .color(color.opacity(0.75)))
+                ctx.blendMode = .destinationOut
+                ctx.stroke(checkPath(center: leftCenter, radius: r), with: .color(.black), style: checkStyle)
+                ctx.fill(circlePath(center: rightCenter, radius: r + 0.6), with: .color(.black))
+                ctx.blendMode = .normal
+                ctx.fill(circlePath(center: rightCenter, radius: r - 0.3), with: .color(color))
+                ctx.blendMode = .destinationOut
+                ctx.stroke(checkPath(center: rightCenter, radius: r), with: .color(.black), style: checkStyle)
+            } else {
+                // Outlined circle(s) with crisp checkmark inside.
+                if isDelivered {
+                    ctx.stroke(
+                        circlePath(center: leftCenter, radius: r - strokeWidth / 2),
+                        with: .color(color.opacity(0.8)), lineWidth: strokeWidth)
+                    ctx.blendMode = .destinationOut
+                    ctx.fill(circlePath(center: rightCenter, radius: r + 0.4), with: .color(.black))
+                    ctx.blendMode = .normal
+                }
+                let mainCenter = isDelivered ? rightCenter : leftCenter
+                ctx.stroke(
+                    circlePath(center: mainCenter, radius: r - strokeWidth / 2),
+                    with: .color(color.opacity(0.9)), lineWidth: strokeWidth)
+                ctx.stroke(checkPath(center: mainCenter, radius: r * 0.85), with: .color(color.opacity(0.9)), style: checkStyle)
+            }
+        }
+        .compositingGroup()
+        .frame(width: totalWidth, height: d)
+    }
 }
 
 /// Chat list checks in a 24pt box centred on the date line: a 3.5pt and a 7.5x8pt arm; read adds a second long arm

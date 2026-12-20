@@ -3,55 +3,70 @@ import SwiftUI
 /// Floating or inline chat date separator pill (`22pt` capsule inside optional `34pt` row, spec §3.5).
 public struct DatePillView: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
 
     private let text: String
     private let inRowContainer: Bool
     private let useBlur: Bool
+    private let isSticky: Bool
 
     public init(
         text: String,
         inRowContainer: Bool = false,
-        useBlur: Bool = false
+        useBlur: Bool = false,
+        isSticky: Bool = false
     ) {
         self.text = text
         self.inRowContainer = inRowContainer
         self.useBlur = useBlur
+        self.isSticky = isSticky
     }
 
     public init(
         date: Date,
         calendar: Calendar = .current,
         inRowContainer: Bool = false,
-        useBlur: Bool = false
+        useBlur: Bool = false,
+        isSticky: Bool = false
     ) {
         self.init(
             text: Self.formatDate(date, calendar: calendar),
             inRowContainer: inRowContainer,
-            useBlur: useBlur
+            useBlur: useBlur,
+            isSticky: isSticky
         )
     }
 
     public var body: some View {
-        let pill = Text(text)
+        let label = Text(text)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(theme.bubbles.pillText)
+            .foregroundStyle(modernChat && !isSticky ? theme.list.secondaryText : theme.bubbles.pillText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)
-            .background {
-                if invertedPattern {
-                    // A 0.2 black fill disappears on the near-black inverted pattern; its video shows a blurred,
-                    // slightly lighter capsule there (serviceColor over the blurred wallpaper).
-                    Capsule().fill(.ultraThinMaterial)
-                } else if useBlur || blursWallpaper {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(theme.bubbles.datePillBackground))
-                } else {
-                    Capsule()
-                        .fill(theme.bubbles.datePillBackground)
+
+        let pill = Group {
+            if modernChat && !isSticky {
+                label
+            } else if modernChat && isSticky {
+                label.diguesGlassPill(.panel)
+            } else {
+                label.background {
+                    if invertedPattern {
+                        // A 0.2 black fill disappears on the near-black inverted pattern; its video shows a blurred,
+                        // slightly lighter capsule there (serviceColor over the blurred wallpaper).
+                        Capsule().fill(.ultraThinMaterial)
+                    } else if useBlur || blursWallpaper {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(theme.bubbles.datePillBackground))
+                    } else {
+                        Capsule()
+                            .fill(theme.bubbles.datePillBackground)
+                    }
                 }
             }
+        }
 
         if inRowContainer {
             pill

@@ -208,6 +208,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var dragVisitedRows: Set<String> = []
     private var dataSource: UICollectionViewDiffableDataSource<Int, String>!
     private var itemsById: [String: HistoryItem] = [:]
+    private var lastOutgoingRowId: String?
     var actions = ChatActions()
     /// RootView's handler: Delta Chat invites, fingerprints and mailto go to the app, not Safari or Mail.
     var appOpenURL: OpenURLAction?
@@ -276,7 +277,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var motionCount = 0
     /// The day pill pinned under the navigation bar while that day's in-list pill is scrolled above it.
     private var stickyDate: (UIView & UIContentView)?
-    private var stickyDay: (id: String, theme: DiguesTheme, width: CGFloat)?
+    private var stickyDay: (id: String, theme: DiguesTheme, width: CGFloat, appearance: MessageAppearance)?
     /// Cached indices of `.day` rows in `orderedIds` (oldest first), so `updateStickyDate` avoids scanning every row.
     private var dayItemIndices: [(index: Int, id: String, date: Date)] = []
     /// Bounded sequential prefetch queue for upcoming media rows.
@@ -539,27 +540,34 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let query = item.messageIds.contains(where: matchedIds.contains) ? searchQuery ?? "" : ""
         let rowLinksCommands = Self.linksCommands(for: item, botSenderIds: botSenderIds)
         let id = item.id
+        let isLastOutgoing = id == lastOutgoingRowId
         return UIHostingConfiguration {
             Group {
                 if let measurement {
                     measurement {
-                        HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
-                            .environment(\.displayScale, geometry.scale)
-                            .environment(\.dynamicTypeSize, geometry.dynamicTypeSize)
+                        HistoryRow(
+                            item: item, width: geometry.width, regularWidth: geometry.regularWidth,
+                            isLastOutgoing: isLastOutgoing
+                        )
+                        .environment(\.displayScale, geometry.scale)
+                        .environment(\.dynamicTypeSize, geometry.dynamicTypeSize)
                     }
                 } else {
-                    HistoryRow(item: item, width: geometry.width, regularWidth: geometry.regularWidth)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
-                            self?.updateHeight(height, for: id, geometry: geometry)
-                        }
-                        .environment(entrance)
-                        .environment(
-                            \.openURL,
-                            OpenURLAction { [weak self] url in
-                                self?.open(url)
-                                return .handled
-                            })
+                    HistoryRow(
+                        item: item, width: geometry.width, regularWidth: geometry.regularWidth,
+                        isLastOutgoing: isLastOutgoing
+                    )
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { [weak self] height in
+                        self?.updateHeight(height, for: id, geometry: geometry)
+                    }
+                    .environment(entrance)
+                    .environment(
+                        \.openURL,
+                        OpenURLAction { [weak self] url in
+                            self?.open(url)
+                            return .handled
+                        })
                 }
             }
             .environment(\.historyRowId, id)
@@ -1084,6 +1092,22 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }
 
             orderedIds = ids
+            let previousLastOutgoingId = lastOutgoingRowId
+            lastOutgoingRowId = ids.first { id in
+                guard case let .message(message, _, _, _, _, _, _)? = itemsById[id] else { return false }
+                return message.isOutgoing
+            }
+            var changed = changed
+            if previousLastOutgoingId != lastOutgoingRowId {
+                if let previousLastOutgoingId, itemsById[previousLastOutgoingId] != nil,
+                    !changed.contains(previousLastOutgoingId)
+                {
+                    changed.append(previousLastOutgoingId)
+                }
+                if let lastOutgoingRowId, !changed.contains(lastOutgoingRowId) {
+                    changed.append(lastOutgoingRowId)
+                }
+            }
             dayItemIndices = ids.indices.reversed().compactMap { index in
                 guard case .day(let date, _)? = itemsById[ids[index]] else { return nil }
                 return (index, ids[index], date)
@@ -1094,6 +1118,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
                     changed
                 } else {
                     changed.filter { id in
+                        if previousLastOutgoingId != lastOutgoingRowId,
+                            id == previousLastOutgoingId || id == lastOutgoingRowId
+                        {
+                            return true
+                        }
                         guard let old = previousItemsById[id], let new = itemsById[id] else { return true }
                         return isAffectedByMentionsOrBots(new) || HistoryItem.needsRelayout(from: old, to: new)
                     }
@@ -1250,7 +1279,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             } else if isOutgoing, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
                 message.viewType == "Text",
                 SendFlight.fly(
-                    cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.cornerRadius, under: view)
+                    cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius,
+                    under: view)
             {
                 // The copy over the composer stands in for the row until it lands.
                 flew = true
@@ -1399,23 +1429,27 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let pill: UIView & UIContentView
         if let stickyDate {
             pill = stickyDate
-            if stickyDay?.id != day.id || stickyDay?.theme != theme || stickyDay?.width != rowWidth {
-                stickyDay = (day.id, theme, rowWidth)
+            if stickyDay?.id != day.id || stickyDay?.theme != theme || stickyDay?.width != rowWidth
+                || stickyDay?.appearance != messageAppearance
+            {
+                stickyDay = (day.id, theme, rowWidth, messageAppearance)
                 pill.configuration = UIHostingConfiguration {
-                    HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
+                    DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                         .environment(\.diguesTheme, theme)
+                        .messageAppearance(messageAppearance)
                 }.margins(.all, 0)
             }
         } else {
             let configuration = UIHostingConfiguration {
-                HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
+                DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                     .environment(\.diguesTheme, theme)
+                    .messageAppearance(messageAppearance)
             }.margins(.all, 0)
             pill = configuration.makeContentView()
             pill.isUserInteractionEnabled = false
             view.insertSubview(pill, belowSubview: newestHost)
             stickyDate = pill
-            stickyDay = (day.id, theme, rowWidth)
+            stickyDay = (day.id, theme, rowWidth, messageAppearance)
         }
         pill.isHidden = false
         pill.frame = CGRect(
@@ -1472,7 +1506,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
             (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(
-                theme: theme, cornerRadius: messageAppearance.cornerRadius)
+                theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius)
         }
         flashAfterScroll = nil
     }
@@ -1698,7 +1732,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             collectionView.layoutIfNeeded()
         }
         (collectionView.cellForItem(at: index) as? HistoryMessageCell)?
-            .flash(theme: theme, cornerRadius: messageAppearance.cornerRadius)
+            .flash(theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius)
         return true
     }
 
@@ -2062,6 +2096,7 @@ struct HistoryRow: View {
     let item: HistoryItem
     let width: CGFloat
     var regularWidth = false
+    var isLastOutgoing = false
 
     var body: some View {
         switch item {
@@ -2102,7 +2137,8 @@ struct HistoryRow: View {
         case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album):
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
-                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album)
+                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album,
+                isLastOutgoing: isLastOutgoing)
         case .unread:
             UnreadSeparator()
         }
