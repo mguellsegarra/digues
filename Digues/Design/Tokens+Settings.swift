@@ -11,8 +11,6 @@ extension DiguesMetrics {
         static let titleRevealOffset: CGFloat = 150
         /// Last header line to first card ≈ 28pt, a touch more than the gap between cards.
         static let headerBottomPadding: CGFloat = 4
-        /// Height of the Invite Someone pill in the profile header.
-        static let invitePillHeight: CGFloat = 40
         /// Pulls the header up under the transparent nav bar so the avatar sits between the glass buttons.
         static let listTopMargin: CGFloat = -39
         /// Profiles list: 36pt avatar, the row takes the list's own padding around it.
@@ -29,8 +27,6 @@ extension DiguesTypography {
     static let settingsName = DiguesFont(size: 28, weight: .medium)
     /// Profile header subtitle: regular 17pt.
     static let settingsSubtitle = DiguesFont(size: 17)
-    /// Profile header invite pill: semibold 15pt.
-    static let settingsInviteAction = DiguesFont(size: 15, weight: .semibold)
     static let navigationTitle: Font = .system(size: 17, weight: .semibold)
 }
 

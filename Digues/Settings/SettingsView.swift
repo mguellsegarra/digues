@@ -3,8 +3,8 @@ import PhotosUI
 import SwiftUI
 import UserNotifications
 
-/// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar header with
-/// Invite Someone pill, and inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
+/// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar
+/// header, inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
 struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
@@ -224,11 +224,6 @@ struct SettingsView: View {
                         .transition(.opacity)
                 } else {
                     ProfileTitle(profile: profile).transition(.opacity)
-                    ProfileInviteButton {
-                        router?.push(AddContactView(client: client, accountId: accountId))
-                    }
-                    .padding(.top, 14)
-                    .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -258,6 +253,17 @@ struct SettingsView: View {
                 } icon: {
                     // The badges' width, so the title lines up with the rows below.
                     Image(systemName: "camera").font(.system(size: 20)).foregroundStyle(theme.accent)
+                        .frame(width: DiguesMetrics.List.settingsIconSize)
+                }
+            }
+            Button {
+                router?.push(AddContactView(client: client, accountId: accountId))
+            } label: {
+                Label {
+                    Text("Invite Someone")
+                        .font(DiguesTypography.listRowTitle).foregroundStyle(theme.accent)
+                } icon: {
+                    Image(systemName: "person.badge.plus").font(.system(size: 20)).foregroundStyle(theme.accent)
                         .frame(width: DiguesMetrics.List.settingsIconSize)
                 }
             }
@@ -995,30 +1001,6 @@ private struct ProfileTitle: View {
             }
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, 16)
-    }
-}
-
-/// Invite Someone pill under the profile bio.
-private struct ProfileInviteButton: View {
-    let action: () -> Void
-    @Environment(\.diguesTheme) private var theme
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: "person.badge.plus")
-                    .font(.system(size: 14, weight: .semibold))
-                Text("Invite Someone")
-                    .font(DiguesTypography.settingsInviteAction)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18)
-            .frame(minHeight: DiguesMetrics.Settings.invitePillHeight)
-            .background(theme.accent, in: Capsule())
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.borderless)
         .padding(.horizontal, 16)
     }
 }
