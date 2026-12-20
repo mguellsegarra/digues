@@ -3,8 +3,8 @@ import PhotosUI
 import SwiftUI
 import UserNotifications
 
-/// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar
-/// header, inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
+/// Own-profile Settings: glass QR / Edit buttons, centred 100pt avatar header with
+/// Invite Someone pill, and inset grouped rows with 30pt icon squircles. Edit switches the same screen into edit mode in place.
 struct SettingsView: View {
     let client: RPCClient
     let accountId: Int
@@ -17,6 +17,9 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
     @State private var editing = false
+    @State private var searching = false
+    @State private var highlightedRowId: String?
+    @State private var highlightResetTask: Task<Void, Never>?
     @State private var draftName = ""
     @State private var draftBio = ""
     /// The drafts as editing began: only fields changed from these are saved.
@@ -47,14 +50,22 @@ struct SettingsView: View {
     var body: some View {
         // A negative top margin would do, but the list then drops the header row when pulled down.
         GeometryReader { proxy in
-            List {
-                header
-                if editing { editSections } else { rows }
+            ScrollViewReader { scrollProxy in
+                List {
+                    header
+                    if editing { editSections } else { rows }
+                }
+                .contentMargins(
+                    .top, max(0, proxy.safeAreaInsets.top + DiguesMetrics.Settings.listTopMargin), for: .scrollContent
+                )
+                .ignoresSafeArea(.container, edges: .top)
+                .onChange(of: highlightedRowId) { _, rowId in
+                    guard let rowId else { return }
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        scrollProxy.scrollTo(rowId, anchor: .center)
+                    }
+                }
             }
-            .contentMargins(
-                .top, max(0, proxy.safeAreaInsets.top + DiguesMetrics.Settings.listTopMargin), for: .scrollContent
-            )
-            .ignoresSafeArea(.container, edges: .top)
         }
         .scrollDismissesKeyboard(.interactively)
         .labelStyle(.settingsRow)
@@ -76,7 +87,18 @@ struct SettingsView: View {
         .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .rootTabBarHidden(editing)
+        .rootTabBarHidden(editing || searching)
+        .background {
+            SettingsSearchHost(
+                isPresented: searching,
+                theme: theme,
+                accountId: accountId,
+                allItems: searching ? searchItems : [],
+                onSelectItem: handleSearchSelection,
+                onDismiss: { searching = false }
+            )
+            .frame(width: 0, height: 0)
+        }
         .alert(
             Text("Remove \(removal?.address ?? "")?"),
             isPresented: Binding {
@@ -141,6 +163,7 @@ struct SettingsView: View {
         .onDisappear {
             pushRelayRefreshTask?.cancel()
             removalCheckTask?.cancel()
+            highlightResetTask?.cancel()
         }
     }
 
@@ -201,6 +224,11 @@ struct SettingsView: View {
                         .transition(.opacity)
                 } else {
                     ProfileTitle(profile: profile).transition(.opacity)
+                    ProfileInviteButton {
+                        router?.push(AddContactView(client: client, accountId: accountId))
+                    }
+                    .padding(.top, 14)
+                    .transition(.opacity)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -265,6 +293,8 @@ struct SettingsView: View {
                     SettingsIconBadge(systemName: "arrow.triangle.2.circlepath", color: .blue)
                 }
             }
+            .id("settings.bccSelf")
+            .listRowBackground(highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : nil)
         } header: {
             Text("Account")
         }
@@ -277,6 +307,8 @@ struct SettingsView: View {
                 }
             }
             .tint(theme.list.switchOn)
+            .id("settings.offlineMode")
+            .listRowBackground(highlightedRowId == "settings.offlineMode" ? theme.list.highlightedBackground : nil)
             TabNavigationLink {
                 RelaysView(client: client, accountId: accountId, events: events)
             } label: {
@@ -357,6 +389,8 @@ struct SettingsView: View {
                 }
             }
             .tint(theme.list.switchOn)
+            .id("settings.haptics")
+            .listRowBackground(highlightedRowId == "settings.haptics" ? theme.list.highlightedBackground : nil)
             TabNavigationLink {
                 PowerSavingView()
             } label: {
@@ -501,13 +535,147 @@ struct SettingsView: View {
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    searching = true
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                }
+                .accessibilityLabel("Search")
+            }
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("Edit") {
-                    original = (profile.name, profile.bio ?? "")
-                    (draftName, draftBio) = original
-                    saveError = nil
-                    withAnimation(DiguesMotion.settingsEdit) { editing = true }
+                    beginEditing()
                 }
             }
+        }
+    }
+
+    private func beginEditing() {
+        original = (profile.name, profile.bio ?? "")
+        (draftName, draftBio) = original
+        saveError = nil
+        withAnimation(DiguesMotion.settingsEdit) { editing = true }
+    }
+
+    private var searchItems: [SettingsSearchItem] {
+        SettingsSearchEngine.catalog(
+            hasAvatar: profile.avatar != nil,
+            canLinkDevice: model.calls.call?.accountId != accountId
+        )
+    }
+
+    private func focusSettingsRow(_ id: String) {
+        searching = false
+        highlightedRowId = id
+        highlightResetTask?.cancel()
+        highlightResetTask = Task {
+            do { try await Task.sleep(for: .seconds(1.2)) } catch { return }
+            withAnimation(.easeOut(duration: 0.35)) {
+                if highlightedRowId == id { highlightedRowId = nil }
+            }
+        }
+    }
+
+    private func handleSearchSelection(_ item: SettingsSearchItem) {
+        switch item.action {
+        case .editProfile:
+            searching = false
+            beginEditing()
+        case .changeProfilePhoto:
+            searching = false
+            pickingPhoto = true
+        case .addContactQR:
+            router?.push(AddContactView(client: client, accountId: accountId))
+        case .addProfile:
+            searching = false
+            model.addProfile = AddProfileRequest()
+        case .linkDevice:
+            router?.push(AddSecondDeviceView(client: client, accountId: accountId, events: events))
+        case .backup:
+            router?.push(BackupView(accountId: accountId, address: profile.address, events: events))
+        case .sendCopiesToMyDevices:
+            focusSettingsRow("settings.bccSelf")
+        case .relays:
+            router?.push(RelaysView(client: client, accountId: accountId, events: events))
+        case .proxy:
+            router?.push(ProxySettingsView(client: client, accountId: accountId))
+        case .offlineMode:
+            focusSettingsRow("settings.offlineMode")
+        case .haptics:
+            focusSettingsRow("settings.haptics")
+        case .notifications:
+            router?.push(
+                NotificationSettingsView(
+                    client: client, accountId: accountId, deniedInSystem: notificationsDenied,
+                    pushRelayState: pushRelayState ?? .notNeeded, pushRelayTransports: pushRelayTransports,
+                    pushRelayPrimaryAddress: pushRelayPrimaryAddress))
+        case .privacy:
+            router?.push(PrivacySettingsView(client: client, accountId: accountId))
+        case .blockedContacts:
+            router?.push(BlockedContactsView(client: client, accountId: accountId))
+        case .dataStorage:
+            router?.push(DataStorageView(client: client, accountId: accountId))
+        case .storageUsage:
+            router?.push(StorageView(settings: DataStorageSettings(client: client, accountId: accountId)))
+        case .chatFolders:
+            router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
+        case .appearance:
+            router?.push(AppearanceSettingsView(profile: profile))
+        case .chatThemes:
+            router?.push(ChatThemesView())
+        case .editCurrentTheme:
+            router?.push(ChatThemesView(initialEditor: .edit))
+        case .createNewTheme:
+            router?.push(ChatThemesView(initialEditor: .create))
+        case .chatWallpaper:
+            router?.push(ChatBackgroundView())
+        case .autoNightMode:
+            router?.push(AutoNightModeView())
+        case .textSize:
+            router?.push(MessageAppearanceEditor(kind: .textSize))
+        case .messageCorners:
+            router?.push(MessageAppearanceEditor(kind: .corners))
+        case .stickers:
+            StickerLibrary.shared.reload()
+            router?.push(StickerSettingsView())
+        case .attachmentBar:
+            router?.push(AttachmentBarSettingsView(client: client, accountId: accountId))
+        case .appCatalog:
+            router?.push(AppCatalogSettingsView(client: client, accountId: accountId))
+        case .powerSaving:
+            router?.push(PowerSavingView())
+        case .language:
+            router?.push(LanguageSettingsView())
+        case .selectLanguage(let code):
+            AppLanguage.select(code)
+            language = AppLanguage.selected()
+            router?.push(LanguageSettingsView())
+        case .voiceTranscription:
+            router?.push(VoiceTranscriptionSettingsView())
+        case .reportProblem:
+            searching = false
+            if let url = Self.bugReportURL { openURL(url) }
+        case .privacyPolicy:
+            searching = false
+            openURL(Self.privacyPolicyURL)
+        case .starOnGitHub:
+            searching = false
+            openURL(Self.repositoryURL)
+        case .rateApp:
+            searching = false
+            openURL(Self.reviewURL)
+        case .shareDigues:
+            searching = false
+            guard let presenter = UIApplication.shared.topViewController else { return }
+            let sheet = UIActivityViewController(activityItems: [Self.websiteURL], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = presenter.view
+                popover.sourceRect = CGRect(
+                    x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+                popover.permittedArrowDirections = []
+            }
+            presenter.present(sheet, animated: true)
         }
     }
 
@@ -827,6 +995,30 @@ private struct ProfileTitle: View {
             }
         }
         .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
+    }
+}
+
+/// Invite Someone pill under the profile bio.
+private struct ProfileInviteButton: View {
+    let action: () -> Void
+    @Environment(\.diguesTheme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Image(systemName: "person.badge.plus")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Invite Someone")
+                    .font(DiguesTypography.settingsInviteAction)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 18)
+            .frame(minHeight: DiguesMetrics.Settings.invitePillHeight)
+            .background(theme.accent, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.borderless)
         .padding(.horizontal, 16)
     }
 }

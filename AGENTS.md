@@ -136,6 +136,12 @@ python3 scripts/check-strings.py
   then drive and capture it with T3 `device_open` + `agent-device` (`open dev.ondori.Digues --relaunch`, `snapshot -i`,
   `press`, `longpress`, `screenshot --pixel-density 2 <path>`). Always inspect every screenshot yourself and show it
   inline in the final report.
+- **Install on Marc's iPhone when finishing iOS work.** After verification passes, build for the physical device
+  (`xcodebuild -project Digues.xcodeproj -scheme Digues -destination 'id=00008160-001925163A200036' -derivedDataPath build/dd-device -allowProvisioningUpdates build -quiet`)
+  and install it on Marc's paired iPhone (`Nokia 3310`, UDID `00008160-001925163A200036`; check with
+  `xcrun devicectl list devices` if unavailable) using
+  `xcrun devicectl device install app --device 00008160-001925163A200036 build/dd-device/Build/Products/Debug-iphoneos/Digues.app`.
+  If the phone is unreachable or locked, report it in the final summary instead of skipping silently.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
 - Style comes from `.swift-format` (4 spaces, 130 columns). Don't reformat unrelated files in a feature change.

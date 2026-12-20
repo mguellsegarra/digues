@@ -420,6 +420,12 @@ struct StorageView: View {
         .background(theme.list.blocksBackground)
         .navigationTitle("Storage")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            if settings.usage == nil {
+                await settings.load()
+                await settings.measureUsage()
+            }
+        }
     }
 
     /// A placeholder of the same height holds each row's place until the sizes arrive.

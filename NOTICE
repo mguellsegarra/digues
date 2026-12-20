@@ -103,6 +103,23 @@ See LICENSE for the full license text.
 - License in Digues: elected under GPL-3.0-or-later
 - Local changes (2026-12-18): adapted the smooth display-rate progress interpolation, 6pt horizontal bar, monospaced upload percentage with vertical slide transition to Done, two-segment animated checkmark, and completion haptic onto SwiftUI without AsyncDisplayKit or upstream sticker artwork.
 
+### SettingsSearch (`Digues/Settings/SettingsSearchEngine.swift`, `Digues/Settings/SettingsSearchBarView.swift`, `Digues/Settings/SettingsSearchCells.swift`, `Digues/Settings/SettingsSearchController.swift`)
+
+- Upstream: Telegram for iOS (https://github.com/TelegramMessenger/Telegram-iOS)
+- Revision: 4334a025cfdfcbf10ed5d98d5f07914797e7c19f
+- Upstream paths:
+  - `submodules/TelegramUI/Components/PeerInfo/ProfileScreen/Sources/Settings/SettingsSearch.swift`
+  - `submodules/SettingsUI/Sources/Search/SettingsSearchItem.swift`
+  - `submodules/SettingsUI/Sources/Search/SettingsSearchResultItem.swift`
+  - `submodules/SettingsUI/Sources/Search/SettingsSearchRecentItem.swift`
+  - `submodules/SettingsUI/Sources/Search/SettingsSearchRecentQueries.swift`
+  - `submodules/SettingsUI/Sources/Search/SettingsSearchableItems.swift`
+  - `submodules/ChatListSearchItemHeader/Sources/ChatListSearchItemHeader.swift`
+  - `submodules/SearchUI/Sources/SearchDisplayController.swift`
+- Upstream license: GPL-2.0-or-later (https://telegram.org/apps#telegram-for-ios)
+- License in Digues: elected under GPL-3.0-or-later
+- Local changes (2026-12-20): adapted the word-tokenized diacritic-insensitive search engine, per-profile recent items store, Liquid Glass search pill with close button, grouped category-icon result cells with breadcrumb trails, and `RECENT` / `Clear` swipe-to-delete list onto UIKit views without AsyncDisplayKit or ComponentFlow.
+
 ### ThorVG (`Packages/ThorVG`)
 
 - Upstream: ThorVG (https://github.com/thorvg/thorvg)

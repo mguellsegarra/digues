@@ -1,11 +1,13 @@
 import SwiftUI
 
 struct ChatThemesView: View {
+    var initialEditor: ThemeEditorRoute.Kind?
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.diguesTheme) private var theme
     @State private var editor: ThemeEditorRoute?
     @State private var remove: SavedChatTheme?
+    @State private var openedInitialEditor = false
 
     private var preset: DiguesThemePreset { appearance.settings.preset(isDark: colorScheme == .dark) }
 
@@ -67,6 +69,11 @@ struct ChatThemesView: View {
         }
         .appearanceList(topInset: 14)
         .navigationTitle("Chat Themes")
+        .onAppear {
+            guard let initialEditor, !openedInitialEditor else { return }
+            openedInitialEditor = true
+            begin(initialEditor)
+        }
         .sheet(item: $editor) { route in
             if route.kind == .create {
                 CreateChatThemeView(route: route)
