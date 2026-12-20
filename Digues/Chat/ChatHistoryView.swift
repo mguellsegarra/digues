@@ -85,13 +85,21 @@ struct ChatHistoryView: UIViewControllerRepresentable {
             context.transaction.keyboardRoom
             || (context.transaction.animation != nil && !context.transaction.disablesAnimations)
         if animatesInsets {
-            // Bridge the keyboard, sticker panel or composer curve directly to UIKit so the history's contentOffset
-            // and the composer move on the exact same clock with zero gap. Cell configuration stays isolated in
-            // `UIView.performWithoutAnimation` so newly entering image cells never inherit the transition.
-            context.animate {
-                controller.setInsets(
-                    top: topInset, bottom: bottomInset, leading: leadingInset, trailing: trailingInset,
-                    keepPosition: keepsSearchPosition)
+            if let curve = context.transaction.historyInsetCurve {
+                // Keep composer and panel inset transitions on the same additive render-server Core Animation engine
+                // as the system keyboard, so a keyboard transition arriving mid-flight composes cleanly.
+                curve.animate {
+                    controller.setInsets(
+                        top: topInset, bottom: bottomInset, leading: leadingInset, trailing: trailingInset,
+                        keepPosition: keepsSearchPosition)
+                }
+            } else {
+                // Bridge other SwiftUI inset transitions directly to UIKit so they match the caller's exact curve.
+                context.animate {
+                    controller.setInsets(
+                        top: topInset, bottom: bottomInset, leading: leadingInset, trailing: trailingInset,
+                        keepPosition: keepsSearchPosition)
+                }
             }
         } else {
             controller.setInsets(
@@ -1321,9 +1329,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             }).first,
             abs(shift) > 0.5
         else { return }
-        SendFlight.glide(by: shift, remaining: remaining)
-        MediaFlight.glide(by: shift, remaining: remaining)
-        actions.stickerFlight.glide(by: shift, remaining: remaining)
+        UIView.performWithoutAnimation {
+            SendFlight.glide(by: shift, remaining: remaining)
+            MediaFlight.glide(by: shift, remaining: remaining)
+            actions.stickerFlight.glide(by: shift, remaining: remaining)
+        }
         motionCount += 1
         for cell in cells {
             cell.layer.add(
@@ -2248,6 +2258,45 @@ private final class HistoryCollectionView: UICollectionView {
 extension EnvironmentValues {
     /// Identifies the hosted history row so status indicators don't animate across cell reuse.
     @Entry var historyRowId: String = ""
+}
+
+/// Render-server Core Animation curve for `ChatHistoryView` inset changes, paired with its SwiftUI curve.
+enum HistoryInsetCurve: Equatable {
+    case spring(duration: Double)
+    case easeInOut(duration: Double)
+    case panelExpansion
+
+    var animation: Animation {
+        switch self {
+        case .spring(let duration): .spring(duration: duration, bounce: 0)
+        case .easeInOut(let duration): .easeInOut(duration: duration)
+        case .panelExpansion: DiguesMotion.panelExpansion
+        }
+    }
+
+    @MainActor func animate(_ changes: @escaping () -> Void) {
+        let animator: UIViewPropertyAnimator
+        switch self {
+        case .spring(let duration):
+            let omega = 2 * .pi / max(0.01, duration)
+            let timing = UISpringTimingParameters(
+                mass: 1, stiffness: omega * omega, damping: 2 * omega, initialVelocity: .zero)
+            animator = UIViewPropertyAnimator(duration: 0, timingParameters: timing)
+        case .easeInOut(let duration):
+            animator = UIViewPropertyAnimator(duration: duration, curve: .easeInOut)
+        case .panelExpansion:
+            let (c1, c2) = DiguesMotion.panelExpansionCurve
+            animator = UIViewPropertyAnimator(
+                duration: DiguesMotion.panelExpansionDuration, controlPoint1: c1, controlPoint2: c2)
+        }
+        animator.addAnimations(changes)
+        animator.startAnimation()
+    }
+}
+
+extension Transaction {
+    /// Explicit render-server curve for `ChatHistoryView` inset transitions.
+    @Entry var historyInsetCurve: HistoryInsetCurve?
 }
 
 private extension HistoryItem {

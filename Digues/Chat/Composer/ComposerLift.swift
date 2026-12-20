@@ -13,27 +13,27 @@ extension EnvironmentValues {
 /// The sticker panel the composer's text view built, for `ComposerLift` to draw under the composer.
 @MainActor final class ComposerPanelDock {
     fileprivate var onPanel: (StickerPanel, Bool) -> Void = { _, _ in }
-    private var pendingHeightAnimation: (animation: Animation, expiresAt: CFTimeInterval)?
+    private var pendingHeightCurve: (curve: HistoryInsetCurve, expiresAt: CFTimeInterval)?
 
     /// `paused` while a recording or dictation holds the field.
     func update(_ panel: StickerPanel, paused: Bool) { onPanel(panel, paused) }
 
     /// Tags the next composer height report so `ComposerLift` and `ChatHistoryView` animate on the same curve.
     /// `window` drops the tag if the triggering change ends up not altering the bar's height.
-    func animateNextHeight(_ animation: Animation, window: CFTimeInterval = 0.15) {
-        pendingHeightAnimation = (animation, CACurrentMediaTime() + window)
+    func animateNextHeight(_ curve: HistoryInsetCurve, window: CFTimeInterval = 0.15) {
+        pendingHeightCurve = (curve, CACurrentMediaTime() + window)
     }
 
     /// Drops any pending height animation before an unanimated reset (such as clearing text on send).
     func clearNextHeightAnimation() {
-        pendingHeightAnimation = nil
+        pendingHeightCurve = nil
     }
 
     /// Returns and clears the pending height animation if it hasn't expired.
-    func consumeNextHeightAnimation() -> Animation? {
-        guard let pending = pendingHeightAnimation else { return nil }
-        pendingHeightAnimation = nil
-        return CACurrentMediaTime() <= pending.expiresAt ? pending.animation : nil
+    func consumeNextHeightAnimation() -> HistoryInsetCurve? {
+        guard let pending = pendingHeightCurve else { return nil }
+        pendingHeightCurve = nil
+        return CACurrentMediaTime() <= pending.expiresAt ? pending.curve : nil
     }
 }
 
@@ -64,10 +64,12 @@ struct ComposerLift<Content: View>: View {
         LiftHost(
             lift: lift, overflow: Self.overflow, below: below, sink: hold.panelSink, keyboard: hold.panelHeight, hold: hold,
             setLift: setLift, onPull: pulled, height: height,
-            onHeight: { newHeight, animation in
+            onHeight: { newHeight, curve in
                 guard newHeight != height else { return }
-                if let animation, height != nil {
-                    withAnimation(animation) { height = newHeight }
+                if let curve, height != nil {
+                    var transaction = Transaction(animation: curve.animation)
+                    transaction.historyInsetCurve = curve
+                    withTransaction(transaction) { height = newHeight }
                 } else {
                     height = newHeight
                 }
@@ -101,7 +103,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
     let setLift: (CGFloat) -> Void
     let onPull: (CGFloat?) -> Void
     let height: CGFloat?
-    let onHeight: (CGFloat, Animation?) -> Void
+    let onHeight: (CGFloat, HistoryInsetCurve?) -> Void
     let content: Content
 
     final class Coordinator {
@@ -127,7 +129,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         private static var minimumHostHeight: CGFloat { 1000 }
         let host: UIHostingController<AnyView>
         let dock = ComposerPanelDock()
-        var onHeight: (CGFloat, Animation?) -> Void = { _, _ in }
+        var onHeight: (CGFloat, HistoryInsetCurve?) -> Void = { _, _ in }
         var below: CGFloat = 0
         /// The panel's drop below the composer while the room closes; a transform, so the room's curve can carry it.
         var sink: CGFloat = 0 {

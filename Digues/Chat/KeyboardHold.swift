@@ -252,8 +252,10 @@ import SwiftUI
             completion?()
             return
         }
-        var transaction = Transaction(animation: DiguesMotion.panelExpansion)
+        let curve = HistoryInsetCurve.panelExpansion
+        var transaction = Transaction(animation: curve.animation)
         transaction.keyboardRoom = true
+        transaction.historyInsetCurve = curve
         if let completion { transaction.addAnimationCompletion { MainActor.assumeIsolated(completion) } }
         withTransaction(transaction, change)
     }
@@ -292,8 +294,10 @@ import SwiftUI
                 held = nil
                 return
             }
-            var transaction = Transaction(animation: .spring(duration: 0.5, bounce: 0))
+            let curve = HistoryInsetCurve.spring(duration: 0.5)
+            var transaction = Transaction(animation: curve.animation)
             transaction.keyboardRoom = true
+            transaction.historyInsetCurve = curve
             transaction.addAnimationCompletion {
                 MainActor.assumeIsolated { [weak self] in
                     guard let self, generation == self.generation else { return }
