@@ -175,6 +175,7 @@ struct HomeNavigationView: View {
         .accessibilityValue(
             tab == .chats ? Text("Always shown") : (isVisible ? Text("Shown") : Text("Hidden"))
         )
+        .accessibilityHint(toggleDisabled && tab != .chats ? Text("At least two tabs are required.") : Text(""))
         .accessibilityAddTraits(isVisible && tab != .chats ? .isSelected : [])
         .modifier(
             TabReorderAccessibility(

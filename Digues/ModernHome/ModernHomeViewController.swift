@@ -17,6 +17,7 @@ final class ModernHomeViewController: UIViewController {
     private let router: TabRouter
     private let profileBinding: Binding<SettingsProfile>
     private let interactionBridge: ChatListInteractionBridge?
+    var onSelectSearchTab: (() -> Void)?
     private let search: ChatListSearch
     private let pagerState = ChatFolderPagerState()
 
@@ -44,8 +45,6 @@ final class ModernHomeViewController: UIViewController {
     private let statusLabel = UILabel()
     private let composeGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let composeButton = UIButton(type: .system)
-    private let trailingEditGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-    private let trailingEditButton = UIButton(type: .system)
     private let doneGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let doneButton = UIButton(type: .system)
     private let inlineSearchGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
@@ -69,6 +68,7 @@ final class ModernHomeViewController: UIViewController {
     private let editArchiveButton = UIButton(type: .system)
     private let editDeleteButton = UIButton(type: .system)
     private var syncBarBottomToSearchPill: NSLayoutConstraint?
+    private var syncBarBottomToTabBarCompose: NSLayoutConstraint?
     private var syncBarBottomToSafeArea: NSLayoutConstraint?
 
     private let searchOverlay = ModernSearchOverlayView()
@@ -162,10 +162,6 @@ final class ModernHomeViewController: UIViewController {
         singleController?.resetSwipeActions()
     }
 
-    func presentSearch() {
-        openSearch()
-    }
-
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         bottomFade.frame = bottomFadeHost.bounds
@@ -249,19 +245,6 @@ final class ModernHomeViewController: UIViewController {
         composeButton.addAction(UIAction { [weak self] _ in self?.handleTrailingAction() }, for: .touchUpInside)
         composeGlass.contentView.addSubview(composeButton)
 
-        configureGlass(trailingEditGlass, cornerRadius: 22)
-        trailingEditGlass.isHidden = true
-        trailingEditButton.translatesAutoresizingMaskIntoConstraints = false
-        trailingEditButton.setImage(
-            UIImage(
-                systemName: "checkmark.circle",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
-            for: .normal)
-        trailingEditButton.tintColor = ModernPalette.primaryText
-        trailingEditButton.accessibilityLabel = String(localized: "Edit")
-        trailingEditButton.addAction(UIAction { [weak self] _ in self?.setSelecting(true) }, for: .touchUpInside)
-        trailingEditGlass.contentView.addSubview(trailingEditButton)
-
         configureGlass(doneGlass, cornerRadius: 21)
         doneGlass.isHidden = true
         doneButton.translatesAutoresizingMaskIntoConstraints = false
@@ -311,7 +294,6 @@ final class ModernHomeViewController: UIViewController {
         topBar.addSubview(doneGlass)
         topBar.addSubview(statusLabel)
         topBar.addSubview(composeGlass)
-        topBar.addSubview(trailingEditGlass)
         view.addSubview(inlineSearchGlass)
         view.addSubview(filterBar)
 
@@ -389,16 +371,6 @@ final class ModernHomeViewController: UIViewController {
             composeButton.bottomAnchor.constraint(equalTo: composeGlass.contentView.bottomAnchor),
             composeButton.leadingAnchor.constraint(equalTo: composeGlass.contentView.leadingAnchor),
             composeButton.trailingAnchor.constraint(equalTo: composeGlass.contentView.trailingAnchor),
-
-            trailingEditGlass.trailingAnchor.constraint(equalTo: topBar.trailingAnchor),
-            trailingEditGlass.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            trailingEditGlass.widthAnchor.constraint(equalToConstant: 44),
-            trailingEditGlass.heightAnchor.constraint(equalToConstant: 44),
-
-            trailingEditButton.topAnchor.constraint(equalTo: trailingEditGlass.contentView.topAnchor),
-            trailingEditButton.bottomAnchor.constraint(equalTo: trailingEditGlass.contentView.bottomAnchor),
-            trailingEditButton.leadingAnchor.constraint(equalTo: trailingEditGlass.contentView.leadingAnchor),
-            trailingEditButton.trailingAnchor.constraint(equalTo: trailingEditGlass.contentView.trailingAnchor),
 
             inlineSearchGlass.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 10),
             inlineSearchGlass.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
@@ -648,7 +620,7 @@ final class ModernHomeViewController: UIViewController {
         case .searchPill, .searchAndCompose:
             return paused ? 148 : 100
         case .tabs:
-            return currentLayout.showsTabBarCompose ? (paused ? 136 : 88) : (paused ? 68 : 20)
+            return currentLayout.showsTabBarCompose ? (paused ? 144 : 88) : (paused ? 68 : 20)
         case .none:
             return paused ? 68 : 24
         }
@@ -660,7 +632,7 @@ final class ModernHomeViewController: UIViewController {
         updateFadeColors()
 
         let glassViews = [
-            profileGlass, leadingEditGlass, composeGlass, trailingEditGlass,
+            profileGlass, leadingEditGlass, composeGlass,
             doneGlass, inlineSearchGlass, searchPillGlass, bottomComposeGlass, editBarGlass,
         ]
         for glass in glassViews {
@@ -683,7 +655,6 @@ final class ModernHomeViewController: UIViewController {
         statusLabel.textColor = ModernPalette.primaryText
         leadingEditButton.tintColor = ModernPalette.primaryText
         composeButton.tintColor = ModernPalette.primaryText
-        trailingEditButton.tintColor = ModernPalette.primaryText
         bottomComposeButton.tintColor = ModernPalette.primaryText
 
         var doneConfig = doneButton.configuration ?? UIButton.Configuration.plain()
@@ -1038,14 +1009,23 @@ final class ModernHomeViewController: UIViewController {
     private func updateSyncPausedBar() {
         let show = SyncPause.shared.isOn && !isSelecting && !isSearchActive
         let pinAboveSearch = showsFloatingBottomBar
+        let pinAboveTabCompose = !pinAboveSearch && currentLayout.showsTabBarCompose
         guard show else {
             syncBarHost?.view.isHidden = true
             return
         }
         if let host = syncBarHost {
             host.view.isHidden = false
-            syncBarBottomToSearchPill?.isActive = pinAboveSearch
-            syncBarBottomToSafeArea?.isActive = !pinAboveSearch
+            syncBarBottomToSearchPill?.isActive = false
+            syncBarBottomToTabBarCompose?.isActive = false
+            syncBarBottomToSafeArea?.isActive = false
+            if pinAboveSearch {
+                syncBarBottomToSearchPill?.isActive = true
+            } else if pinAboveTabCompose {
+                syncBarBottomToTabBarCompose?.isActive = true
+            } else {
+                syncBarBottomToSafeArea?.isActive = true
+            }
             return
         }
         let host = UIHostingController(rootView: AnyView(SyncPausedBar().appEnvironment(model, appearance: appearance)))
@@ -1055,13 +1035,16 @@ final class ModernHomeViewController: UIViewController {
         view.insertSubview(host.view, belowSubview: searchOverlay)
         host.didMove(toParent: self)
         let toSearch = host.view.bottomAnchor.constraint(equalTo: searchPillGlass.topAnchor, constant: -8)
+        let toTabCompose = host.view.bottomAnchor.constraint(equalTo: tabBarComposeGlass.topAnchor, constant: -8)
         let toSafeArea = host.view.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -10)
         syncBarBottomToSearchPill = toSearch
+        syncBarBottomToTabBarCompose = toTabCompose
         syncBarBottomToSafeArea = toSafeArea
+        let activeBottom = pinAboveSearch ? toSearch : (pinAboveTabCompose ? toTabCompose : toSafeArea)
         NSLayoutConstraint.activate([
             host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
-            pinAboveSearch ? toSearch : toSafeArea,
+            activeBottom,
         ])
         syncBarHost = host
     }
@@ -1079,7 +1062,6 @@ final class ModernHomeViewController: UIViewController {
             leadingEditGlass.isHidden = true
             doneGlass.isHidden = false
             composeGlass.isHidden = true
-            trailingEditGlass.isHidden = true
         } else {
             doneGlass.isHidden = true
             profileGlass.isHidden = layout.leading != .profile
@@ -1087,7 +1069,6 @@ final class ModernHomeViewController: UIViewController {
                 layout.leading != .profile || model.profiles.unread(outside: store.accountId) == 0
             configureLeadingActionButton(layout.leading, hasRows: hasRows)
             configureTrailingActionButton(layout.trailing, hasRows: hasRows)
-            trailingEditGlass.isHidden = true
         }
 
         let showsTabBarCompose = layout.showsTabBarCompose && !isSelecting && !isSearchActive
@@ -1097,6 +1078,7 @@ final class ModernHomeViewController: UIViewController {
             ? -(DiguesMetrics.TabBar.sideMargin + (DiguesMetrics.TabBar.height - 56) / 2)
             : -DiguesMetrics.TabBar.sideMargin
         tabBarComposeBottom.constant = layout.showsTabBarSearch ? -16 : -12
+        updateSyncPausedBar()
 
         inlineSearchGlass.isHidden = !showsInlineSearch
         bottomFadeHost.isHidden = !showFloatingBottom && !isSelecting
@@ -1211,7 +1193,7 @@ final class ModernHomeViewController: UIViewController {
     private func handleLeadingAction() {
         switch currentLayout.leading {
         case .edit: setSelecting(true)
-        case .search: openSearch()
+        case .search: openSearchFromTopBar()
         case .compose: presentNewMessage()
         case .profile, .none: break
         }
@@ -1221,7 +1203,7 @@ final class ModernHomeViewController: UIViewController {
         switch currentLayout.trailing {
         case .compose: presentNewMessage()
         case .edit: setSelecting(true)
-        case .search: openSearch()
+        case .search: openSearchFromTopBar()
         case .settings: openSettings()
         case .contacts: openContacts()
         case .archive: openRoute(.archive)
@@ -1229,6 +1211,14 @@ final class ModernHomeViewController: UIViewController {
             SyncPause.shared.isOn.toggle()
             updateEditControls()
         case .none: break
+        }
+    }
+
+    private func openSearchFromTopBar() {
+        if currentLayout.showsTabBarSearch, let onSelectSearchTab {
+            onSelectSearchTab()
+        } else {
+            openSearch()
         }
     }
 

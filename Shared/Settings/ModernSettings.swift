@@ -404,7 +404,7 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         let bottomHasCompose =
             bottom == .searchAndCompose
             || (bottom == .tabs && (tabBarTrailing == .compose || tabBarTrailing == .searchAndCompose))
-        return bottomHasCompose ? .edit : .compose
+        return bottomHasCompose ? (leading == .edit ? .none : .edit) : .compose
     }
 
     var trailing: TopTrailingButton {

@@ -25,6 +25,7 @@ struct SystemTabs: UIViewControllerRepresentable {
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
         let messages: UINavigationController
+        let modernHome: ModernHomeViewController?
         if appearance.settings.resolvedHomeMode == .modern {
             let modern = ModernHomeViewController(
                 session: session,
@@ -36,11 +37,13 @@ struct SystemTabs: UIViewControllerRepresentable {
                 router: chatRouter,
                 profile: $profile,
                 interactionBridge: chatsBridge)
+            modernHome = modern
             messages = UINavigationController(rootViewController: chatRouter.attach(modern))
             messages.setNavigationBarHidden(true, animated: false)
             messages.tabBarItem = UITabBarItem(
                 title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
         } else {
+            modernHome = nil
             messages = tab(
                 String(localized: "Chats"), image: "TabChats", router: chatRouter,
                 root: ChatListView(
@@ -71,6 +74,7 @@ struct SystemTabs: UIViewControllerRepresentable {
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }
+        modernHome?.onSelectSearchTab = { [weak tabs] in tabs?.selectSearchTab() }
         if appearance.settings.resolvedHomeMode == .modern {
             tabs.applyModernLayout(appearance.settings.resolvedLayout)
         }
@@ -279,6 +283,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
                         && self.chatsBridge?.isBlockedForSettingsSwipe != true
                 },
                 chatsContainer: { [weak self] in self?.chats.viewIfLoaded },
+                tabBar: { [weak self] in self?.tabs.tabBar },
                 onWillStart: { [weak self] in self?.chatsBridge?.resetSwipeActions() },
                 onTransitionEnded: { [weak self] in self?.updateSettingsSwipeEnabled() }
             )
@@ -294,9 +299,13 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:emptyDetail:)") }
 
-    private var activeTabNavigationController: UINavigationController? {
+    var activeTabNavigationController: UINavigationController? {
         (tabs.selectedTab?.viewController as? UINavigationController)
             ?? (tabs.selectedViewController as? UINavigationController)
+    }
+
+    func selectSearchTab() {
+        if let searchTab { tabs.selectedTab = searchTab }
     }
 
     private func updateSettingsSwipeEnabled() {
@@ -326,7 +335,9 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         let wasModern = appliedChromeTheme?.font != nil
         appliedChromeTheme = key
 
-        let navBars = [navigationBar, detail.navigationBar, contacts.navigationBar, chats.navigationBar, settings.navigationBar]
+        let navBars =
+            [navigationBar, detail.navigationBar, contacts.navigationBar, chats.navigationBar, settings.navigationBar]
+            + (search.map { [$0.navigationBar] } ?? [])
         if let fontFamily {
             let titleFont = ModernFont.uiFont(size: 17, weight: .semibold, family: fontFamily)
             let largeTitleFont = ModernFont.uiFont(size: 34, weight: .bold, family: fontFamily)
@@ -568,6 +579,22 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         barSwaps += 1
         let swap = barSwaps
         let tabBar = tabBarOfRoot
+        if coordinator.isInteractive {
+            setNavigationBarHidden(false, animated: false)
+            navigationBar.alpha = 0
+            coordinator.animate(
+                alongsideTransition: { [weak self] _ in
+                    self?.navigationBar.alpha = 1
+                },
+                completion: { [weak self] context in
+                    guard let self, barSwaps == swap else { return }
+                    navigationBar.alpha = 1
+                    tabBar?.mask = nil
+                    if context.isCancelled, topViewController === root { setNavigationBarHidden(true, animated: false) }
+                }
+            )
+            return
+        }
         if let tabBar, let copy = BarMaterialize.copy(of: tabBar, in: view, below: navigationBar) {
             tabBar.mask = UIView()
             BarMaterialize.animate(copy.layer, appearing: false) { copy.removeFromSuperview() }
@@ -1124,7 +1151,9 @@ final class SplitRoot: UIViewController {
     }
 
     func setRootBarHidden(_ hidden: Bool, animated: Bool) {
-        guard let source, let navigation, source.navigationController === navigation.tabs.selectedViewController else { return }
+        guard let source, let navigation, source.navigationController === navigation.activeTabNavigationController else {
+            return
+        }
         navigation.setRootModeHidden(hidden, animated: animated)
     }
 }

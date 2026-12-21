@@ -539,4 +539,24 @@ struct ModernThemeTests {
         ).baseBackground.rgbHex
         #expect(settings.theme(.night, chat: sameFamilyChat).wallpaper.baseBackground.rgbHex == expectedSand)
     }
+
+    @Test func automaticTrailingAvoidsDuplicatingLeadingEdit() {
+        let layout = ModernLayout(
+            leading: .edit,
+            trailingOverride: nil,
+            bottom: .tabs,
+            tabBarTrailing: .searchAndCompose,
+            tabs: [.chats, .contacts, .settings]
+        ).normalized()
+        #expect(layout.trailing == .none)
+
+        let withProfile = ModernLayout(
+            leading: .profile,
+            trailingOverride: nil,
+            bottom: .tabs,
+            tabBarTrailing: .searchAndCompose,
+            tabs: [.chats, .contacts, .settings]
+        ).normalized()
+        #expect(withProfile.trailing == .edit)
+    }
 }

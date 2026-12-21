@@ -16,6 +16,7 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
     private let contacts: ContactsStore
     private let model: AppModel
     private var openingTask: Task<Void, Never>?
+    private var openingGeneration = 0
     private var contentHost: UIViewController?
 
     init(
@@ -79,6 +80,7 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
 
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
+        openingGeneration += 1
         openingTask?.cancel()
         openingTask = nil
     }
@@ -88,12 +90,14 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
     func updateSearchResults(for searchController: UISearchController) {
         let next = searchController.searchBar.text ?? ""
         if search.query != next {
+            openingGeneration += 1
             openingTask?.cancel()
             search.query = next
         }
     }
 
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
+        openingGeneration += 1
         openingTask?.cancel()
         search.query = ""
         search.scope = .all
@@ -106,9 +110,11 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
         case .chat(let id):
             guard openingTask == nil else { return }
             searchController.searchBar.resignFirstResponder()
+            openingGeneration += 1
+            let generation = openingGeneration
             openingTask = Task { [weak self] in
                 guard let self else { return }
-                defer { openingTask = nil }
+                defer { if openingGeneration == generation { openingTask = nil } }
                 await router.openChat(id, session: session, accountId: chats.accountId, seed: chats.item(id))
             }
         case .search(let item, let messageId):
@@ -118,9 +124,11 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
             }
             search.remember(item)
             searchController.searchBar.resignFirstResponder()
+            openingGeneration += 1
+            let generation = openingGeneration
             openingTask = Task { [weak self] in
                 guard let self else { return }
-                defer { openingTask = nil }
+                defer { if openingGeneration == generation { openingTask = nil } }
                 await router.openChat(
                     item.id, session: session, accountId: chats.accountId, seed: item, messageId: messageId)
             }
@@ -137,9 +145,11 @@ final class SearchTabHostController: UIViewController, UISearchResultsUpdating, 
 
     private func openPeerChat(_ chatId: @escaping () async throws -> Int?) {
         searchController.searchBar.resignFirstResponder()
+        openingGeneration += 1
+        let generation = openingGeneration
         openingTask = Task { [weak self] in
             guard let self else { return }
-            defer { openingTask = nil }
+            defer { if openingGeneration == generation { openingTask = nil } }
             do {
                 guard let id = try await chatId() else { return }
                 guard !Task.isCancelled, case .ready(let activeAccount) = model.phase, activeAccount == chats.accountId else {

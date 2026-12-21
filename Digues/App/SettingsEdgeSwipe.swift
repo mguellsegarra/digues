@@ -96,6 +96,7 @@ import UIKit
     private let makeSettings: () -> UIViewController
     private let canBegin: () -> Bool
     private let chatsContainer: () -> UIView?
+    private let tabBar: () -> UITabBar?
     private let onWillStart: () -> Void
     private let onTransitionEnded: () -> Void
 
@@ -109,6 +110,7 @@ import UIKit
         makeSettings: @escaping () -> UIViewController,
         canBegin: @escaping () -> Bool,
         chatsContainer: @escaping () -> UIView?,
+        tabBar: @escaping () -> UITabBar? = { nil },
         onWillStart: @escaping () -> Void,
         onTransitionEnded: @escaping () -> Void
     ) {
@@ -116,6 +118,7 @@ import UIKit
         self.makeSettings = makeSettings
         self.canBegin = canBegin
         self.chatsContainer = chatsContainer
+        self.tabBar = tabBar
         self.onWillStart = onWillStart
         self.onTransitionEnded = onTransitionEnded
         super.init()
@@ -139,6 +142,21 @@ import UIKit
     }
 
     // MARK: UIGestureRecognizerDelegate
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard gestureRecognizer === edgePan else { return true }
+        if let bar = tabBar(), !bar.isHidden, bar.bounds.contains(touch.location(in: bar)) {
+            return false
+        }
+        var current = touch.view
+        while let view = current, view !== navigation?.view {
+            if view is UIControl {
+                return false
+            }
+            current = view.superview
+        }
+        return true
+    }
 
     func gestureRecognizer(
         _ gestureRecognizer: UIGestureRecognizer,
@@ -258,7 +276,7 @@ private final class TrailingEdgePanGestureRecognizer: UIPanGestureRecognizer {
 
         var fireBegan = false
         if !validated {
-            if absX > 2, inward < 0 {
+            if absX > 4, inward < 0 {
                 state = .failed
                 return
             }
@@ -271,10 +289,10 @@ private final class TrailingEdgePanGestureRecognizer: UIPanGestureRecognizer {
                     state = .failed
                     return
                 }
-            } else if absY > 2, absY > absX * 2 {
+            } else if absY > 4, absY > absX * 2 {
                 state = .failed
                 return
-            } else if absX > 2, inward > 0, absX > absY * 2 {
+            } else if inward >= 7, absX > absY * 2 {
                 validated = true
                 fireBegan = true
             }
