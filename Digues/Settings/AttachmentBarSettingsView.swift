@@ -39,7 +39,7 @@ struct AttachmentBarSettingsView: View {
                 }
                 .disabled(isFull)
             } footer: {
-                Text("Up to 3 apps")
+                Text("Up to 3 apps").diguesSectionFooterStyle()
             }
             Section {
                 TabNavigationLink {
@@ -152,8 +152,10 @@ private struct AttachmentBarEntryView: View {
                         .font(DiguesTypography.listRowTitle)
                     }
                 }
-                Section("Icon") {
+                Section {
                     iconGrid(entry)
+                } header: {
+                    Text("Icon").diguesSectionHeaderStyle()
                 }
                 Section {
                     Button("Remove from Bar", role: .destructive) {
@@ -338,7 +340,7 @@ private struct AttachmentBarAddView: View {
                         .foregroundStyle(theme.accent)
                 }
             } footer: {
-                Text("A .xdc app file from Files.")
+                Text("A .xdc app file from Files.").diguesSectionFooterStyle()
             }
             Section {
                 TextField("Search apps", text: $query)
@@ -375,7 +377,7 @@ private struct AttachmentBarAddView: View {
                     }
                 } label: {
                     HStack(spacing: 4) {
-                        Text(sourceName(source))
+                        Text(sourceName(source)).diguesSectionHeaderStyle()
                         Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold))
                     }
                     .foregroundStyle(theme.accent)

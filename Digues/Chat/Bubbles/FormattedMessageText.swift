@@ -379,13 +379,13 @@ private struct CodeBlockView: View {
         VStack(alignment: .leading, spacing: 2) {
             if let language {
                 Text(language.capitalized)
-                    .font(.system(size: (base * 0.82).rounded(), weight: .semibold))
+                    .font(DiguesFont(size: (base * 0.82).rounded(), weight: .semibold, scalesWithDynamicType: false))
                     .foregroundStyle(accent)
                     .lineLimit(1)
             }
             highlighted.markingSearch(searchQuery)
                 .textRenderer(SearchMatchRenderer(isDark: theme.isDark))
-                .font(.system(size: (base * 0.82).rounded(), design: .monospaced))
+                .font(DiguesFont(size: (base * 0.82).rounded(), design: .monospaced, scalesWithDynamicType: false))
                 .foregroundStyle(textColor)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -403,7 +403,7 @@ private struct CodeBlockView: View {
                         .opacity(copied ? 0 : 1)
                 }
                 Text("Copied")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DiguesFont(size: 11, weight: .semibold, scalesWithDynamicType: false))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Capsule().fill(accent.opacity(0.15)))
                     .padding(3)

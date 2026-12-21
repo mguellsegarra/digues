@@ -36,12 +36,13 @@ struct RelaysView: View {
                         }
                 }
             } header: {
-                Text("Your Relays")
+                Text("Your Relays").diguesSectionHeaderStyle()
             } footer: {
                 Text(
                     store.canRemoveTransport
                         ? "Messages reach you on each of these addresses. Swipe left to remove one"
-                        : "Messages reach you on each of these addresses")
+                        : "Messages reach you on each of these addresses"
+                ).diguesSectionFooterStyle()
             }
             Section {
                 Button {
@@ -88,7 +89,7 @@ struct RelaysView: View {
                 .disabled(store.discovery != .idle)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             } header: {
-                Text("Add Relay")
+                Text("Add Relay").diguesSectionHeaderStyle()
             }
             if !store.candidates.isEmpty {
                 Section {
@@ -112,7 +113,7 @@ struct RelaysView: View {
                         .disabled(store.busyDomain != nil)
                     }
                 } header: {
-                    Text("Public Relays")
+                    Text("Public Relays").diguesSectionHeaderStyle()
                 }
             }
         }

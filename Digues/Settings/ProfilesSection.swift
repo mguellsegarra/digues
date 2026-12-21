@@ -48,7 +48,7 @@ struct ProfilesSection: View {
                 .buttonStyle(.plain)
             } header: {
                 HStack {
-                    Text("Profiles")
+                    Text("Profiles").diguesSectionHeaderStyle()
                     Spacer()
                     Button("Reorder") { showingReorder = true }
                         .font(DiguesTypography.listSectionFooter)

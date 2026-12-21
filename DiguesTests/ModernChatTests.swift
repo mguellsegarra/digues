@@ -228,3 +228,49 @@ struct ModernChatTests {
         #expect(HistoryItem.needsRelayout(from: before, to: after))
     }
 }
+
+struct ModernChatChromeTests {
+    typealias Chrome = ModernLayout.ChatChrome
+
+    @Test
+    func legacyLayoutWithoutChatDecodesToDefaults() throws {
+        let json = #"{"leading":"profile","bottom":"tabs","tabs":["chats","contacts"],"folders":"pills"}"#
+        let layout = try JSONDecoder().decode(ModernLayout.self, from: Data(json.utf8))
+        #expect(layout.chat == Chrome())
+    }
+
+    @Test
+    func normalizedRemovesDuplicatesKeepingOrder() {
+        let chrome = Chrome(actions: [.search, .audioCall, .search, .mute, .audioCall]).normalized()
+        #expect(chrome.actions == [.search, .audioCall, .mute])
+    }
+
+    @Test(arguments: [(Chrome.HeaderStyle.capsule, 2), (.centered, 2), (.classic, 1)])
+    func maxActionsDependsOnStyle(style: Chrome.HeaderStyle, expected: Int) {
+        #expect(Chrome.maxActions(for: style) == expected)
+    }
+
+    @Test
+    func resolvedActionsFollowChatCapabilities() {
+        let all: [Chrome.HeaderAction] = [.audioCall, .videoCall, .search, .mute]
+        let capsule = Chrome(actions: all)
+        #expect(capsule.resolvedActions(canCall: true, canSearch: true, canMute: true) == [.audioCall, .videoCall])
+        #expect(capsule.resolvedActions(canCall: false, canSearch: true, canMute: true) == [.search, .mute])
+        #expect(capsule.resolvedActions(canCall: false, canSearch: true, canMute: false) == [.search])
+        #expect(capsule.resolvedActions(canCall: false, canSearch: false, canMute: false).isEmpty)
+        let classic = Chrome(header: .classic, actions: all)
+        #expect(classic.resolvedActions(canCall: true, canSearch: true, canMute: true) == [.audioCall])
+        #expect(classic.resolvedActions(canCall: false, canSearch: true, canMute: true) == [.search])
+    }
+
+    @Test
+    func decodingIgnoresUnknownValues() throws {
+        let json = #"{"header":"floating","actions":["search","hologram","search","mute"],"camera":"yes","stickers":false}"#
+        let chrome = try JSONDecoder().decode(Chrome.self, from: Data(json.utf8))
+        #expect(chrome.header == .capsule)
+        #expect(chrome.actions == [.search, .mute])
+        #expect(chrome.camera)
+        #expect(!chrome.stickers)
+        #expect(chrome.voiceNote)
+    }
+}

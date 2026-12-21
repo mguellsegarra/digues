@@ -113,13 +113,15 @@ final class SettingsSearchBarView: UIView, UITextFieldDelegate {
         closeEffect.tintColor = theme.chrome.glassPanelTint.map { UIColor($0) }
         closeGlassView.effect = closeEffect
 
+        let searchFont = ModernFont.activeFont(size: 17, weight: .regular)
         magnifierImageView.tintColor = placeholderColor
+        textField.font = searchFont
         textField.textColor = primaryColor
         textField.tintColor = accentColor
         textField.attributedPlaceholder = NSAttributedString(
             string: String(localized: "Search"),
             attributes: [
-                .font: UIFont.systemFont(ofSize: 17, weight: .regular),
+                .font: searchFont,
                 .foregroundColor: placeholderColor,
             ]
         )

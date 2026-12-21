@@ -144,6 +144,7 @@ private struct DiguesAlertModifier: ViewModifier {
     let makeModel: () -> DiguesAlertModel?
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.modernFontFamily) private var fontFamily
     @State private var presenter = DiguesAlertPresenter()
 
     func body(content: Content) -> some View {
@@ -154,7 +155,7 @@ private struct DiguesAlertModifier: ViewModifier {
                         isPresented = false
                         return
                     }
-                    presenter.present(model, theme: theme, colorScheme: colorScheme) {
+                    presenter.present(model, theme: theme, colorScheme: colorScheme, fontFamily: fontFamily) {
                         isPresented = false
                     }
                 } else {
@@ -162,10 +163,13 @@ private struct DiguesAlertModifier: ViewModifier {
                 }
             }
             .onChange(of: theme) { _, newTheme in
-                presenter.updateAppearance(theme: newTheme, colorScheme: colorScheme)
+                presenter.updateAppearance(theme: newTheme, colorScheme: colorScheme, fontFamily: fontFamily)
             }
             .onChange(of: colorScheme) { _, newScheme in
-                presenter.updateAppearance(theme: theme, colorScheme: newScheme)
+                presenter.updateAppearance(theme: theme, colorScheme: newScheme, fontFamily: fontFamily)
+            }
+            .onChange(of: fontFamily) { _, newFamily in
+                presenter.updateAppearance(theme: theme, colorScheme: colorScheme, fontFamily: newFamily)
             }
             .onDisappear {
                 presenter.dismissImmediately()
@@ -179,10 +183,12 @@ private final class DiguesAlertState {
     var visible = false
     var theme: DiguesTheme
     var colorScheme: ColorScheme
+    var fontFamily: ModernFontFamily?
 
-    init(theme: DiguesTheme, colorScheme: ColorScheme) {
+    init(theme: DiguesTheme, colorScheme: ColorScheme, fontFamily: ModernFontFamily?) {
         self.theme = theme
         self.colorScheme = colorScheme
+        self.fontFamily = fontFamily
     }
 }
 
@@ -212,6 +218,7 @@ private final class DiguesAlertPresenter {
         _ model: DiguesAlertModel,
         theme: DiguesTheme,
         colorScheme: ColorScheme,
+        fontFamily: ModernFontFamily?,
         onDismiss: @escaping () -> Void
     ) {
         if let existing = host {
@@ -234,7 +241,7 @@ private final class DiguesAlertPresenter {
         self.onDismiss = onDismiss
         self.isDismissing = false
 
-        let alertState = DiguesAlertState(theme: theme, colorScheme: colorScheme)
+        let alertState = DiguesAlertState(theme: theme, colorScheme: colorScheme, fontFamily: fontFamily)
         self.state = alertState
 
         let controller = DiguesAlertHostingController(rootView: AnyView(EmptyView()))
@@ -267,9 +274,10 @@ private final class DiguesAlertPresenter {
         }
     }
 
-    func updateAppearance(theme: DiguesTheme, colorScheme: ColorScheme) {
+    func updateAppearance(theme: DiguesTheme, colorScheme: ColorScheme, fontFamily: ModernFontFamily?) {
         state?.theme = theme
         state?.colorScheme = colorScheme
+        state?.fontFamily = fontFamily
         host?.overrideUserInterfaceStyle = colorScheme == .dark ? .dark : .light
     }
 
@@ -378,6 +386,7 @@ private struct DiguesAlertOverlay: View {
         }
         .environment(\.diguesTheme, theme)
         .environment(\.colorScheme, state.colorScheme)
+        .environment(\.modernFontFamily, state.fontFamily)
     }
 
     private var hasHeader: Bool {
@@ -510,8 +519,8 @@ private struct DiguesAlertOverlay: View {
             model.actions.count == 2
             && model.actions.allSatisfy { action in
                 let isBold = action.style == .default || action.style == .defaultDestructive
-                let fontSize = (isBold ? Self.boldButtonFont : Self.buttonFont).pointSize(for: dynamicTypeSize)
-                let uiFont = UIFont.systemFont(ofSize: fontSize, weight: isBold ? .semibold : .medium)
+                let font = isBold ? Self.boldButtonFont : Self.buttonFont
+                let uiFont = font.uiFont(for: dynamicTypeSize, family: state.fontFamily)
                 let width = (action.title as NSString).size(withAttributes: [.font: uiFont]).width
                 return width <= availableTextWidth
             }

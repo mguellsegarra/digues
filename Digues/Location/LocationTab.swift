@@ -167,7 +167,7 @@ struct LocationTab: View {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                     }
                 } footer: {
-                    Text("Digues can still send a place you pick on the map.")
+                    Text("Digues can still send a place you pick on the map.").diguesSectionFooterStyle()
                 }
                 .listRowBackground(theme.list.blockCardBackground)
             }

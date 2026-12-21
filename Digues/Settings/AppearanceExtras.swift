@@ -32,9 +32,7 @@ private struct AppIconSection: View {
             .padding(.vertical, 12)
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         } header: {
-            Text("App Icon")
-                .font(DiguesTypography.listSectionHeader)
-                .foregroundStyle(theme.list.sectionHeaderText)
+            Text("App Icon").diguesSectionHeaderStyle()
         }
         .alert("App Icon", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }

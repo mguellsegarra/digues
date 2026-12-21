@@ -128,10 +128,11 @@ final class PanelSearchHostView: UIView {}
         self.bottomInset = bottomInset
         self.emptyMessage = emptyMessage
 
+        let themedSearch = AnyView(searchView.environment(\.modernFontFamily, ModernPalette.activeFontFamily))
         if let searchHost {
-            searchHost.rootView = searchView
+            searchHost.rootView = themedSearch
         } else {
-            let host = UIHostingController(rootView: searchView)
+            let host = UIHostingController(rootView: themedSearch)
             host.view.backgroundColor = .clear
             host.safeAreaRegions = []
             searchHostContainer.addSubview(host.view)
@@ -495,8 +496,7 @@ final class PanelSearchHostView: UIView {}
     private var isDark: Bool { traitCollection.userInterfaceStyle == .dark }
 
     private func applyDynamicTraits() {
-        let footerSize = DiguesTypography.scaled(13, compatibleWith: traitCollection)
-        emptyLabel.font = UIFont.systemFont(ofSize: footerSize)
+        emptyLabel.font = ModernFont.activeFont(size: 13, weight: .regular, traits: traitCollection)
         for header in visibleHeaders.values {
             header.updatePalette(isDark: isDark)
         }
@@ -594,8 +594,7 @@ final class PanelSearchHostView: UIView {}
             isDark
             ? UIColor(white: 0.553, alpha: 1)
             : UIColor(red: 0.565, green: 0.6, blue: 0.635, alpha: 1)
-        let headerSize = DiguesTypography.scaled(13, compatibleWith: traitCollection)
-        label.font = UIFont.systemFont(ofSize: headerSize, weight: .semibold)
+        label.font = ModernFont.activeFont(size: 13, weight: .semibold, traits: traitCollection)
         label.textColor = color
         clearButton.tintColor = color
     }

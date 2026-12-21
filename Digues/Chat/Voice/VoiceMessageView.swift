@@ -188,7 +188,7 @@ struct VoicePlayerRow: View {
                     seek((current + (direction == .increment ? 5 : -5)) / total)
                 }
                 Text(BubbleFormat.duration(seconds: selected ? current : total))
-                    .font(.system(size: 11))
+                    .font(DiguesFont(size: 11, scalesWithDynamicType: false))
                     .foregroundStyle(secondary)
             }
             .frame(height: 36, alignment: .top)

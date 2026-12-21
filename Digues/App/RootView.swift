@@ -166,23 +166,23 @@ extension View {
 private struct ActiveAppearance: ViewModifier {
     let chat: String?
     @Environment(AppearanceStore.self) private var appearance
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
         let isModern = appearance.settings.resolvedHomeMode == .modern
+        let fontFamily: ModernFontFamily? =
+            isModern ? appearance.settings.resolvedModern(forChat: chat).resolvedFont : nil
         content
             .diguesTheme(
                 light: appearance.theme(isDark: false, chat: chat),
                 dark: appearance.theme(isDark: true, chat: chat)
             )
-            .environment(
-                \.modernFontFamily,
-                isModern
-                    ? appearance.settings.resolvedModern(forChat: chat).resolvedFont : nil
-            )
+            .environment(\.modernFontFamily, fontFamily)
             .environment(
                 \.modernIconStyle,
                 isModern ? appearance.settings.resolvedModern.resolvedIconStyle : .colorful
             )
+            .font(fontFamily.map { DiguesTypography.listRowTitle.font(for: dynamicTypeSize, family: $0) })
     }
 }
 

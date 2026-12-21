@@ -96,9 +96,7 @@ struct ModernAppearanceView: View {
             }
             .listRowInsets(EdgeInsets(top: 10, leading: 12, bottom: 10, trailing: 12))
         } header: {
-            Text("Text")
-                .font(DiguesTypography.listSectionHeader)
-                .foregroundStyle(theme.list.sectionHeaderText)
+            Text("Text").diguesSectionHeaderStyle()
         }
     }
 }

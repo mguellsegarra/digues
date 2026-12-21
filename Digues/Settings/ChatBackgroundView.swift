@@ -229,7 +229,7 @@ struct ChatBackgroundView: View {
             .padding(.vertical, 12)
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         } header: {
-            Text("Color")
+            Text("Color").diguesSectionHeaderStyle()
         }
     }
 

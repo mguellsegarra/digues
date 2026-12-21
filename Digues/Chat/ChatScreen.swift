@@ -1,3 +1,4 @@
+import AVFoundation
 import Chatmail
 import Photos
 import QuickLook
@@ -34,6 +35,20 @@ private struct ChatScreenContent: View {
     @State private var captionSent: String?
     @State private var insertedCommand: String?
     @State private var showsAttachments = false
+    @State private var attachmentInitialTab: AttachmentSheet.Tab = .gallery
+    @State private var showsCamera = false
+    @State private var cameraCaption = ""
+    @State private var cameraExportTask: Task<Void, Never>?
+    @State private var preparedMedia: PreparedReview?
+    @State private var mediaError: String?
+    @State private var muteTask: Task<Void, Never>?
+    @State private var pendingCameraResult: CameraPicker.Result?
+    private struct PreparedReview: Identifiable {
+        let id = UUID()
+        let items: [OutgoingAttachment]
+        let caption: String
+        let fromCamera: Bool
+    }
     @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
@@ -106,6 +121,25 @@ private struct ChatScreenContent: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 
     private var isModern: Bool { appearance.settings.resolvedHomeMode == .modern }
+
+    /// Classic home mode keeps today's chrome whatever the Modern layout says.
+    private var chatChrome: ModernLayout.ChatChrome {
+        isModern ? appearance.settings.resolvedLayout.chat : ModernLayout.ChatChrome(header: .classic, actions: [])
+    }
+
+    private var canCall: Bool { CallCoordinator.canCall(store.chat, peer: store.peer) }
+    private var isDeviceChat: Bool { store.chat?.isDeviceChat ?? seed?.isDeviceTalk ?? false }
+    private var isSelfChat: Bool { store.chat?.isSelfTalk ?? seed?.isSelfTalk ?? false }
+
+    private var resolvedHeaderActions: [ModernLayout.ChatChrome.HeaderAction] {
+        isModern
+            ? chatChrome.resolvedActions(canCall: canCall, canSearch: !isDeviceChat, canMute: !isDeviceChat && !isSelfChat)
+            : []
+    }
+
+    private var usesCapsuleHeader: Bool { isModern && chatChrome.header == .capsule }
+    /// Kept in the top inset during selection mode so entering/exiting selection never shifts the chat history.
+    private var showsCenteredHeader: Bool { isModern && chatChrome.header == .centered && search == nil }
 
     private var chatModern: ModernAppearance {
         appearance.settings.resolvedModern(
@@ -259,11 +293,19 @@ private struct ChatScreenContent: View {
         .background { NavigationBarPassthrough(isActive: search != nil || panelLift > 0) }
         .safeAreaInset(edge: .top, spacing: 0) {
             if search == nil {
-                ChatTopBarsView(
-                    store: store, locations: locations, showsLiveBar: showsLiveBar,
-                    pinnedShown: $pinnedShown, jumpTarget: $jumpTarget, mapFocus: $mapFocus
-                )
-                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                VStack(spacing: 0) {
+                    if showsCenteredHeader {
+                        centeredHeaderPill
+                            .opacity(selectedMessageIds == nil ? 1 : 0)
+                            .allowsHitTesting(selectedMessageIds == nil)
+                            .accessibilityHidden(selectedMessageIds != nil)
+                    }
+                    ChatTopBarsView(
+                        store: store, locations: locations, showsLiveBar: showsLiveBar,
+                        pinnedShown: $pinnedShown, jumpTarget: $jumpTarget, mapFocus: $mapFocus
+                    )
+                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -333,28 +375,120 @@ private struct ChatScreenContent: View {
                     }
                 }
             } else if search == nil {
-                if isModern {
-                    ToolbarItem(placement: .topBarLeading) {
-                        header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                } else {
-                    // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-                    ToolbarItem(placement: .principal) {
-                        header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                    // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-                    ToolbarItem(placement: .topBarTrailing) {
-                        headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                    }
-                    .sharedBackgroundVisibility(.hidden)
-                }
+                headerToolbar
             }
         }
         .environment(\.chatActions, actions)
         .environment(\.modernChat, isModern)
         .environment(\.modernBubbleFill, isModern ? chatModern.resolvedBubbleFill : .solid)
+    }
+
+    @ToolbarContentBuilder private var headerToolbar: some ToolbarContent {
+        if usesCapsuleHeader {
+            ToolbarItem(placement: .topBarLeading) {
+                header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            trailingActionsToolbar
+        } else if isModern && chatChrome.header == .centered {
+            ToolbarItem(placement: .principal) {
+                centeredHeaderAvatar
+            }
+            .sharedBackgroundVisibility(.hidden)
+            trailingActionsToolbar
+        } else {
+            // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
+            ToolbarItem(placement: .principal) {
+                header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            trailingActionsToolbar
+            // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
+            ToolbarItem(placement: .topBarTrailing) {
+                headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    @ToolbarContentBuilder private var trailingActionsToolbar: some ToolbarContent {
+        if !resolvedHeaderActions.isEmpty {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ForEach(resolvedHeaderActions) { action in
+                    headerActionButton(action).fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                }
+            }
+            if !usesCapsuleHeader && chatChrome.header != .centered {
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            }
+        }
+    }
+
+    @ViewBuilder private func headerActionButton(_ action: ModernLayout.ChatChrome.HeaderAction) -> some View {
+        switch action {
+        case .audioCall, .videoCall:
+            let video = action == .videoCall
+            Button {
+                guard let chat = store.chat else { return }
+                DiguesHaptics.tap()
+                model.calls.start(accountId: store.accountId, chat: chat, video: video)
+            } label: {
+                Image(systemName: video ? "video" : "phone").foregroundStyle(theme.chrome.navBarPrimaryText)
+            }
+            .disabled(model.calls.call != nil || store.chat == nil)
+            .accessibilityLabel(video ? "Video Call" : "Call")
+        case .search:
+            Button {
+                DiguesHaptics.tap()
+                openSearch()
+            } label: {
+                Image(systemName: "magnifyingglass").foregroundStyle(theme.chrome.navBarPrimaryText)
+            }
+            .accessibilityLabel("Search")
+        case .mute:
+            if store.chat?.isMuted ?? seed?.isMuted ?? false {
+                Button {
+                    setChatMuted(seconds: 0)
+                } label: {
+                    Image(systemName: "bell.slash").foregroundStyle(theme.chrome.navBarPrimaryText)
+                }
+                .accessibilityLabel("Unmute")
+            } else {
+                Menu {
+                    Button("Mute for 1 Hour", systemImage: "clock") { setChatMuted(seconds: 3600) }
+                    Button("Mute for 8 Hours", systemImage: "moon") { setChatMuted(seconds: 8 * 3600) }
+                    Button("Mute for 2 Days", systemImage: "calendar") { setChatMuted(seconds: 2 * 86400) }
+                    Button("Mute Forever", systemImage: "bell.slash") { setChatMuted(seconds: nil) }
+                } label: {
+                    Image(systemName: "bell").foregroundStyle(theme.chrome.navBarPrimaryText)
+                }
+                .accessibilityLabel("Mute")
+            }
+        }
+    }
+
+    private struct MuteDuration: Encodable, Sendable {
+        let kind: String
+        var duration: Int64?
+    }
+
+    /// nil seconds mutes forever; 0 unmutes.
+    private func setChatMuted(seconds: Int64?) {
+        let mute: MuteDuration =
+            switch seconds {
+            case .none: MuteDuration(kind: "Forever")
+            case .some(0): MuteDuration(kind: "NotMuted")
+            case .some(let value): MuteDuration(kind: "Until", duration: value)
+            }
+        let client = session.client
+        let accountId = store.accountId
+        let chatId = store.chatId
+        muteTask?.cancel()
+        muteTask = Task {
+            _ = try? await client.request("set_chat_mute_duration", [accountId, chatId, mute], as: CoreNull.self)
+            guard !Task.isCancelled else { return }
+            store.reload()
+        }
     }
 
     var body: some View {
@@ -366,8 +500,18 @@ private struct ChatScreenContent: View {
     private var presentationsModifier: ChatPresentationsModifier {
         ChatPresentationsModifier(
             session: session, store: store, model: model, actions: actions, locations: locations,
-            tabRouter: tabRouter, attachmentLibrary: attachmentLibrary, attachmentCaption: attachmentCaption,
-            replyTarget: replyTarget,
+            tabRouter: tabRouter, attachmentLibrary: attachmentLibrary, attachmentInitialTab: attachmentInitialTab,
+            attachmentCaption: attachmentCaption, replyTarget: replyTarget,
+            showsCamera: $showsCamera, preparedMedia: $preparedMedia, mediaError: $mediaError,
+            onCameraResult: { result in
+                pendingCameraResult = result
+                showsCamera = false
+            },
+            onCameraDismiss: {
+                guard let result = pendingCameraResult else { return }
+                pendingCameraResult = nil
+                finishCamera(result)
+            },
             addingSticker: $addingSticker, previewingPack: $previewingStickerPack,
             browsingCatalog: $browsingStickerCatalog, showsAttachments: $showsAttachments,
             pasted: $pasted, vcardSheet: $vcardSheet, vcardError: $vcardError,
@@ -417,6 +561,11 @@ private struct ChatScreenContent: View {
                 stickerInstallTasks.removeAll()
                 botsReloadTask?.cancel()
                 botsReloadTask = nil
+                cameraExportTask?.cancel()
+                cameraExportTask = nil
+                pendingCameraResult = nil
+                muteTask?.cancel()
+                muteTask = nil
             }
         )
     }
@@ -429,8 +578,14 @@ private struct ChatScreenContent: View {
         let locations: ChatLocations
         let tabRouter: TabRouter?
         let attachmentLibrary: PhotoLibrary?
+        let attachmentInitialTab: AttachmentSheet.Tab
         let attachmentCaption: String
         let replyTarget: ChatMessage?
+        @Binding var showsCamera: Bool
+        @Binding var preparedMedia: PreparedReview?
+        @Binding var mediaError: String?
+        let onCameraResult: (CameraPicker.Result?) -> Void
+        let onCameraDismiss: () -> Void
         @Binding var addingSticker: ChatMessage?
         @Binding var previewingPack: ChatMessage?
         @Binding var browsingCatalog: StickerCatalogTarget?
@@ -456,7 +611,7 @@ private struct ChatScreenContent: View {
                 )
                 .sheet(isPresented: $showsAttachments) {
                     AttachmentSheet(
-                        library: attachmentLibrary, caption: attachmentCaption,
+                        library: attachmentLibrary, initialTab: attachmentInitialTab, caption: attachmentCaption,
                         locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
                         onSendLocation: { coordinate in
                             let sent = await store.sendLocation(
@@ -485,6 +640,28 @@ private struct ChatScreenContent: View {
                         }
                         return unsent
                     }
+                }
+                .fullScreenCover(isPresented: $showsCamera, onDismiss: onCameraDismiss) {
+                    CameraPicker(onFinish: onCameraResult).ignoresSafeArea()
+                }
+                .fullScreenCover(item: $preparedMedia) { review in
+                    PastedMediaSheet(prepared: review.items, caption: review.caption, fromCamera: review.fromCamera) {
+                        items, caption in
+                        let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                        if unsent.count < items.count {
+                            composerMode = nil
+                            if caption != nil { captionSent = review.caption }
+                        }
+                        return unsent
+                    }
+                }
+                .alert(
+                    "Couldn't Prepare Media",
+                    isPresented: Binding(get: { mediaError != nil }, set: { if !$0 { mediaError = nil } })
+                ) {
+                    Button("OK", role: .cancel) {}
+                } message: {
+                    Text(mediaError ?? "")
                 }
                 .fullScreenCover(item: $pasted) { media in
                     PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
@@ -1346,7 +1523,11 @@ private struct ChatScreenContent: View {
 
     /// The title and status sit in their own glass capsule between the back and avatar buttons.
     private var header: some View {
-        headerLabel
+        profileTap(headerLabel)
+    }
+
+    private func profileTap(_ label: some View) -> some View {
+        label
             .gesture(
                 LongPressGesture().exclusively(before: TapGesture()).onEnded { value in
                     switch value {
@@ -1363,10 +1544,11 @@ private struct ChatScreenContent: View {
 
     /// With photo access already granted, the grid's first screenful of thumbnails is decoded before the sheet
     /// rises, so no tile fills in while it slides up.
-    private func openAttachments() {
+    private func openAttachments(initialTab: AttachmentSheet.Tab = .gallery) {
         UIApplication.shared.dismissKeyboard()
+        attachmentInitialTab = initialTab
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
-        guard PhotoLibrary.hasUsageDescription, status == .authorized || status == .limited,
+        guard initialTab == .gallery, PhotoLibrary.hasUsageDescription, status == .authorized || status == .limited,
             let screen = UIApplication.shared.activeWindow?.windowScene?.screen
         else {
             attachmentLibrary = nil
@@ -1380,6 +1562,60 @@ private struct ChatScreenContent: View {
         Task {
             await ChatPreload.run { await library.prepare(count: 16, side: side, scale: screen.scale) }
             showsAttachments = true
+        }
+    }
+
+    private func openCamera(caption: String) {
+        guard CameraPicker.isAvailable else {
+            attachmentCaption = caption
+            openAttachments(initialTab: .gallery)
+            return
+        }
+        UIApplication.shared.dismissKeyboard()
+        cameraCaption = caption
+        showsCamera = true
+    }
+
+    private func finishCamera(_ result: CameraPicker.Result) {
+        let caption = cameraCaption
+        cameraExportTask?.cancel()
+        cameraExportTask = Task {
+            do {
+                let item: OutgoingAttachment
+                switch result {
+                case .photo(let image):
+                    item = try await AttachmentExport.write(image)
+                case .video(let url):
+                    let name = AttachmentExport.renamed(url.lastPathComponent, to: "mp4")
+                    let output = try await AttachmentExport.compressVideo(AVURLAsset(url: url), filename: name)
+                    item = OutgoingAttachment(url: output, viewtype: "Video", filename: name)
+                }
+                guard !Task.isCancelled, appeared else {
+                    await AttachmentExport.discard([item])
+                    return
+                }
+                preparedMedia = PreparedReview(items: [item], caption: caption, fromCamera: true)
+            } catch {
+                guard !Task.isCancelled else { return }
+                mediaError = error.localizedDescription
+            }
+        }
+    }
+
+    /// A recent photo tapped in the composer's picker goes through the same review as a pasted one.
+    private func openRecentPhoto(_ asset: PHAsset, caption: String) async -> Bool {
+        do {
+            let item = try await AttachmentExport.export(asset, asFile: false)
+            guard !Task.isCancelled, appeared else {
+                await AttachmentExport.discard([item])
+                return false
+            }
+            preparedMedia = PreparedReview(items: [item], caption: caption, fromCamera: false)
+            return true
+        } catch {
+            guard !Task.isCancelled else { return false }
+            mediaError = error.localizedDescription
+            return false
         }
     }
 
@@ -1458,7 +1694,7 @@ private struct ChatScreenContent: View {
     }
 
     @ViewBuilder private var headerLabel: some View {
-        if isModern {
+        if usesCapsuleHeader {
             HStack(spacing: 8) {
                 avatar(size: 40)
                     .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
@@ -1479,8 +1715,7 @@ private struct ChatScreenContent: View {
                             .lineLimit(1)
                     }
                 }
-                .fixedSize(horizontal: true, vertical: false)
-                .frame(maxWidth: 210, alignment: .leading)
+                .frame(maxWidth: max(120, 210 - CGFloat(resolvedHeaderActions.count) * 44), alignment: .leading)
             }
             .padding(.top, 2)
             .padding(.bottom, 2)
@@ -1523,6 +1758,61 @@ private struct ChatScreenContent: View {
         }
     }
 
+    /// A 44pt portrait in the bar; the title pill below it carries the name.
+    private var centeredHeaderAvatar: some View {
+        Button {
+            openInfo(fromAvatar: true)
+        } label: {
+            avatar(size: 44)
+                .clipShape(Circle())
+                .overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
+                .contentShape(Circle())
+                .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
+                .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(store.chat?.name ?? seed?.name ?? String(localized: "Profile"))
+    }
+
+    /// Fixed 44pt tall so the first frame matches the settled one.
+    private var centeredHeaderPill: some View {
+        profileTap(
+            VStack(spacing: 0) {
+                HStack(spacing: 3) {
+                    Text(store.chat?.name ?? seed?.name ?? "")
+                        .font(DiguesTypography.navTitle)
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
+                        .lineLimit(1)
+                    if isDeviceChat {
+                        VerifiedBadgeView(kind: .deviceSystem, size: 15)
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(theme.chrome.navBarSecondaryText)
+                        .accessibilityHidden(true)
+                }
+                if let subtitle {
+                    Text(subtitle)
+                        .font(DiguesTypography.navSubtitleMedium)
+                        .foregroundStyle(theme.chrome.navBarSecondaryText)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: 240)
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(minWidth: 110, minHeight: 44, maxHeight: 44)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .diguesGlass(.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: true)
+            .background { ProfileZoomSource(router: tabRouter, kind: .title) }
+            .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
+        )
+        .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+        .padding(.top, -8)
+        .padding(.horizontal, 16)
+    }
+
     private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
@@ -1536,7 +1826,7 @@ private struct ChatScreenContent: View {
                 .diguesGlassCircle(.panel, interactive: true)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Profile")
+        .accessibilityLabel(store.chat?.name ?? seed?.name ?? String(localized: "Profile"))
     }
 
     /// Someone streams here: this device until its chosen end, others while their points stay fresh.
@@ -1768,6 +2058,16 @@ private struct ChatScreenContent: View {
                                 history: MentionUsage.history(in: store.messages, roster: mentions),
                                 store.linkPreviewDefaults)
                         },
+                        chrome: chatChrome,
+                        supportsLocation: true,
+                        supportsContacts: true,
+                        supportsApps: true,
+                        onOpenAttachments: { tab, caption in
+                            attachmentCaption = caption
+                            openAttachments(initialTab: tab)
+                        },
+                        onCamera: { caption in openCamera(caption: caption) },
+                        onPickRecentPhoto: { asset, caption in await openRecentPhoto(asset, caption: caption) },
                         onLeave: { [store] text, mode in
                             let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                             Task { await store.saveDraft(text, replyingTo: reply) }
@@ -1861,10 +2161,10 @@ private struct ChatPinnedBar: View {
                     Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(DiguesFont(size: 15, weight: .semibold, scalesWithDynamicType: false))
                             .foregroundStyle(theme.accent)
                         Text(summary)
-                            .font(.system(size: 15))
+                            .font(DiguesFont(size: 15, scalesWithDynamicType: false))
                             .foregroundStyle(.primary)
                     }
                     .lineLimit(1)

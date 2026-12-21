@@ -292,6 +292,7 @@ struct SettingsView: View {
             .tint(theme.list.switchOn)
         } footer: {
             Text("Try the redesigned home screen and interface. You can switch back anytime.")
+                .diguesSectionFooterStyle()
         }
         Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
@@ -326,7 +327,7 @@ struct SettingsView: View {
             .id("settings.bccSelf")
             .listRowBackground(highlightedRowId == "settings.bccSelf" ? theme.list.highlightedBackground : nil)
         } header: {
-            Text("Account")
+            Text("Account").diguesSectionHeaderStyle()
         }
         Section {
             Toggle(isOn: Bindable(SyncPause.shared).isOn) {
@@ -351,7 +352,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Proxy", icon: "network", color: .gray)
             }
         } header: {
-            Text("Connection")
+            Text("Connection").diguesSectionHeaderStyle()
         }
         Section {
             TabNavigationLink {
@@ -387,7 +388,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Chat Folders", icon: "folder.fill", color: .blue)
             }
         } header: {
-            Text("Chats")
+            Text("Chats").diguesSectionHeaderStyle()
         }
         Section {
             TabNavigationLink {
@@ -400,6 +401,11 @@ struct SettingsView: View {
                     HomeNavigationView()
                 } label: {
                     SettingsRow(title: "Home & Navigation", icon: "rectangle.3.group", color: .indigo)
+                }
+                TabNavigationLink {
+                    ChatLayoutView()
+                } label: {
+                    SettingsRow(title: "Chat Layout", icon: "bubble.left.and.text.bubble.right.fill", color: .teal)
                 }
             }
             TabNavigationLink {
@@ -415,7 +421,7 @@ struct SettingsView: View {
                 SettingsRow(title: "Attachment Bar", icon: "paperclip", color: .orange, detail: attachmentBarValue)
             }
         } header: {
-            Text("Personalization")
+            Text("Personalization").diguesSectionHeaderStyle()
         }
         Section {
             Toggle(isOn: $hapticsEnabled) {
@@ -451,7 +457,7 @@ struct SettingsView: View {
                     detail: TranscriptionSettings.shared.summaryDetail)
             }
         } header: {
-            Text("General")
+            Text("General").diguesSectionHeaderStyle()
         }
         Section {
             SettingsExternalLinkRow(title: "Report a Problem", icon: "ladybug.fill", color: .red) {
@@ -471,7 +477,7 @@ struct SettingsView: View {
             }
             .buttonStyle(.plain)
         } header: {
-            Text("About")
+            Text("About").diguesSectionHeaderStyle()
         } footer: {
             SettingsVersionFooter()
         }
@@ -511,30 +517,36 @@ struct SettingsView: View {
     private var editSections: some View {
         Section {
             TextField("Name", text: $draftName)
+                .font(DiguesTypography.listRowTitle)
                 .textContentType(.name)
                 .autocorrectionDisabled()
                 .submitLabel(.done)
         } footer: {
-            Text("Shown to the people you chat with")
+            Text("Shown to the people you chat with").diguesSectionFooterStyle()
         }
         Section {
             TextField("Bio", text: $draftBio, axis: .vertical)
+                .font(DiguesTypography.listRowTitle)
                 .lineLimit(1...5)
         } footer: {
-            Text("Shown in your profile")
+            Text("Shown in your profile").diguesSectionFooterStyle()
         }
-        if let saveError { Section { Text(saveError).foregroundStyle(theme.list.destructive) } }
+        if let saveError {
+            Section { Text(saveError).font(DiguesTypography.listSectionFooter).foregroundStyle(theme.list.destructive) }
+        }
         Section {
             Button("Remove Profile", role: .destructive) {
                 if let current = model.profiles.profiles.first(where: { $0.id == accountId }) {
                     confirmRemoval(current)
                 }
             }
+            .font(DiguesTypography.listRowTitle)
             .disabled(isSaving || model.isSettingUp)
         } footer: {
             Text(
                 "Deletes this profile from this iPhone. Without a backup or another device, you can't get it back."
             )
+            .diguesSectionFooterStyle()
         }
     }
 
@@ -705,6 +717,8 @@ struct SettingsView: View {
             router?.push(appearanceDestination)
         case .homeNavigation:
             router?.push(HomeNavigationView())
+        case .chatLayout:
+            router?.push(ChatLayoutView())
         case .chatThemes:
             router?.push(ChatThemesView())
         case .editCurrentTheme:
@@ -929,6 +943,7 @@ private struct SettingsVersionFooter: View {
                 copyVersion()
             } label: {
                 Text(copied ? String(localized: "Copied") : SettingsProfile.versionLine)
+                    .font(DiguesTypography.listSectionFooter)
                     .multilineTextAlignment(.center)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 12)
@@ -1056,6 +1071,61 @@ struct SettingsValueRow: View {
                 title
                 Spacer(minLength: 8)
                 value
+            }
+        }
+    }
+}
+
+/// A settings row that opens a native menu picker. In Modern mode it renders the selected value with
+/// the active Digues font; in Classic mode it delegates to the standard system `Picker`.
+struct SettingsMenuPickerRow<SelectionValue: Hashable, Content: View>: View {
+    let title: LocalizedStringKey
+    let value: String
+    @Binding var selection: SelectionValue
+    @ViewBuilder let content: () -> Content
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernFontFamily) private var modernFontFamily
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        if modernFontFamily == nil {
+            Picker(selection: $selection, content: content) {
+                Text(title)
+                    .font(DiguesTypography.listRowTitle)
+                    .foregroundStyle(theme.list.primaryText)
+            }
+        } else {
+            let titleView = Text(title)
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(isEnabled ? theme.list.primaryText : theme.list.secondaryText)
+                .accessibilityHidden(true)
+            let menu = Menu {
+                Picker(title, selection: $selection, content: content)
+            } label: {
+                HStack(spacing: 4) {
+                    Text(value)
+                        .font(DiguesTypography.listRowDetail)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(isEnabled ? theme.accent : theme.list.secondaryText)
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    titleView
+                    menu
+                }
+            } else {
+                HStack(spacing: 8) {
+                    titleView
+                    Spacer(minLength: 8)
+                    menu
+                }
             }
         }
     }

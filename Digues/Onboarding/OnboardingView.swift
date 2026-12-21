@@ -13,11 +13,14 @@ struct OnboardingView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Your name") {
+                Section {
                     TextField("Name", text: $name)
+                        .font(DiguesTypography.listRowTitle)
                         .textContentType(.name)
                         .autocorrectionDisabled()
                         .submitLabel(.done)
+                } header: {
+                    Text("Your name").diguesSectionHeaderStyle()
                 }
 
                 Section {
@@ -28,7 +31,7 @@ struct OnboardingView: View {
                         LabeledContent("Relay", value: relay.domain)
                     }
                 } footer: {
-                    Text("Your messages go through this relay, end-to-end encrypted")
+                    Text("Your messages go through this relay, end-to-end encrypted").diguesSectionFooterStyle()
                 }
 
                 if let error {

@@ -22,7 +22,7 @@ private final class StickerPagesScrollView: UIScrollView {
 /// view tree, so a closed panel reopens at its top while tab swipes keep each page's scroll position.
 final class StickerPages: UIViewController, UIScrollViewDelegate {
     private let scroll = StickerPagesScrollView()
-    private var hosts: [ComposerPanelTab: UIHostingController<StickerPanel>] = [:]
+    private var hosts: [ComposerPanelTab: UIHostingController<AnyView>] = [:]
     private var panel: StickerPanel?
     /// The page the pager rests on, or the one a tap scrolls to.
     private var index = 0
@@ -156,14 +156,14 @@ final class StickerPages: UIViewController, UIScrollViewDelegate {
         }
     }
 
-    private func detach(_ host: UIHostingController<StickerPanel>) {
+    private func detach(_ host: UIHostingController<AnyView>) {
         guard host.parent != nil else { return }
         host.willMove(toParent: nil)
         host.view.removeFromSuperview()
         host.removeFromParent()
     }
 
-    private func makeHost(_ tab: ComposerPanelTab, _ panel: StickerPanel) -> UIHostingController<StickerPanel> {
+    private func makeHost(_ tab: ComposerPanelTab, _ panel: StickerPanel) -> UIHostingController<AnyView> {
         let host = UIHostingController(rootView: page(tab, panel))
         host.view.backgroundColor = .clear
         // The bar keeps the home indicator's room itself; the pages scroll under it.
@@ -172,10 +172,10 @@ final class StickerPages: UIViewController, UIScrollViewDelegate {
         return host
     }
 
-    private func page(_ tab: ComposerPanelTab, _ panel: StickerPanel) -> StickerPanel {
+    private func page(_ tab: ComposerPanelTab, _ panel: StickerPanel) -> AnyView {
         var page = panel
         page.part = .page(tab)
         page.resetToken = openGeneration
-        return page
+        return AnyView(page.environment(\.modernFontFamily, ModernPalette.activeFontFamily))
     }
 }

@@ -74,12 +74,14 @@ struct PollFormContent: View {
 
     var body: some View {
         List {
-            Section("Question") {
+            Section {
                 TextField("Ask a question", text: $draft.question, axis: .vertical)
                     .font(DiguesFont(size: 17))
                     .foregroundStyle(theme.list.primaryText)
                     .lineLimit(1...4)
                     .focused($focusedField, equals: .question)
+            } header: {
+                Text("Question").diguesSectionHeaderStyle()
             }
             .listRowBackground(theme.list.blockCardBackground)
 
@@ -110,15 +112,15 @@ struct PollFormContent: View {
                     .buttonStyle(.plain)
                 }
             } header: {
-                Text("Poll Options")
+                Text("Poll Options").diguesSectionHeaderStyle()
             } footer: {
                 if remainingOptions > 0 {
-                    Text("You can add \(remainingOptions) more options.")
+                    Text("You can add \(remainingOptions) more options.").diguesSectionFooterStyle()
                 }
             }
             .listRowBackground(theme.list.blockCardBackground)
 
-            Section("Settings") {
+            Section {
                 Toggle("Anonymous Voting", isOn: $draft.isAnonymous)
                     .font(DiguesFont(size: 17))
                     .foregroundStyle(theme.list.primaryText)
@@ -147,16 +149,20 @@ struct PollFormContent: View {
                             draft.correctOptionIndex = nil
                         }
                     }
+            } header: {
+                Text("Settings").diguesSectionHeaderStyle()
             }
             .listRowBackground(theme.list.blockCardBackground)
 
             if draft.isQuiz {
-                Section("Explanation") {
+                Section {
                     TextField("Add an explanation", text: $draft.explanation, axis: .vertical)
                         .font(DiguesFont(size: 16))
                         .foregroundStyle(theme.list.primaryText)
                         .lineLimit(1...4)
                         .focused($focusedField, equals: .explanation)
+                } header: {
+                    Text("Explanation").diguesSectionHeaderStyle()
                 }
                 .listRowBackground(theme.list.blockCardBackground)
             }

@@ -157,6 +157,7 @@ struct ThemeStudioView: View {
                         }
                     )
                     .frame(width: 160)
+                    .accessibilityLabel("Preview")
                 }
             }
         }
@@ -349,6 +350,7 @@ struct ThemeStudioView: View {
             HStack(alignment: .center, spacing: 8) {
                 Text("Theme")
                     .diguesSectionHeaderStyle()
+                    .textCase(.uppercase)
                     .foregroundStyle(Color(hex: activePalette.secondaryText))
 
                 Spacer(minLength: 8)
@@ -1271,6 +1273,7 @@ struct ThemeStudioView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .diguesSectionHeaderStyle()
+                .textCase(.uppercase)
                 .foregroundStyle(Color(hex: activePalette.secondaryText))
                 .padding(.horizontal, 4)
 

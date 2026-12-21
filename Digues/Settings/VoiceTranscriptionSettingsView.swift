@@ -43,21 +43,22 @@ struct VoiceTranscriptionSettingsView: View {
                     detail: "OpenAI-compatible /v1/audio/transcriptions"
                 )
             } header: {
-                Text("Transcribe On")
+                Text("Transcribe On").diguesSectionHeaderStyle()
             } footer: {
-                Text("Used for the Transcribe button on voice messages and for dictation.")
+                Text("Used for the Transcribe button on voice messages and for dictation.").diguesSectionFooterStyle()
             }
 
             Section {
-                Picker(selection: $settings.language) {
+                SettingsMenuPickerRow(
+                    title: "Language",
+                    value: TranscriptionSettings.languages.first { $0.code == settings.language }?.name
+                        ?? String(localized: "Automatic"),
+                    selection: $settings.language
+                ) {
                     Text("Automatic").tag("")
                     ForEach(TranscriptionSettings.languages, id: \.code) { item in
                         Text(verbatim: item.name).tag(item.code)
                     }
-                } label: {
-                    Text("Language")
-                        .font(DiguesTypography.listRowTitle)
-                        .foregroundStyle(theme.list.primaryText)
                 }
             }
 
@@ -163,7 +164,7 @@ struct VoiceTranscriptionSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Server")
+                    Text("Server").diguesSectionHeaderStyle()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         if TranscriptionSettings.isPlainHTTP(settings.serverURL) {
@@ -175,6 +176,7 @@ struct VoiceTranscriptionSettingsView: View {
                             Text("API keys stay in the Keychain on this device.")
                         }
                     }
+                    .diguesSectionFooterStyle()
                 }
 
                 Section {
@@ -185,9 +187,9 @@ struct VoiceTranscriptionSettingsView: View {
                     }
                     .tint(theme.list.switchOn)
                 } header: {
-                    Text("Read Aloud")
+                    Text("Read Aloud").diguesSectionHeaderStyle()
                 } footer: {
-                    Text("Uses your server for Speak, with automatic language detection.")
+                    Text("Uses your server for Speak, with automatic language detection.").diguesSectionFooterStyle()
                 }
             } else {
                 Section {
@@ -210,9 +212,9 @@ struct VoiceTranscriptionSettingsView: View {
                 }
                 .tint(theme.list.switchOn)
             } header: {
-                Text("Dictation")
+                Text("Dictation").diguesSectionHeaderStyle()
             } footer: {
-                Text("Adds a dictation button to the message bar.")
+                Text("Adds a dictation button to the message bar.").diguesSectionFooterStyle()
             }
 
             if settings.dictationEnabled {
@@ -220,9 +222,10 @@ struct VoiceTranscriptionSettingsView: View {
                     styleRow(.original, title: "Original")
                     styleRow(.casual, title: "Casual")
                 } header: {
-                    Text("Dictation Style")
+                    Text("Dictation Style").diguesSectionHeaderStyle()
                 } footer: {
                     Text("Applies to messages you dictate. Voice messages you receive stay as they are.")
+                        .diguesSectionFooterStyle()
                 }
             }
         }

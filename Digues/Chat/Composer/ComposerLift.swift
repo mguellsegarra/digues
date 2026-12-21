@@ -12,11 +12,17 @@ extension EnvironmentValues {
 
 /// The sticker panel the composer's text view built, for `ComposerLift` to draw under the composer.
 @MainActor final class ComposerPanelDock {
-    fileprivate var onPanel: (StickerPanel, Bool) -> Void = { _, _ in }
+    /// What the dock draws under the composer: the sticker panel or the attachment keyboard.
+    enum DockContent {
+        case stickers(StickerPanel)
+        case attachments(AttachmentKeyboardConfig)
+    }
+
+    fileprivate var onPanel: (DockContent, Bool) -> Void = { _, _ in }
     private var pendingHeightCurve: (curve: HistoryInsetCurve, expiresAt: CFTimeInterval)?
 
     /// `paused` while a recording or dictation holds the field.
-    func update(_ panel: StickerPanel, paused: Bool) { onPanel(panel, paused) }
+    func update(_ content: DockContent, paused: Bool) { onPanel(content, paused) }
 
     /// Tags the next composer height report so `ComposerLift` and `ChatHistoryView` animate on the same curve.
     /// `window` drops the tag if the triggering change ends up not altering the bar's height.
@@ -149,8 +155,13 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         private var generation = 0
         /// The slides in flight, which a snap to a new lift removes.
         private var slideKeys: [String] = []
+        private enum Mode { case stickers, attachments }
+        private var activeMode: Mode?
         private var pages: StickerPages?
         private var bar: UIHostingController<StickerPanel>?
+        private var attachmentView: AttachmentKeyboardView?
+        /// Whether `attachmentView` has had its `willPresent` since it last left the screen.
+        private var wasAttachmentShown = false
         private let backdrop = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterial))
         private let topRim = CALayer()
         private let topRimMask = CALayer()
@@ -231,20 +242,43 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             // keeps `host.view` stationary in screen coordinates while the composer grows upward.
             host.view.bounds = CGRect(x: 0, y: 0, width: width, height: hostHeight)
             host.view.center = CGPoint(x: width / 2, y: top - hostHeight / 2)
-            guard let pages, let bar else { return }
+            guard backdrop.superview != nil else { return }
             let shown = below > 0
-            pages.shown = shown
-            for part in [backdrop, pages.view, bar.view] { part?.isHidden = !shown }
-            guard shown else { return }
+            let stickers = shown && activeMode == .stickers
+            let attachments = shown && activeMode == .attachments
+            pages?.shown = stickers
+            backdrop.isHidden = !shown
+            pages?.view.isHidden = !stickers
+            bar?.view.isHidden = !stickers
+            attachmentView?.isHidden = !attachments
+            guard shown else {
+                if wasAttachmentShown {
+                    wasAttachmentShown = false
+                    attachmentView?.willDismiss()
+                }
+                return
+            }
             // Edge to edge like the keyboard, also past a landscape safe area.
             let edge = view.window.map { view.convert(CGRect.zero, from: $0).minX } ?? 0
             let full = view.window?.bounds.width ?? width
             let panel = CGRect(x: edge, y: top, width: full, height: keyboard + max(tallLift, lift, -pulled))
             // Bounds and centre, not the frame: the sink's transform moves them.
-            for part in [backdrop, pages.view] { Self.place(part, panel) }
+            for part in [backdrop, pages?.view, attachmentView] as [UIView?] { Self.place(part, panel) }
             updateTopRim(width: full)
-            let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
-            Self.place(bar.view, CGRect(x: edge, y: view.bounds.height - barHeight, width: full, height: barHeight))
+            if stickers, let bar {
+                let barHeight = bar.sizeThatFits(in: CGSize(width: width, height: .infinity)).height
+                Self.place(bar.view, CGRect(x: edge, y: view.bounds.height - barHeight, width: full, height: barHeight))
+            }
+            if attachments, let attachmentView, !wasAttachmentShown {
+                wasAttachmentShown = true
+                attachmentView.willPresent()
+                attachmentView.layoutIfNeeded()
+                // Next turn, once the frames have settled, so the staggered entrance starts from the final layout.
+                DispatchQueue.main.async { [weak attachmentView] in attachmentView?.didPresent() }
+            } else if !attachments, wasAttachmentShown {
+                wasAttachmentShown = false
+                attachmentView?.willDismiss()
+            }
         }
 
         private static func place(_ part: UIView?, _ frame: CGRect) {
@@ -252,15 +286,59 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             part?.center = CGPoint(x: frame.midX, y: frame.midY)
         }
 
-        /// Puts the panel's pages and its tab bar under the composer, the bar on the screen's bottom edge.
-        private func show(_ panel: StickerPanel, paused: Bool) {
+        /// Puts the sticker panel's pages and tab bar, or the attachment keyboard, under the composer.
+        private func show(_ content: ComposerPanelDock.DockContent, paused: Bool) {
+            prepareBackdrop()
+            self.paused = paused
+            let mode: Mode
+            switch content {
+            case .stickers(let panel):
+                mode = .stickers
+                showStickers(panel, paused: paused)
+            case .attachments(let config):
+                mode = .attachments
+                showAttachments(config, paused: paused)
+            }
+            if activeMode != mode {
+                activeMode = mode
+                view.setNeedsLayout()
+            }
+            updateDrag()
+        }
+
+        /// The glass the panels share, built when the first one opens.
+        private func prepareBackdrop() {
+            guard backdrop.superview == nil else { return }
+            backdrop.contentView.backgroundColor = UIColor { traits in
+                traits.userInterfaceStyle == .dark
+                    ? UIColor(white: 0.135, alpha: 0.256) : UIColor(white: 1, alpha: 0.7)
+            }
+            topRim.borderWidth = 0.66
+            topRim.cornerCurve = .continuous
+            topRim.cornerRadius = 30
+            topRim.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            topRimMask.backgroundColor = UIColor.black.cgColor
+            topRim.mask = topRimMask
+            updateTopRimColor()
+            backdrop.contentView.layer.addSublayer(topRim)
+            Self.roundTop(backdrop)
+            view.addSubview(backdrop)
+            applySink()
+        }
+
+        private static func roundTop(_ surface: UIView) {
+            surface.clipsToBounds = true
+            surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            surface.layer.cornerCurve = .continuous
+            surface.layer.cornerRadius = 30
+        }
+
+        private func showStickers(_ panel: StickerPanel, paused: Bool) {
             let pages = pages ?? StickerPages()
             var barPart = panel
             barPart.part = .bar
             barPart.onTab = { [weak pages] in pages?.select($0) }
             pages.update(panel)
-            self.paused = paused
-            pull.isEnabled = below > 0 && !paused
             pages.view.isUserInteractionEnabled = !paused
             if let bar {
                 bar.rootView = barPart
@@ -274,25 +352,7 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             // The bar keeps the home indicator's room itself.
             bar.safeAreaRegions = []
             for part in [pages, bar] { addChild(part) }
-            backdrop.contentView.backgroundColor = UIColor { traits in
-                traits.userInterfaceStyle == .dark
-                    ? UIColor(white: 0.135, alpha: 0.256) : UIColor(white: 1, alpha: 0.7)
-            }
-            topRim.borderWidth = 0.66
-            topRim.cornerCurve = .continuous
-            topRim.cornerRadius = 30
-            topRim.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-            topRimMask.backgroundColor = UIColor.black.cgColor
-            topRim.mask = topRimMask
-            updateTopRimColor()
-            backdrop.contentView.layer.addSublayer(topRim)
-            for surface in [backdrop, pages.view].compactMap({ $0 }) {
-                surface.clipsToBounds = true
-                surface.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-                surface.layer.cornerCurve = .continuous
-                surface.layer.cornerRadius = 30
-            }
-            view.addSubview(backdrop)
+            Self.roundTop(pages.view)
             view.addSubview(pages.view)
             view.addSubview(bar.view)
             pages.didMove(toParent: self)
@@ -300,7 +360,18 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
             self.pages = pages
             self.bar = bar
             applySink()
-            view.setNeedsLayout()
+        }
+
+        private func showAttachments(_ config: AttachmentKeyboardConfig, paused: Bool) {
+            let attachmentView = attachmentView ?? AttachmentKeyboardView()
+            if self.attachmentView == nil {
+                Self.roundTop(attachmentView)
+                view.addSubview(attachmentView)
+                self.attachmentView = attachmentView
+                applySink()
+            }
+            attachmentView.isUserInteractionEnabled = !paused
+            attachmentView.configure(config)
         }
 
         private func updateTopRimColor() {
@@ -322,7 +393,9 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
         }
 
         private func applySink() {
-            for part in [backdrop, pages?.view] { part?.transform = CGAffineTransform(translationX: 0, y: sink + pulled) }
+            for part in [backdrop, pages?.view, attachmentView] as [UIView?] {
+                part?.transform = CGAffineTransform(translationX: 0, y: sink + pulled)
+            }
             bar?.view.transform = CGAffineTransform(translationX: 0, y: sink)
             host.view.transform = CGAffineTransform(translationX: 0, y: pulled)
         }
@@ -377,7 +450,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                 window.removeGestureRecognizer(drag)
                 dragTop = nil
             }
-            pull.isEnabled = below > 0 && !paused
+            // Only the sticker panel expands; the attachment keyboard keeps its height.
+            pull.isEnabled = below > 0 && !paused && activeMode == .stickers
         }
 
         /// The composer's top in the window.
@@ -586,7 +660,8 @@ private struct LiftHost<Content: View>: UIViewControllerRepresentable {
                     .allowsHitTesting(false)
                 }
                 .environment(\.composerPanelDock, controller.dock)
-                .environment(\.diguesTheme, context.environment.diguesTheme))
+                .environment(\.diguesTheme, context.environment.diguesTheme)
+                .environment(\.modernFontFamily, context.environment.modernFontFamily))
     }
 }
 

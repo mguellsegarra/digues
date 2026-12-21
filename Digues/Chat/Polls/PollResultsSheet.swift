@@ -51,6 +51,7 @@ struct PollResultsSheet: View {
                             Text("\(pct)%")
                                 .monospacedDigit()
                         }
+                        .font(DiguesTypography.listSectionHeader)
                         .textCase(nil)
                     }
                     .listRowBackground(theme.list.blockCardBackground)

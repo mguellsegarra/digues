@@ -11,9 +11,9 @@ struct LanguageSettingsView: View {
                 row(nil, name: String(localized: "System", comment: "Language choice: follow the iPhone's language"))
                 ForEach(AppLanguage.all, id: \.code) { row($0.code, name: $0.name) }
             } header: {
-                Text("App Language")
+                Text("App Language").diguesSectionHeaderStyle()
             } footer: {
-                Text("Changes apply after you close and reopen Digues")
+                Text("Changes apply after you close and reopen Digues").diguesSectionFooterStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

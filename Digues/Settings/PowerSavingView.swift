@@ -52,7 +52,7 @@ struct PowerSavingView: View {
                 .tint(theme.list.switchOn)
                 .disabled(power.threshold >= 100)
             } header: {
-                Text("Power Saving Mode")
+                Text("Power Saving Mode").diguesSectionHeaderStyle()
             } footer: {
                 // The longest sentence reserves the height at any text size, so dragging never moves the switches below.
                 ZStack(alignment: .topLeading) {
@@ -77,7 +77,7 @@ struct PowerSavingView: View {
                 row(
                     .preloadMedia, "Preload Media", detail: "Link previews and nearby videos", icon: "photo.fill", color: .blue)
             } header: {
-                Text("Battery-Heavy Features")
+                Text("Battery-Heavy Features").diguesSectionHeaderStyle()
             }
         }
         .appearanceList()

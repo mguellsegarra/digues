@@ -390,24 +390,26 @@ struct ModernWallpaperTile<Content: View>: View {
     }
 }
 
-/// Live-updating SwiftUI segmented control for System / Light / Dark / OLED so mode, theme and font
-/// changes update immediately without mutating global `UISegmentedControl.appearance()`.
-struct ModernModeSegmentedPicker: View {
-    let selected: ModernThemeMode
+/// Live-updating SwiftUI segmented control so mode, theme and font changes update immediately
+/// without mutating global `UISegmentedControl.appearance()`.
+struct ModernSegmentedPicker<Option: Hashable>: View {
+    let options: [Option]
+    let selected: Option
     let palette: ModernFlavourPalette
-    let onSelect: (ModernThemeMode) -> Void
+    let title: (Option) -> String
+    let onSelect: (Option) -> Void
 
     @Namespace private var selectionNamespace
 
     var body: some View {
         HStack(spacing: 2) {
-            ForEach(ModernThemeMode.allCases, id: \.self) { mode in
-                let isSelected = selected == mode
+            ForEach(options, id: \.self) { option in
+                let isSelected = selected == option
                 Button {
-                    guard mode != selected else { return }
-                    onSelect(mode)
+                    guard option != selected else { return }
+                    onSelect(option)
                 } label: {
-                    Text(mode.localizedName)
+                    Text(title(option))
                         .font(DiguesFont(size: 13, weight: isSelected ? .semibold : .medium, scalesWithDynamicType: false))
                         .foregroundStyle(Color(hex: isSelected ? palette.primaryText : palette.secondaryText))
                         .lineLimit(1)
@@ -422,7 +424,7 @@ struct ModernModeSegmentedPicker: View {
                                             Capsule().strokeBorder(Color(hex: palette.border), lineWidth: 0.75)
                                         }
                                     }
-                                    .matchedGeometryEffect(id: "mode-segment", in: selectionNamespace)
+                                    .matchedGeometryEffect(id: "modern-segment", in: selectionNamespace)
                             }
                         }
                         .contentShape(Capsule())
@@ -441,6 +443,23 @@ struct ModernModeSegmentedPicker: View {
                 }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.85), value: selected)
+    }
+}
+
+/// Live-updating SwiftUI segmented control for System / Light / Dark / OLED.
+struct ModernModeSegmentedPicker: View {
+    let selected: ModernThemeMode
+    let palette: ModernFlavourPalette
+    let onSelect: (ModernThemeMode) -> Void
+
+    var body: some View {
+        ModernSegmentedPicker(
+            options: ModernThemeMode.allCases,
+            selected: selected,
+            palette: palette,
+            title: \.localizedName,
+            onSelect: onSelect
+        )
     }
 }
 

@@ -29,11 +29,12 @@ struct SecondDeviceView: View {
                 Label("Scan its QR code, paste the code text here, or pick a screenshot of the QR.", systemImage: "3.circle.fill")
             } footer: {
                 Text("Both devices stay connected to the same profile. Keep the other device open until the transfer ends.")
+                    .diguesSectionFooterStyle()
             }
 
-            Section("QR code") {
+            Section {
                 TextField("Code", text: $code, axis: .vertical)
-                    .font(.system(.footnote, design: .monospaced))
+                    .font(DiguesFont(size: 13, design: .monospaced))
                     .lineLimit(3...6)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -52,6 +53,8 @@ struct SecondDeviceView: View {
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label("Choose QR Screenshot", systemImage: "qrcode.viewfinder")
                 }
+            } header: {
+                Text("QR code").diguesSectionHeaderStyle()
             }
 
             if let error {
@@ -78,9 +81,10 @@ struct SecondDeviceView: View {
                 Button("Choose Backup File", systemImage: "externaldrive") { pickingBackup = true }
                     .disabled(working || model.isSettingUp)
             } header: {
-                Text("Or restore from a backup")
+                Text("Or restore from a backup").diguesSectionHeaderStyle()
             } footer: {
                 Text("Import a Delta Chat backup file (.tar) to restore your chats, contacts and keys.")
+                    .diguesSectionFooterStyle()
             }
         }
         .fullScreenCover(isPresented: $scanning) { QRScannerView(scansInvites: false) { code = $0 } }

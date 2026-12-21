@@ -1,5 +1,7 @@
 import AVFAudio
+import Photos
 import SwiftUI
+import UIKit
 
 struct ComposerBar: View {
     @Binding var mode: ComposerMode?
@@ -38,6 +40,16 @@ struct ComposerBar: View {
     let botCommands: [BotCommand]
     /// Orders `@` suggestions by usage frequency.
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
+    /// Which controls the modern composer shows.
+    let chrome: ModernLayout.ChatChrome
+    let supportsLocation: Bool
+    let supportsContacts: Bool
+    let supportsApps: Bool
+    /// Opens the attachment sheet on a tab, with the typed text as its caption.
+    let onOpenAttachments: (AttachmentSheet.Tab, String) -> Void
+    let onCamera: (String) -> Void
+    /// A recent photo picked in the attachment keyboard; true once the chat took it over.
+    let onPickRecentPhoto: (PHAsset, String) async -> Bool
 
     @Environment(\.diguesTheme) private var theme
     @Environment(\.modernChat) private var modernChat
@@ -56,6 +68,8 @@ struct ComposerBar: View {
     @State private var appeared = false
     @State private var hasSelection = false
     @State private var keyboard = ComposerKeyboard.text
+    /// Whether the attachment keyboard replaced the system keyboard, which closing it hands back.
+    @State private var attachmentsOpenedFromKeyboard = false
     @State private var text: String
     @State private var beforeEdit = ""
     @State private var sendingText = false
@@ -96,6 +110,13 @@ struct ComposerBar: View {
         rankSuggestions: @escaping ([ComposerSuggestion]) -> [ComposerSuggestion] = { $0 },
         recording: VoiceRecording = VoiceRecording(),
         dictation: VoiceDictation = VoiceDictation(),
+        chrome: ModernLayout.ChatChrome = ModernLayout.ChatChrome(),
+        supportsLocation: Bool = true,
+        supportsContacts: Bool = true,
+        supportsApps: Bool = true,
+        onOpenAttachments: @escaping (AttachmentSheet.Tab, String) -> Void = { _, _ in },
+        onCamera: @escaping (String) -> Void = { _ in },
+        onPickRecentPhoto: @escaping (PHAsset, String) async -> Bool = { _, _ in false },
         onLeave: @escaping (String, ComposerMode?) -> Void = { _, _ in }
     ) {
         self.aboveMinimizedApp = aboveMinimizedApp
@@ -124,6 +145,13 @@ struct ComposerBar: View {
         self.mentions = mentions
         self.botCommands = botCommands
         self.rankSuggestions = rankSuggestions
+        self.chrome = chrome
+        self.supportsLocation = supportsLocation
+        self.supportsContacts = supportsContacts
+        self.supportsApps = supportsApps
+        self.onOpenAttachments = onOpenAttachments
+        self.onCamera = onCamera
+        self.onPickRecentPhoto = onPickRecentPhoto
     }
 
     private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -137,7 +165,12 @@ struct ComposerBar: View {
     private var showSend: Bool { !dictationActive && typedSend }
     /// While the panel is up, the expand button takes the microphone's place.
     private var panelShown: Bool { focused && keyboard == .panel && !isEditing }
-    private var hideOuterMic: Bool { showSend || dictationActive || panelShown }
+    private var showStickersButton: Bool { !modernChat || chrome.stickers }
+    private var showCameraButton: Bool { modernChat && chrome.camera && !showSend && !panelActive }
+    private var showVoiceNoteButton: Bool { !modernChat || chrome.voiceNote }
+    /// The attachment keyboard shows in place of the system keyboard; the `+` turns into an `×` meanwhile.
+    private var attachmentsShown: Bool { modernChat && focused && keyboard == .attachments && !isEditing && !panelActive }
+    private var hideOuterMic: Bool { showSend || dictationActive || panelShown || !showVoiceNoteButton }
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
         TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
@@ -154,7 +187,7 @@ struct ComposerBar: View {
         if showSend && inlineQuery != nil {
             return Self.sendSlotWidth
         }
-        return externalTrailingButton ? 0 : 40
+        return externalTrailingButton || !showVoiceNoteButton ? 0 : 40
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
@@ -203,10 +236,10 @@ struct ComposerBar: View {
             if !panelActive {
                 ComposerAttachButton(
                     enabled: !isEditing, color: theme.composer.inputText, glassTint: theme.chrome.glassPanelTint,
-                    discardedAt: discardedAt, reduceMotion: reduceMotion
+                    discardedAt: discardedAt, reduceMotion: reduceMotion, isAttachmentsOpen: attachmentsShown
                 ) {
                     DiguesHaptics.impact(.light)
-                    onAttach(isEditing ? "" : text)
+                    if modernChat { toggleAttachments() } else { onAttach(isEditing ? "" : text) }
                 }
             }
             VStack(spacing: 0) {
@@ -233,8 +266,8 @@ struct ComposerBar: View {
                         field
                         Group {
                             if showDictationButton { dictationToggle }
-                            emojiToggle
-                            if modernChat && !showSend && !panelActive { cameraButton }
+                            if showStickersButton { emojiToggle }
+                            if showCameraButton { cameraButton }
                         }
                         .padding(.bottom, rowLift)
                         .allowsHitTesting(!panelActive)
@@ -370,8 +403,12 @@ struct ComposerBar: View {
         }
         .onChange(of: isSearching) {
             if isSearching {
-                focused = false
-                keyboard = .text
+                if focused {
+                    focused = false
+                    holdKeyboardRoom(false, false)
+                } else {
+                    keyboard = .text
+                }
                 mention = nil
                 interruptRecording()
                 dictation.cancel()
@@ -452,7 +489,17 @@ struct ComposerBar: View {
             // On the same slide as the collapse button: the room slides away under it.
             expandPanel(false)
         }
-        .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
+        // Any panel holds the keyboard's room; going from one to the other keeps it pinned.
+        .onChange(of: focused && keyboard != .text) { _, open in if !open { holdKeyboardRoom(false, focused) } }
+        .onChange(of: isEditing || recordingVisible || dictationActive) { _, busy in
+            if busy, keyboard == .attachments {
+                if attachmentsOpenedFromKeyboard || isEditing {
+                    keyboard = .text
+                } else {
+                    closeAttachments()
+                }
+            }
+        }
         .onAppear { appeared = true }
         // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
         .task {
@@ -519,7 +566,7 @@ struct ComposerBar: View {
     /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
     private var trailingButtonsWidth: CGFloat {
         let inlineWidth: CGFloat =
-            36 + (showDictationButton ? 32 : 0) + (modernChat && !showSend && !panelActive ? 36 : 0)
+            (showStickersButton ? 36 : 0) + (showDictationButton ? 32 : 0) + (showCameraButton ? 36 : 0)
         return inlineWidth + (modernChat ? innerTrailingPadding : Self.sendSlotWidth)
     }
 
@@ -534,6 +581,7 @@ struct ComposerBar: View {
                 onSendGif: sendGif,
                 onSearchGifs: searchGifs,
                 onSettings: { showsStickerSettings = true }, onKeyboard: { keyboard = .text }),
+            attachmentKeyboard: modernChat && keyboard == .attachments ? attachmentKeyboardConfig : nil,
             onPasteMedia: isEditing ? nil : { onPasteMedia($0, text) },
             trailingOverlap: trailingButtonsWidth
         )
@@ -600,8 +648,79 @@ struct ComposerBar: View {
     private var cameraButton: some View {
         ComposerCameraButton(enabled: !isEditing, color: theme.composer.inputText) {
             DiguesHaptics.impact(.light)
-            onAttach(isEditing ? "" : text)
+            onCamera(isEditing ? "" : text)
         }
+    }
+
+    /// The `+` opens the attachment keyboard, and closes it as an `×`.
+    private func toggleAttachments() {
+        if keyboard == .attachments, focused {
+            if attachmentsOpenedFromKeyboard {
+                // Back to the system keyboard.
+                keyboard = .text
+            } else {
+                closeAttachments()
+            }
+        } else {
+            // Only update the return-to-keyboard flag when coming from `.text`; a detour through stickers preserves it.
+            if keyboard == .text {
+                attachmentsOpenedFromKeyboard = focused
+                // The room is held before the keyboard leaves, so the panel takes its place without a jump.
+                holdKeyboardRoom(true, true)
+            }
+            keyboard = .attachments
+            focused = true
+        }
+    }
+
+    /// Closes the attachment keyboard without flashing the system keyboard; `textViewDidEndEditing` resets `keyboard`.
+    private func closeAttachments() {
+        if focused {
+            focused = false
+            holdKeyboardRoom(false, false)
+        } else {
+            keyboard = .text
+            holdKeyboardRoom(false, false)
+        }
+    }
+
+    private func openAttachments(_ tab: AttachmentSheet.Tab) {
+        let caption = isEditing ? "" : text
+        closeAttachments()
+        onOpenAttachments(tab, caption)
+    }
+
+    private var attachmentKeyboardConfig: AttachmentKeyboardConfig {
+        AttachmentKeyboardConfig(
+            theme: theme, supportsCamera: UIImagePickerController.isSourceTypeAvailable(.camera),
+            supportsGif: trimmed.isEmpty,
+            supportsContacts: supportsContacts, supportsLocation: supportsLocation, supportsApps: supportsApps,
+            barEntries: AttachmentBar.shared.entries, reduceMotion: reduceMotion,
+            onSelectRecentPhoto: { asset in
+                let taken = await onPickRecentPhoto(asset, isEditing ? "" : text)
+                // The photo's editor covers the chat; close only if the user hasn't switched away meanwhile.
+                if taken, keyboard == .attachments { closeAttachments() }
+                return taken
+            },
+            onTapPhotos: { openAttachments(.gallery) },
+            onTapCamera: {
+                let caption = isEditing ? "" : text
+                closeAttachments()
+                onCamera(caption)
+            },
+            onTapGif: {
+                searchGifs()
+                focused = true
+            },
+            onTapFile: { openAttachments(.file) },
+            onTapContact: { openAttachments(.contact) },
+            onTapLocation: { openAttachments(.location) },
+            onTapApps: { openAttachments(.app) },
+            onTapBarEntry: { openAttachments(.entry($0.id)) },
+            onTapStickers: {
+                keyboard = .panel
+                focused = true
+            })
     }
 
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
@@ -613,7 +732,7 @@ struct ComposerBar: View {
         ) {
             // The room is held before the keyboard leaves, so the panel takes its place without a jump.
             if keyboard == .text { holdKeyboardRoom(true, true) }
-            keyboard = keyboard == .text ? .panel : .text
+            keyboard = keyboard == .panel ? .text : .panel
             focused = true
         }
     }

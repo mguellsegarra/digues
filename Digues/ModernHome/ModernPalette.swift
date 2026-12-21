@@ -19,6 +19,14 @@ import UIKit
         boundStore?.settings.resolvedLayout ?? ModernLayout()
     }
 
+    static var isModernActive: Bool {
+        boundStore?.settings.resolvedHomeMode == .modern
+    }
+
+    static var activeFontFamily: ModernFontFamily? {
+        isModernActive ? currentAppearance.resolvedFont : nil
+    }
+
     static var isMonospacedBordered: Bool {
         let isDark = UITraitCollection.current.userInterfaceStyle == .dark
         return currentAppearance.resolvedFlavour(systemIsDark: isDark).palette.bordered
@@ -210,5 +218,21 @@ enum ModernFont {
         let family = ModernPalette.currentAppearance.resolvedFont
         return uiFont(
             size: scaled, weight: weight.systemWeight, family: family, monospacedDigit: tabularDigits)
+    }
+
+    /// Returns a Dynamic Type-scaled font matching the active Modern font family when Modern mode is on,
+    /// or the standard system font in Classic mode.
+    @MainActor static func activeFont(
+        size: CGFloat,
+        weight: Weight = .regular,
+        traits: UITraitCollection? = nil,
+        tabularDigits: Bool = false
+    ) -> UIFont {
+        guard ModernPalette.isModernActive else {
+            let scaled = traits.map { DiguesTypography.scaled(size, compatibleWith: $0) } ?? size
+            let base = UIFont.systemFont(ofSize: scaled, weight: weight.systemWeight)
+            return tabularDigits ? withMonospacedDigits(base, size: scaled) : base
+        }
+        return font(size: size, weight: weight, traits: traits, tabularDigits: tabularDigits)
     }
 }

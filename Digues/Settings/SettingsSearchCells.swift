@@ -69,10 +69,8 @@ final class SettingsSearchResultCell: UITableViewCell {
         showsTopHairline = isFirst
         bottomHairlineInsetToText = !isLast
 
-        let titleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
-        let subtitleFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
+        let titleFont = ModernFont.activeFont(size: 17, weight: .regular, traits: traitCollection)
+        let subtitleFont = ModernFont.activeFont(size: 13, weight: .regular, traits: traitCollection)
 
         titleLabel.font = titleFont
         titleLabel.text = item.title
@@ -220,14 +218,12 @@ final class SettingsSearchRecentCell: UITableViewCell {
         hasSubtitle = !subtitle.isEmpty
         isLastRow = isLast
 
-        titleLabel.font = .systemFont(
-            ofSize: DiguesTypography.scaled(17, compatibleWith: traitCollection), weight: .regular)
+        titleLabel.font = ModernFont.activeFont(size: 17, weight: .regular, traits: traitCollection)
         titleLabel.text = item.title
         titleLabel.textColor = UIColor(theme.list.primaryText)
         titleLabel.textAlignment = isRTL ? .right : .left
 
-        subtitleLabel.font = .systemFont(
-            ofSize: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
+        subtitleLabel.font = ModernFont.activeFont(size: 13, weight: .regular, traits: traitCollection)
         subtitleLabel.text = subtitle
         subtitleLabel.textColor = UIColor(theme.list.primaryText).withAlphaComponent(0.72)
         subtitleLabel.textAlignment = isRTL ? .right : .left
@@ -300,8 +296,12 @@ final class SettingsSearchRecentCell: UITableViewCell {
 final class SettingsSearchRecentHeaderView: UITableViewHeaderFooterView {
     static let reuseId = "SettingsSearchRecentHeaderView"
 
+    private static var isMonospaced: Bool {
+        ModernPalette.activeFontFamily == .monospaced
+    }
+
     static func height(compatibleWith traits: UITraitCollection) -> CGFloat {
-        let font = UIFont.systemFont(ofSize: DiguesTypography.scaled(13, compatibleWith: traits), weight: .regular)
+        let font = ModernFont.activeFont(size: 13, weight: isMonospaced ? .bold : .regular, traits: traits)
         return max(28, ceil(font.lineHeight) + 12)
     }
 
@@ -332,15 +332,25 @@ final class SettingsSearchRecentHeaderView: UITableViewHeaderFooterView {
 
     func configure(theme: DiguesTheme, onClear: @escaping () -> Void) {
         self.onClear = onClear
-        let headerFont = UIFont.systemFont(
-            ofSize: DiguesTypography.scaled(13, compatibleWith: traitCollection), weight: .regular)
+        let isMono = Self.isMonospaced
+        let headerFont = ModernFont.activeFont(size: 13, weight: isMono ? .bold : .regular, traits: traitCollection)
+        let clearFont = ModernFont.activeFont(size: 13, weight: .regular, traits: traitCollection)
         let color = UIColor(theme.list.sectionHeaderText)
 
-        titleLabel.font = headerFont
-        titleLabel.text = String(localized: "Recent").localizedUppercase
-        titleLabel.textColor = color
+        let title = String(localized: "Recent").localizedUppercase
+        if isMono {
+            titleLabel.attributedText = NSAttributedString(
+                string: title,
+                attributes: [.font: headerFont, .foregroundColor: color, .kern: 0.6]
+            )
+        } else {
+            titleLabel.attributedText = nil
+            titleLabel.font = headerFont
+            titleLabel.text = title
+            titleLabel.textColor = color
+        }
 
-        clearButton.titleLabel?.font = headerFont
+        clearButton.titleLabel?.font = clearFont
         clearButton.setTitleColor(color, for: .normal)
 
         var backgroundConfig = UIBackgroundConfiguration.clear()

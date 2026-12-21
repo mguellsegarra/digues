@@ -32,7 +32,7 @@ struct CreateChatThemeView: View {
                         .textInputAutocapitalization(.words)
                         .submitLabel(.done)
                 }
-                Section("Chat Preview") {
+                Section {
                     AppearancePreviewCard()
                         .environment(\.diguesTheme, palette)
                         .listRowInsets(EdgeInsets())
@@ -40,6 +40,8 @@ struct CreateChatThemeView: View {
                         .font(DiguesTypography.listRowTitle)
                     Button("Create from File…") { importing = true }
                         .font(DiguesTypography.listRowTitle)
+                } header: {
+                    Text("Chat Preview").diguesSectionHeaderStyle()
                 }
             }
             .appearanceList()

@@ -64,7 +64,7 @@ struct NightModeSection: View {
                 .tint(theme.list.switchOn)
             }
         } header: {
-            Text("Night Mode")
+            Text("Night Mode").diguesSectionHeaderStyle()
         }
     }
 }
@@ -90,7 +90,7 @@ struct AutoNightModeView: View {
                     DatePicker("To", selection: time(\.end), displayedComponents: .hourAndMinute)
                         .font(DiguesTypography.listRowTitle)
                 } header: {
-                    Text("Schedule")
+                    Text("Schedule").diguesSectionHeaderStyle()
                 }
             }
             if mode == .automatic {
@@ -109,7 +109,7 @@ struct AutoNightModeView: View {
                         Image(systemName: "sun.max")
                     }
                 } header: {
-                    Text("Brightness")
+                    Text("Brightness").diguesSectionHeaderStyle()
                 } footer: {
                     Text(
                         "The night theme shows while screen brightness is below \(threshold, format: .percent.precision(.fractionLength(0)))"
@@ -126,7 +126,7 @@ struct AutoNightModeView: View {
                     .padding(16)
                     .listRowInsets(EdgeInsets())
                 } header: {
-                    Text("Night Theme")
+                    Text("Night Theme").diguesSectionHeaderStyle()
                 }
             }
         }

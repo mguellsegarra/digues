@@ -23,7 +23,7 @@ struct AppCatalogSettingsView: View {
                     .custom, title: "Custom",
                     detail: catalogue.customAddress?.host().map { Text(verbatim: $0) } ?? Text("Use your own web address"))
             } footer: {
-                Text("Used in the App tab when attaching a chat app")
+                Text("Used in the App tab when attaching a chat app").diguesSectionFooterStyle()
             }
             if editingCustom || catalogue.source == .custom {
                 Section {
@@ -45,9 +45,11 @@ struct AppCatalogSettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Address")
+                    Text("Address").diguesSectionHeaderStyle()
                 } footer: {
-                    if let error { Text(error).foregroundStyle(theme.list.destructive) }
+                    if let error {
+                        Text(error).diguesSectionFooterStyle().foregroundStyle(theme.list.destructive)
+                    }
                 }
             }
         }

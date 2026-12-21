@@ -133,7 +133,7 @@ struct ChatFoldersSettingsView: View {
                 }
             }
         } header: {
-            Text("Folders")
+            Text("Folders").diguesSectionHeaderStyle()
         }
     }
 
@@ -198,7 +198,7 @@ struct ChatFoldersSettingsView: View {
                     } label: {
                         Text("Add")
                             // Pixel-locked font for the fixed 28pt capsule pill.
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(DiguesFont(size: 13, weight: .semibold, scalesWithDynamicType: false))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 28)
@@ -209,7 +209,7 @@ struct ChatFoldersSettingsView: View {
                 .padding(.vertical, 2)
             }
         } header: {
-            Text("Recommended Folders")
+            Text("Recommended Folders").diguesSectionHeaderStyle()
         }
     }
 
@@ -233,7 +233,7 @@ struct ChatFoldersSettingsView: View {
             }
             .tint(theme.list.switchOn)
         } footer: {
-            Text(iCloudFooterText)
+            Text(iCloudFooterText).diguesSectionFooterStyle()
         }
     }
 

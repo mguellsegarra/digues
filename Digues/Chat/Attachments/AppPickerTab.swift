@@ -66,8 +66,12 @@ struct AppPickerTab: View {
             }
             .listRowBackground(theme.list.blockCardBackground)
             if trimmedQuery.isEmpty, let recent, !recent.isEmpty {
-                Section("Recently Used") { recentStrip(recent) }
-                    .listRowBackground(theme.list.blockCardBackground)
+                Section {
+                    recentStrip(recent)
+                } header: {
+                    Text("Recently Used").diguesSectionHeaderStyle()
+                }
+                .listRowBackground(theme.list.blockCardBackground)
             }
             Section {
                 catalogueRows

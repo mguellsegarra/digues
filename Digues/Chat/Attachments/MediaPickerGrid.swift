@@ -360,14 +360,14 @@ struct LimitedAccessBanner: View {
     var body: some View {
         HStack(spacing: 10) {
             Text("You have limited Digues from accessing all of your photos.")
-                .font(.system(size: 15))
+                .font(DiguesTypography.chatListPreview)
                 .foregroundStyle(theme.list.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 showsOptions = true
             } label: {
                 Text("MANAGE")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(DiguesFont(size: 15, weight: .semibold, scalesWithDynamicType: false))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
@@ -405,16 +405,16 @@ struct MediaAccessPlaceholder: View {
                 .frame(width: 144, height: 144)
                 .padding(.bottom, 12)
             Text("Access Your Photos and Videos")
-                .font(.system(size: 17, weight: .medium))
+                .font(DiguesTypography.contactName)
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.bottom, 8)
             Text("Share an unlimited number of photos and videos.")
-                .font(.system(size: 15))
+                .font(DiguesTypography.chatListPreview)
                 .foregroundStyle(theme.list.secondaryText)
                 .padding(.bottom, 24)
             Button(action: openSettings) {
                 Text("Go to Settings")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(DiguesTypography.primaryButton)
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)

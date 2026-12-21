@@ -148,13 +148,17 @@ struct NewGroupNameView: View {
                 }
                 TextField(members == nil ? "Channel Name" : "Group Name", text: $name).focused($focused)
             } footer: {
-                if members == nil { Text("People join your channel with its invite link. Only you can post.") }
+                if members == nil {
+                    Text("People join your channel with its invite link. Only you can post.").diguesSectionFooterStyle()
+                }
             }
             if let members {
-                Section("\(members.count) members") {
+                Section {
                     ForEach(members.sorted { $0.displayName < $1.displayName }) {
                         ContactRow(contact: $0).listRowInsets(EdgeInsets())
                     }
+                } header: {
+                    Text("\(members.count) members").diguesSectionHeaderStyle()
                 }
             }
             if let error { Section { Text(error).foregroundStyle(.red) } }

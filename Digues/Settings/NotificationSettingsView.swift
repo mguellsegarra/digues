@@ -80,7 +80,7 @@ struct NotificationSettingsView: View {
                 }
                 .disabled(!enabled)
             } header: {
-                Text("Messages")
+                Text("Messages").diguesSectionHeaderStyle()
             }
             .tint(theme.list.switchOn)
             Section {
@@ -90,21 +90,23 @@ struct NotificationSettingsView: View {
                 }
                 .disabled(!enabled)
             } header: {
-                Text("Groups")
+                Text("Groups").diguesSectionHeaderStyle()
             }
             Section {
-                Picker(selection: Binding(get: { whoCanCall ?? 1 }, set: saveWhoCanCall)) {
+                SettingsMenuPickerRow(
+                    title: "Who Can Call Me",
+                    value: whoCanCallTitle(whoCanCall ?? 1),
+                    selection: Binding(get: { whoCanCall ?? 1 }, set: saveWhoCanCall)
+                ) {
                     Text("Everybody").tag(0)
                     Text("My Contacts").tag(1)
                     Text("Nobody").tag(2)
-                } label: {
-                    Text("Who Can Call Me").font(DiguesTypography.listRowTitle).foregroundStyle(theme.list.primaryText)
                 }
                 .disabled(whoCanCall == nil)
             } header: {
-                Text("Calls")
+                Text("Calls").diguesSectionHeaderStyle()
             } footer: {
-                Text("Everybody includes people whose chat you haven't accepted yet")
+                Text("Everybody includes people whose chat you haven't accepted yet").diguesSectionFooterStyle()
             }
             Section {
                 Button(action: openSystemSettings) {
@@ -119,7 +121,7 @@ struct NotificationSettingsView: View {
                 }
                 .buttonStyle(.plain)
             } footer: {
-                Text("Banners, Lock Screen and Focus are set in iOS Settings")
+                Text("Banners, Lock Screen and Focus are set in iOS Settings").diguesSectionFooterStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -152,6 +154,14 @@ struct NotificationSettingsView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             deniedInSystem = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
+        }
+    }
+
+    private func whoCanCallTitle(_ value: Int) -> String {
+        switch value {
+        case 0: String(localized: "Everybody")
+        case 2: String(localized: "Nobody")
+        default: String(localized: "My Contacts")
         }
     }
 

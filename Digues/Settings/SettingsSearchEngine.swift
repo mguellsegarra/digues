@@ -20,6 +20,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case chatFolders
     case appearance
     case homeNavigation
+    case chatLayout
     case stickers
     case attachmentBar
     case haptics
@@ -48,6 +49,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .chatFolders: "folder.fill"
         case .appearance: "paintbrush.fill"
         case .homeNavigation: "rectangle.3.group"
+        case .chatLayout: "bubble.left.and.text.bubble.right.fill"
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
         case .haptics: "hand.tap.fill"
@@ -78,6 +80,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .chatFolders: .blue
         case .appearance: .cyan
         case .homeNavigation: .indigo
+        case .chatLayout: .teal
         case .stickers: .indigo
         case .attachmentBar: .orange
         case .haptics: .custom(Color(hex: 0xFF2D55))
@@ -167,6 +170,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case chatFolders
     case appearance
     case homeNavigation
+    case chatLayout
     case chatThemes
     case editCurrentTheme
     case createNewTheme
@@ -605,6 +609,18 @@ nonisolated enum SettingsSearchEngine {
                     ],
                     icon: .homeNavigation,
                     action: .homeNavigation
+                )
+            )
+            items.append(
+                SettingsSearchItem(
+                    id: "chat-layout",
+                    title: String(localized: "Chat Layout"),
+                    alternate: [
+                        "chat", "header", "buttons", "composer", "camera",
+                        "stickers", "voice", "call", "mute", "layout",
+                    ],
+                    icon: .chatLayout,
+                    action: .chatLayout
                 )
             )
         } else {

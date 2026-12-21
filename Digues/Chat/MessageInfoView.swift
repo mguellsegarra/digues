@@ -130,11 +130,14 @@ struct MessageInfoView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    if let readCount, readCount > 0 {
-                        Text("Read by \(readCount)")
-                    } else {
-                        Text("Read By")
+                    Group {
+                        if let readCount, readCount > 0 {
+                            Text("Read by \(readCount)")
+                        } else {
+                            Text("Read By")
+                        }
                     }
+                    .diguesSectionHeaderStyle()
                 }
             }
             if message.isFailed {
@@ -149,7 +152,7 @@ struct MessageInfoView: View {
                     .font(DiguesTypography.listRowTitle)
                     .foregroundStyle(theme.accent)
                 } header: {
-                    Text("Not Sent")
+                    Text("Not Sent").diguesSectionHeaderStyle()
                 }
             }
             Section {
@@ -158,7 +161,7 @@ struct MessageInfoView: View {
                     .foregroundStyle(theme.list.primaryText)
                     .textSelection(.enabled)
             } header: {
-                Text("Technical Details")
+                Text("Technical Details").diguesSectionHeaderStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

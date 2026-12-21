@@ -116,7 +116,47 @@ private struct DiguesFontModifier: ViewModifier {
 
 public extension View {
     /// Applies a typography token at the environment's Dynamic Type size.
-    func font(_ token: DiguesFont) -> some View { modifier(DiguesFontModifier(token: token)) }
+    nonisolated func font(_ token: DiguesFont) -> some View { modifier(DiguesFontModifier(token: token)) }
+
+    /// Applies consistent section header typography (uppercase bold with subtle tracking in monospaced mode).
+    nonisolated func diguesSectionHeaderStyle() -> some View { modifier(DiguesSectionHeaderModifier()) }
+
+    /// Applies consistent section footer typography following the active Modern font family.
+    nonisolated func diguesSectionFooterStyle() -> some View { modifier(DiguesSectionFooterModifier()) }
+}
+
+private struct DiguesSectionHeaderModifier: ViewModifier {
+    @Environment(\.modernFontFamily) private var modernFontFamily
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let modernFontFamily {
+            if modernFontFamily == .monospaced {
+                content
+                    .font(DiguesTypography.listSectionHeaderMono)
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+            } else {
+                content
+                    .font(DiguesTypography.listSectionHeader)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct DiguesSectionFooterModifier: ViewModifier {
+    @Environment(\.modernFontFamily) private var modernFontFamily
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if modernFontFamily != nil {
+            content.font(DiguesFont(size: 13))
+        } else {
+            content
+        }
+    }
 }
 
 /// Design-system typography tokens derived from the UI spec. `DiguesFont` tokens follow the system text size;
@@ -211,12 +251,12 @@ public enum DiguesTypography {
     public static let forwardSender = DiguesFont(size: 14, weight: .medium)
     public static let reactionCount = DiguesFont(size: 11, weight: .medium, scalesWithDynamicType: false)
     /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
-    public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
-    public static let panelTab: Font = .system(size: 14, weight: .medium)
+    public static let panelSectionHeader = DiguesFont(size: 13, weight: .medium, scalesWithDynamicType: false)
+    public static let panelTab = DiguesFont(size: 14, weight: .medium, scalesWithDynamicType: false)
     public static let panelEmoji: Font = .system(size: 32)
     public static let stickerCatalogTitle = DiguesFont(size: 16, weight: .bold)
     /// Fixed 28pt pill button in the sticker catalog.
-    public static let stickerCatalogButton: Font = .system(size: 13, weight: .semibold)
+    public static let stickerCatalogButton = DiguesFont(size: 13, weight: .semibold, scalesWithDynamicType: false)
 
     // MARK: Navigation & Tabs
 
@@ -225,9 +265,9 @@ public enum DiguesTypography {
     public static let navSubtitleMedium = DiguesFont(size: 13, weight: .medium, scalesWithDynamicType: false)
     public static let navButton = DiguesFont(size: 17, weight: .medium, scalesWithDynamicType: false)
     public static let navButtonPrimary = DiguesFont(size: 17, weight: .bold, scalesWithDynamicType: false)
-    public static let tabLabel: Font = .system(size: 10, weight: .medium)
-    public static let tabLabelSelected: Font = .system(size: 10, weight: .semibold)
-    public static let tabBadge: Font = .system(size: 12, weight: .medium)
+    public static let tabLabel = DiguesFont(size: 10, weight: .medium, scalesWithDynamicType: false)
+    public static let tabLabelSelected = DiguesFont(size: 10, weight: .semibold, scalesWithDynamicType: false)
+    public static let tabBadge = DiguesFont(size: 12, weight: .medium, scalesWithDynamicType: false)
 
     // MARK: Chat List
 
@@ -240,7 +280,7 @@ public enum DiguesTypography {
         size: 12, weight: .semibold, monospacedDigit: true, scalesWithDynamicType: false)
     public static let scrollBadge = DiguesFont(
         size: 13, weight: .regular, monospacedDigit: true, scalesWithDynamicType: false)
-    public static let swipeActionLabel: Font = .system(size: 11, weight: .regular)
+    public static let swipeActionLabel = DiguesFont(size: 11, weight: .regular, scalesWithDynamicType: false)
 
     // MARK: Lists, Settings, Contacts & Onboarding
 
@@ -248,6 +288,7 @@ public enum DiguesTypography {
     public static let listRowDetail = DiguesFont(size: 17)
     public static let listSectionHeader = DiguesFont(size: 13)
     public static let listSectionHeaderBold = DiguesFont(size: 13, weight: .semibold)
+    public static let listSectionHeaderMono = DiguesFont(size: 13, weight: .bold)
     public static let listSectionFooter = DiguesFont(size: 14)
     public static let contactName = DiguesFont(size: 17, weight: .medium)
     public static let contactSubtitle = DiguesFont(size: 13)
@@ -267,7 +308,7 @@ public enum DiguesTypography {
     public static let callBubbleSubtitle = DiguesFont(size: 13)
     public static let callStatus = DiguesFont(size: 17, monospacedDigit: true)
     /// Under the fixed 64pt call buttons.
-    public static let callButtonLabel: Font = .system(size: 12, weight: .medium)
+    public static let callButtonLabel = DiguesFont(size: 12, weight: .medium, scalesWithDynamicType: false)
 
     // MARK: Composer & Avatars
 
@@ -275,7 +316,7 @@ public enum DiguesTypography {
         DiguesFont(size: base)
     }
 
-    public static let composerTimer: Font = .system(size: 15, weight: .regular, design: .monospaced)
+    public static let composerTimer = DiguesFont(size: 15, weight: .regular, design: .monospaced, scalesWithDynamicType: false)
 
     public static func avatarInitials(diameter: CGFloat) -> Font {
         // 26pt on a 60pt avatar. Chat avatars beside group bubbles use a larger fixed size than the ratio gives.

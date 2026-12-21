@@ -392,12 +392,94 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         var id: String { rawValue }
     }
 
+    struct ChatChrome: Codable, Equatable, Hashable, Sendable {
+        enum HeaderStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+            case capsule
+            case centered
+            case classic
+
+            var id: String { rawValue }
+        }
+
+        enum HeaderAction: String, Codable, CaseIterable, Identifiable, Sendable {
+            case audioCall
+            case videoCall
+            case search
+            case mute
+
+            var id: String { rawValue }
+        }
+
+        var header: HeaderStyle = .capsule
+        var actions: [HeaderAction] = [.audioCall, .videoCall, .search]
+        var camera: Bool = true
+        var stickers: Bool = true
+        var voiceNote: Bool = true
+
+        init(
+            header: HeaderStyle = .capsule,
+            actions: [HeaderAction] = [.audioCall, .videoCall, .search],
+            camera: Bool = true,
+            stickers: Bool = true,
+            voiceNote: Bool = true
+        ) {
+            self.header = header
+            self.actions = actions
+            self.camera = camera
+            self.stickers = stickers
+            self.voiceNote = voiceNote
+        }
+
+        private enum CodingKeys: String, CodingKey {
+            case header, actions, camera, stickers, voiceNote
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let headerRaw = try? container.decodeIfPresent(String.self, forKey: .header)
+            self.header = headerRaw.flatMap(HeaderStyle.init(rawValue:)) ?? .capsule
+            if let raws = try? container.decodeIfPresent([String].self, forKey: .actions) {
+                self.actions = raws.compactMap(HeaderAction.init(rawValue:))
+            }
+            self.camera = (try? container.decodeIfPresent(Bool.self, forKey: .camera)) ?? true
+            self.stickers = (try? container.decodeIfPresent(Bool.self, forKey: .stickers)) ?? true
+            self.voiceNote = (try? container.decodeIfPresent(Bool.self, forKey: .voiceNote)) ?? true
+            self = normalized()
+        }
+
+        static func maxActions(for style: HeaderStyle) -> Int {
+            style == .classic ? 1 : 2
+        }
+
+        func normalized() -> ChatChrome {
+            var copy = self
+            var unique: [HeaderAction] = []
+            for action in actions where !unique.contains(action) {
+                unique.append(action)
+            }
+            copy.actions = unique
+            return copy
+        }
+
+        func resolvedActions(canCall: Bool, canSearch: Bool, canMute: Bool) -> [HeaderAction] {
+            let eligible = normalized().actions.filter { action in
+                switch action {
+                case .audioCall, .videoCall: canCall
+                case .search: canSearch
+                case .mute: canMute
+                }
+            }
+            return Array(eligible.prefix(Self.maxActions(for: header)))
+        }
+    }
+
     var leading: TopLeadingButton = .profile
     var trailingOverride: TopTrailingButton? = nil
     var bottom: BottomBarStyle = .searchPill
     var tabBarTrailing: TabBarTrailingAction = .search
     var tabs: [HomeTab] = [.chats, .contacts, .settings]
     var folders: FolderBarStyle = .pills
+    var chat: ChatChrome = ChatChrome()
     var swipeToSettings: Bool = false
 
     private var defaultTrailing: TopTrailingButton {
@@ -430,7 +512,8 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         tabBarTrailing: TabBarTrailingAction = .search,
         tabs: [HomeTab] = [.chats, .contacts, .settings],
         folders: FolderBarStyle = .pills,
-        swipeToSettings: Bool = false
+        swipeToSettings: Bool = false,
+        chat: ChatChrome = ChatChrome()
     ) {
         self.leading = leading
         self.trailingOverride = trailingOverride
@@ -439,10 +522,11 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         self.tabs = tabs
         self.folders = folders
         self.swipeToSettings = swipeToSettings
+        self.chat = chat
     }
 
     private enum CodingKeys: String, CodingKey {
-        case leading, trailingOverride, bottom, tabBarTrailing, tabs, folders, swipeToSettings
+        case leading, trailingOverride, bottom, tabBarTrailing, tabs, folders, chat, swipeToSettings
     }
 
     init(from decoder: Decoder) throws {
@@ -467,6 +551,7 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         }
 
         self.folders = (try? container.decodeIfPresent(FolderBarStyle.self, forKey: .folders)) ?? .pills
+        self.chat = (try? container.decodeIfPresent(ChatChrome.self, forKey: .chat)) ?? ChatChrome()
         self.swipeToSettings = (try? container.decodeIfPresent(Bool.self, forKey: .swipeToSettings)) ?? false
     }
 
@@ -486,6 +571,7 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
             }
         }
         result.tabs = uniqueTabs
+        result.chat = result.chat.normalized()
 
         if result.bottom != .tabs || !result.tabs.contains(.settings) {
             result.leading = .profile

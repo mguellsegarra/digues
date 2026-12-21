@@ -19,7 +19,7 @@ struct ComposerAccessory: View {
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Text(isEdit ? "Edit Message" : "Reply to \(name)")
-                    .font(.system(size: 14, weight: .medium))
+                    .font(DiguesFont(size: 14, weight: .medium, scalesWithDynamicType: false))
                     .foregroundStyle(theme.accent)
                     .background(SendSourceMarker(kind: .replyTitle))
                     .padding(.bottom, 1)
@@ -29,7 +29,7 @@ struct ComposerAccessory: View {
                             ?? message.kindName ?? String(localized: "Message"))
                         : MessageMarkup.preview(message.text)
                 )
-                .font(.system(size: 14))
+                .font(DiguesFont(size: 14, scalesWithDynamicType: false))
                 .foregroundStyle(theme.composer.inputText)
                 .background(SendSourceMarker(kind: .replyText))
             }
@@ -74,11 +74,11 @@ struct ComposerLinkPreview: View {
                 .padding(.top, 8)
             VStack(alignment: .leading, spacing: 0) {
                 Text(preview?.site ?? url.host() ?? url.absoluteString)
-                    .font(.system(size: 14, weight: .medium))
+                    .font(DiguesFont(size: 14, weight: .medium, scalesWithDynamicType: false))
                     .foregroundStyle(theme.accent)
                     .padding(.bottom, 1)
                 Text(detail)
-                    .font(.system(size: 14))
+                    .font(DiguesFont(size: 14, scalesWithDynamicType: false))
                     .foregroundStyle(theme.composer.inputText)
             }
             .lineLimit(1)

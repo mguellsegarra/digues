@@ -159,7 +159,7 @@ struct BackupView: View {
                 .disabled(address.isEmpty || model.isSettingUp || model.calls.call != nil)
             }
         } header: {
-            Text("iCloud Backup")
+            Text("iCloud Backup").diguesSectionHeaderStyle()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if let msg = activeICloudError {
@@ -187,6 +187,7 @@ struct BackupView: View {
                     )
                 }
             }
+            .diguesSectionFooterStyle()
         }
     }
 
@@ -217,7 +218,7 @@ struct BackupView: View {
                     .multilineTextAlignment(.trailing)
             }
         } header: {
-            Text("Backup File")
+            Text("Backup File").diguesSectionHeaderStyle()
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if let fileError {
@@ -227,6 +228,7 @@ struct BackupView: View {
                     "Saves a .tar file you can keep in Files, on a computer, or anywhere else. Chats and contacts in it are locked with your recovery key. Photos and files are not, so keep it somewhere private."
                 )
             }
+            .diguesSectionFooterStyle()
         }
     }
 
@@ -250,11 +252,11 @@ struct BackupView: View {
                     .disabled(address.isEmpty)
             }
         } header: {
-            Text("Recovery Key")
+            Text("Recovery Key").diguesSectionHeaderStyle()
         } footer: {
             Text(
                 "You need this key to restore a backup file. It's kept only on this iPhone, so save a copy in a password manager or write it down. iCloud Backup doesn't use it."
-            )
+            ).diguesSectionFooterStyle()
         }
     }
 

@@ -256,6 +256,8 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// When a recording was discarded; nil shows the paperclip.
     let discardedAt: Date?
     let reduceMotion: Bool
+    /// The modern `+` turns into an `×` while the attachment keyboard is open.
+    var isAttachmentsOpen = false
     let action: () -> Void
 
     static let size = CGSize(width: 40, height: 40)
@@ -271,6 +273,7 @@ struct ComposerAttachButton: UIViewRepresentable {
         let fadingClip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
         var discardedAt: Date?
         var isModern: Bool?
+        var isAttachmentsOpen = false
 
         init() {
             super.init(control: ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size)))
@@ -352,13 +355,29 @@ struct ComposerAttachButton: UIViewRepresentable {
         let enabled = enabled && context.environment.isEnabled
         box.control.isEnabled = enabled
         box.isUserInteractionEnabled = enabled
-        box.control.accessibilityLabel = String(localized: "Attach")
+        box.control.accessibilityLabel =
+            isModern && isAttachmentsOpen ? String(localized: "Close attachments") : String(localized: "Attach")
         box.control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+        turn(box, open: isModern && isAttachmentsOpen)
         let activeDiscard = reduceMotion ? nil : discardedAt
         guard box.discardedAt != activeDiscard else { return }
         box.discardedAt = activeDiscard
         box.stopDiscard()
         if let activeDiscard { box.playDiscard(since: activeDiscard) }
+    }
+
+    /// A 135 degree spring turn of the `+` (the icon's layout uses bounds and centre, so the transform is safe).
+    private func turn(_ box: Box, open: Bool) {
+        guard box.isAttachmentsOpen != open else { return }
+        box.isAttachmentsOpen = open
+        let target = open ? CGAffineTransform(rotationAngle: 1.5 * (.pi / 2)) : .identity
+        guard !reduceMotion, box.window != nil else {
+            box.paperclip.transform = target
+            return
+        }
+        let animator = UIViewPropertyAnimator.springAnimator(duration: 0.25, dampingRatio: 0.645, response: 0.25)
+        animator.addAnimations { box.paperclip.transform = target }
+        animator.startAnimation()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }

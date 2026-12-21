@@ -65,38 +65,45 @@ struct HomeNavigationView: View {
             .moveDisabled(true)
             .deleteDisabled(true)
         } header: {
-            Text("Layout Presets")
+            Text("Layout Presets").diguesSectionHeaderStyle()
         }
     }
 
     private var bottomBarSection: some View {
         Section {
-            Picker("Bottom Bar", selection: layoutBinding(\.bottom)) {
+            SettingsMenuPickerRow(
+                title: "Bottom Bar",
+                value: bottomBarTitle(layout.bottom),
+                selection: layoutBinding(\.bottom)
+            ) {
                 Text("Search Pill").tag(ModernLayout.BottomBarStyle.searchPill)
                 Text("Search & Compose").tag(ModernLayout.BottomBarStyle.searchAndCompose)
                 Text("Tab Bar").tag(ModernLayout.BottomBarStyle.tabs)
                 Text("None").tag(ModernLayout.BottomBarStyle.none)
             }
-            .font(DiguesTypography.listRowTitle)
             .moveDisabled(true)
             .deleteDisabled(true)
 
             if layout.bottom == .tabs {
-                Picker("Floating Button", selection: layoutBinding(\.tabBarTrailing)) {
+                SettingsMenuPickerRow(
+                    title: "Floating Button",
+                    value: tabBarTrailingTitle(layout.tabBarTrailing),
+                    selection: layoutBinding(\.tabBarTrailing)
+                ) {
                     Text("Search").tag(ModernLayout.TabBarTrailingAction.search)
                     Text("New Message").tag(ModernLayout.TabBarTrailingAction.compose)
                     Text("Search & New Message").tag(ModernLayout.TabBarTrailingAction.searchAndCompose)
                     Text("None").tag(ModernLayout.TabBarTrailingAction.none)
                 }
-                .font(DiguesTypography.listRowTitle)
                 .moveDisabled(true)
                 .deleteDisabled(true)
             }
         } header: {
-            Text("Bottom Bar")
+            Text("Bottom Bar").diguesSectionHeaderStyle()
         } footer: {
             if layout.showsTabBarSearch {
                 Text("Bottom search floats on the right side of the tab bar and opens above the keyboard.")
+                    .diguesSectionFooterStyle()
             }
         }
     }
@@ -116,9 +123,9 @@ struct HomeNavigationView: View {
                 }
             }
         } header: {
-            Text("Tab Bar")
+            Text("Tab Bar").diguesSectionHeaderStyle()
         } footer: {
-            Text(tabFooterText)
+            Text(tabFooterText).diguesSectionFooterStyle()
         }
     }
 
@@ -209,19 +216,26 @@ struct HomeNavigationView: View {
 
     private var topBarSection: some View {
         Section {
-            Picker("Left Button", selection: layoutBinding(\.leading)) {
+            SettingsMenuPickerRow(
+                title: "Left Button",
+                value: leadingButtonTitle(layout.leading),
+                selection: layoutBinding(\.leading)
+            ) {
                 Text("Profile").tag(ModernLayout.TopLeadingButton.profile)
                 Text("Edit").tag(ModernLayout.TopLeadingButton.edit)
                 Text("Search").tag(ModernLayout.TopLeadingButton.search)
                 Text("New Message").tag(ModernLayout.TopLeadingButton.compose)
                 Text("None").tag(ModernLayout.TopLeadingButton.none)
             }
-            .font(DiguesTypography.listRowTitle)
             .disabled(!canCustomizeLeading)
             .moveDisabled(true)
             .deleteDisabled(true)
 
-            Picker("Right Button", selection: trailingBinding) {
+            SettingsMenuPickerRow(
+                title: "Right Button",
+                value: trailingButtonTitle(layout.trailingOverride),
+                selection: trailingBinding
+            ) {
                 Text("Automatic").tag(ModernLayout.TopTrailingButton?.none)
                 Text("New Message").tag(Optional(ModernLayout.TopTrailingButton.compose))
                 Text("Search").tag(Optional(ModernLayout.TopTrailingButton.search))
@@ -232,14 +246,14 @@ struct HomeNavigationView: View {
                 Text("Offline Mode").tag(Optional(ModernLayout.TopTrailingButton.offlineMode))
                 Text("None").tag(Optional(ModernLayout.TopTrailingButton.none))
             }
-            .font(DiguesTypography.listRowTitle)
             .moveDisabled(true)
             .deleteDisabled(true)
         } header: {
-            Text("Top Bar")
+            Text("Top Bar").diguesSectionHeaderStyle()
         } footer: {
             if !canCustomizeLeading {
                 Text("Profile stays on the left so Settings is always one tap away.")
+                    .diguesSectionFooterStyle()
             }
         }
     }
@@ -253,27 +267,31 @@ struct HomeNavigationView: View {
             .moveDisabled(true)
             .deleteDisabled(true)
         } header: {
-            Text("Gestures")
+            Text("Gestures").diguesSectionHeaderStyle()
         } footer: {
             Text(
                 layoutDirection == .rightToLeft
                     ? "Swipe inward from the left edge of Chats to open Settings. Chat rows still swipe for Mute, Delete and Archive."
                     : "Swipe inward from the right edge of Chats to open Settings. Chat rows still swipe for Mute, Delete and Archive."
             )
+            .diguesSectionFooterStyle()
         }
     }
 
     private var folderBarSection: some View {
         Section {
-            Picker("Folder Bar", selection: layoutBinding(\.folders)) {
+            SettingsMenuPickerRow(
+                title: "Folder Bar",
+                value: folderBarTitle(layout.folders),
+                selection: layoutBinding(\.folders)
+            ) {
                 Text("Pills").tag(ModernLayout.FolderBarStyle.pills)
                 Text("Hidden").tag(ModernLayout.FolderBarStyle.hidden)
             }
-            .font(DiguesTypography.listRowTitle)
             .moveDisabled(true)
             .deleteDisabled(true)
         } header: {
-            Text("Folder Bar")
+            Text("Folder Bar").diguesSectionHeaderStyle()
         }
     }
 
@@ -281,7 +299,7 @@ struct HomeNavigationView: View {
         Section {
             Button(role: .destructive) {
                 withAnimation(.easeInOut(duration: 0.2)) {
-                    appearance.updateLayout { $0 = ModernLayout() }
+                    appearance.updateLayout { $0 = ModernLayout(chat: $0.chat) }
                 }
                 DiguesHaptics.tap()
             } label: {
@@ -289,9 +307,58 @@ struct HomeNavigationView: View {
                     .font(DiguesTypography.listRowTitle)
                     .frame(maxWidth: .infinity)
             }
-            .disabled(layout == ModernLayout().normalized())
+            .disabled(layout == ModernLayout(chat: layout.chat).normalized())
             .moveDisabled(true)
             .deleteDisabled(true)
+        }
+    }
+
+    private func leadingButtonTitle(_ style: ModernLayout.TopLeadingButton) -> String {
+        switch style {
+        case .profile: String(localized: "Profile")
+        case .edit: String(localized: "Edit")
+        case .search: String(localized: "Search")
+        case .compose: String(localized: "New Message")
+        case .none: String(localized: "None")
+        }
+    }
+
+    private func trailingButtonTitle(_ style: ModernLayout.TopTrailingButton?) -> String {
+        guard let style else { return String(localized: "Automatic") }
+        return switch style {
+        case .compose: String(localized: "New Message")
+        case .search: String(localized: "Search")
+        case .edit: String(localized: "Edit")
+        case .settings: String(localized: "Settings")
+        case .contacts: String(localized: "Contacts")
+        case .archive: String(localized: "Archived Chats")
+        case .offlineMode: String(localized: "Offline Mode")
+        case .none: String(localized: "None")
+        }
+    }
+
+    private func bottomBarTitle(_ style: ModernLayout.BottomBarStyle) -> String {
+        switch style {
+        case .searchPill: String(localized: "Search Pill")
+        case .searchAndCompose: String(localized: "Search & Compose")
+        case .tabs: String(localized: "Tab Bar")
+        case .none: String(localized: "None")
+        }
+    }
+
+    private func tabBarTrailingTitle(_ style: ModernLayout.TabBarTrailingAction) -> String {
+        switch style {
+        case .search: String(localized: "Search")
+        case .compose: String(localized: "New Message")
+        case .searchAndCompose: String(localized: "Search & New Message")
+        case .none: String(localized: "None")
+        }
+    }
+
+    private func folderBarTitle(_ style: ModernLayout.FolderBarStyle) -> String {
+        switch style {
+        case .pills: String(localized: "Pills")
+        case .hidden: String(localized: "Hidden")
         }
     }
 
@@ -404,7 +471,7 @@ private struct HomeLayoutPreviewCard: View {
             if showsInlineSearch {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
-                    Text("Search").font(.system(size: 10.5))
+                    Text("Search").font(DiguesFont(size: 10.5, scalesWithDynamicType: false))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Color(hex: palette.secondaryText))
@@ -422,7 +489,7 @@ private struct HomeLayoutPreviewCard: View {
                     ]
                     ForEach(folders, id: \.0) { title, selected in
                         Text(title)
-                            .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                            .font(DiguesFont(size: 10, weight: selected ? .semibold : .medium, scalesWithDynamicType: false))
                             .foregroundStyle(selected ? accentOnText : Color(hex: palette.secondaryText))
                             .padding(.horizontal, 8)
                             .frame(height: 20)
@@ -481,7 +548,7 @@ private struct HomeLayoutPreviewCard: View {
                             Image(systemName: "person.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(accent)
                         }
                 case .edit:
-                    Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
+                    Text("Edit").font(DiguesFont(size: 11, weight: .medium, scalesWithDynamicType: false)).foregroundStyle(accent)
                 case .search:
                     Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
                 case .compose:
@@ -493,7 +560,8 @@ private struct HomeLayoutPreviewCard: View {
             .frame(width: 36, alignment: .leading)
 
             Spacer(minLength: 0)
-            Text("Chats").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: palette.primaryText))
+            Text("Chats").font(DiguesFont(size: 13, weight: .semibold, scalesWithDynamicType: false)).foregroundStyle(
+                Color(hex: palette.primaryText))
             Spacer(minLength: 0)
 
             Group {
@@ -501,7 +569,7 @@ private struct HomeLayoutPreviewCard: View {
                 case .compose:
                     Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
                 case .edit:
-                    Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
+                    Text("Edit").font(DiguesFont(size: 11, weight: .medium, scalesWithDynamicType: false)).foregroundStyle(accent)
                 case .search:
                     Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
                 case .settings:
@@ -529,21 +597,29 @@ private struct HomeLayoutPreviewCard: View {
             Circle()
                 .fill(avatarColor.opacity(0.22))
                 .frame(width: 28, height: 28)
-                .overlay { Text(verbatim: initials).font(.system(size: 10, weight: .bold)).foregroundStyle(avatarColor) }
+                .overlay {
+                    Text(verbatim: initials).font(DiguesFont(size: 10, weight: .bold, scalesWithDynamicType: false))
+                        .foregroundStyle(avatarColor)
+                }
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color(hex: palette.primaryText))
-                        .lineLimit(1)
-                    Spacer(minLength: 0)
-                    Text(verbatim: time).font(.system(size: 9.5)).foregroundStyle(Color(hex: palette.secondaryText))
+                    Text(title).font(DiguesFont(size: 11.5, weight: .semibold, scalesWithDynamicType: false)).foregroundStyle(
+                        Color(hex: palette.primaryText)
+                    )
+                    .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(verbatim: time).font(DiguesFont(size: 9.5, scalesWithDynamicType: false)).foregroundStyle(
+                        Color(hex: palette.secondaryText))
                 }
                 HStack(spacing: 4) {
-                    Text(preview).font(.system(size: 10.5)).foregroundStyle(Color(hex: palette.secondaryText)).lineLimit(1)
-                    Spacer(minLength: 0)
+                    Text(preview).font(DiguesFont(size: 10.5, scalesWithDynamicType: false)).foregroundStyle(
+                        Color(hex: palette.secondaryText)
+                    ).lineLimit(1)
+                    Spacer(minLength: 4)
                     if unread > 0 {
                         Text(verbatim: "\(unread)")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(DiguesFont(size: 9, weight: .bold, scalesWithDynamicType: false))
                             .foregroundStyle(accentOnText)
                             .padding(.horizontal, 4.5)
                             .frame(height: 14)
@@ -560,7 +636,7 @@ private struct HomeLayoutPreviewCard: View {
         case .searchPill:
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
-                Text("Search").font(.system(size: 10.5, weight: .medium))
+                Text("Search").font(DiguesFont(size: 10.5, weight: .medium, scalesWithDynamicType: false))
             }
             .foregroundStyle(Color(hex: palette.secondaryText))
             .padding(.horizontal, 14)
@@ -572,7 +648,7 @@ private struct HomeLayoutPreviewCard: View {
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
-                    Text("Search").font(.system(size: 10.5, weight: .medium))
+                    Text("Search").font(DiguesFont(size: 10.5, weight: .medium, scalesWithDynamicType: false))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Color(hex: palette.secondaryText))
@@ -595,7 +671,7 @@ private struct HomeLayoutPreviewCard: View {
                         let isChats = tab == .chats
                         VStack(spacing: 1) {
                             Image(systemName: tabSymbol(tab)).font(.system(size: 10.5, weight: .semibold))
-                            Text(tab.title).font(.system(size: 8.5, weight: .medium))
+                            Text(tab.title).font(DiguesFont(size: 8.5, weight: .medium, scalesWithDynamicType: false))
                         }
                         .foregroundStyle(isChats ? accent : Color(hex: palette.secondaryText))
                         .frame(maxWidth: .infinity)

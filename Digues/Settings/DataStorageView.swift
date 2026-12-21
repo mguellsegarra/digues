@@ -188,9 +188,9 @@ struct DataStorageView: View {
                 }
                 .disabled(settings.downloadLimit == nil)
             } header: {
-                Text("Downloads")
+                Text("Downloads").diguesSectionHeaderStyle()
             } footer: {
-                Text("Messages over the limit show a download button")
+                Text("Messages over the limit show a download button").diguesSectionFooterStyle()
             }
             Section {
                 TabNavigationLink {
@@ -206,9 +206,10 @@ struct DataStorageView: View {
                 }
                 .disabled(settings.mediaQuality == nil)
             } header: {
-                Text("Sending")
+                Text("Sending").diguesSectionHeaderStyle()
             } footer: {
                 Text("Save Data sends smaller photos to use less data. Videos and voice messages aren't affected")
+                    .diguesSectionFooterStyle()
             }
             Section {
                 Toggle(isOn: $tapToShowNextMedia) {
@@ -216,7 +217,7 @@ struct DataStorageView: View {
                 }
                 .tint(theme.list.switchOn)
             } header: {
-                Text("Media Viewer")
+                Text("Media Viewer").diguesSectionHeaderStyle()
             }
             if let error = settings.error {
                 Section { Text(error).foregroundStyle(theme.list.destructive) }
@@ -273,7 +274,7 @@ struct SettingsChoiceView: View {
                     .accessibilityAddTraits(value == selected ? .isSelected : [])
                 }
             } footer: {
-                if let footer { Text(footer) }
+                if let footer { Text(footer).diguesSectionFooterStyle() }
             }
             if let error = error() {
                 Section { Text(error).foregroundStyle(theme.list.destructive) }
@@ -382,16 +383,19 @@ struct StorageView: View {
                 }
                 row("Messages", \.messages)
             } header: {
-                Text("On This iPhone")
+                Text("On This iPhone").diguesSectionHeaderStyle()
             } footer: {
                 // One line either way, so a failure moves nothing below.
-                if settings.usageFailed {
-                    Text("Couldn't check storage for this profile")
-                } else if let profileName {
-                    Text("Space \(profileName) uses on this iPhone")
-                } else {
-                    Text("Space this profile uses on this iPhone")
+                Group {
+                    if settings.usageFailed {
+                        Text("Couldn't check storage for this profile")
+                    } else if let profileName {
+                        Text("Space \(profileName) uses on this iPhone")
+                    } else {
+                        Text("Space this profile uses on this iPhone")
+                    }
                 }
+                .diguesSectionFooterStyle()
             }
             Section {
                 row("Cache", \.cache)
@@ -410,7 +414,8 @@ struct StorageView: View {
                 .disabled(clearing || (settings.usage?.cache ?? 0) == 0)
             } footer: {
                 Text(
-                    "Link previews and other temporary files for all profiles. Your messages, photos, and files won't be deleted")
+                    "Link previews and other temporary files for all profiles. Your messages, photos, and files won't be deleted"
+                ).diguesSectionFooterStyle()
             }
             Section {
                 TabNavigationLink {
@@ -421,7 +426,10 @@ struct StorageView: View {
                 }
                 .disabled(settings.deleteAfter == nil)
             } footer: {
-                if let profileName { Text("Applies to \(profileName)") } else { Text("Applies to this profile") }
+                Group {
+                    if let profileName { Text("Applies to \(profileName)") } else { Text("Applies to this profile") }
+                }
+                .diguesSectionFooterStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// What takes the keyboard's place: the user's keyboard or the GIF, sticker and emoji panel.
-enum ComposerKeyboard { case text, panel }
+/// What takes the keyboard's place: the user's keyboard, the GIF, sticker and emoji panel, or the attachment keyboard.
+enum ComposerKeyboard { case text, panel, attachments }
 
 struct MentionInsert: Equatable {
     let id = UUID()
@@ -30,6 +30,8 @@ struct ComposerTextView: UIViewRepresentable {
     var inputPaused = false
     /// Drawn under the composer by `ComposerLift` while `keyboard` is `.panel`.
     var stickerPanel: StickerPanel
+    /// Drawn under the composer by `ComposerLift` while `keyboard` is `.attachments`.
+    var attachmentKeyboard: AttachmentKeyboardConfig?
     /// Images pasted into the field; nil leaves the paste to the text view (an edit can't gain an attachment).
     var onPasteMedia: (([NSItemProvider]) -> Void)?
     /// Width of the buttons the field runs under on its right, so its scroll bar sits at the bar's edge, above them.
@@ -132,14 +134,18 @@ struct ComposerTextView: UIViewRepresentable {
             view.accentColor = tint
             view.restyle()
         }
-        if keyboard == .panel, let dock = context.environment.composerPanelDock {
-            var panel = stickerPanel
-            panel.onInsert = { [weak view] in view?.insertText($0) }
-            panel.onDelete = { [weak view] in view?.deleteBackward() }
-            dock.update(panel, paused: inputPaused)
+        if let dock = context.environment.composerPanelDock {
+            if keyboard == .panel {
+                var panel = stickerPanel
+                panel.onInsert = { [weak view] in view?.insertText($0) }
+                panel.onDelete = { [weak view] in view?.deleteBackward() }
+                dock.update(.stickers(panel), paused: inputPaused)
+            } else if keyboard == .attachments, let attachmentKeyboard {
+                dock.update(.attachments(attachmentKeyboard), paused: inputPaused)
+            }
         }
-        // The panel is drawn under the composer; an empty input view only sends the keyboard away and keeps the caret.
-        let input = keyboard == .panel ? context.coordinator.noKeyboard : nil
+        // The panels are drawn under the composer; an empty input view only sends the keyboard away and keeps the caret.
+        let input = keyboard != .text ? context.coordinator.noKeyboard : nil
         if view.inputView !== input {
             view.inputView = input
             if view.isFirstResponder { view.reloadInputViews() }
@@ -180,7 +186,7 @@ struct ComposerTextView: UIViewRepresentable {
         var appliedInsert: UUID?
         var lastMeasuredHeight: CGFloat = 0
         var isUpdating = false
-        /// Set on touch-down while the panel shows: that tap only brings the keyboard back, without the caret's menu.
+        /// Set on touch-down while a panel shows: that tap only brings the keyboard back, without the caret's menu.
         private var tapLeavesPanel = false
 
         init(_ parent: ComposerTextView) { self.parent = parent }
@@ -257,11 +263,11 @@ struct ComposerTextView: UIViewRepresentable {
             return UIMenu(children: actions)
         }
 
-        /// A tap on the field over the sticker panel brings the keyboard back, as it would over any other input view.
-        @objc func tapped() { if parent.focused, parent.keyboard == .panel { parent.keyboard = .text } }
+        /// A tap on the field over a panel brings the keyboard back, as it would over any other input view.
+        @objc func tapped() { if parent.focused, parent.keyboard != .text { parent.keyboard = .text } }
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            tapLeavesPanel = parent.focused && parent.keyboard == .panel
+            tapLeavesPanel = parent.focused && parent.keyboard != .text
             return true
         }
 

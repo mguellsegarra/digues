@@ -246,7 +246,9 @@ class CallManager: CallCoordinator {
         guard let call, let scene = UIApplication.shared.activeWindow?.windowScene else { return false }
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert - 1
-        let host = UIHostingController(rootView: CallScreen(manager: self, call: call))
+        let host = UIHostingController(
+            rootView: CallScreen(manager: self, call: call)
+                .environment(\.modernFontFamily, ModernPalette.activeFontFamily))
         host.view.backgroundColor = .black
         window.rootViewController = host
         window.makeKeyAndVisible()

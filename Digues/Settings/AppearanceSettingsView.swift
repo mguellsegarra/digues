@@ -42,7 +42,7 @@ struct AppearanceSettingsView: View {
                         title: "Message Corners", value: String(localized: "\(Int(messages.appearance.cornerRadius)) pt"))
                 }
             } header: {
-                Text("Messages")
+                Text("Messages").diguesSectionHeaderStyle()
             }
             AppearanceExtrasSections()
         }

@@ -38,7 +38,7 @@ struct BlockedContactsView: View {
                         }
                     }
                 } footer: {
-                    Text("Blocked contacts can't message or call you, and they aren't notified")
+                    Text("Blocked contacts can't message or call you, and they aren't notified").diguesSectionFooterStyle()
                 }
             }
         }

@@ -155,3 +155,15 @@ See LICENSE for the full license text.
 - Gruvbox (https://github.com/morhetz/gruvbox) — MIT
 - Everforest (https://github.com/sainnhe/everforest) — MIT
 - Solarized (https://github.com/altercation/solarized) — MIT
+
+### AttachmentKeyboard (`Digues/Chat/Composer/AttachmentKeyboard.swift`)
+
+- Upstream: Signal for iOS (https://github.com/signalapp/Signal-iOS)
+- Revision: 8bbac7867195482f5f91d51aa5f2d93d323adeda
+- Upstream paths:
+  - `Signal/src/ViewControllers/Attachment Keyboard/AttachmentKeyboard.swift`
+  - `Signal/src/ViewControllers/Attachment Keyboard/AttachmentFormatPickerView.swift`
+  - `Signal/src/ViewControllers/Attachment Keyboard/RecentPhotoCollectionView.swift`
+  - `Signal/src/ViewControllers/Attachment Keyboard/LimitedPhotoPermissionsView.swift`
+- Upstream license: AGPL-3.0-only
+- Local changes (2026-12-21): adapted the attachment keyboard layout, horizontal recent-photos collection view with iOS 26 concentric corners, glass format picker with staggered spring entrance, and limited photo permissions strip onto Digues's `ComposerLift`/`KeyboardHold` dock and `PHPhotoLibrary`/`PHCachingImageManager`, without SignalServiceKit, SignalUI, or PureLayout.

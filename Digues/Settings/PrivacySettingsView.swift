@@ -55,11 +55,11 @@ struct PrivacySettingsView: View {
                 }
                 .tint(theme.list.switchOn)
             } header: {
-                Text("Link Previews")
+                Text("Link Previews").diguesSectionHeaderStyle()
             } footer: {
                 Text(
                     "Both settings load the page from its website, which can see your IP address. Previews the sender included never contact the website"
-                )
+                ).diguesSectionFooterStyle()
             }
             // Turning either off stops what is loading; the composer and the chats start again on their own.
             .onChange(of: sendsLinkPreviews) { _, on in if !on { LinkPreviewStore.cancelAll() } }
@@ -84,9 +84,10 @@ struct PrivacySettingsView: View {
                     if let filterError { Text(filterError).foregroundStyle(.secondary) }
                 }
             } header: {
-                Text("Remove Tracking")
+                Text("Remove Tracking").diguesSectionHeaderStyle()
             } footer: {
                 Text("Received messages are cleaned on this device only. The original stays in the message menu")
+                    .diguesSectionFooterStyle()
             }
             Section {
                 Toggle(isOn: $opensLinksInApp.animation()) {
@@ -101,7 +102,7 @@ struct PrivacySettingsView: View {
                     .tint(theme.list.switchOn)
                 }
             } header: {
-                Text("Opening Links")
+                Text("Opening Links").diguesSectionHeaderStyle()
             }
         }
         .alert("Custom Filter List", isPresented: $editingFilter) {

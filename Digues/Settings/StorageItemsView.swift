@@ -176,7 +176,7 @@ struct StorageItemsView: View {
                 } footer: {
                     Text(
                         "Largest first. Deleting removes the whole message from this iPhone and your other devices. Saved Messages aren't listed. Freed space may take up to an hour to appear"
-                    )
+                    ).diguesSectionFooterStyle()
                 }
             }
         }

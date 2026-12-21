@@ -134,17 +134,23 @@ struct GroupEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") {
+                Section {
                     TextField("Name", text: $name)
+                        .font(DiguesTypography.listRowTitle)
                         .focused($focusedField, equals: .name)
                         .disabled(saving)
+                } header: {
+                    Text("Name").diguesSectionHeaderStyle()
                 }
                 if canEditDescription {
-                    Section("Description") {
+                    Section {
                         TextField("Add a description", text: $description, axis: .vertical)
+                            .font(DiguesTypography.listRowTitle)
                             .lineLimit(3...8)
                             .focused($focusedField, equals: .description)
                             .disabled(saving)
+                    } header: {
+                        Text("Description").diguesSectionHeaderStyle()
                     }
                 }
             }

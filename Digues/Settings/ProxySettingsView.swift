@@ -27,6 +27,7 @@ struct ProxySettingsView: View {
                 .disabled(enabled == nil || proxies?.isEmpty != false)
             } footer: {
                 Text("A proxy helps when your network blocks your relay. It sees which relay you use, not your messages")
+                    .diguesSectionFooterStyle()
             }
             if let proxies, !proxies.isEmpty {
                 Section {
@@ -50,7 +51,7 @@ struct ProxySettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Proxies")
+                    Text("Proxies").diguesSectionHeaderStyle()
                 }
             }
             Section {

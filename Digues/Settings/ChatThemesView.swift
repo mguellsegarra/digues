@@ -19,10 +19,10 @@ struct ChatThemesView: View {
                 }
                 .listRowInsets(.init(top: 12, leading: 12, bottom: 12, trailing: 12))
             } header: {
-                Text("Themes")
+                Text("Themes").diguesSectionHeaderStyle()
             }
             if let saved = appearance.settings.savedStyles, !saved.isEmpty {
-                Section("My Themes") {
+                Section {
                     ForEach(saved) { style in
                         Button {
                             appearance.settings.selectStyle(style.id)
@@ -45,6 +45,8 @@ struct ChatThemesView: View {
                             Button("Delete", role: .destructive) { remove = style }
                         }
                     }
+                } header: {
+                    Text("My Themes").diguesSectionHeaderStyle()
                 }
             }
             Section {
@@ -64,7 +66,7 @@ struct ChatThemesView: View {
                 Button("New Theme", systemImage: "plus") { begin(.create) }
                     .font(DiguesTypography.listRowTitle)
             } header: {
-                Text("Custom Theme")
+                Text("Custom Theme").diguesSectionHeaderStyle()
             }
         }
         .appearanceList(topInset: 14)

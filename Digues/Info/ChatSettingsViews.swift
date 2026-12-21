@@ -74,18 +74,21 @@ struct ChatNotificationsView: View {
                     row(mode, selected: mode == current)
                 }
             } footer: {
-                if !notificationsEnabled {
-                    Text("Notifications are off in Settings")
-                } else if !isGroup {
-                    Text("Calls still ring unless the chat is muted")
+                Group {
+                    if !notificationsEnabled {
+                        Text("Notifications are off in Settings")
+                    } else if !isGroup {
+                        Text("Calls still ring unless the chat is muted")
+                    }
                 }
+                .diguesSectionFooterStyle()
             }
             Section {
                 durationRow("1 Hour", seconds: 3600)
                 durationRow("8 Hours", seconds: 8 * 3600)
                 durationRow("2 Days", seconds: 2 * 86400)
             } header: {
-                Text("Mute For")
+                Text("Mute For").diguesSectionHeaderStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)
@@ -186,7 +189,7 @@ struct DisappearingMessagesView: View {
                     row($0, selected: $0 == current)
                 }
             } footer: {
-                Text("New messages disappear for everyone in this chat after the chosen time")
+                Text("New messages disappear for everyone in this chat after the chosen time").diguesSectionFooterStyle()
             }
         }
         .listSectionSpacing(DiguesMetrics.Settings.sectionSpacing)

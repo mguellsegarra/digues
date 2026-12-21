@@ -85,7 +85,8 @@ struct AttachmentSheet: View {
 
     /// `library` is one the chat prepared before presenting the sheet (its first thumbnails already decoded).
     init(
-        library: PhotoLibrary? = nil, caption: String = "", locationChat: LocationSharing.ChatKey? = nil,
+        library: PhotoLibrary? = nil, initialTab: Tab = .gallery, caption: String = "",
+        locationChat: LocationSharing.ChatKey? = nil,
         onSendLocation: @escaping (CLLocationCoordinate2D) async -> Bool = { _ in false },
         appsAccountId: Int? = nil, appsChatName: String = "",
         contactsClient: (any CoreClient)? = nil, ownProfile: Profile? = nil,
@@ -108,6 +109,7 @@ struct AttachmentSheet: View {
         self.fetchApp = fetchApp
         self.onSendPoll = onSendPoll
         _library = State(initialValue: library ?? PhotoLibrary())
+        _tab = State(initialValue: initialTab)
     }
 
     private let usesPhotoKit = PhotoLibrary.hasUsageDescription
@@ -280,7 +282,7 @@ struct AttachmentSheet: View {
                         sendInlinePoll()
                     } label: {
                         Text("Send")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(DiguesFont(size: 16, weight: .semibold, scalesWithDynamicType: false))
                             .foregroundStyle(pollDraft.canSend ? .white : theme.list.secondaryText)
                             .padding(.horizontal, 16)
                             .frame(height: 44)
@@ -380,8 +382,7 @@ struct AttachmentSheet: View {
     private func segment(_ text: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(text)
-                .font(.system(size: 15, weight: .semibold))
-                .monospacedDigit()
+                .font(DiguesFont(size: 15, weight: .semibold, monospacedDigit: true, scalesWithDynamicType: false))
                 .foregroundStyle(theme.list.primaryText)
                 .padding(.horizontal, 14)
                 .frame(height: 32)
@@ -497,13 +498,13 @@ struct AttachmentSheet: View {
             // shortcut: system picker until the app has NSPhotoLibraryUsageDescription; then the PhotoKit grid below.
             VStack(spacing: 16) {
                 Text(pickerItems.isEmpty ? "Choose photos and videos to send." : "\(pickerItems.count) selected")
-                    .font(.system(size: 15))
+                    .font(DiguesTypography.chatListPreview)
                     .foregroundStyle(theme.list.secondaryText)
                 Button {
                     showsSystemPicker = true
                 } label: {
                     Text(pickerItems.isEmpty ? "Choose from Library" : "Change Selection")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(DiguesTypography.primaryButton)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .frame(height: 52)
@@ -583,7 +584,7 @@ struct AttachmentSheet: View {
 
     private nonisolated static func fileRow(_ title: String, icon: String, accent: Color) -> some View {
         Label {
-            Text(title).font(.system(size: 17)).foregroundStyle(accent)
+            Text(title).font(DiguesTypography.listRowTitle).foregroundStyle(accent)
         } icon: {
             Image(systemName: icon).foregroundStyle(accent)
         }

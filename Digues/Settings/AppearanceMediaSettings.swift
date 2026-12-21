@@ -82,7 +82,7 @@ struct StickerSettingsView: View {
                         .foregroundStyle(theme.accent)
                 }
             } header: {
-                Text("My Stickers")
+                Text("My Stickers").diguesSectionHeaderStyle()
             } footer: {
                 Text(
                     "To keep a sticker, touch and hold it in a chat and choose Add to Stickers. To import a download, unzip it in Files and pick its folder"
@@ -96,7 +96,7 @@ struct StickerSettingsView: View {
                     keyField("GIPHY", text: $giphyKey, label: "GIPHY API Key")
                         .onChange(of: giphyKey) { saveKeys(after: .milliseconds(600)) }
                 } header: {
-                    Text("GIF Search")
+                    Text("GIF Search").diguesSectionHeaderStyle()
                 } footer: {
                     VStack(alignment: .leading, spacing: 4) {
                         if keySaveFailed {

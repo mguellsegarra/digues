@@ -169,7 +169,7 @@ struct ChatFolderEditorSheet: View {
                 .font(DiguesTypography.listRowTitle)
                 .submitLabel(.done)
         } header: {
-            Text("Folder Name")
+            Text("Folder Name").diguesSectionHeaderStyle()
         }
     }
 
@@ -254,9 +254,9 @@ struct ChatFolderEditorSheet: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text("Included Chats")
+            Text("Included Chats").diguesSectionHeaderStyle()
         } footer: {
-            Text("Choose chats or types of chats that will appear in this folder.")
+            Text("Choose chats or types of chats that will appear in this folder.").diguesSectionFooterStyle()
         }
     }
 
@@ -341,9 +341,9 @@ struct ChatFolderEditorSheet: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text("Excluded Chats")
+            Text("Excluded Chats").diguesSectionHeaderStyle()
         } footer: {
-            Text("Choose chats or types of chats that will not appear in this folder.")
+            Text("Choose chats or types of chats that will not appear in this folder.").diguesSectionFooterStyle()
         }
     }
 
@@ -359,7 +359,7 @@ struct ChatFolderEditorSheet: View {
             .padding(.vertical, 6)
         } header: {
             HStack(spacing: 8) {
-                Text("Folder Color")
+                Text("Folder Color").diguesSectionHeaderStyle()
                 if let color = draft.color {
                     let previewLabel =
                         draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -457,7 +457,7 @@ private struct ChatFolderChatPickerView: View {
     var body: some View {
         List {
             if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Section("Chat Types") {
+                Section {
                     switch mode {
                     case .include:
                         ForEach(ChatFolderIncludeCategory.allCases) { category in
@@ -508,10 +508,12 @@ private struct ChatFolderChatPickerView: View {
                             .buttonStyle(.plain)
                         }
                     }
+                } header: {
+                    Text("Chat Types").diguesSectionHeaderStyle()
                 }
             }
 
-            Section("Chats") {
+            Section {
                 ForEach(filteredChats) { chat in
                     let selected = isChatSelected(chat)
                     Button {
@@ -531,6 +533,8 @@ private struct ChatFolderChatPickerView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            } header: {
+                Text("Chats").diguesSectionHeaderStyle()
             }
         }
         .listStyle(.insetGrouped)
