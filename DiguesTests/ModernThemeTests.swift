@@ -297,6 +297,7 @@ struct ModernThemeTests {
         let data = try doc.encodeJSON()
         let decoded = try DiguesThemeDocument.decodeJSON(data)
         #expect(decoded.schemaVersion == DiguesThemeDocument.currentSchemaVersion)
+        #expect(decoded.id != doc.id)
         #expect(decoded.name == "Night City HUD")
         #expect(decoded.theme.family == .cyberpunk)
         #expect(decoded.theme.customAccentHex == 0xFCEE0A)
@@ -305,6 +306,10 @@ struct ModernThemeTests {
         #expect(decoded.theme.bubbleFill == .outline)
         #expect(decoded.theme.iconStyle == .tinted)
         #expect(decoded.wallpaperPreset == "neon-cyan")
+
+        let outOfRangeHex = Data(#"{"family":"digues","customAccentHex":4294967295}"#.utf8)
+        let decodedOutOfRange = try JSONDecoder().decode(ModernAppearance.self, from: outOfRangeHex)
+        #expect(decodedOutOfRange.customAccentHex == nil)
 
         let unsupported = Data(#"{"schemaVersion":99,"name":"Future","theme":{"family":"digues"}}"#.utf8)
         #expect(throws: DiguesThemeDocument.ImportError.unsupportedVersion(99)) {
@@ -369,6 +374,15 @@ struct ModernThemeTests {
         #expect(Set(ModernWallpaperCatalog.all.map(\.id)).count == 16)
         #expect(ModernWallpaperCatalog.all.filter(\.isAdaptive).count == 4)
         #expect(ModernWallpaperCatalog.all.filter { !$0.isAdaptive }.count == 12)
+        #expect(ModernWallpaperCatalog.all.filter(\.isAdaptive).allSatisfy { $0.suggestedAccent == nil })
+        #expect(ModernWallpaperCatalog.all.filter { !$0.isAdaptive }.allSatisfy { $0.suggestedAccent != nil })
+
+        for preset in ModernBubbleGradientPreset.all {
+            #expect(ModernThemeCatalog.wcagContrastRatio(0xFFFFFF, preset.primaryHex) >= 4.5)
+            #expect(ModernThemeCatalog.wcagContrastRatio(0xFFFFFF, preset.secondaryHex) >= 4.5)
+            #expect(ModernThemeCatalog.wcagContrastRatio(preset.primaryHex, 0x000000) >= 3.0)
+            #expect(ModernThemeCatalog.wcagContrastRatio(preset.secondaryHex, 0x000000) >= 3.0)
+        }
 
         let sandLight = ModernWallpaperCatalog.palette(forId: "warm-sand", flavour: .diguesLight)
         let sandDark = ModernWallpaperCatalog.palette(forId: "warm-sand", flavour: .diguesDark)
@@ -493,14 +507,36 @@ struct ModernThemeTests {
         }
     }
 
-    @Test func perChatTerminalDefaultsToMonospacedEvenWhenGlobalHasExplicitFont() {
+    @Test func perChatFamilyOverrideResetsPerFamilyDefaultsAndSameFamilyInheritsWallpaper() {
         var settings = AppearanceSettings()
         settings.homeMode = .modern
-        settings.modern = ModernAppearance(family: .catppuccin, mode: .dark, font: .inter)
-        let chatKey = AppearanceSettings.chatKey(accountId: 1, chatId: 77)
-        settings.setChatModernTheme(family: .terminal, accentIndex: nil, chat: chatKey)
+        settings.modern = ModernAppearance(
+            family: .digues,
+            mode: .dark,
+            secondaryAccentHex: 0xFF00AA,
+            bubbleShape: .pill,
+            bubbleFill: .gradient,
+            iconStyle: .monochrome,
+            font: .inter
+        )
+        settings.setModernWallpaperChoice(.preset("warm-sand"), chat: nil)
 
-        #expect(settings.resolvedModern(forChat: chatKey).resolvedFont == .monospaced)
+        let differentChat = AppearanceSettings.chatKey(accountId: 1, chatId: 77)
+        settings.setChatModernTheme(family: .cyberpunk, accentIndex: nil, chat: differentChat)
+        let cyberpunkChat = settings.resolvedModern(forChat: differentChat)
+        #expect(cyberpunkChat.resolvedFont == .monospaced)
+        #expect(cyberpunkChat.resolvedBubbleShape == .square)
+        #expect(cyberpunkChat.resolvedBubbleFill == .outline)
+        #expect(cyberpunkChat.secondaryAccentHex == nil)
         #expect(settings.resolvedModern(forChat: nil).resolvedFont == .inter)
+
+        let sameFamilyChat = AppearanceSettings.chatKey(accountId: 1, chatId: 78)
+        settings.setChatModernTheme(family: .digues, accentIndex: 1, chat: sameFamilyChat)
+        let expectedSand = ModernWallpaperCatalog.palette(
+            forId: "warm-sand",
+            flavour: .diguesDark,
+            accentRGB: ModernThemeFamily.digues.accents[1]
+        ).baseBackground.rgbHex
+        #expect(settings.theme(.night, chat: sameFamilyChat).wallpaper.baseBackground.rgbHex == expectedSand)
     }
 }

@@ -59,7 +59,6 @@ struct AppearanceSettings: Codable, Hashable {
     var homeMode: HomeDisplayMode?
     var modern: ModernAppearance?
     var modernWallpaperId: String?
-    var savedModernThemes: [DiguesThemeDocument]?
     var layout: ModernLayout?
 
     var resolvedHomeMode: HomeDisplayMode { homeMode ?? .classic }
@@ -191,9 +190,11 @@ struct AppearanceSettings: Codable, Hashable {
                 effective.family = family
                 effective.accentIndex = style.modernAccentIndex
                 effective.customAccentHex = style.modernCustomAccentHex
-                if family == .terminal {
-                    effective.font = nil
-                }
+                effective.secondaryAccentHex = nil
+                effective.bubbleShape = nil
+                effective.bubbleFill = nil
+                effective.iconStyle = nil
+                effective.font = nil
             } else if let custom = style.modernCustomAccentHex {
                 effective.customAccentHex = custom
                 effective.accentIndex = nil
@@ -759,7 +760,7 @@ private extension AppearanceSettings {
             return ModernWallpaperCatalog.palette(
                 forId: wallpaperId, flavour: flavour, accentRGB: accentRGB, grainScale: grainScale)
         }
-        if style?.modernFamily != nil {
+        if let chatFamily = style?.modernFamily, chatFamily != resolvedModern.family {
             return ModernWallpaperCatalog.palette(
                 forId: flavour.family.defaultWallpaperId, flavour: flavour, accentRGB: accentRGB, grainScale: grainScale)
         }

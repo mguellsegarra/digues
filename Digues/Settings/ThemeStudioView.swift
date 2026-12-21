@@ -17,6 +17,7 @@ struct ThemeStudioView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showingPhotoPicker = false
     @State private var photoError: String?
+    @State private var grainDraft: Double?
     @Namespace private var tabNamespace
 
     init(chat: String? = nil) {
@@ -56,7 +57,19 @@ struct ThemeStudioView: View {
     }
 
     private var secondaryAccentColor: Color {
-        Color(hex: activeSecondaryAccentHex ?? ModernThemeCatalog.shiftHueRGB(activeAccentHex, degrees: 28))
+        Color(hex: activeSecondaryAccentHex ?? ModernThemeCatalog.shiftHueRGB(activeAccentHex, degrees: 26))
+    }
+
+    private var activeGrain: Double {
+        grainDraft ?? resolvedModern.resolvedGrain
+    }
+
+    private var activePreviewTheme: DiguesTheme {
+        activeFlavour.theme(
+            accentRGB: resolvedModern.accentOverrideRGB,
+            secondaryAccentRGB: activeSecondaryAccentHex,
+            bubbleFill: resolvedModern.resolvedBubbleFill
+        )
     }
 
     private var accentOnColor: Color {
@@ -104,7 +117,7 @@ struct ThemeStudioView: View {
                     flavour: activeFlavour,
                     accentHex: activeAccentHex,
                     fontFamily: resolvedModern.resolvedFont,
-                    wallpaper: theme.wallpaper,
+                    wallpaper: chat == nil && grainDraft != nil ? globalWallpaperPalette : theme.wallpaper,
                     bottomPadding: liveHeight + 16,
                     compact: false,
                     secondaryAccentHex: activeSecondaryAccentHex,
@@ -113,6 +126,7 @@ struct ThemeStudioView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .ignoresSafeArea(edges: .bottom)
+                .onDisappear { commitGrainDraft() }
 
                 drawer(
                     height: liveHeight,
@@ -127,11 +141,21 @@ struct ThemeStudioView: View {
         .toolbar {
             if chat == nil {
                 ToolbarItem(placement: .principal) {
-                    Picker("Preview", selection: $activeTab) {
-                        Text("Chat").tag(ThemeStudioTab.chat)
-                        Text("Home").tag(ThemeStudioTab.home)
-                    }
-                    .pickerStyle(.segmented)
+                    ModernSegmentedPicker(
+                        options: [ThemeStudioTab.chat, .home],
+                        selected: activeTab,
+                        palette: activePalette,
+                        title: { tab in
+                            switch tab {
+                            case .chat: String(localized: "Chat")
+                            case .home: String(localized: "Home")
+                            }
+                        },
+                        onSelect: { newTab in
+                            activeTab = newTab
+                            DiguesHaptics.tap()
+                        }
+                    )
                     .frame(width: 160)
                 }
             }
@@ -324,13 +348,12 @@ struct ThemeStudioView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 8) {
                 Text("Theme")
-                    .font(DiguesTypography.listSectionHeader)
-                    .textCase(.uppercase)
+                    .diguesSectionHeaderStyle()
                     .foregroundStyle(Color(hex: activePalette.secondaryText))
 
                 Spacer(minLength: 8)
 
-                if resolvedModern.isCustomized {
+                if resolvedModern.isCustomized || appearance.settings.modernWallpaperId != nil {
                     Button {
                         applyFamilyDefaultKit(resolvedModern.family)
                     } label: {
@@ -394,57 +417,12 @@ struct ThemeStudioView: View {
                         DiguesHaptics.tap()
                     },
                     onSelectCustomHex: { hex in
-                        withAnimation(DiguesMotion.themeSwitch) {
-                            appearance.updateModern {
-                                $0.customAccentHex = hex
-                                $0.accentIndex = nil
-                            }
+                        appearance.updateModern {
+                            $0.customAccentHex = hex
+                            $0.accentIndex = nil
                         }
-                        DiguesHaptics.tap()
                     }
                 )
-            }
-        }
-
-        if resolvedModern.resolvedBubbleFill != .solid {
-            let rawSecondary = resolvedModern.secondaryAccentHex ?? resolvedModern.family.defaultSecondaryAccent
-            let secondaryThemeIndex = rawSecondary.flatMap { resolvedModern.family.accents.firstIndex(of: $0) } ?? -1
-            let secondaryCustomHex: UInt32? =
-                if let explicit = resolvedModern.secondaryAccentHex {
-                    explicit
-                } else if secondaryThemeIndex < 0 {
-                    rawSecondary
-                } else {
-                    nil
-                }
-
-            section("Second Accent") {
-                surfaceCard {
-                    ModernAccentPickerView(
-                        family: resolvedModern.family,
-                        flavour: activeFlavour,
-                        selectedThemeIndex: secondaryThemeIndex,
-                        customAccentHex: secondaryCustomHex,
-                        rawSelectedRGB: rawSecondary ?? ModernThemeCatalog.shiftHueRGB(activeAccentHex, degrees: 28),
-                        onSelectThemeIndex: { index in
-                            let hex = resolvedModern.family.accents[index]
-                            withAnimation(DiguesMotion.themeSwitch) {
-                                appearance.updateModern {
-                                    $0.secondaryAccentHex = hex == $0.family.defaultSecondaryAccent ? nil : hex
-                                }
-                            }
-                            DiguesHaptics.tap()
-                        },
-                        onSelectCustomHex: { hex in
-                            withAnimation(DiguesMotion.themeSwitch) {
-                                appearance.updateModern {
-                                    $0.secondaryAccentHex = hex
-                                }
-                            }
-                            DiguesHaptics.tap()
-                        }
-                    )
-                }
             }
         }
     }
@@ -469,12 +447,156 @@ struct ThemeStudioView: View {
                 }
             }
         }
+
+        if resolvedModern.resolvedBubbleFill == .gradient {
+            section("Gradient") {
+                gradientPresetRow
+            }
+        }
+
+        if resolvedModern.resolvedBubbleFill != .solid {
+            let defaultSecondary = activeFlavour.palette.defaultSecondaryAccent
+            let rawSecondary = resolvedModern.secondaryAccentHex ?? defaultSecondary
+            let secondaryThemeIndex = rawSecondary.flatMap { resolvedModern.family.accents.firstIndex(of: $0) } ?? -1
+            let secondaryCustomHex: UInt32? =
+                if let explicit = resolvedModern.secondaryAccentHex {
+                    explicit
+                } else if secondaryThemeIndex < 0 {
+                    rawSecondary
+                } else {
+                    nil
+                }
+
+            section("Second Accent") {
+                surfaceCard {
+                    ModernAccentPickerView(
+                        family: resolvedModern.family,
+                        flavour: activeFlavour,
+                        selectedThemeIndex: secondaryThemeIndex,
+                        customAccentHex: secondaryCustomHex,
+                        rawSelectedRGB: rawSecondary ?? ModernThemeCatalog.shiftHueRGB(activeAccentHex, degrees: 26),
+                        onSelectThemeIndex: { index in
+                            let hex = resolvedModern.family.accents[index]
+                            withAnimation(DiguesMotion.themeSwitch) {
+                                appearance.updateModern {
+                                    $0.secondaryAccentHex = hex == defaultSecondary ? nil : hex
+                                }
+                            }
+                            DiguesHaptics.tap()
+                        },
+                        onSelectCustomHex: { hex in
+                            appearance.updateModern {
+                                $0.secondaryAccentHex = hex
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    private var gradientPresetRow: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 10) {
+                ForEach(ModernBubbleGradientPreset.all) { preset in
+                    let isSelected =
+                        resolvedModern.rawSelectedAccentRGB(for: activeFlavour) == preset.primaryHex
+                        && resolvedModern.secondaryAccentHex == preset.secondaryHex
+                    Button {
+                        withAnimation(DiguesMotion.themeSwitch) {
+                            appearance.updateModern {
+                                if let matchIndex = $0.family.accents.firstIndex(of: preset.primaryHex) {
+                                    $0.accentIndex = matchIndex
+                                    $0.customAccentHex = nil
+                                } else {
+                                    $0.customAccentHex = preset.primaryHex
+                                    $0.accentIndex = nil
+                                }
+                                $0.secondaryAccentHex = preset.secondaryHex
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    } label: {
+                        VStack(spacing: 5) {
+                            Circle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [Color(hex: preset.primaryHex), Color(hex: preset.secondaryHex)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
+                                    )
+                                )
+                                .frame(width: 34, height: 34)
+                                .overlay {
+                                    Circle()
+                                        .strokeBorder(Color.white.opacity(0.24), lineWidth: hairline)
+                                }
+                                .overlay {
+                                    if isSelected {
+                                        Circle()
+                                            .strokeBorder(accentColor, lineWidth: 2)
+                                            .padding(-4)
+                                    }
+                                }
+                                .padding(4)
+
+                            Text(preset.localizedName)
+                                .font(DiguesTypography.themeThumbnailLabel)
+                                .fontWeight(isSelected ? .semibold : .regular)
+                                .foregroundStyle(
+                                    isSelected
+                                        ? accentColor
+                                        : Color(hex: activePalette.secondaryText)
+                                )
+                                .lineLimit(1)
+                        }
+                        .frame(minWidth: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressDim)
+                    .accessibilityLabel(preset.localizedName)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+        }
+        .scrollIndicators(.hidden)
+        .background {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(hex: activePalette.surface).opacity(0.75))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color(hex: activePalette.border).opacity(0.65), lineWidth: hairline)
+        }
     }
 
     @ViewBuilder
     private var globalWallpaperTab: some View {
         section("Wallpaper") {
-            globalWallpaperGrid
+            VStack(alignment: .leading, spacing: 10) {
+                globalWallpaperGrid
+                if let match = matchingWallpaperSuggestion(forChat: nil) {
+                    matchingColorsChip(primaryHex: match.primary, secondaryHex: match.secondary) {
+                        withAnimation(DiguesMotion.themeSwitch) {
+                            appearance.updateModern {
+                                if let matchIndex = $0.family.accents.firstIndex(of: match.primary) {
+                                    $0.accentIndex = matchIndex
+                                    $0.customAccentHex = nil
+                                } else {
+                                    $0.customAccentHex = match.primary
+                                    $0.accentIndex = nil
+                                }
+                                if let secondary = match.secondary {
+                                    $0.secondaryAccentHex = secondary
+                                }
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    }
+                }
+            }
         }
 
         if globalWallpaperPalette.patternId == "modern-grain" {
@@ -486,7 +608,7 @@ struct ThemeStudioView: View {
                                 .font(DiguesTypography.listRowTitle)
                                 .foregroundStyle(Color(hex: activePalette.primaryText))
                             Spacer()
-                            Text(resolvedModern.resolvedGrain, format: .percent.precision(.fractionLength(0)))
+                            Text(activeGrain, format: .percent.precision(.fractionLength(0)))
                                 .font(DiguesTypography.listRowDetail)
                                 .monospacedDigit()
                                 .foregroundStyle(Color(hex: activePalette.secondaryText))
@@ -494,14 +616,22 @@ struct ThemeStudioView: View {
 
                         Slider(
                             value: Binding(
-                                get: { resolvedModern.resolvedGrain },
-                                set: { newValue in
-                                    appearance.updateModern { $0.wallpaperGrain = newValue }
-                                }
+                                get: { activeGrain },
+                                set: { grainDraft = $0 }
                             ),
-                            in: 0...1
+                            in: 0...1,
+                            onEditingChanged: { editing in
+                                if !editing {
+                                    commitGrainDraft()
+                                }
+                            }
                         )
                         .tint(accentColor)
+                        .task(id: grainDraft) {
+                            guard grainDraft != nil else { return }
+                            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                            commitGrainDraft()
+                        }
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 12)
@@ -614,7 +744,13 @@ struct ThemeStudioView: View {
         return studioPreviewCard(title: title, isSelected: isSelected, height: 58) {
             HStack(spacing: 6) {
                 ForEach(icons, id: \.symbol) { item in
-                    miniSettingsIcon(symbol: item.symbol, colorfulHex: item.color, style: styleOption)
+                    SettingsIconBadge(
+                        systemName: item.symbol,
+                        background: Color(hex: item.color),
+                        size: 24
+                    )
+                    .environment(\.modernIconStyle, styleOption)
+                    .environment(\.diguesTheme, activePreviewTheme)
                 }
             }
         } action: {
@@ -627,74 +763,92 @@ struct ThemeStudioView: View {
         }
     }
 
-    private func miniSettingsIcon(symbol: String, colorfulHex: UInt32, style: ModernIconStyle) -> some View {
-        let squircle = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let background: Color
-        let foreground: Color
-        let borderColor: Color
-
-        switch style {
-        case .colorful:
-            background = Color(hex: colorfulHex)
-            foreground = .white
-            borderColor = .clear
-        case .tinted:
-            background = accentColor
-            foreground = accentOnColor
-            borderColor = .clear
-        case .monochrome:
-            background = Color(hex: activePalette.elevatedSurface)
-            foreground = Color(hex: activePalette.primaryText)
-            borderColor = Color(hex: activePalette.border).opacity(0.8)
-        }
-
-        return ZStack {
-            squircle
-                .fill(background)
-                .overlay {
-                    if style != .monochrome {
-                        squircle.fill(
-                            LinearGradient(
-                                colors: [.white.opacity(0.16), .clear],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                    }
-                }
-                .overlay {
-                    if borderColor != .clear {
-                        squircle.strokeBorder(borderColor, lineWidth: hairline)
-                    }
-                }
-
-            Image(systemName: symbol)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(foreground)
-        }
-        .frame(width: 22, height: 22)
-    }
-
     @ViewBuilder
     private func miniBubble(shape: BubbleShape, fill: ModernBubbleFill) -> some View {
+        let previewBubbles = activeFlavour.theme(
+            accentRGB: resolvedModern.accentOverrideRGB,
+            secondaryAccentRGB: activeSecondaryAccentHex,
+            bubbleFill: fill
+        ).bubbles
+
         switch fill {
         case .solid:
-            shape.fill(accentColor)
+            shape.fill(previewBubbles.outgoingFillColors.first ?? accentColor)
         case .gradient:
             shape.fill(
                 LinearGradient(
-                    colors: [accentColor, secondaryAccentColor],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
+                    colors: previewBubbles.outgoingFillColors,
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
             )
         case .outline:
             shape
-                .fill(accentColor.opacity(0.10))
+                .fill(previewBubbles.outgoingFillColors.first ?? accentColor.opacity(0.10))
                 .overlay {
-                    shape.stroke(accentColor, lineWidth: 1.75)
+                    shape.stroke(previewBubbles.outgoingStroke ?? accentColor, lineWidth: 1.75)
                 }
         }
+    }
+
+    private func matchingWallpaperSuggestion(forChat chat: String?) -> (primary: UInt32, secondary: UInt32?)? {
+        guard resolvedModern.family != .terminal, resolvedModern.family != .cyberpunk else { return nil }
+        guard case .preset(let id) = appearance.settings.modernWallpaperChoice(forChat: chat),
+            let preset = ModernWallpaperCatalog.preset(id: id),
+            !preset.isAdaptive,
+            let primary = preset.suggestedAccent
+        else { return nil }
+        let currentRaw = resolvedModern.rawSelectedAccentRGB(for: activeFlavour)
+        if currentRaw == primary {
+            if chat != nil || preset.suggestedSecondary == nil
+                || resolvedModern.secondaryAccentHex == preset.suggestedSecondary
+            {
+                return nil
+            }
+        }
+        return (primary, preset.suggestedSecondary)
+    }
+
+    private func matchingColorsChip(
+        primaryHex: UInt32,
+        secondaryHex: UInt32?,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color(hex: primaryHex), Color(hex: secondaryHex ?? primaryHex)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                    .frame(width: 18, height: 18)
+                    .overlay {
+                        Circle().strokeBorder(Color.white.opacity(0.25), lineWidth: hairline)
+                    }
+
+                Text("Use matching colors")
+                    .font(DiguesTypography.listRowDetail)
+                    .fontWeight(.medium)
+                    .foregroundStyle(Color(hex: activePalette.primaryText))
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(hex: activePalette.surface).opacity(0.75))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color(hex: activePalette.border).opacity(0.65), lineWidth: hairline)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.pressDim)
     }
 
     private func studioPreviewCard<Content: View>(
@@ -865,22 +1019,37 @@ struct ThemeStudioView: View {
                         DiguesHaptics.tap()
                     },
                     onSelectCustomHex: { hex in
-                        withAnimation(DiguesMotion.themeSwitch) {
-                            appearance.setChatModernTheme(
-                                family: chatStyle?.modernFamily,
-                                accentIndex: nil,
-                                customAccentHex: hex,
-                                chat: chat
-                            )
-                        }
-                        DiguesHaptics.tap()
+                        appearance.setChatModernTheme(
+                            family: chatStyle?.modernFamily,
+                            accentIndex: nil,
+                            customAccentHex: hex,
+                            chat: chat
+                        )
                     }
                 )
             }
         }
 
         section("Wallpaper") {
-            perChatWallpaperSection(chat: chat)
+            VStack(alignment: .leading, spacing: 10) {
+                perChatWallpaperSection(chat: chat)
+                if let match = matchingWallpaperSuggestion(forChat: chat) {
+                    matchingColorsChip(primaryHex: match.primary, secondaryHex: nil) {
+                        // shortcut: only primary chat accent is written, upgrade when ChatStyle stores per-chat secondaryAccentHex.
+                        let targetFamily = chatStyle?.modernFamily ?? resolvedModern.family
+                        let matchedIndex = targetFamily.accents.firstIndex(of: match.primary)
+                        withAnimation(DiguesMotion.themeSwitch) {
+                            appearance.setChatModernTheme(
+                                family: chatStyle?.modernFamily,
+                                accentIndex: matchedIndex,
+                                customAccentHex: matchedIndex == nil ? match.primary : nil,
+                                chat: chat
+                            )
+                        }
+                        DiguesHaptics.tap()
+                    }
+                }
+            }
         }
 
         if hasChatOverrides {
@@ -1101,8 +1270,7 @@ struct ThemeStudioView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
-                .font(DiguesTypography.listSectionHeader)
-                .textCase(.uppercase)
+                .diguesSectionHeaderStyle()
                 .foregroundStyle(Color(hex: activePalette.secondaryText))
                 .padding(.horizontal, 4)
 
@@ -1142,16 +1310,23 @@ struct ThemeStudioView: View {
 
     // MARK: - Actions & Photo Import
 
+    private func commitGrainDraft() {
+        guard let committed = grainDraft else { return }
+        appearance.updateModern { $0.wallpaperGrain = committed }
+        grainDraft = nil
+    }
+
     private func selectGlobalFamily(_ family: ModernThemeFamily) {
         let isDefaultKit =
             family == resolvedModern.family
             && !resolvedModern.isCustomized
-            && appearance.settings.modernWallpaperChoice(forChat: nil) == .inherit
+            && appearance.settings.modernWallpaperId == nil
         guard !isDefaultKit else { return }
         applyFamilyDefaultKit(family)
     }
 
     private func applyFamilyDefaultKit(_ family: ModernThemeFamily) {
+        grainDraft = nil
         withAnimation(DiguesMotion.themeSwitch) {
             appearance.updateModern { state in
                 state.family = family
@@ -1178,7 +1353,7 @@ struct ThemeStudioView: View {
 
     private var globalWallpaperPalette: DiguesTheme.WallpaperPalette {
         let accentRGB = resolvedModern.accentOverrideRGB
-        let grainScale = resolvedModern.resolvedGrain
+        let grainScale = activeGrain
         switch appearance.settings.modernWallpaperChoice(forChat: nil) {
         case .inherit:
             return ModernWallpaperCatalog.palette(

@@ -296,8 +296,8 @@ struct ThemeShowcaseCanvas: View {
             | Theme | Mode | WCAG |
             | --- | --- | --- |
             | Monokai | Dark | AAA |
-            | Solar | Light | AA |
-            | Cobalt | OLED | AAA |
+            | Cyberpunk | Dark | AA |
+            | Tokyo Night | OLED | AAA |
             """
 
         var fullRows: [[String: Any]] = [

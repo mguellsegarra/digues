@@ -81,7 +81,7 @@ struct ModernAppearance: Codable, Equatable, Hashable, Sendable {
         _ container: KeyedDecodingContainer<CodingKeys>,
         forKey key: CodingKeys
     ) -> UInt32? {
-        if let value = try? container.decodeIfPresent(UInt32.self, forKey: key) {
+        if let value = try? container.decodeIfPresent(UInt32.self, forKey: key), value <= 0xFFFFFF {
             return value
         }
         if let string = try? container.decodeIfPresent(String.self, forKey: key) {
@@ -301,6 +301,7 @@ struct DiguesThemeDocument: Codable, Identifiable, Equatable, Hashable, Sendable
         guard document.schemaVersion >= 1, document.schemaVersion <= currentSchemaVersion else {
             throw ImportError.unsupportedVersion(document.schemaVersion)
         }
+        document.id = UUID()
         if document.name.count > 64 {
             document.name = String(document.name.prefix(64))
         }

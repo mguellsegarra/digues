@@ -15,6 +15,28 @@ struct ModernWallpaperPreset: Identifiable, Hashable, Sendable {
     let style: Style
     let lightColors: [UInt32]
     let darkColors: [UInt32]
+    let suggestedAccent: UInt32?
+    let suggestedSecondary: UInt32?
+
+    init(
+        id: String,
+        localizedName: String,
+        isAdaptive: Bool,
+        style: Style,
+        lightColors: [UInt32],
+        darkColors: [UInt32],
+        suggestedAccent: UInt32? = nil,
+        suggestedSecondary: UInt32? = nil
+    ) {
+        self.id = id
+        self.localizedName = localizedName
+        self.isAdaptive = isAdaptive
+        self.style = style
+        self.lightColors = lightColors
+        self.darkColors = darkColors
+        self.suggestedAccent = suggestedAccent
+        self.suggestedSecondary = suggestedSecondary
+    }
 
     var name: String { localizedName }
 
@@ -66,84 +88,108 @@ enum ModernWallpaperCatalog {
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xF5ECDC, 0xE6D7BC],
-                darkColors: [0x2B241B, 0x1A1610]),
+                darkColors: [0x2B241B, 0x1A1610],
+                suggestedAccent: 0x8F616A,
+                suggestedSecondary: 0x6F6A58),
             .init(
                 id: "ochre-dust",
                 localizedName: String(localized: "Ochre"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xFBF1D4, 0xEEDBA8],
-                darkColors: [0x362B16, 0x1E180C]),
+                darkColors: [0x362B16, 0x1E180C],
+                suggestedAccent: 0xC73F0A,
+                suggestedSecondary: 0x8F4B08),
             .init(
                 id: "terracotta-dust",
                 localizedName: String(localized: "Terracotta"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xFAE8E2, 0xEED0C5],
-                darkColors: [0x38201B, 0x201210]),
+                darkColors: [0x38201B, 0x201210],
+                suggestedAccent: 0xC73F0A,
+                suggestedSecondary: 0xAA2244),
             .init(
                 id: "rose-dust",
                 localizedName: String(localized: "Rose"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xF9E9EE, 0xEED3DC],
-                darkColors: [0x351E28, 0x1E1117]),
+                darkColors: [0x351E28, 0x1E1117],
+                suggestedAccent: 0xCF163E,
+                suggestedSecondary: 0xAA377A),
             .init(
                 id: "plum-dust",
                 localizedName: String(localized: "Plum"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xF0E8F9, 0xDFD0F0],
-                darkColors: [0x281D36, 0x16101F]),
+                darkColors: [0x281D36, 0x16101F],
+                suggestedAccent: 0x9932C8,
+                suggestedSecondary: 0x6058CA),
             .init(
                 id: "cobalt-slate",
                 localizedName: String(localized: "Slate"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xE8F0FC, 0xD3E1F8],
-                darkColors: [0x1B2742, 0x0F1729]),
+                darkColors: [0x1B2742, 0x0F1729],
+                suggestedAccent: 0x2C6BED,
+                suggestedSecondary: 0x0552F0),
             .init(
                 id: "ocean-mist",
                 localizedName: String(localized: "Ocean"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xE4F3F5, 0xCCE6EA],
-                darkColors: [0x152E35, 0x0C1C21]),
+                darkColors: [0x152E35, 0x0C1C21],
+                suggestedAccent: 0x077D92,
+                suggestedSecondary: 0x336BA3),
             .init(
                 id: "sage-dust",
                 localizedName: String(localized: "Sage"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xE7F3EC, 0xD3E8DC],
-                darkColors: [0x1D2F27, 0x111D18]),
+                darkColors: [0x1D2F27, 0x111D18],
+                suggestedAccent: 0x1D8663,
+                suggestedSecondary: 0x3B7845),
             .init(
                 id: "midnight-neon",
                 localizedName: String(localized: "Midnight"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xF6E6F1, 0xDDD6F2],
-                darkColors: [0x341A40, 0x110C24]),
+                darkColors: [0x341A40, 0x110C24],
+                suggestedAccent: 0x6058CA,
+                suggestedSecondary: 0x9932C8),
             .init(
                 id: "neon-cyan",
                 localizedName: String(localized: "Neon"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xDFF5F7, 0xD2E2F4],
-                darkColors: [0x0D2F3B, 0x0A1426]),
+                darkColors: [0x0D2F3B, 0x0A1426],
+                suggestedAccent: 0x077D92,
+                suggestedSecondary: 0x2C6BED),
             .init(
                 id: "graphite-chrome",
                 localizedName: String(localized: "Graphite"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xF1F2F6, 0xD9DDE6],
-                darkColors: [0x292C34, 0x141519]),
+                darkColors: [0x292C34, 0x141519],
+                suggestedAccent: 0x71717F,
+                suggestedSecondary: 0x336BA3),
             .init(
                 id: "synthwave-dusk",
                 localizedName: String(localized: "Synthwave"),
                 isAdaptive: false,
                 style: .grainGradient,
                 lightColors: [0xECE4FA, 0xD3EDEF],
-                darkColors: [0x2C1B4A, 0x0C2430]),
+                darkColors: [0x2C1B4A, 0x0C2430],
+                suggestedAccent: 0xA62BC4,
+                suggestedSecondary: 0x077D92),
         ]
     }
 

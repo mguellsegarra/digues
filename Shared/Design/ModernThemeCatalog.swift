@@ -87,6 +87,30 @@ struct AccentOption: Hashable, Sendable {
     let name: String
 }
 
+struct ModernBubbleGradientPreset: Identifiable, Hashable, Sendable {
+    let id: String
+    let localizedName: String
+    let primaryHex: UInt32
+    let secondaryHex: UInt32
+
+    static var all: [ModernBubbleGradientPreset] {
+        [
+            .init(id: "slate", localizedName: String(localized: "Slate"), primaryHex: 0x2C6BED, secondaryHex: 0x0552F0),
+            .init(id: "plum", localizedName: String(localized: "Plum"), primaryHex: 0x9932C8, secondaryHex: 0x6058CA),
+            .init(id: "rose", localizedName: String(localized: "Rose"), primaryHex: 0xCF163E, secondaryHex: 0xAA377A),
+            .init(
+                id: "terracotta", localizedName: String(localized: "Terracotta"), primaryHex: 0xC73F0A,
+                secondaryHex: 0xAA2244),
+            .init(id: "ocean", localizedName: String(localized: "Ocean"), primaryHex: 0x077D92, secondaryHex: 0x336BA3),
+            .init(id: "sage", localizedName: String(localized: "Sage"), primaryHex: 0x1D8663, secondaryHex: 0x3B7845),
+            .init(
+                id: "synthwave", localizedName: String(localized: "Synthwave"), primaryHex: 0xA62BC4,
+                secondaryHex: 0x077D92),
+            .init(id: "sand", localizedName: String(localized: "Sand"), primaryHex: 0x8F616A, secondaryHex: 0x6F6A58),
+        ]
+    }
+}
+
 enum ModernAccentPalette: String, CaseIterable, Identifiable, Hashable, Sendable {
     case theme
     case vivid
@@ -115,7 +139,7 @@ enum ModernAccentPalette: String, CaseIterable, Identifiable, Hashable, Sendable
                 AccentOption(rgb: 0xFACC15, name: String(localized: "Yellow")),
                 AccentOption(rgb: 0xFF5A36, name: String(localized: "Coral")),
                 AccentOption(rgb: 0xEC4899, name: String(localized: "Magenta")),
-                AccentOption(rgb: 0x8B5CF6, name: String(localized: "Violet")),
+                AccentOption(rgb: 0x9932C8, name: String(localized: "Violet")),
                 AccentOption(rgb: 0x2563EB, name: String(localized: "Cobalt")),
                 AccentOption(rgb: 0x06D6A0, name: String(localized: "Mint")),
                 AccentOption(rgb: 0x84CC16, name: String(localized: "Lime")),
@@ -134,11 +158,11 @@ enum ModernAccentPalette: String, CaseIterable, Identifiable, Hashable, Sendable
             [
                 AccentOption(rgb: 0xD97757, name: String(localized: "Terracotta")),
                 AccentOption(rgb: 0xD99B26, name: String(localized: "Ochre")),
-                AccentOption(rgb: 0x65A30D, name: String(localized: "Olive")),
-                AccentOption(rgb: 0x4D8B6F, name: String(localized: "Sage")),
+                AccentOption(rgb: 0x5B6E24, name: String(localized: "Olive")),
+                AccentOption(rgb: 0x1D8663, name: String(localized: "Sage")),
                 AccentOption(rgb: 0xB45309, name: String(localized: "Rust")),
-                AccentOption(rgb: 0x8E4A6F, name: String(localized: "Plum")),
-                AccentOption(rgb: 0x475569, name: String(localized: "Slate")),
+                AccentOption(rgb: 0xAA377A, name: String(localized: "Plum")),
+                AccentOption(rgb: 0x71717F, name: String(localized: "Slate")),
             ]
         case .neon:
             [
@@ -191,11 +215,11 @@ enum ModernThemeFamily: String, Codable, CaseIterable, Identifiable, Hashable, S
                 accentOptions: [
                     AccentOption(rgb: 0xA9309A, name: String(localized: "Magenta")),
                     AccentOption(rgb: 0x2563EB, name: String(localized: "Blue")),
-                    AccentOption(rgb: 0x0D9488, name: String(localized: "Teal")),
-                    AccentOption(rgb: 0x16A34A, name: String(localized: "Green")),
-                    AccentOption(rgb: 0xD97706, name: String(localized: "Amber")),
+                    AccentOption(rgb: 0x077D92, name: String(localized: "Teal")),
+                    AccentOption(rgb: 0x1D8663, name: String(localized: "Green")),
+                    AccentOption(rgb: 0xB45309, name: String(localized: "Amber")),
                     AccentOption(rgb: 0xE11D48, name: String(localized: "Rose")),
-                    AccentOption(rgb: 0x6366F1, name: String(localized: "Indigo")),
+                    AccentOption(rgb: 0x6058CA, name: String(localized: "Indigo")),
                 ],
                 groupAuthorPalette: [0xE05A4F, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x9333EA],
                 defaultBubbleShape: .rounded,
@@ -726,8 +750,9 @@ enum ModernThemeFlavour: String, Codable, CaseIterable, Identifiable, Hashable, 
                 p.incomingBubble, with: accentHex, amount: isDark ? 0.14 : 0.10)
             let textHex = ModernThemeCatalog.ensureMinimumContrast(
                 accentHex, against: [fillHex], minRatio: 4.5, isDark: isDark)
-            let strokeHex = resolvedAccentHex(
-                accentRGB: secondaryAccentRGB ?? p.defaultSecondaryAccent ?? accentHex)
+            let rawStroke = secondaryAccentRGB ?? p.defaultSecondaryAccent ?? accentHex
+            let strokeHex = ModernThemeCatalog.ensureMinimumContrast(
+                rawStroke, against: [p.canvas, p.surface, fillHex], minRatio: 3.0, isDark: isDark)
             outgoingFillColors = [Color(hex: fillHex)]
             outgoingStroke = Color(hex: strokeHex)
             resolvedOutgoingTextHex = textHex
