@@ -4,6 +4,8 @@ import SwiftUI
 struct ChatListSearchResults: View {
     let search: ChatListSearch
     let home: ChatListStore
+    /// When presented inside a bottom `UISearchTab`, keep the scope bar at the top so it never collides with the search field.
+    var usesBottomSearchBar = false
     let open: (ChatListRoute) -> Void
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,14 +29,20 @@ struct ChatListSearchResults: View {
                 }
                 .id(search.term.isEmpty)
             }
-            .contentMargins(.top, max(0, fieldBottom + 10 - geometry.frame(in: .global).minY), for: .scrollContent)
+            .contentMargins(
+                .top,
+                usesBottomSearchBar ? 0 : max(0, fieldBottom + 10 - geometry.frame(in: .global).minY),
+                for: .scrollContent
+            )
             .scrollPosition($scroll)
             .scrollDismissesKeyboard(.interactively)
             .scrollBounceBehavior(.always, axes: .vertical)
             .overlay { status.allowsHitTesting(false) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { scopeBar }
+            .safeAreaInset(edge: usesBottomSearchBar ? .top : .bottom, spacing: 0) {
+                if usesBottomSearchBar { topScopeBar } else { scopeBar }
+            }
         }
-        .background { theme.chatList.background.ignoresSafeArea(.all, edges: .bottom) }
+        .background { theme.chatList.background.ignoresSafeArea(.all, edges: usesBottomSearchBar ? .all : .bottom) }
         .onChange(of: search.scope) { scroll.scrollTo(edge: .top) }
         .onChange(of: search.term) { scroll.scrollTo(edge: .top) }
         .task(id: search.revision) {
@@ -278,6 +286,47 @@ struct ChatListSearchResults: View {
             }, badge: { EmptyView() })
     }
 
+    private var topScopeBar: some View {
+        scopeControl(selectedFill: theme.isDark ? Color.black.opacity(0.45) : Color.black.opacity(0.12))
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
+            .padding(.bottom, 8)
+            .background {
+                LinearGradient(colors: [theme.chatList.background, .clear], startPoint: .top, endPoint: .bottom)
+                    .allowsHitTesting(false)
+            }
+    }
+
+    private func scopeControl(selectedFill: Color) -> some View {
+        HStack(spacing: 0) {
+            ForEach(ChatListSearch.Scope.allCases, id: \.self) { scope in
+                Button {
+                    withAnimation(reduceMotion ? nil : DiguesMotion.standardSpring) { search.scope = scope }
+                } label: {
+                    Text(scope.title)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .background {
+                    if scope == search.scope {
+                        Capsule()
+                            .fill(selectedFill)
+                            .matchedGeometryEffect(id: "scope", in: scopeSelection)
+                    }
+                }
+                .accessibilityAddTraits(scope == search.scope ? .isSelected : [])
+            }
+        }
+        .font(DiguesTypography.searchScope)
+        .foregroundStyle(theme.chatList.titleText)
+        .padding(3)
+        .frame(height: 40)
+        .diguesGlassPill(.panel, interactive: true)
+    }
+
     private var scopeBar: some View {
         GeometryReader { area in
             let window = UIApplication.shared.activeWindow
@@ -287,36 +336,10 @@ struct ChatListSearchResults: View {
             let keyboard = min(1, covered / 160)
             let margin = 32 - 20 * keyboard
             let gap = (28 - safeBottom) * (1 - keyboard) + 8 * keyboard
-            HStack(spacing: 0) {
-                ForEach(ChatListSearch.Scope.allCases, id: \.self) { scope in
-                    Button {
-                        withAnimation(reduceMotion ? nil : DiguesMotion.standardSpring) { search.scope = scope }
-                    } label: {
-                        Text(scope.title)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .frame(maxWidth: .infinity, minHeight: 34)
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .background {
-                        if scope == search.scope {
-                            Capsule()
-                                .fill(theme.isDark ? Color.black.opacity(0.45) : Color.white.opacity(0.85))
-                                .matchedGeometryEffect(id: "scope", in: scopeSelection)
-                        }
-                    }
-                    .accessibilityAddTraits(scope == search.scope ? .isSelected : [])
-                }
-            }
-            .font(DiguesTypography.searchScope)
-            .foregroundStyle(theme.chatList.titleText)
-            .padding(3)
-            .frame(height: 40)
-            .diguesGlassPill(.panel, interactive: true)
-            .padding(.horizontal, margin)
-            .padding(.bottom, gap)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            scopeControl(selectedFill: theme.isDark ? Color.black.opacity(0.45) : Color.white.opacity(0.85))
+                .padding(.horizontal, margin)
+                .padding(.bottom, gap)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: 54)
         .background {

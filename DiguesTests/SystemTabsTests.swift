@@ -54,7 +54,7 @@ struct SystemTabsTests {
             contacts: contacts, chats: chats, settings: UINavigationController(), emptyDetail: UIViewController())
         let shell = stack.topViewController
 
-        #expect(stack.tabs.selectedViewController === chats)
+        #expect(stack.tabs.selectedTab === stack.chatsTab)
         rootRouter.push(Text("Chat"))
         #expect(stack.viewControllers.count == 2)
         #expect(stack.topViewController !== shell)
@@ -68,7 +68,7 @@ struct SystemTabsTests {
         chatRouter.push(Text("Late profile"))
         #expect(stack.topViewController === shell)
 
-        stack.tabs.selectedViewController = contacts
+        stack.tabs.selectedTab = stack.contactsTab
         rootRouter.push(Text("Inactive tab"))
         #expect(stack.topViewController === shell)
     }
@@ -82,28 +82,30 @@ struct SystemTabsTests {
         let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
         let stack = TabNavigationController(
             contacts: UINavigationController(), chats: chats, settings: settings, emptyDetail: UIViewController())
-        stack.tabs.selectedViewController = settings
+        stack.tabs.selectedTab = stack.settingsTab
         settingsRouter.push(Text("Advanced"))
         let advanced = try #require(stack.topViewController)
 
         stack.showUnreadCount(12, background: .systemPink, text: .black)
-        #expect(chats.tabBarItem.badgeValue == "12")
-        #expect(chats.tabBarItem.badgeColor == .systemPink)
-        #expect(settings.tabBarItem.badgeValue == nil)
+        #expect(stack.chatsTab.badgeValue == "12")
+        #expect(stack.tabs.tabBar.standardAppearance.stackedLayoutAppearance.normal.badgeBackgroundColor == .systemPink)
+        #expect(stack.settingsTab.badgeValue == nil)
+        #expect(stack.settingsTab.accessibilityValue == nil)
         stack.showUnreadCount(0, otherProfiles: 3, background: .systemPink, text: .black)
-        #expect(chats.tabBarItem.badgeValue == nil)
-        #expect(settings.tabBarItem.badgeValue == "3")
-        #expect(settings.tabBarItem.badgeColor == .systemPink)
+        #expect(stack.chatsTab.badgeValue == nil)
+        #expect(stack.settingsTab.badgeValue == "3")
+        #expect(stack.settingsTab.accessibilityValue != nil)
         stack.showUnreadCount(0, background: .systemPink, text: .black)
-        #expect(settings.tabBarItem.badgeValue == nil)
+        #expect(stack.settingsTab.badgeValue == nil)
+        #expect(stack.settingsTab.accessibilityValue == nil)
 
         chatRouter.openFromTabRoot(Text("Linked chat"))
-        #expect(stack.tabs.selectedViewController === chats)
+        #expect(stack.tabs.selectedTab === stack.chatsTab)
         #expect(stack.viewControllers.count == 2)
         #expect(stack.topViewController !== advanced)
         stack.popToRootViewController(animated: false)
-        stack.tabs.selectedViewController = settings
-        stack.tabBarController(stack.tabs, didSelect: settings)
+        stack.tabs.selectedTab = stack.settingsTab
+        stack.tabBarController(stack.tabs, didSelectTab: stack.settingsTab, previousTab: stack.chatsTab)
         #expect(stack.topViewController === advanced)
     }
 
@@ -129,7 +131,7 @@ struct SystemTabsTests {
         setRegular(false)
 
         // A link leaves Settings with a page open, then the window widens.
-        stack.tabs.selectedViewController = settings
+        stack.tabs.selectedTab = stack.settingsTab
         let advanced = UIViewController()
         stack.pushViewController(advanced, animated: false)
         chatRouter.openFromTabRoot(Text("Linked chat"))
@@ -141,8 +143,8 @@ struct SystemTabsTests {
         #expect(pane !== stack)
 
         // Back on Settings, its page comes back in the pane, not over both columns.
-        stack.tabs.selectedViewController = settings
-        stack.tabBarController(stack.tabs, didSelect: settings)
+        stack.tabs.selectedTab = stack.settingsTab
+        stack.tabBarController(stack.tabs, didSelectTab: stack.settingsTab, previousTab: stack.chatsTab)
         #expect(stack.viewControllers.count == 1)
         #expect(advanced.navigationController === pane)
 
@@ -219,6 +221,136 @@ struct SystemTabsTests {
                 coordinator.animate(alongsideTransition: nil) { _ in continuation.resume() }
             }
         }
+    }
+
+    @Test func hidingSelectedSettingsTabDefersUntilReturningToRoot() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let settingsRouter = TabRouter(model: model, appearance: appearance)
+        let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(),
+            chats: UINavigationController(),
+            settings: settings,
+            emptyDetail: UIViewController()
+        )
+        let root = try #require(stack.topViewController)
+        stack.tabs.selectedTab = stack.settingsTab
+        settingsRouter.push(Text("Home & Navigation"))
+        #expect(stack.viewControllers.count == 2)
+
+        stack.applyModernLayout(ModernLayout.preset(.photos))
+        #expect(stack.tabs.tabs.contains(where: { $0 === stack.settingsTab }))
+        #expect(stack.tabs.selectedTab === stack.settingsTab)
+
+        stack.popToRootViewController(animated: false)
+        stack.navigationController(stack, willShow: root, animated: false)
+        #expect(!stack.tabs.tabs.contains(where: { $0 === stack.settingsTab }))
+        #expect(stack.tabs.selectedTab === stack.chatsTab)
+    }
+
+    @Test func switchingAwayFromTabBarDefersWhileSettingsIsPushed() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let settingsRouter = TabRouter(model: model, appearance: appearance)
+        let settings = UINavigationController(rootViewController: settingsRouter.host(Text("Settings")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(),
+            chats: UINavigationController(),
+            settings: settings,
+            emptyDetail: UIViewController()
+        )
+        let root = try #require(stack.topViewController)
+        stack.tabs.selectedTab = stack.settingsTab
+        settingsRouter.push(Text("Home & Navigation"))
+
+        stack.applyModernLayout(ModernLayout.preset(.minimal))
+        #expect(stack.tabs.selectedTab === stack.settingsTab)
+
+        stack.popToRootViewController(animated: false)
+        stack.navigationController(stack, willShow: root, animated: false)
+        #expect(stack.tabs.selectedTab === stack.chatsTab)
+    }
+
+    @Test func reorderingAndHidingTabsPreservesSuspendedStack() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chatRouter = TabRouter(model: model, appearance: appearance)
+        let contactsRouter = TabRouter(model: model, appearance: appearance)
+        let chats = UINavigationController(rootViewController: chatRouter.host(Text("Chats")))
+        let contacts = UINavigationController(rootViewController: contactsRouter.host(Text("Contacts")))
+        let stack = TabNavigationController(
+            contacts: contacts,
+            chats: chats,
+            settings: UINavigationController(),
+            emptyDetail: UIViewController()
+        )
+        stack.tabs.selectedTab = stack.contactsTab
+        contactsRouter.push(Text("Contact Detail"))
+        let detail = try #require(stack.topViewController)
+
+        chatRouter.openFromTabRoot(Text("Linked Chat"))
+        stack.popToRootViewController(animated: false)
+
+        stack.applyModernLayout(ModernLayout(bottom: .tabs, tabs: [.chats, .settings]))
+        #expect(stack.tabs.tabs.map(\.identifier) == ["chats", "settings"])
+
+        stack.applyModernLayout(ModernLayout(bottom: .tabs, tabs: [.contacts, .chats, .settings]))
+        #expect(stack.tabs.tabs.map(\.identifier) == ["contacts", "chats", "settings"])
+        stack.tabs.selectedTab = stack.contactsTab
+        stack.tabBarController(stack.tabs, didSelectTab: stack.contactsTab, previousTab: stack.chatsTab)
+        #expect(stack.topViewController === detail)
+    }
+
+    @Test func searchTabRouterCanPushResultOverSearchTab() throws {
+        let model = AppModel()
+        let appearance = AppearanceStore()
+        let chats = UINavigationController(rootViewController: UIViewController())
+        let searchRouter = TabRouter(model: model, appearance: appearance)
+        let search = UINavigationController(rootViewController: searchRouter.host(Text("Search")))
+        let stack = TabNavigationController(
+            contacts: UINavigationController(),
+            chats: chats,
+            settings: UINavigationController(),
+            emptyDetail: UIViewController(),
+            search: search
+        )
+        stack.applyModernLayout(ModernLayout.preset(.photos))
+        let searchTab = try #require(stack.searchTab)
+        #expect(stack.tabs.tabs.last === searchTab)
+        stack.tabs.selectedTab = searchTab
+        let shell = stack.topViewController
+        #expect(searchRouter.push(Text("Found Chat")))
+        #expect(stack.viewControllers.count == 2)
+        #expect(stack.topViewController !== shell)
+    }
+
+    @Test func showUnreadCountReusesAppearanceForEqualResolvedColors() {
+        let stack = TabNavigationController(
+            contacts: UINavigationController(),
+            chats: UINavigationController(),
+            settings: UINavigationController(),
+            emptyDetail: UIViewController()
+        )
+        stack.showUnreadCount(1, background: UIColor(Color(hex: 0xFF383C)), text: UIColor(Color(hex: 0xFFFFFF)))
+        let firstAppearance = stack.tabs.tabBar.standardAppearance
+        stack.showUnreadCount(2, background: UIColor(Color(hex: 0xFF383C)), text: UIColor(Color(hex: 0xFFFFFF)))
+        #expect(stack.tabs.tabBar.standardAppearance === firstAppearance)
+    }
+
+    @Test func resetSwipeActionsIsSafeOnLoadedAndEmptyCollection() {
+        let controller = ChatListCollectionController()
+        controller.loadViewIfNeeded()
+        controller.resetSwipeActions()
+        #expect(!controller.hasSwipedRow)
+        controller.update(
+            rows: [.archive(unread: 0, names: ["Alex"])],
+            showsSearchBand: false,
+            archiveHidden: false,
+            theme: .classic
+        )
+        controller.resetSwipeActions()
+        #expect(!controller.hasSwipedRow)
     }
 }
 

@@ -17,6 +17,8 @@ struct SettingsView: View {
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
+    /// Set when pushed from Chats (edge swipe, menu, or top button) so the navigation bar keeps its Back button uncluttered.
+    var isPushed = false
     @State private var editing = false
     @State private var searching = false
     @State private var highlightedRowId: String?
@@ -575,18 +577,20 @@ struct SettingsView: View {
                 }
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
-                if isModern {
-                    Button {
-                        router?.push(AddContactView(client: client, accountId: accountId))
-                    } label: {
-                        Image(systemName: "qrcode")
-                            .foregroundStyle(theme.chrome.navBarPrimaryText)
-                    }
-                    .accessibilityLabel("Add Contact")
-                } else {
-                    Button("Add Contact", systemImage: "qrcode") {
-                        router?.push(AddContactView(client: client, accountId: accountId))
+            if !isPushed {
+                ToolbarItem(placement: .topBarLeading) {
+                    if isModern {
+                        Button {
+                            router?.push(AddContactView(client: client, accountId: accountId))
+                        } label: {
+                            Image(systemName: "qrcode")
+                                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                        }
+                        .accessibilityLabel("Add Contact")
+                    } else {
+                        Button("Add Contact", systemImage: "qrcode") {
+                            router?.push(AddContactView(client: client, accountId: accountId))
+                        }
                     }
                 }
             }

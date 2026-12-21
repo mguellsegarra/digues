@@ -1,28 +1,35 @@
 import SwiftUI
 
-/// Modern-mode Home & Navigation customization screen: live miniature preview, layout presets, bars, and folder bar.
+/// Modern-mode Home & Navigation customization screen: live miniature preview, layout presets,
+/// reorderable/toggleable Tab Bar (minimum 2, Chats required), floating buttons, Top Bar controls,
+/// Swipe to Open Settings gesture, and Folder Bar style.
 struct HomeNavigationView: View {
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.layoutDirection) private var layoutDirection
 
     private var layout: ModernLayout { appearance.settings.resolvedLayout }
     private var modern: ModernAppearance { appearance.settings.resolvedModern }
     private var activeFlavour: ModernThemeFlavour { modern.resolvedFlavour(systemIsDark: systemColorScheme == .dark) }
     private var activeAccentHex: UInt32 { modern.activeAccentHex(for: activeFlavour) }
     private var canCustomizeLeading: Bool { layout.bottom == .tabs && layout.tabs.contains(.settings) }
+    private var orderedAllTabs: [ModernLayout.HomeTab] { layout.tabs + layout.hiddenTabs }
 
     var body: some View {
         List {
             previewSection
             presetsSection
-            if canCustomizeLeading { topBarSection }
             bottomBarSection
+            if layout.bottom == .tabs { tabBarSection }
+            topBarSection
+            gesturesSection
             folderBarSection
             resetSection
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Home & Navigation")
+        .environment(\.editMode, .constant(.active))
     }
 
     private var previewSection: some View {
@@ -31,6 +38,8 @@ struct HomeNavigationView: View {
                 .clipShape(ConcentricRectangle())
                 .listRowInsets(EdgeInsets())
                 .listRowSeparator(.hidden)
+                .moveDisabled(true)
+                .deleteDisabled(true)
         }
     }
 
@@ -53,24 +62,10 @@ struct HomeNavigationView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .listRowInsets(EdgeInsets())
+            .moveDisabled(true)
+            .deleteDisabled(true)
         } header: {
             Text("Layout Presets")
-        }
-    }
-
-    private var topBarSection: some View {
-        Section {
-            Picker(
-                "Left Button",
-                selection: layoutBinding(\.leading)
-            ) {
-                Text("Profile").tag(ModernLayout.TopLeadingButton.profile)
-                Text("Edit").tag(ModernLayout.TopLeadingButton.edit)
-                Text("None").tag(ModernLayout.TopLeadingButton.none)
-            }
-            .font(DiguesTypography.listRowTitle)
-        } header: {
-            Text("Top Bar")
         }
     }
 
@@ -83,20 +78,187 @@ struct HomeNavigationView: View {
                 Text("None").tag(ModernLayout.BottomBarStyle.none)
             }
             .font(DiguesTypography.listRowTitle)
+            .moveDisabled(true)
+            .deleteDisabled(true)
 
             if layout.bottom == .tabs {
-                Toggle(isOn: tabBinding(.contacts)) {
-                    Text("Contacts").font(DiguesTypography.listRowTitle)
+                Picker("Floating Button", selection: layoutBinding(\.tabBarTrailing)) {
+                    Text("Search").tag(ModernLayout.TabBarTrailingAction.search)
+                    Text("New Message").tag(ModernLayout.TabBarTrailingAction.compose)
+                    Text("Search & New Message").tag(ModernLayout.TabBarTrailingAction.searchAndCompose)
+                    Text("None").tag(ModernLayout.TabBarTrailingAction.none)
                 }
-                .tint(theme.list.switchOn)
-
-                Toggle(isOn: tabBinding(.settings)) {
-                    Text("Settings").font(DiguesTypography.listRowTitle)
-                }
-                .tint(theme.list.switchOn)
+                .font(DiguesTypography.listRowTitle)
+                .moveDisabled(true)
+                .deleteDisabled(true)
             }
         } header: {
             Text("Bottom Bar")
+        } footer: {
+            if layout.showsTabBarSearch {
+                Text("Bottom search floats on the right side of the tab bar and opens above the keyboard.")
+            }
+        }
+    }
+
+    private var tabBarSection: some View {
+        Section {
+            ForEach(orderedAllTabs) { tab in
+                tabRow(tab)
+            }
+            .onMove { source, destination in
+                let visibleCount = layout.tabs.count
+                let clampedSource = IndexSet(source.filter { $0 < visibleCount })
+                guard !clampedSource.isEmpty else { return }
+                let clampedDestination = min(destination, visibleCount)
+                withAnimation(DiguesMotion.standardSpring) {
+                    appearance.updateLayout { $0 = $0.movingTabs(fromOffsets: clampedSource, toOffset: clampedDestination) }
+                }
+            }
+        } header: {
+            Text("Tab Bar")
+        } footer: {
+            Text(tabFooterText)
+        }
+    }
+
+    @ViewBuilder
+    private func tabRow(_ tab: ModernLayout.HomeTab) -> some View {
+        let isVisible = layout.tabs.contains(tab)
+        let visibleIndex = layout.tabs.firstIndex(of: tab)
+        let canToggleOff = layout.canHide(tab)
+        let toggleDisabled = tab == .chats || (isVisible && !canToggleOff)
+
+        let rowContent = HStack(spacing: 12) {
+            SettingsIconBadge(systemName: tab.symbolName, color: isVisible ? tab.badgeColor : .gray)
+                .opacity(isVisible ? 1 : 0.45)
+            Text(tab.title)
+                .font(DiguesTypography.listRowTitle)
+                .foregroundStyle(isVisible ? theme.list.primaryText : theme.list.secondaryText)
+            Spacer(minLength: 8)
+            if tab == .chats {
+                Text("Required")
+                    .font(DiguesTypography.contactSubtitle)
+                    .foregroundStyle(theme.list.secondaryText)
+            } else {
+                Image(systemName: isVisible ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(
+                        isVisible
+                            ? (toggleDisabled ? theme.list.secondaryText.opacity(0.45) : theme.accent)
+                            : theme.list.secondaryText
+                    )
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(Rectangle())
+
+        Group {
+            if toggleDisabled {
+                rowContent
+            } else {
+                Button {
+                    DiguesHaptics.tap()
+                    withAnimation(DiguesMotion.standardSpring) {
+                        appearance.updateLayout { $0 = $0.settingVisible(!isVisible, for: tab) }
+                    }
+                } label: {
+                    rowContent
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .deleteDisabled(true)
+        .moveDisabled(!isVisible)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(tab.title))
+        .accessibilityValue(
+            tab == .chats ? Text("Always shown") : (isVisible ? Text("Shown") : Text("Hidden"))
+        )
+        .accessibilityAddTraits(isVisible && tab != .chats ? .isSelected : [])
+        .modifier(
+            TabReorderAccessibility(
+                canMoveUp: visibleIndex.map { $0 > 0 } ?? false,
+                canMoveDown: visibleIndex.map { $0 < layout.tabs.count - 1 } ?? false,
+                onMoveUp: {
+                    withAnimation(DiguesMotion.standardSpring) {
+                        appearance.updateLayout { $0 = $0.movingTab(tab, by: -1) }
+                    }
+                },
+                onMoveDown: {
+                    withAnimation(DiguesMotion.standardSpring) {
+                        appearance.updateLayout { $0 = $0.movingTab(tab, by: 1) }
+                    }
+                }
+            )
+        )
+    }
+
+    private var tabFooterText: LocalizedStringResource {
+        let hasHidden = !layout.hiddenTabs.isEmpty
+        if !layout.tabs.contains(.settings) {
+            return
+                "Drag visible tabs to reorder. Keep at least two tabs shown. When you leave this screen, Settings moves to the Chats menu."
+        }
+        if hasHidden {
+            return "Drag visible tabs to reorder. Keep at least two tabs shown. Hidden tabs stay available in the Chats menu."
+        }
+        return "Drag visible tabs to reorder. Keep at least two tabs shown."
+    }
+
+    private var topBarSection: some View {
+        Section {
+            Picker("Left Button", selection: layoutBinding(\.leading)) {
+                Text("Profile").tag(ModernLayout.TopLeadingButton.profile)
+                Text("Edit").tag(ModernLayout.TopLeadingButton.edit)
+                Text("Search").tag(ModernLayout.TopLeadingButton.search)
+                Text("New Message").tag(ModernLayout.TopLeadingButton.compose)
+                Text("None").tag(ModernLayout.TopLeadingButton.none)
+            }
+            .font(DiguesTypography.listRowTitle)
+            .disabled(!canCustomizeLeading)
+            .moveDisabled(true)
+            .deleteDisabled(true)
+
+            Picker("Right Button", selection: trailingBinding) {
+                Text("Automatic").tag(ModernLayout.TopTrailingButton?.none)
+                Text("New Message").tag(Optional(ModernLayout.TopTrailingButton.compose))
+                Text("Search").tag(Optional(ModernLayout.TopTrailingButton.search))
+                Text("Edit").tag(Optional(ModernLayout.TopTrailingButton.edit))
+                Text("Settings").tag(Optional(ModernLayout.TopTrailingButton.settings))
+                Text("Contacts").tag(Optional(ModernLayout.TopTrailingButton.contacts))
+                Text("Archived Chats").tag(Optional(ModernLayout.TopTrailingButton.archive))
+                Text("Offline Mode").tag(Optional(ModernLayout.TopTrailingButton.offlineMode))
+                Text("None").tag(Optional(ModernLayout.TopTrailingButton.none))
+            }
+            .font(DiguesTypography.listRowTitle)
+            .moveDisabled(true)
+            .deleteDisabled(true)
+        } header: {
+            Text("Top Bar")
+        } footer: {
+            if !canCustomizeLeading {
+                Text("Profile stays on the left so Settings is always one tap away.")
+            }
+        }
+    }
+
+    private var gesturesSection: some View {
+        Section {
+            Toggle(isOn: layoutBinding(\.swipeToSettings)) {
+                Text("Swipe to Open Settings").font(DiguesTypography.listRowTitle)
+            }
+            .tint(theme.list.switchOn)
+            .moveDisabled(true)
+            .deleteDisabled(true)
+        } header: {
+            Text("Gestures")
+        } footer: {
+            Text(
+                layoutDirection == .rightToLeft
+                    ? "Swipe inward from the left edge of Chats to open Settings. Chat rows still swipe for Mute, Delete and Archive."
+                    : "Swipe inward from the right edge of Chats to open Settings. Chat rows still swipe for Mute, Delete and Archive."
+            )
         }
     }
 
@@ -107,6 +269,8 @@ struct HomeNavigationView: View {
                 Text("Hidden").tag(ModernLayout.FolderBarStyle.hidden)
             }
             .font(DiguesTypography.listRowTitle)
+            .moveDisabled(true)
+            .deleteDisabled(true)
         } header: {
             Text("Folder Bar")
         }
@@ -125,6 +289,8 @@ struct HomeNavigationView: View {
                     .frame(maxWidth: .infinity)
             }
             .disabled(layout == ModernLayout().normalized())
+            .moveDisabled(true)
+            .deleteDisabled(true)
         }
     }
 
@@ -139,35 +305,73 @@ struct HomeNavigationView: View {
         )
     }
 
+    private var trailingBinding: Binding<ModernLayout.TopTrailingButton?> {
+        Binding(
+            get: { layout.trailingOverride },
+            set: { value in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appearance.updateLayout { $0.trailingOverride = value }
+                }
+            }
+        )
+    }
+
     private func applyPreset(_ preset: ModernLayout.Preset) {
         let target = ModernLayout.preset(preset)
         withAnimation(.easeInOut(duration: 0.2)) {
             appearance.updateLayout { state in
                 state.leading = target.leading
+                state.trailingOverride = target.trailingOverride
                 state.bottom = target.bottom
+                state.tabBarTrailing = target.tabBarTrailing
                 state.tabs = target.tabs
+                state.swipeToSettings = target.swipeToSettings
             }
         }
         DiguesHaptics.tap()
     }
+}
 
-    private func tabBinding(_ tab: ModernLayout.HomeTab) -> Binding<Bool> {
-        Binding(
-            get: { layout.tabs.contains(tab) },
-            set: { enabled in
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    appearance.updateLayout { state in
-                        if enabled {
-                            if !state.tabs.contains(tab) { state.tabs.append(tab) }
-                        } else {
-                            state.tabs.removeAll { $0 == tab }
-                        }
-                        let order: [ModernLayout.HomeTab] = [.chats, .contacts, .settings]
-                        state.tabs = order.filter { state.tabs.contains($0) }
-                    }
-                }
+private extension ModernLayout.HomeTab {
+    var title: LocalizedStringKey {
+        switch self {
+        case .chats: "Chats"
+        case .contacts: "Contacts"
+        case .settings: "Settings"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .chats: "bubble.left.and.bubble.right.fill"
+        case .contacts: "person.crop.circle.fill"
+        case .settings: "gearshape.fill"
+        }
+    }
+
+    var badgeColor: SettingsIconColor {
+        switch self {
+        case .chats: .blue
+        case .contacts: .green
+        case .settings: .gray
+        }
+    }
+}
+
+private struct TabReorderAccessibility: ViewModifier {
+    let canMoveUp: Bool
+    let canMoveDown: Bool
+    let onMoveUp: () -> Void
+    let onMoveDown: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityAction(named: Text("Move Up")) {
+                if canMoveUp { onMoveUp() }
             }
-        )
+            .accessibilityAction(named: Text("Move Down")) {
+                if canMoveDown { onMoveDown() }
+            }
     }
 }
 
@@ -180,6 +384,11 @@ private struct HomeLayoutPreviewCard: View {
 
     private static let height: CGFloat = 200
 
+    private var showsInlineSearch: Bool {
+        layout.bottom == .none
+            || (layout.bottom == .tabs && !layout.showsTabBarSearch && layout.leading != .search && layout.trailing != .search)
+    }
+
     var body: some View {
         let palette = flavour.resolvedPalette(accentRGB: accentHex)
         let accent = Color(hex: accentHex)
@@ -191,7 +400,7 @@ private struct HomeLayoutPreviewCard: View {
         VStack(spacing: 6) {
             topBar(palette: palette, accent: accent)
 
-            if layout.bottom == .none {
+            if showsInlineSearch {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
                     Text("Search").font(.system(size: 10.5))
@@ -245,6 +454,17 @@ private struct HomeLayoutPreviewCard: View {
         .frame(maxWidth: .infinity)
         .frame(height: Self.height)
         .background(Color(hex: palette.canvas))
+        .overlay(alignment: .bottomTrailing) {
+            if layout.showsTabBarCompose {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accentOnText)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(accent))
+                    .padding(.trailing, layout.showsTabBarSearch ? 15 : 14)
+                    .padding(.bottom, layout.showsTabBarSearch ? 44 : 42)
+            }
+        }
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Home layout preview")
@@ -261,6 +481,10 @@ private struct HomeLayoutPreviewCard: View {
                         }
                 case .edit:
                     Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
+                case .search:
+                    Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .compose:
+                    Image(systemName: "square.and.pencil").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
                 case .none:
                     Color.clear.frame(width: 22, height: 22)
                 }
@@ -277,6 +501,18 @@ private struct HomeLayoutPreviewCard: View {
                     Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
                 case .edit:
                     Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
+                case .search:
+                    Image(systemName: "magnifyingglass").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .settings:
+                    Image(systemName: "gearshape").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .contacts:
+                    Image(systemName: "person.2").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .archive:
+                    Image(systemName: "archivebox").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .offlineMode:
+                    Image(systemName: "airplane").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(accent)
+                case .none:
+                    Color.clear.frame(width: 22, height: 22)
                 }
             }
             .frame(width: 36, alignment: .trailing)
@@ -298,15 +534,19 @@ private struct HomeLayoutPreviewCard: View {
                 HStack(spacing: 4) {
                     Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color(hex: palette.primaryText))
                         .lineLimit(1)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                     Text(verbatim: time).font(.system(size: 9.5)).foregroundStyle(Color(hex: palette.secondaryText))
                 }
                 HStack(spacing: 4) {
                     Text(preview).font(.system(size: 10.5)).foregroundStyle(Color(hex: palette.secondaryText)).lineLimit(1)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 0)
                     if unread > 0 {
-                        Text(verbatim: "\(unread)").font(.system(size: 9, weight: .semibold)).foregroundStyle(accentOnText)
-                            .padding(.horizontal, 5).frame(height: 14).background(Capsule().fill(accent))
+                        Text(verbatim: "\(unread)")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(accentOnText)
+                            .padding(.horizontal, 4.5)
+                            .frame(height: 14)
+                            .background(Capsule().fill(accent))
                     }
                 }
             }
@@ -317,7 +557,7 @@ private struct HomeLayoutPreviewCard: View {
     private func bottomBar(palette: ModernFlavourPalette, accent: Color, accentOnText: Color) -> some View {
         switch layout.bottom {
         case .searchPill:
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
                 Text("Search").font(.system(size: 10.5, weight: .medium))
             }
@@ -348,21 +588,32 @@ private struct HomeLayoutPreviewCard: View {
             }
 
         case .tabs:
-            HStack(spacing: 0) {
-                ForEach(layout.tabs) { tab in
-                    let isChats = tab == .chats
-                    VStack(spacing: 1) {
-                        Image(systemName: tabSymbol(tab)).font(.system(size: 10.5, weight: .semibold))
-                        Text(tabTitle(tab)).font(.system(size: 8.5, weight: .medium))
+            HStack(spacing: 8) {
+                HStack(spacing: 0) {
+                    ForEach(layout.tabs) { tab in
+                        let isChats = tab == .chats
+                        VStack(spacing: 1) {
+                            Image(systemName: tabSymbol(tab)).font(.system(size: 10.5, weight: .semibold))
+                            Text(tab.title).font(.system(size: 8.5, weight: .medium))
+                        }
+                        .foregroundStyle(isChats ? accent : Color(hex: palette.secondaryText))
+                        .frame(maxWidth: .infinity)
                     }
-                    .foregroundStyle(isChats ? accent : Color(hex: palette.secondaryText))
-                    .frame(maxWidth: .infinity)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+                .background(Capsule().fill(Color(hex: palette.surface)))
+                .overlay { Capsule().strokeBorder(Color(hex: palette.border), lineWidth: 0.5) }
+
+                if layout.showsTabBarSearch {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.primaryText))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(Color(hex: palette.surface)))
+                        .overlay { Circle().strokeBorder(Color(hex: palette.border), lineWidth: 0.5) }
                 }
             }
-            .padding(.horizontal, 8)
-            .frame(height: 28)
-            .background(Capsule().fill(Color(hex: palette.surface)))
-            .overlay { Capsule().strokeBorder(Color(hex: palette.border), lineWidth: 0.5) }
 
         case .none:
             EmptyView()
@@ -374,14 +625,6 @@ private struct HomeLayoutPreviewCard: View {
         case .chats: "bubble.left.and.bubble.right.fill"
         case .contacts: "person.2"
         case .settings: "gearshape"
-        }
-    }
-
-    private func tabTitle(_ tab: ModernLayout.HomeTab) -> LocalizedStringKey {
-        switch tab {
-        case .chats: "Chats"
-        case .contacts: "Contacts"
-        case .settings: "Settings"
         }
     }
 }
@@ -429,6 +672,8 @@ private struct LayoutPresetCard: View {
         switch preset {
         case .minimal: "Minimal"
         case .oneHanded: "One-Handed"
+        case .photos: "Photos Style"
+        case .focused: "Focused"
         case .tabs: "Tabs"
         case .topSearch: "Top Search"
         }
@@ -438,6 +683,8 @@ private struct LayoutPresetCard: View {
         switch preset {
         case .minimal: "rectangle.bottomthird.inset.filled"
         case .oneHanded: "hand.point.up.left"
+        case .photos: "square.grid.2x2"
+        case .focused: "sparkles"
         case .tabs: "dock.rectangle"
         case .topSearch: "magnifyingglass"
         }

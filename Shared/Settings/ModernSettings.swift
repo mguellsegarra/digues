@@ -312,22 +312,47 @@ struct DiguesThemeDocument: Codable, Identifiable, Equatable, Hashable, Sendable
 }
 
 struct ModernLayout: Codable, Equatable, Hashable, Sendable {
-    enum TopLeadingButton: String, Codable, CaseIterable, Sendable {
+    static let minimumTabCount = 2
+
+    enum TopLeadingButton: String, Codable, CaseIterable, Identifiable, Sendable {
         case profile
         case edit
+        case search
+        case compose
         case none
+
+        var id: String { rawValue }
     }
 
-    enum TopTrailingButton: String, Codable, CaseIterable, Sendable {
+    enum TopTrailingButton: String, Codable, CaseIterable, Identifiable, Sendable {
         case compose
         case edit
+        case search
+        case settings
+        case contacts
+        case archive
+        case offlineMode
+        case none
+
+        var id: String { rawValue }
     }
 
-    enum BottomBarStyle: String, Codable, CaseIterable, Sendable {
+    enum BottomBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case searchPill
         case searchAndCompose
         case tabs
         case none
+
+        var id: String { rawValue }
+    }
+
+    enum TabBarTrailingAction: String, Codable, CaseIterable, Identifiable, Sendable {
+        case search
+        case compose
+        case searchAndCompose
+        case none
+
+        var id: String { rawValue }
     }
 
     enum HomeTab: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -338,9 +363,11 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         var id: String { rawValue }
     }
 
-    enum FolderBarStyle: String, Codable, CaseIterable, Sendable {
+    enum FolderBarStyle: String, Codable, CaseIterable, Identifiable, Sendable {
         case pills
         case hidden
+
+        var id: String { rawValue }
 
         init(from decoder: Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
@@ -356,6 +383,8 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
     enum Preset: String, Codable, CaseIterable, Identifiable, Sendable {
         case minimal
         case oneHanded
+        case photos
+        case focused
         case tabs
         case topSearch
 
@@ -363,28 +392,56 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
     }
 
     var leading: TopLeadingButton = .profile
+    var trailingOverride: TopTrailingButton? = nil
     var bottom: BottomBarStyle = .searchPill
+    var tabBarTrailing: TabBarTrailingAction = .search
     var tabs: [HomeTab] = [.chats, .contacts, .settings]
     var folders: FolderBarStyle = .pills
+    var swipeToSettings: Bool = false
+
+    private var defaultTrailing: TopTrailingButton {
+        let bottomHasCompose =
+            bottom == .searchAndCompose
+            || (bottom == .tabs && (tabBarTrailing == .compose || tabBarTrailing == .searchAndCompose))
+        return bottomHasCompose ? .edit : .compose
+    }
 
     var trailing: TopTrailingButton {
-        bottom == .searchAndCompose ? .edit : .compose
+        trailingOverride ?? defaultTrailing
+    }
+
+    var hiddenTabs: [HomeTab] {
+        HomeTab.allCases.filter { !tabs.contains($0) }
+    }
+
+    var showsTabBarSearch: Bool {
+        bottom == .tabs && (tabBarTrailing == .search || tabBarTrailing == .searchAndCompose)
+    }
+
+    var showsTabBarCompose: Bool {
+        bottom == .tabs && (tabBarTrailing == .compose || tabBarTrailing == .searchAndCompose)
     }
 
     init(
         leading: TopLeadingButton = .profile,
+        trailingOverride: TopTrailingButton? = nil,
         bottom: BottomBarStyle = .searchPill,
+        tabBarTrailing: TabBarTrailingAction = .search,
         tabs: [HomeTab] = [.chats, .contacts, .settings],
-        folders: FolderBarStyle = .pills
+        folders: FolderBarStyle = .pills,
+        swipeToSettings: Bool = false
     ) {
         self.leading = leading
+        self.trailingOverride = trailingOverride
         self.bottom = bottom
+        self.tabBarTrailing = tabBarTrailing
         self.tabs = tabs
         self.folders = folders
+        self.swipeToSettings = swipeToSettings
     }
 
     private enum CodingKeys: String, CodingKey {
-        case leading, bottom, tabs, folders
+        case leading, trailingOverride, bottom, tabBarTrailing, tabs, folders, swipeToSettings
     }
 
     init(from decoder: Decoder) throws {
@@ -392,8 +449,14 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         let leadingRaw = try? container.decodeIfPresent(String.self, forKey: .leading)
         self.leading = leadingRaw.flatMap(TopLeadingButton.init(rawValue:)) ?? .profile
 
+        let trailingRaw = try? container.decodeIfPresent(String.self, forKey: .trailingOverride)
+        self.trailingOverride = trailingRaw.flatMap(TopTrailingButton.init(rawValue:))
+
         let bottomRaw = try? container.decodeIfPresent(String.self, forKey: .bottom)
         self.bottom = bottomRaw.flatMap(BottomBarStyle.init(rawValue:)) ?? .searchPill
+
+        let tabBarTrailingRaw = try? container.decodeIfPresent(String.self, forKey: .tabBarTrailing)
+        self.tabBarTrailing = tabBarTrailingRaw.flatMap(TabBarTrailingAction.init(rawValue:)) ?? .search
 
         if let tabRaws = try? container.decodeIfPresent([String].self, forKey: .tabs) {
             let decodedTabs = tabRaws.compactMap(HomeTab.init(rawValue:))
@@ -403,6 +466,7 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         }
 
         self.folders = (try? container.decodeIfPresent(FolderBarStyle.self, forKey: .folders)) ?? .pills
+        self.swipeToSettings = (try? container.decodeIfPresent(Bool.self, forKey: .swipeToSettings)) ?? false
     }
 
     func normalized() -> ModernLayout {
@@ -415,6 +479,11 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         if !uniqueTabs.contains(.chats) {
             uniqueTabs.insert(.chats, at: 0)
         }
+        for fallback in [HomeTab.contacts, .settings] where uniqueTabs.count < Self.minimumTabCount {
+            if !uniqueTabs.contains(fallback) {
+                uniqueTabs.append(fallback)
+            }
+        }
         result.tabs = uniqueTabs
 
         if result.bottom != .tabs || !result.tabs.contains(.settings) {
@@ -424,25 +493,87 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         return result
     }
 
+    func canHide(_ tab: HomeTab) -> Bool {
+        tab != .chats && tabs.contains(tab) && tabs.count > Self.minimumTabCount
+    }
+
+    func settingVisible(_ visible: Bool, for tab: HomeTab) -> ModernLayout {
+        var next = normalized()
+        if visible {
+            if !next.tabs.contains(tab) {
+                next.tabs.append(tab)
+            }
+        } else {
+            guard next.canHide(tab) else { return next }
+            next.tabs.removeAll { $0 == tab }
+        }
+        return next.normalized()
+    }
+
+    func movingTabs(fromOffsets source: IndexSet, toOffset destination: Int) -> ModernLayout {
+        var reordered = normalized().tabs
+        reordered.move(fromOffsets: source, toOffset: destination)
+        var next = self
+        next.tabs = reordered
+        return next.normalized()
+    }
+
+    func movingTab(_ tab: HomeTab, by offset: Int) -> ModernLayout {
+        var reordered = normalized().tabs
+        guard let index = reordered.firstIndex(of: tab) else { return normalized() }
+        let target = index + offset
+        guard reordered.indices.contains(target) else { return normalized() }
+        reordered.swapAt(index, target)
+        var next = self
+        next.tabs = reordered
+        return next.normalized()
+    }
+
     static func preset(_ preset: Preset) -> ModernLayout {
         var layout = ModernLayout()
         switch preset {
         case .minimal:
             layout.leading = .profile
+            layout.trailingOverride = nil
             layout.bottom = .searchPill
+            layout.tabBarTrailing = .search
             layout.tabs = [.chats, .contacts, .settings]
+            layout.swipeToSettings = false
         case .oneHanded:
             layout.leading = .profile
+            layout.trailingOverride = nil
             layout.bottom = .searchAndCompose
+            layout.tabBarTrailing = .search
             layout.tabs = [.chats, .contacts, .settings]
+            layout.swipeToSettings = false
+        case .photos:
+            layout.leading = .profile
+            layout.trailingOverride = nil
+            layout.bottom = .tabs
+            layout.tabBarTrailing = .search
+            layout.tabs = [.chats, .contacts]
+            layout.swipeToSettings = true
+        case .focused:
+            layout.leading = .profile
+            layout.trailingOverride = nil
+            layout.bottom = .tabs
+            layout.tabBarTrailing = .searchAndCompose
+            layout.tabs = [.chats, .contacts]
+            layout.swipeToSettings = true
         case .tabs:
             layout.leading = .edit
+            layout.trailingOverride = nil
             layout.bottom = .tabs
+            layout.tabBarTrailing = .search
             layout.tabs = [.chats, .contacts, .settings]
+            layout.swipeToSettings = false
         case .topSearch:
             layout.leading = .profile
+            layout.trailingOverride = nil
             layout.bottom = .none
+            layout.tabBarTrailing = .search
             layout.tabs = [.chats, .contacts, .settings]
+            layout.swipeToSettings = false
         }
         return layout.normalized()
     }
@@ -454,7 +585,9 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
             return current.leading == target.leading
                 && current.trailing == target.trailing
                 && current.bottom == target.bottom
+                && current.tabBarTrailing == target.tabBarTrailing
                 && current.tabs == target.tabs
+                && current.swipeToSettings == target.swipeToSettings
         }
     }
 }

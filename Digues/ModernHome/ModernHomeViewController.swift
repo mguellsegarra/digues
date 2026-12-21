@@ -16,6 +16,7 @@ final class ModernHomeViewController: UIViewController {
     private let appearance: AppearanceStore
     private let router: TabRouter
     private let profileBinding: Binding<SettingsProfile>
+    private let interactionBridge: ChatListInteractionBridge?
     private let search: ChatListSearch
     private let pagerState = ChatFolderPagerState()
 
@@ -59,6 +60,10 @@ final class ModernHomeViewController: UIViewController {
     private var searchPillTrailingWithCompose: NSLayoutConstraint!
     private let bottomComposeGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let bottomComposeButton = UIButton(type: .system)
+    private let tabBarComposeGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
+    private let tabBarComposeButton = UIButton(type: .system)
+    private var tabBarComposeTrailing: NSLayoutConstraint!
+    private var tabBarComposeBottom: NSLayoutConstraint!
     private let editBarGlass = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let editReadButton = UIButton(type: .system)
     private let editArchiveButton = UIButton(type: .system)
@@ -86,7 +91,8 @@ final class ModernHomeViewController: UIViewController {
         model: AppModel,
         appearance: AppearanceStore,
         router: TabRouter,
-        profile: Binding<SettingsProfile>
+        profile: Binding<SettingsProfile>,
+        interactionBridge: ChatListInteractionBridge? = nil
     ) {
         self.session = session
         self.store = store
@@ -96,6 +102,7 @@ final class ModernHomeViewController: UIViewController {
         self.appearance = appearance
         self.router = router
         self.profileBinding = profile
+        self.interactionBridge = interactionBridge
         self.search = ChatListSearch(client: store.client, accountId: store.accountId)
         super.init(nibName: nil, bundle: nil)
         ModernPalette.bind(appearance)
@@ -138,6 +145,21 @@ final class ModernHomeViewController: UIViewController {
         router.setRootBarHidden(appearance.settings.resolvedLayout.bottom != .tabs, animated: false)
         applyThemeAndLayout()
         refreshUI()
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        resetSwipeActions()
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        resetSwipeActions()
+    }
+
+    func resetSwipeActions() {
+        pagerController?.resetSwipeActions()
+        singleController?.resetSwipeActions()
     }
 
     func presentSearch() {
@@ -206,7 +228,7 @@ final class ModernHomeViewController: UIViewController {
             for: .normal)
         leadingEditButton.tintColor = ModernPalette.primaryText
         leadingEditButton.accessibilityLabel = String(localized: "Edit")
-        leadingEditButton.addAction(UIAction { [weak self] _ in self?.setSelecting(true) }, for: .touchUpInside)
+        leadingEditButton.addAction(UIAction { [weak self] _ in self?.handleLeadingAction() }, for: .touchUpInside)
         leadingEditGlass.contentView.addSubview(leadingEditButton)
 
         statusLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -224,7 +246,7 @@ final class ModernHomeViewController: UIViewController {
             for: .normal)
         composeButton.tintColor = ModernPalette.primaryText
         composeButton.accessibilityLabel = String(localized: "New Message")
-        composeButton.addAction(UIAction { [weak self] _ in self?.presentNewMessage() }, for: .touchUpInside)
+        composeButton.addAction(UIAction { [weak self] _ in self?.handleTrailingAction() }, for: .touchUpInside)
         composeGlass.contentView.addSubview(composeButton)
 
         configureGlass(trailingEditGlass, cornerRadius: 22)
@@ -422,6 +444,20 @@ final class ModernHomeViewController: UIViewController {
         bottomComposeButton.addAction(UIAction { [weak self] _ in self?.presentNewMessage() }, for: .touchUpInside)
         bottomComposeGlass.contentView.addSubview(bottomComposeButton)
 
+        configureGlass(tabBarComposeGlass, cornerRadius: 28)
+        tabBarComposeGlass.isHidden = true
+        tabBarComposeButton.translatesAutoresizingMaskIntoConstraints = false
+        let composeImage =
+            UIImage(named: "ChatListCompose")?.withRenderingMode(.alwaysTemplate)
+            ?? UIImage(
+                systemName: "square.and.pencil",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: .semibold))
+        tabBarComposeButton.setImage(composeImage, for: .normal)
+        tabBarComposeButton.tintColor = .white
+        tabBarComposeButton.accessibilityLabel = String(localized: "New Message")
+        tabBarComposeButton.addAction(UIAction { [weak self] _ in self?.presentNewMessage() }, for: .touchUpInside)
+        tabBarComposeGlass.contentView.addSubview(tabBarComposeButton)
+
         configureGlass(editBarGlass, cornerRadius: 24)
         editBarGlass.isHidden = true
 
@@ -444,11 +480,17 @@ final class ModernHomeViewController: UIViewController {
 
         view.addSubview(searchPillGlass)
         view.addSubview(bottomComposeGlass)
+        view.addSubview(tabBarComposeGlass)
         view.addSubview(editBarGlass)
 
         searchPillTrailingFull = searchPillGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16)
         searchPillTrailingWithCompose = searchPillGlass.trailingAnchor.constraint(
             equalTo: bottomComposeGlass.leadingAnchor, constant: -10)
+        tabBarComposeTrailing = tabBarComposeGlass.trailingAnchor.constraint(
+            equalTo: view.trailingAnchor,
+            constant: -(DiguesMetrics.TabBar.sideMargin + (DiguesMetrics.TabBar.height - 56) / 2))
+        tabBarComposeBottom = tabBarComposeGlass.bottomAnchor.constraint(
+            equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -16)
 
         NSLayoutConstraint.activate([
             bottomFadeHost.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -475,6 +517,16 @@ final class ModernHomeViewController: UIViewController {
             bottomComposeButton.bottomAnchor.constraint(equalTo: bottomComposeGlass.contentView.bottomAnchor),
             bottomComposeButton.leadingAnchor.constraint(equalTo: bottomComposeGlass.contentView.leadingAnchor),
             bottomComposeButton.trailingAnchor.constraint(equalTo: bottomComposeGlass.contentView.trailingAnchor),
+
+            tabBarComposeTrailing,
+            tabBarComposeBottom,
+            tabBarComposeGlass.widthAnchor.constraint(equalToConstant: 56),
+            tabBarComposeGlass.heightAnchor.constraint(equalToConstant: 56),
+
+            tabBarComposeButton.topAnchor.constraint(equalTo: tabBarComposeGlass.contentView.topAnchor),
+            tabBarComposeButton.bottomAnchor.constraint(equalTo: tabBarComposeGlass.contentView.bottomAnchor),
+            tabBarComposeButton.leadingAnchor.constraint(equalTo: tabBarComposeGlass.contentView.leadingAnchor),
+            tabBarComposeButton.trailingAnchor.constraint(equalTo: tabBarComposeGlass.contentView.trailingAnchor),
 
             editBarGlass.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
             editBarGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
@@ -566,7 +618,10 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private var showsInlineSearch: Bool {
-        currentLayout.bottom == .none && !isSelecting
+        guard !isSelecting else { return false }
+        let layout = currentLayout
+        return layout.bottom == .none
+            || (layout.bottom == .tabs && !layout.showsTabBarSearch && layout.leading != .search && layout.trailing != .search)
     }
 
     private var showsFolders: Bool {
@@ -593,7 +648,7 @@ final class ModernHomeViewController: UIViewController {
         case .searchPill, .searchAndCompose:
             return paused ? 148 : 100
         case .tabs:
-            return paused ? 68 : 20
+            return currentLayout.showsTabBarCompose ? (paused ? 136 : 88) : (paused ? 68 : 20)
         case .none:
             return paused ? 68 : 24
         }
@@ -615,6 +670,12 @@ final class ModernHomeViewController: UIViewController {
             glass.effect = effect
             applyGlassBorder(glass)
         }
+        let accentEffect = UIGlassEffect(style: .regular)
+        accentEffect.tintColor = currentAccentColor
+        accentEffect.isInteractive = true
+        tabBarComposeGlass.effect = accentEffect
+        tabBarComposeButton.tintColor = .white
+        applyGlassBorder(tabBarComposeGlass)
 
         profileInitialsLabel.textColor = ModernPalette.primaryText
         profileInitialsLabel.font = ModernFont.font(size: 13.5, weight: .semibold)
@@ -855,6 +916,8 @@ final class ModernHomeViewController: UIViewController {
                 pager.didMove(toParent: self)
                 pagerController = pager
             }
+            interactionBridge?.pager = pager
+            interactionBridge?.collection = nil
             pager.topContentInset = topInset
             pager.bottomContentInset = bottomInset
             pager.update(
@@ -903,6 +966,8 @@ final class ModernHomeViewController: UIViewController {
                 single.didMove(toParent: self)
                 singleController = single
             }
+            interactionBridge?.collection = single
+            interactionBridge?.pager = nil
             single.topContentInset = topInset
             single.bottomContentInset = bottomInset
             single.actions = rowActions(for: .allChats)
@@ -1004,6 +1069,9 @@ final class ModernHomeViewController: UIViewController {
     private func updateEditControls() {
         let layout = currentLayout
         let showFloatingBottom = showsFloatingBottomBar
+        let hasRows = !store.rows.isEmpty
+        interactionBridge?.isEditing = isSelecting
+        interactionBridge?.isSearching = isSearchActive
 
         if isSelecting {
             profileGlass.isHidden = true
@@ -1017,14 +1085,18 @@ final class ModernHomeViewController: UIViewController {
             profileGlass.isHidden = layout.leading != .profile
             profileUnreadDot.isHidden =
                 layout.leading != .profile || model.profiles.unread(outside: store.accountId) == 0
-            leadingEditGlass.isHidden = layout.leading != .edit
-            composeGlass.isHidden = layout.trailing != .compose
-            trailingEditGlass.isHidden = layout.trailing != .edit
+            configureLeadingActionButton(layout.leading, hasRows: hasRows)
+            configureTrailingActionButton(layout.trailing, hasRows: hasRows)
+            trailingEditGlass.isHidden = true
         }
 
-        let hasRows = !store.rows.isEmpty
-        leadingEditButton.isEnabled = hasRows
-        trailingEditButton.isEnabled = hasRows
+        let showsTabBarCompose = layout.showsTabBarCompose && !isSelecting && !isSearchActive
+        tabBarComposeGlass.isHidden = !showsTabBarCompose
+        tabBarComposeTrailing.constant =
+            layout.showsTabBarSearch
+            ? -(DiguesMetrics.TabBar.sideMargin + (DiguesMetrics.TabBar.height - 56) / 2)
+            : -DiguesMetrics.TabBar.sideMargin
+        tabBarComposeBottom.constant = layout.showsTabBarSearch ? -16 : -12
 
         inlineSearchGlass.isHidden = !showsInlineSearch
         bottomFadeHost.isHidden = !showFloatingBottom && !isSelecting
@@ -1042,6 +1114,122 @@ final class ModernHomeViewController: UIViewController {
         editArchiveButton.isEnabled = hasSelection
         editDeleteButton.isEnabled = hasSelection
         updateStatusHeader()
+    }
+
+    private func configureLeadingActionButton(_ action: ModernLayout.TopLeadingButton, hasRows: Bool) {
+        switch action {
+        case .profile, .none:
+            leadingEditGlass.isHidden = true
+        case .edit:
+            leadingEditGlass.isHidden = false
+            leadingEditButton.setImage(
+                UIImage(
+                    systemName: "checkmark.circle",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
+                for: .normal)
+            leadingEditButton.tintColor = ModernPalette.primaryText
+            leadingEditButton.accessibilityLabel = String(localized: "Edit")
+            leadingEditButton.isEnabled = hasRows
+        case .search:
+            leadingEditGlass.isHidden = false
+            leadingEditButton.setImage(
+                UIImage(
+                    systemName: "magnifyingglass",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)),
+                for: .normal)
+            leadingEditButton.tintColor = ModernPalette.primaryText
+            leadingEditButton.accessibilityLabel = String(localized: "Search")
+            leadingEditButton.isEnabled = true
+        case .compose:
+            leadingEditGlass.isHidden = false
+            leadingEditButton.setImage(
+                UIImage(
+                    systemName: "square.and.pencil",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)),
+                for: .normal)
+            leadingEditButton.tintColor = ModernPalette.primaryText
+            leadingEditButton.accessibilityLabel = String(localized: "New Message")
+            leadingEditButton.isEnabled = true
+        }
+    }
+
+    private func configureTrailingActionButton(_ action: ModernLayout.TopTrailingButton, hasRows: Bool) {
+        let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
+        switch action {
+        case .none:
+            composeGlass.isHidden = true
+        case .compose:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "square.and.pencil", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "New Message")
+            composeButton.isEnabled = true
+        case .edit:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "checkmark.circle", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "Edit")
+            composeButton.isEnabled = hasRows
+        case .search:
+            composeGlass.isHidden = false
+            composeButton.setImage(
+                UIImage(
+                    systemName: "magnifyingglass",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium)),
+                for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "Search")
+            composeButton.isEnabled = true
+        case .settings:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "gearshape", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "Settings")
+            composeButton.isEnabled = true
+        case .contacts:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "person.2", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "Contacts")
+            composeButton.isEnabled = true
+        case .archive:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "archivebox", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = ModernPalette.primaryText
+            composeButton.accessibilityLabel = String(localized: "Archived Chats")
+            composeButton.isEnabled = true
+        case .offlineMode:
+            composeGlass.isHidden = false
+            composeButton.setImage(UIImage(systemName: "airplane", withConfiguration: symbolConfig), for: .normal)
+            composeButton.tintColor = SyncPause.shared.isOn ? currentAccentColor : ModernPalette.primaryText
+            composeButton.accessibilityLabel =
+                SyncPause.shared.isOn ? String(localized: "Go Online") : String(localized: "Go Offline")
+            composeButton.isEnabled = true
+        }
+    }
+
+    private func handleLeadingAction() {
+        switch currentLayout.leading {
+        case .edit: setSelecting(true)
+        case .search: openSearch()
+        case .compose: presentNewMessage()
+        case .profile, .none: break
+        }
+    }
+
+    private func handleTrailingAction() {
+        switch currentLayout.trailing {
+        case .compose: presentNewMessage()
+        case .edit: setSelecting(true)
+        case .search: openSearch()
+        case .settings: openSettings()
+        case .contacts: openContacts()
+        case .archive: openRoute(.archive)
+        case .offlineMode:
+            SyncPause.shared.isOn.toggle()
+            updateEditControls()
+        case .none: break
+        }
     }
 
     // MARK: - Row Actions (100% parity with ChatListContent)
@@ -1320,8 +1508,7 @@ final class ModernHomeViewController: UIViewController {
                         self?.openSettings()
                     },
                     UIAction(title: String(localized: "Contacts"), image: UIImage(systemName: "person.2")) { [weak self] _ in
-                        guard let self else { return }
-                        router.push(ContactsView(session: session, store: contacts))
+                        self?.openContacts()
                     },
                     UIAction(
                         title: String(localized: "Select Chats"),
@@ -1341,6 +1528,7 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func openRoute(_ route: ChatListRoute, clearSelection: (@MainActor () -> Void)? = nil) {
+        resetSwipeActions()
         switch route {
         case .chat(let id):
             Task {
@@ -1399,6 +1587,7 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func setSelecting(_ active: Bool, initialRowId: String? = nil) {
+        if active { resetSwipeActions() }
         isSelecting = active
         if active {
             if let initialRowId { selectedRowIds = [initialRowId] }
@@ -1465,10 +1654,13 @@ final class ModernHomeViewController: UIViewController {
 
     private func openSearch() {
         guard !isSearchActive else { return }
+        resetSwipeActions()
         isSearchActive = true
+        interactionBridge?.isSearching = true
         searchOverlay.isHidden = false
         searchOverlay.activate(search: search, store: store, accentColor: currentAccentColor)
         updateSyncPausedBar()
+        updateEditControls()
         UIView.animate(withDuration: 0.22) {
             self.searchOverlay.alpha = 1
         }
@@ -1477,7 +1669,9 @@ final class ModernHomeViewController: UIViewController {
     private func closeSearch() {
         guard isSearchActive else { return }
         isSearchActive = false
+        interactionBridge?.isSearching = false
         updateSyncPausedBar()
+        updateEditControls()
         UIView.animate(withDuration: 0.18) {
             self.searchOverlay.alpha = 0
         } completion: { _ in
@@ -1486,17 +1680,25 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func openSettings() {
+        resetSwipeActions()
         let settingsView = SettingsView(
             client: session.client,
             accountId: store.accountId,
             events: session.events,
             chatListStore: store,
             folderStore: folderStore,
-            profile: profileBinding)
+            profile: profileBinding,
+            isPushed: true)
         router.push(settingsView)
     }
 
+    private func openContacts() {
+        resetSwipeActions()
+        router.push(ContactsView(session: session, store: contacts, isPushed: true))
+    }
+
     private func presentNewMessage() {
+        resetSwipeActions()
         let newMessage = NewMessageView(
             session: session,
             accountId: store.accountId,
@@ -1521,6 +1723,7 @@ final class ModernHomeViewController: UIViewController {
     }
 
     private func presentFolderEditor(_ folder: ChatFolder) {
+        resetSwipeActions()
         let sheet = ChatFolderEditorSheet(folderStore: folderStore, chatListStore: store, editing: folder)
         let host = UIHostingController(
             rootView: sheet.appEnvironment(model, appearance: appearance).environment(\.tabRouter, router))

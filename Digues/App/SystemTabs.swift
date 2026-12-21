@@ -19,12 +19,12 @@ struct SystemTabs: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> TabNavigationController {
         ModernPalette.bind(appearance)
+        let chatsBridge = ChatListInteractionBridge()
         let people = tab(
             String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
         let messages: UINavigationController
-        var modernHome: ModernHomeViewController?
         if appearance.settings.resolvedHomeMode == .modern {
             let modern = ModernHomeViewController(
                 session: session,
@@ -34,8 +34,8 @@ struct SystemTabs: UIViewControllerRepresentable {
                 model: model,
                 appearance: appearance,
                 router: chatRouter,
-                profile: $profile)
-            modernHome = modern
+                profile: $profile,
+                interactionBridge: chatsBridge)
             messages = UINavigationController(rootViewController: chatRouter.attach(modern))
             messages.setNavigationBarHidden(true, animated: false)
             messages.tabBarItem = UITabBarItem(
@@ -43,23 +43,35 @@ struct SystemTabs: UIViewControllerRepresentable {
         } else {
             messages = tab(
                 String(localized: "Chats"), image: "TabChats", router: chatRouter,
-                root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+                root: ChatListView(
+                    session: session, store: chats, contacts: contacts, folderStore: folders,
+                    interactionBridge: chatsBridge))
         }
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(
                 client: session.client, accountId: chats.accountId, events: session.events,
                 chatListStore: chats, folderStore: folders, profile: $profile))
+        let searchRouter = TabRouter(model: model, appearance: appearance)
+        let searchHost = SearchTabHostController(
+            session: session, chats: chats, contacts: contacts, model: model, router: searchRouter)
+        let search = UINavigationController(rootViewController: searchHost)
+        let makePushedSettings: () -> UIViewController = { [session, chats, folders, model, appearance] in
+            TabRouter(model: model, appearance: appearance).host(
+                SettingsView(
+                    client: session.client, accountId: chats.accountId, events: session.events,
+                    chatListStore: chats, folderStore: folders, profile: $profile, isPushed: true))
+        }
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
-            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))
+            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()),
+            search: search,
+            chatsBridge: chatsBridge,
+            makePushedSettings: makePushedSettings)
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }
-        if let modernHome {
-            tabs.onSearchTab = { [weak modernHome] in
-                modernHome?.presentSearch()
-            }
+        if appearance.settings.resolvedHomeMode == .modern {
             tabs.applyModernLayout(appearance.settings.resolvedLayout)
         }
         model.screens.tabs = tabs
@@ -117,8 +129,6 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     var appBadge: Int?
     /// Handles a tap on the already-selected tab before falling back to scrolling its list to the top.
     var onReselect: ((UIViewController) -> Bool)?
-    /// Handles a tap on the Modern Home native search tab.
-    var onSearchTab: (() -> Void)?
     let tabs = UITabBarController()
     private let root: SplitRoot
     private let emptyDetail: UIViewController
@@ -127,15 +137,23 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
-    private let searchTabPlaceholder: UIViewController = {
-        let controller = UIViewController()
-        controller.tabBarItem = UITabBarItem(tabBarSystemItem: .search, tag: 0)
-        return controller
-    }()
+    private let search: UINavigationController?
+    let contactsTab: UITab
+    let chatsTab: UITab
+    let settingsTab: UITab
+    let searchTab: UISearchTab?
+    private let chatsBridge: ChatListInteractionBridge?
+    private let makePushedSettings: (() -> UIViewController)?
+    private enum PendingLayout: Equatable {
+        case classic
+        case modern(ModernLayout)
+    }
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
     private var hidesTabBarInModernMode = false
     private var appliedModernLayout: ModernLayout?
+    private var pendingLayout: PendingLayout?
+    private var swipeToSettingsEnabled = false
     private struct ChromeThemeKey: Equatable {
         let navPrimary: Color
         let navSecondary: Color
@@ -145,6 +163,8 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         let font: ModernFontFamily?
     }
     private var appliedChromeTheme: ChromeThemeKey?
+    private var lastBadgeColors: (background: UIColor, text: UIColor)?
+    private var lastBadgeAppearanceKey: BadgeAppearanceKey?
     /// Counts bar swaps, so a late one does not show the tab's bar during the next.
     private var barSwaps = 0
     /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
@@ -156,23 +176,39 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let profileRoutes = NSMapTable<UIViewController, ProfileArrival>(
         keyOptions: .weakMemory, valueOptions: .strongMemory)
     private lazy var profileSwipe = ProfileBackSwipe(navigation: self)
+    private var settingsSwipe: SettingsEdgeSwipe?
     nonisolated private static let customTransitionSelectors: Set<Selector> = [
         #selector(UINavigationControllerDelegate.navigationController(_:animationControllerFor:from:to:)),
         #selector(UINavigationControllerDelegate.navigationController(_:interactionControllerFor:)),
     ]
 
     /// A delegate that answers the custom-transition methods turns off the system back swipe on every screen, even when
-    /// it returns nil. They are offered only around a profile; UIKit reads them again when the delegate is reassigned.
+    /// it returns nil. They are offered only around a profile or an edge Settings push; UIKit reads them again when the
+    /// delegate is reassigned.
     private var offersProfileTransitions = false {
-        didSet {
-            guard offersProfileTransitions != oldValue else { return }
-            delegate = nil
-            delegate = self
-        }
+        didSet { syncCustomTransitions() }
+    }
+    private var offersSettingsSwipeTransition = false {
+        didSet { syncCustomTransitions() }
+    }
+    private var wasOfferingCustomTransitions = false
+
+    private var offersCustomTransitions: Bool { offersProfileTransitions || offersSettingsSwipeTransition }
+
+    private func syncCustomTransitions() {
+        let offer = offersCustomTransitions
+        guard offer != wasOfferingCustomTransitions else { return }
+        wasOfferingCustomTransitions = offer
+        delegate = nil
+        delegate = self
+    }
+
+    func setSettingsSwipeTransitionActive(_ active: Bool) {
+        offersSettingsSwipeTransition = active
     }
 
     override func responds(to selector: Selector!) -> Bool {
-        if Self.customTransitionSelectors.contains(selector) { return MainActor.assumeIsolated { offersProfileTransitions } }
+        if Self.customTransitionSelectors.contains(selector) { return MainActor.assumeIsolated { offersCustomTransitions } }
         return super.responds(to: selector)
     }
 
@@ -184,30 +220,91 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     init(
-        contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController,
-        emptyDetail: UIViewController
+        contacts: UINavigationController,
+        chats: UINavigationController,
+        settings: UINavigationController,
+        emptyDetail: UIViewController,
+        search: UINavigationController? = nil,
+        chatsBridge: ChatListInteractionBridge? = nil,
+        makePushedSettings: (() -> UIViewController)? = nil
     ) {
         self.contacts = contacts
         self.chats = chats
         self.settings = settings
+        self.search = search
+        self.chatsBridge = chatsBridge
+        self.makePushedSettings = makePushedSettings
         self.emptyDetail = emptyDetail
+        self.contactsTab = UITab(
+            title: contacts.tabBarItem.title ?? String(localized: "Contacts"),
+            image: contacts.tabBarItem.image,
+            identifier: ModernLayout.HomeTab.contacts.rawValue
+        ) { _ in contacts }
+        self.chatsTab = UITab(
+            title: chats.tabBarItem.title ?? String(localized: "Chats"),
+            image: chats.tabBarItem.image,
+            identifier: ModernLayout.HomeTab.chats.rawValue
+        ) { _ in chats }
+        self.settingsTab = UITab(
+            title: settings.tabBarItem.title ?? String(localized: "Settings"),
+            image: settings.tabBarItem.image,
+            identifier: ModernLayout.HomeTab.settings.rawValue
+        ) { _ in settings }
+        if let search {
+            let searchTab = UISearchTab { _ in search }
+            searchTab.automaticallyActivatesSearch = true
+            self.searchTab = searchTab
+        } else {
+            self.searchTab = nil
+        }
         root = SplitRoot(tabs: tabs, detail: UINavigationController(rootViewController: emptyDetail))
         super.init(nibName: nil, bundle: nil)
-        tabs.viewControllers = [contacts, chats, settings]
-        tabs.selectedViewController = chats
+        tabs.mode = .tabBar
+        tabs.tabs = [contactsTab, chatsTab, settingsTab]
+        tabs.selectedTab = chatsTab
         tabs.delegate = self
-        root.title = chats.tabBarItem.title
+        root.title = chatsTab.title
         setNavigationBarHidden(true, animated: false)
         detail.setNavigationBarHidden(true, animated: false)
         viewControllers = [root]
         delegate = self
-        registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) {
-            (self: Self, _: UITraitCollection) in self.updateSplit()
+        if let makePushedSettings {
+            settingsSwipe = SettingsEdgeSwipe(
+                navigation: self,
+                makeSettings: makePushedSettings,
+                canBegin: { [weak self] in
+                    guard let self else { return false }
+                    return self.swipeToSettingsEnabled && !self.isSplit && self.topViewController === self.root
+                        && self.tabs.selectedTab === self.chatsTab && self.transitionCoordinator == nil
+                        && self.chatsBridge?.isBlockedForSettingsSwipe != true
+                },
+                chatsContainer: { [weak self] in self?.chats.viewIfLoaded },
+                onWillStart: { [weak self] in self?.chatsBridge?.resetSwipeActions() },
+                onTransitionEnded: { [weak self] in self?.updateSettingsSwipeEnabled() }
+            )
         }
+        registerForTraitChanges([UITraitHorizontalSizeClass.self, UITraitVerticalSizeClass.self]) {
+            (self: Self, _: UITraitCollection) in
+            self.updateSplit()
+            self.updateSettingsSwipeEnabled()
+        }
+        updateSettingsSwipeEnabled()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(contacts:chats:settings:emptyDetail:)") }
+
+    private var activeTabNavigationController: UINavigationController? {
+        (tabs.selectedTab?.viewController as? UINavigationController)
+            ?? (tabs.selectedViewController as? UINavigationController)
+    }
+
+    private func updateSettingsSwipeEnabled() {
+        let enabled =
+            swipeToSettingsEnabled && !isSplit && topViewController === root && tabs.selectedTab === chatsTab
+            && makePushedSettings != nil
+        settingsSwipe?.update(enabled: enabled)
+    }
 
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
@@ -290,6 +387,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             }
             tabs.tabBar.standardAppearance = tabAppearance
             tabs.tabBar.scrollEdgeAppearance = tabAppearance
+            lastBadgeAppearanceKey = nil
+            if let colors = lastBadgeColors {
+                applyBadgeAppearance(background: colors.background, text: colors.text)
+            }
         } else if wasModern {
             let defaultNav = UINavigationBarAppearance()
             defaultNav.configureWithDefaultBackground()
@@ -305,6 +406,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
             defaultTab.configureWithDefaultBackground()
             tabs.tabBar.standardAppearance = defaultTab
             tabs.tabBar.scrollEdgeAppearance = nil
+            lastBadgeAppearanceKey = nil
+            if let colors = lastBadgeColors {
+                applyBadgeAppearance(background: colors.background, text: colors.text)
+            }
         }
     }
 
@@ -395,6 +500,16 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController, willShow controller: UIViewController,
         animated: Bool
     ) {
+        if controller === root, pendingLayout != nil {
+            if let coordinator = transitionCoordinator, coordinator.isInteractive {
+                coordinator.animate(alongsideTransition: nil) { [weak self] context in
+                    guard let self, !context.isCancelled, let pending = self.pendingLayout else { return }
+                    UIView.performWithoutAnimation { self.commitPendingLayout(pending) }
+                }
+            } else if let pending = pendingLayout {
+                UIView.performWithoutAnimation { commitPendingLayout(pending) }
+            }
+        }
         if let coordinator = transitionCoordinator,
             let from = coordinator.viewController(forKey: .from), from !== controller
         {
@@ -444,7 +559,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     /// The bar of the tab shown under the stack's first screen.
-    private var tabBarOfRoot: UINavigationBar? { (tabs.selectedViewController as? UINavigationController)?.navigationBar }
+    private var tabBarOfRoot: UINavigationBar? { activeTabNavigationController?.navigationBar }
 
     /// Between a tab and the screen it opens, both bars stay where they are while the screens slide below them: the
     /// tab's bar dematerializes in place and the screen's materializes, on their own clock.
@@ -547,18 +662,13 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     /// Tapping the tab already shown lets the tab handle it first (closing search or jumping to the first folder),
     /// then scrolls its list to the top like a tap on the status bar.
-    func tabBarController(_ tabBarController: UITabBarController, shouldSelect tab: UIViewController) -> Bool {
-        if tab === searchTabPlaceholder {
-            if tabBarController.selectedViewController !== chats {
-                tabBarController.selectedViewController = chats
-                root.title = chats.tabBarItem.title
-            }
-            onSearchTab?()
-            return false
-        }
-        guard tab === tabBarController.selectedViewController, let window = view.window else { return true }
-        if onReselect?(tab) == true { return false }
-        var queue: [UIView] = [tab.view]
+    func tabBarController(_ tabBarController: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
+        guard tab !== searchTab else { return true }
+        guard tab === tabBarController.selectedTab, let window = view.window,
+            let vc = tab.viewController
+        else { return true }
+        if onReselect?(vc) == true { return false }
+        var queue: [UIView] = [vc.view]
         while !queue.isEmpty {
             let view = queue.removeFirst()
             // The visible vertical list only: folder pages off screen and horizontal strips are skipped.
@@ -578,9 +688,12 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         return false
     }
 
-    func tabBarController(_ tabBarController: UITabBarController, didSelect tab: UIViewController) {
-        root.title = tab.tabBarItem.title
-        guard let detail = suspended.removeValue(forKey: tab) else { return }
+    func tabBarController(_ tabBarController: UITabBarController, didSelectTab selectedTab: UITab, previousTab: UITab?) {
+        defer { updateSettingsSwipeEnabled() }
+        // Search is a transient overlay tab and must not overwrite the active tab's title or suspended stack.
+        guard selectedTab !== searchTab, let vc = selectedTab.viewController else { return }
+        root.title = selectedTab.title
+        guard let detail = suspended.removeValue(forKey: vc) else { return }
         if isSplit {
             setDetail(detail)
         } else {
@@ -593,6 +706,9 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         from fromController: UIViewController, to toController: UIViewController
     ) -> (any UIViewControllerAnimatedTransitioning)? {
         guard !UIAccessibility.isReduceMotionEnabled else { return nil }
+        if offersSettingsSwipeTransition, operation == .push {
+            return SettingsEdgePushAnimator()
+        }
         let opening = operation == .push
         guard let route = profileRoutes.object(forKey: opening ? toController : fromController),
             route.source === (opening ? fromController : toController)
@@ -604,7 +720,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         _ navigationController: UINavigationController,
         interactionControllerFor animator: any UIViewControllerAnimatedTransitioning
     ) -> (any UIViewControllerInteractiveTransitioning)? {
-        (animator as? ProfileArrivalAnimator).flatMap(profileSwipe.interaction(for:))
+        if animator is SettingsEdgePushAnimator {
+            return settingsSwipe?.interactionController()
+        }
+        return (animator as? ProfileArrivalAnimator).flatMap(profileSwipe.interaction(for:))
     }
 
     func navigationController(
@@ -620,16 +739,40 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         let canSwipe = profileRoutes.object(forKey: controller) != nil && !UIAccessibility.isReduceMotionEnabled
         profileSwipe.update(enabled: canSwipe)
         offersProfileTransitions = canSwipe
+        if offersSettingsSwipeTransition {
+            offersSettingsSwipeTransition = false
+        }
+        updateSettingsSwipeEnabled()
     }
 
     func showUnreadCount(_ count: Int, otherProfiles: Int = 0, background: UIColor, text: UIColor) {
-        for (item, count) in [(chats.tabBarItem, count), (settings.tabBarItem, otherProfiles)] {
-            item?.badgeColor = background
-            item?.setBadgeTextAttributes([.foregroundColor: text], for: .normal)
-            item?.badgeValue = count > 0 ? String(count) : nil
-        }
-        settings.tabBarItem.accessibilityValue =
+        chatsTab.badgeValue = count > 0 ? String(count) : nil
+        settingsTab.badgeValue = otherProfiles > 0 ? String(otherProfiles) : nil
+        lastBadgeColors = (background, text)
+        applyBadgeAppearance(background: background, text: text)
+        let otherProfilesAccessibility =
             otherProfiles > 0 ? String(localized: "\(otherProfiles) unread in other profiles") : nil
+        settingsTab.accessibilityValue = otherProfilesAccessibility
+        settings.tabBarItem.accessibilityValue = otherProfilesAccessibility
+    }
+
+    private func applyBadgeAppearance(background: UIColor, text: UIColor) {
+        let key = BadgeAppearanceKey(background: background, text: text, traitCollection: traitCollection)
+        guard lastBadgeAppearanceKey != key else { return }
+        lastBadgeAppearanceKey = key
+        let appearance = tabs.tabBar.standardAppearance.copy()
+        for itemAppearance in [
+            appearance.stackedLayoutAppearance,
+            appearance.inlineLayoutAppearance,
+            appearance.compactInlineLayoutAppearance,
+        ] {
+            itemAppearance.normal.badgeBackgroundColor = background
+            itemAppearance.selected.badgeBackgroundColor = background
+            itemAppearance.normal.badgeTextAttributes = [.foregroundColor: text]
+            itemAppearance.selected.badgeTextAttributes = [.foregroundColor: text]
+        }
+        tabs.tabBar.standardAppearance = appearance
+        tabs.tabBar.scrollEdgeAppearance = appearance
     }
 
     /// Every screen above the tab roots leaves now, without animation, so each runs what it does on leaving.
@@ -638,58 +781,76 @@ final class TabNavigationController: UINavigationController, UINavigationControl
         suspended = [:]
         popToRootViewController(animated: false)
         setDetail([emptyDetail])
+        if let pending = pendingLayout { commitPendingLayout(pending) }
+        updateSettingsSwipeEnabled()
+    }
+
+    private func resolvedTabs(for layout: ModernLayout?) -> [UITab] {
+        guard let layout else { return [contactsTab, chatsTab, settingsTab] }
+        guard layout.bottom == .tabs else { return [contactsTab, chatsTab, settingsTab] }
+        var result = layout.normalized().tabs.map { tab -> UITab in
+            switch tab {
+            case .chats: chatsTab
+            case .contacts: contactsTab
+            case .settings: settingsTab
+            }
+        }
+        if layout.showsTabBarSearch, let searchTab {
+            result.append(searchTab)
+        }
+        return result
     }
 
     func applyModernLayout(_ layout: ModernLayout?) {
-        guard layout != appliedModernLayout else { return }
-        appliedModernLayout = layout
-
-        guard let layout else {
-            hidesTabBarInModernMode = false
-            let standard: [UIViewController] = [contacts, chats, settings]
-            if tabs.viewControllers != standard {
-                let current = tabs.selectedViewController
-                tabs.setViewControllers(standard, animated: false)
-                if let current, standard.contains(where: { $0 === current }) {
-                    tabs.selectedViewController = current
-                } else {
-                    tabs.selectedViewController = chats
-                }
-            }
+        let normalized = layout?.normalized()
+        let target: PendingLayout = normalized.map(PendingLayout.modern) ?? .classic
+        if normalized == appliedModernLayout, pendingLayout == nil { return }
+        if target == pendingLayout { return }
+        let hidesTabBar = normalized.map { $0.bottom != .tabs } ?? false
+        let nextTabs = resolvedTabs(for: normalized)
+        let selectedLost =
+            hidesTabBar
+            ? (tabs.selectedTab !== chatsTab)
+            : (tabs.selectedTab.map { current in !nextTabs.contains(where: { $0 === current }) } ?? false)
+        if !isSplit, topViewController !== root, selectedLost {
+            pendingLayout = target
             return
         }
+        commitLayout(normalized, animated: viewIfLoaded?.window != nil && !UIAccessibility.isReduceMotionEnabled)
+    }
 
-        let showTabBar = layout.bottom == .tabs
-        hidesTabBarInModernMode = !showTabBar
+    private func commitPendingLayout(_ pending: PendingLayout) {
+        switch pending {
+        case .classic: commitLayout(nil, animated: false)
+        case .modern(let layout): commitLayout(layout, animated: false)
+        }
+    }
 
-        if showTabBar {
-            var desired: [UIViewController] = layout.tabs.map { tab in
-                switch tab {
-                case .chats: chats
-                case .contacts: contacts
-                case .settings: settings
-                }
-            }
-            desired.append(searchTabPlaceholder)
-            if tabs.viewControllers != desired {
-                let current = tabs.selectedViewController
-                tabs.setViewControllers(desired, animated: false)
-                if let current, desired.contains(where: { $0 === current }), current !== searchTabPlaceholder {
-                    tabs.selectedViewController = current
-                    root.title = current.tabBarItem.title
-                } else {
-                    tabs.selectedViewController = chats
-                    root.title = chats.tabBarItem.title
-                }
-            }
-            setRootModeHidden(false, animated: false)
-        } else {
-            if tabs.selectedViewController !== chats {
-                tabs.selectedViewController = chats
-                root.title = chats.tabBarItem.title
+    private func commitLayout(_ layout: ModernLayout?, animated: Bool) {
+        let nextTabs = resolvedTabs(for: layout)
+        let hidesTabBar = layout.map { $0.bottom != .tabs } ?? false
+        hidesTabBarInModernMode = hidesTabBar
+        swipeToSettingsEnabled = layout?.swipeToSettings ?? false
+
+        if hidesTabBar {
+            if tabs.selectedTab !== chatsTab {
+                tabs.selectedTab = chatsTab
+                root.title = chatsTab.title
             }
             setRootModeHidden(true, animated: false)
+        } else {
+            let shouldSwitchToChats =
+                tabs.selectedTab.map { current in !nextTabs.contains(where: { $0 === current }) } ?? true
+            if shouldSwitchToChats {
+                tabs.selectedTab = chatsTab
+                root.title = chatsTab.title
+            }
+            tabs.setTabs(nextTabs, animated: animated)
+            setRootModeHidden(false, animated: false)
         }
+        appliedModernLayout = layout
+        pendingLayout = nil
+        updateSettingsSwipeEnabled()
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {
@@ -700,7 +861,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     func isShowing(_ source: UIViewController) -> Bool {
         if source.tabBarController === tabs {
-            return topViewController === root && source.navigationController === tabs.selectedViewController
+            return topViewController === root && source.navigationController === activeTabNavigationController
                 && transitionCoordinator?.viewController(forKey: .from) !== root
         }
         if isSplit {
@@ -714,19 +875,74 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     func openLinkedChat(_ detail: UIViewController) {
         let wasAtRoot = topViewController === root
         let opened = isSplit ? self.detail.viewControllers.filter { $0 !== emptyDetail } : Array(viewControllers.dropFirst())
-        if let tab = tabs.selectedViewController, tab !== chats, !opened.isEmpty {
+        if let tab = activeTabNavigationController, tab !== chats, tab !== search, !opened.isEmpty {
             suspended[tab] = opened
         }
         dismiss(animated: false)
+        if let pending = pendingLayout { commitPendingLayout(pending) }
         setRootModeHidden(hidesTabBarInModernMode, animated: false)
-        tabs.selectedViewController = chats
+        tabs.selectedTab = chatsTab
         suspended[chats] = nil
-        root.title = chats.tabBarItem.title
+        root.title = chatsTab.title
         if isSplit {
             setDetail([detail])
         } else {
             setViewControllers([root, detail], animated: wasAtRoot)
         }
+        updateSettingsSwipeEnabled()
+    }
+}
+
+private struct BadgeAppearanceKey: Equatable {
+    let background: RGBA
+    let text: RGBA
+
+    struct RGBA: Equatable {
+        let red: CGFloat
+        let green: CGFloat
+        let blue: CGFloat
+        let alpha: CGFloat
+
+        init(_ color: UIColor, traitCollection: UITraitCollection) {
+            let resolved = color.resolvedColor(with: traitCollection)
+            var r: CGFloat = 0
+            var g: CGFloat = 0
+            var b: CGFloat = 0
+            var a: CGFloat = 0
+            if resolved.getRed(&r, green: &g, blue: &b, alpha: &a) {
+                red = r
+                green = g
+                blue = b
+                alpha = a
+            } else if let components = resolved.cgColor.components {
+                if components.count >= 4 {
+                    red = components[0]
+                    green = components[1]
+                    blue = components[2]
+                    alpha = components[3]
+                } else if components.count >= 2 {
+                    red = components[0]
+                    green = components[0]
+                    blue = components[0]
+                    alpha = components[1]
+                } else {
+                    red = 0
+                    green = 0
+                    blue = 0
+                    alpha = 0
+                }
+            } else {
+                red = 0
+                green = 0
+                blue = 0
+                alpha = 0
+            }
+        }
+    }
+
+    init(background: UIColor, text: UIColor, traitCollection: UITraitCollection) {
+        self.background = RGBA(background, traitCollection: traitCollection)
+        self.text = RGBA(text, traitCollection: traitCollection)
     }
 }
 

@@ -149,6 +149,81 @@ struct ModernThemeTests {
         let legacy = Data(#"{"folders":"capsule","density":"compact","avatarShape":"squircle"}"#.utf8)
         let decoded = try JSONDecoder().decode(ModernLayout.self, from: legacy)
         #expect(decoded.folders == .pills)
+        #expect(decoded.tabBarTrailing == .search)
+        #expect(!decoded.swipeToSettings)
+        #expect(decoded.trailingOverride == nil)
+    }
+
+    @Test func layoutEnforcesMinimumTwoTabsAndSupportsReorderAndVisibility() {
+        let single = ModernLayout(bottom: .tabs, tabs: [.chats]).normalized()
+        #expect(single.tabs == [.chats, .contacts])
+        #expect(!single.canHide(.chats))
+        #expect(!single.canHide(.contacts))
+
+        let all = ModernLayout(bottom: .tabs, tabs: [.contacts, .chats, .settings]).normalized()
+        #expect(all.canHide(.contacts))
+        #expect(all.canHide(.settings))
+
+        let reordered = all.movingTab(.settings, by: -1)
+        #expect(reordered.tabs == [.contacts, .settings, .chats])
+
+        let moved = reordered.movingTabs(fromOffsets: IndexSet(integer: 2), toOffset: 0)
+        #expect(moved.tabs == [.chats, .contacts, .settings])
+
+        let hidden = moved.settingVisible(false, for: .settings)
+        #expect(hidden.tabs == [.chats, .contacts])
+        #expect(hidden.hiddenTabs == [.settings])
+        #expect(hidden.settingVisible(false, for: .contacts).tabs == [.chats, .contacts])
+
+        let restored = hidden.settingVisible(true, for: .settings)
+        #expect(restored.tabs == [.chats, .contacts, .settings])
+    }
+
+    @Test func tabBarTrailingAndTrailingOverrideWorkAsExpected() {
+        let focused = ModernLayout.preset(.focused)
+        #expect(focused.showsTabBarSearch)
+        #expect(focused.showsTabBarCompose)
+        #expect(focused.trailing == .edit)
+        #expect(focused.swipeToSettings)
+
+        var overridden = focused
+        overridden.trailingOverride = .archive
+        #expect(overridden.trailing == .archive)
+        #expect(overridden.matchingPreset == nil)
+
+        let composeOnly = ModernLayout(bottom: .tabs, tabBarTrailing: .compose, tabs: [.chats, .settings])
+        #expect(!composeOnly.showsTabBarSearch)
+        #expect(composeOnly.showsTabBarCompose)
+        #expect(composeOnly.trailing == .edit)
+
+        let tabsOnly = ModernLayout(bottom: .tabs, tabBarTrailing: .none, tabs: [.chats, .settings])
+        #expect(!tabsOnly.showsTabBarSearch)
+        #expect(!tabsOnly.showsTabBarCompose)
+        #expect(tabsOnly.trailing == .compose)
+    }
+
+    @Test(
+        arguments: [
+            (430, 440, false, true),
+            (416, 440, false, true),
+            (415, 440, false, false),
+            (200, 440, false, false),
+            (10, 440, true, true),
+            (24, 440, true, true),
+            (25, 440, true, false),
+            (430, 440, true, false),
+            (10, 0, false, false),
+        ] as [(CGFloat, CGFloat, Bool, Bool)])
+    func trailingEdgeDetectionRespectsLTRAndRTL(startX: CGFloat, width: CGFloat, isRTL: Bool, expected: Bool) {
+        #expect(SettingsEdgeSwipe.isInTrailingEdge(startX: startX, width: width, isRTL: isRTL) == expected)
+    }
+
+    @Test func settingsSearchFindsHomeNavigationForNewKeywords() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: false, canLinkDevice: true, isModernMode: true)
+        #expect(SettingsSearchEngine.search(items: items, query: "photos").contains { $0.action == .homeNavigation })
+        #expect(SettingsSearchEngine.search(items: items, query: "tab bar").contains { $0.action == .homeNavigation })
+        #expect(SettingsSearchEngine.search(items: items, query: "swipe settings").contains { $0.action == .homeNavigation })
+        #expect(SettingsSearchEngine.search(items: items, query: "floating").contains { $0.action == .homeNavigation })
     }
 
     @Test func modernModeReturnsCatalogThemeWhileClassicIsUntouched() {

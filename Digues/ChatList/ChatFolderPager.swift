@@ -14,16 +14,21 @@ struct ChatFolderPager: UIViewControllerRepresentable {
     let isEditing: Bool
     let tagsProvider: (ChatListItem) -> [ChatFolder]
     let mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview?
+    var swipeResetToken = 0
+    var interactionBridge: ChatListInteractionBridge?
     @Binding var selection: Set<String>
     let pager: ChatFolderPagerState
     let actionsForTab: (ChatFolderTabId) -> ChatListRowActions
     let onActiveScrollOffset: (CGFloat, Bool) -> Void
 
     func makeUIViewController(context: Context) -> ChatFolderPagerController {
-        ChatFolderPagerController()
+        let controller = ChatFolderPagerController()
+        interactionBridge?.pager = controller
+        return controller
     }
 
     func updateUIViewController(_ controller: ChatFolderPagerController, context: Context) {
+        interactionBridge?.pager = controller
         controller.update(
             tabs: tabs,
             rowsForTab: rowsForTab,
@@ -33,6 +38,7 @@ struct ChatFolderPager: UIViewControllerRepresentable {
             isEditing: isEditing,
             tagsProvider: tagsProvider,
             mediaPreviewProvider: mediaPreviewProvider,
+            swipeResetToken: swipeResetToken,
             selection: selection,
             onSelectionChange: { selection = $0 },
             pager: pager,
@@ -40,6 +46,10 @@ struct ChatFolderPager: UIViewControllerRepresentable {
             actionsForTab: actionsForTab,
             onActiveScrollOffset: onActiveScrollOffset
         )
+    }
+
+    static func dismantleUIViewController(_ controller: ChatFolderPagerController, coordinator: ()) {
+        controller.resetSwipeActions()
     }
 }
 
@@ -69,8 +79,19 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var settleInitialVelocity: CGFloat = 0
     private var onActiveScrollOffset: (CGFloat, Bool) -> Void = { _, _ in }
     private var isAdjustingLayout = false
+    private var lastSwipeResetToken = 0
 
     private static let springOmega: CGFloat = 2 * .pi / 0.34
+
+    var activeHasSwipedRow: Bool { pages[pager?.selectedTab ?? currentTab]?.hasSwipedRow ?? false }
+    var activeHasPeekMenu: Bool { pages[pager?.selectedTab ?? currentTab]?.hasActivePeekMenu ?? false }
+    var activeIsPulledDown: Bool { pages[pager?.selectedTab ?? currentTab]?.isPulledDown ?? false }
+
+    func resetSwipeActions() {
+        for page in pages.values {
+            page.resetSwipeActions()
+        }
+    }
 
     deinit {
         MainActor.assumeIsolated {
@@ -135,6 +156,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         isEditing: Bool,
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder],
         mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
+        swipeResetToken: Int = 0,
         selection: Set<String>,
         onSelectionChange: @escaping (Set<String>) -> Void,
         pager: ChatFolderPagerState,
@@ -147,6 +169,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         self.showsSearchBand = showsSearchBand
         self.onActiveScrollOffset = onActiveScrollOffset
         pagerPan.isEnabled = !isEditing && newTabs.count > 1
+        if swipeResetToken != lastSwipeResetToken {
+            lastSwipeResetToken = swipeResetToken
+            resetSwipeActions()
+        }
 
         let tabsChanged = newTabs != tabs
         tabs = newTabs
@@ -254,6 +280,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private func scrollToSelected(animated: Bool) {
         guard let pager, let index = tabs.firstIndex(of: pager.selectedTab), scrollView.bounds.width > 0 else { return }
         if pager.selectedTab != currentTab {
+            pages[currentTab]?.resetSwipeActions()
             syncSiblingHeaders()
             currentTab = pager.selectedTab
         }
@@ -525,6 +552,9 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         guard scrollView.bounds.width > 0, !tabs.isEmpty, let pager else { return }
         let index = min(max(Int((scrollView.contentOffset.x / scrollView.bounds.width).rounded()), 0), tabs.count - 1)
         let tab = tabs[index]
+        if tab != currentTab {
+            pages[currentTab]?.resetSwipeActions()
+        }
         currentTab = tab
         if pager.selectedTab != tab {
             pager.selectedTab = tab

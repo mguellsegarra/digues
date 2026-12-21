@@ -600,8 +600,8 @@ nonisolated enum SettingsSearchEngine {
                     id: "home-navigation",
                     title: String(localized: "Home & Navigation"),
                     alternate: [
-                        "home", "navigation", "layout", "tabs", "bottom bar", "top bar", "folders",
-                        "preset", "search pill",
+                        "home", "navigation", "layout", "tabs", "tab bar", "photos", "bottom bar", "top bar", "folders",
+                        "preset", "search pill", "floating", "swipe settings", "search button", "new message button",
                     ],
                     icon: .homeNavigation,
                     action: .homeNavigation

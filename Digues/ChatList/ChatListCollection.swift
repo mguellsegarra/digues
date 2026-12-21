@@ -37,20 +37,31 @@ struct ChatListCollection: UIViewControllerRepresentable {
     let isEditing: Bool
     var tagsProvider: (ChatListItem) -> [ChatFolder] = { _ in [] }
     var mediaPreviewProvider: (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
+    var swipeResetToken = 0
+    var interactionBridge: ChatListInteractionBridge?
     @Binding var selection: Set<String>
     let actions: ChatListRowActions
 
-    func makeUIViewController(context: Context) -> ChatListCollectionController { ChatListCollectionController() }
+    func makeUIViewController(context: Context) -> ChatListCollectionController {
+        let controller = ChatListCollectionController()
+        interactionBridge?.collection = controller
+        return controller
+    }
 
     func updateUIViewController(_ controller: ChatListCollectionController, context: Context) {
+        interactionBridge?.collection = controller
         controller.actions = actions
         controller.environment = context.environment
         controller.onSelectionChange = { selection = $0 }
         controller.update(
             rows: rows, showsSearchBand: showsSearchBand, extraTopBandHeight: extraTopBandHeight,
             archiveHidden: archiveHidden, theme: context.environment.diguesTheme, tagsProvider: tagsProvider,
-            mediaPreviewProvider: mediaPreviewProvider)
+            mediaPreviewProvider: mediaPreviewProvider, swipeResetToken: swipeResetToken)
         controller.setEditing(isEditing, selection: selection)
+    }
+
+    static func dismantleUIViewController(_ controller: ChatListCollectionController, coordinator: ()) {
+        controller.resetSwipeActions()
     }
 }
 
@@ -84,6 +95,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var mediaPreviewsByRowId: [String: ChatListMediaPreview] = [:]
     private var hasApplied = false
     private var swipedRowIds: Set<String> = []
+    private var lastSwipeResetToken = 0
     private var confirmedHighlightRowId: String?
     private var pendingHighlightTask: Task<Void, Never>?
     private let contextGesture = ContextGesture()
@@ -98,6 +110,20 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     private var showsEmptyFolderState = false
 
     var hasSwipedRow: Bool { !swipedRowIds.isEmpty }
+    var hasActivePeekMenu: Bool { activePeekMenu?.isShown == true }
+    var isPulledDown: Bool { currentScrollOffset < -1 }
+
+    /// Reloads only currently swiped rows without animation so cells return cleanly closed with no edit-accessory flash.
+    func resetSwipeActions() {
+        guard !swipedRowIds.isEmpty, hasApplied else { return }
+        let swiped = swipedRowIds
+        swipedRowIds.removeAll()
+        var snapshot = dataSource.snapshot()
+        let items = swiped.map(Item.row).filter { snapshot.itemIdentifiers.contains($0) }
+        guard !items.isEmpty else { return }
+        snapshot.reloadItems(items)
+        dataSource.apply(snapshot, animatingDifferences: false)
+    }
 
     override func loadView() {
         var config = UICollectionLayoutListConfiguration(appearance: .plain)
@@ -269,8 +295,13 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
         rows newRows: [ChatListStore.Row], showsSearchBand: Bool, extraTopBandHeight: CGFloat = 0,
         archiveHidden: Bool, showsEmptyFolderState: Bool = false, theme: DiguesTheme,
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder] = { _ in [] },
-        mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil }
+        mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
+        swipeResetToken: Int = 0
     ) {
+        if swipeResetToken != lastSwipeResetToken {
+            lastSwipeResetToken = swipeResetToken
+            resetSwipeActions()
+        }
         let newTagsByRowId = Dictionary(
             newRows.compactMap { row -> (String, [ChatFolder])? in
                 guard let chat = row.chat else { return nil }
@@ -644,6 +675,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        resetSwipeActions()
         guard !collectionView.isEditing,
             let selected = collectionView.indexPathsForSelectedItems, !selected.isEmpty
         else { return }
@@ -666,6 +698,7 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     override func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
         activePeekMenu?.close()
+        resetSwipeActions()
     }
 
     private func configureContextGesture() {
