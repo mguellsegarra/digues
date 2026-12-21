@@ -141,6 +141,20 @@ struct ComposerBar: View {
     /// Stays on under a dictation, so the hidden field keeps its width and the card its height.
     private var showDictationButton: Bool {
         TranscriptionSettings.shared.dictationEnabled && !isEditing && !recordingVisible && inlineQuery == nil
+            && (!modernChat || typedSend)
+    }
+    private var showsExternalSend: Bool { modernChat && showSend && inlineQuery == nil }
+    private var externalTrailingButton: Bool {
+        modernChat ? (showsExternalSend || dictationActive || panelShown) : !showSend
+    }
+    private var innerTrailingPadding: CGFloat {
+        if !modernChat {
+            return showSend ? Self.sendSlotWidth : 0
+        }
+        if showSend && inlineQuery != nil {
+            return Self.sendSlotWidth
+        }
+        return externalTrailingButton ? 0 : 40
     }
     /// Only a link whose preview will be sent shows a panel.
     private var typedURL: URL? {
@@ -185,7 +199,6 @@ struct ComposerBar: View {
             keyboardPresented: keyboardPresented,
             safeBottom: aboveMinimizedApp ? 0 : UIApplication.shared.activeWindow?.safeAreaInsets.bottom ?? 0)
         let horizontalInset: CGFloat = (modernChat && !keyboardPresented) ? 16 : insets.horizontal
-        let externalTrailingButton = modernChat ? (dictationActive || (panelShown && !showSend)) : !showSend
         return HStack(alignment: .bottom, spacing: DiguesMetrics.Composer.elementGap) {
             if !panelActive {
                 ComposerAttachButton(
@@ -221,6 +234,7 @@ struct ComposerBar: View {
                         Group {
                             if showDictationButton { dictationToggle }
                             emojiToggle
+                            if modernChat && !showSend && !panelActive { cameraButton }
                         }
                         .padding(.bottom, rowLift)
                         .allowsHitTesting(!panelActive)
@@ -242,11 +256,11 @@ struct ComposerBar: View {
                     }
                 }
                 // Complementary to the card's outer trailing padding so the text width and emoji toggle stay fixed.
-                .padding(.trailing, externalTrailingButton ? 0 : Self.sendSlotWidth)
+                .padding(.trailing, innerTrailingPadding)
                 .overlay(alignment: .bottomTrailing) {
                     if showSend, inlineQuery != nil {
                         clearButton.padding(.bottom, rowLift).transition(.opacity)
-                    } else if showSend {
+                    } else if !modernChat, showSend {
                         sendButton.transition(ComposerSendEntrance(reduceMotion: reduceMotion))
                     }
                 }
@@ -288,6 +302,11 @@ struct ComposerBar: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if panelShown, !showSend, !panelActive { expandButton.transition(.opacity) }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if showsExternalSend {
+                sendButton.transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+            }
         }
         .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: showSend)
         .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: panelShown)
@@ -497,8 +516,12 @@ struct ComposerBar: View {
 
     /// The send or clear button's slot inside the card (40 + 2 × 3).
     static let sendSlotWidth: CGFloat = 46
-    /// Overlap for the sticker toggle (32 + 4), optional dictation toggle (32), plus the send slot (46) so text never reflows.
-    private var trailingButtonsWidth: CGFloat { 36 + (showDictationButton ? 32 : 0) + Self.sendSlotWidth }
+    /// Overlap for the trailing controls inside the pill so text never wraps behind them or reflows.
+    private var trailingButtonsWidth: CGFloat {
+        let inlineWidth: CGFloat =
+            36 + (showDictationButton ? 32 : 0) + (modernChat && !showSend && !panelActive ? 36 : 0)
+        return inlineWidth + (modernChat ? innerTrailingPadding : Self.sendSlotWidth)
+    }
 
     private var field: some View {
         ComposerTextView(
@@ -574,6 +597,13 @@ struct ComposerBar: View {
         }
     }
 
+    private var cameraButton: some View {
+        ComposerCameraButton(enabled: !isEditing, color: theme.composer.inputText) {
+            DiguesHaptics.impact(.light)
+            onAttach(isEditing ? "" : text)
+        }
+    }
+
     /// The sticker icon inside the field swaps the keyboard for the GIF, sticker and emoji panel, and back.
     private var emojiToggle: some View {
         ComposerStickerToggle(
@@ -613,9 +643,9 @@ struct ComposerBar: View {
             label: voicePreview
                 ? String(localized: "Send voice message")
                 : isEditing ? String(localized: "Save edit") : String(localized: "Send"),
-            color: modernChat ? theme.bubbles.outgoingText : theme.composer.sendButtonIcon,
+            color: theme.composer.sendButtonIcon,
             background: modernChat ? theme.accent : theme.composer.sendButtonBackground, height: fieldRow,
-            animateEntrance: appeared && !reduceMotion
+            animateEntrance: !modernChat && appeared && !reduceMotion
         ) {
             if voicePreview { sendVoice() } else { sendText() }
         }

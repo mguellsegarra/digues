@@ -1,63 +1,38 @@
 import SwiftUI
 
-/// Modern-mode Home & Navigation customization screen: live miniature preview, layout presets, bars, and list styling.
+/// Modern-mode Home & Navigation customization screen: live miniature preview, layout presets, bars, and folder bar.
 struct HomeNavigationView: View {
     @Environment(AppearanceStore.self) private var appearance
     @Environment(\.diguesTheme) private var theme
     @Environment(\.colorScheme) private var systemColorScheme
 
-    private var layout: ModernLayout {
-        appearance.settings.resolvedLayout
-    }
-
-    private var modern: ModernAppearance {
-        appearance.settings.resolvedModern
-    }
-
-    private var activeFlavour: ModernThemeFlavour {
-        modern.resolvedFlavour(systemIsDark: systemColorScheme == .dark)
-    }
-
-    private var activeAccentHex: UInt32 {
-        let override = modern.accentIndex == nil ? nil : modern.resolvedAccentRGB
-        return activeFlavour.resolvedAccentHex(accentRGB: override)
-    }
-
-    private var canCustomizeLeading: Bool {
-        layout.bottom == .tabs && layout.tabs.contains(.settings)
-    }
+    private var layout: ModernLayout { appearance.settings.resolvedLayout }
+    private var modern: ModernAppearance { appearance.settings.resolvedModern }
+    private var activeFlavour: ModernThemeFlavour { modern.resolvedFlavour(systemIsDark: systemColorScheme == .dark) }
+    private var activeAccentHex: UInt32 { modern.activeAccentHex(for: activeFlavour) }
+    private var canCustomizeLeading: Bool { layout.bottom == .tabs && layout.tabs.contains(.settings) }
 
     var body: some View {
         List {
             previewSection
             presetsSection
-            if canCustomizeLeading {
-                topBarSection
-            }
+            if canCustomizeLeading { topBarSection }
             bottomBarSection
-            foldersAndListSection
+            folderBarSection
             resetSection
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Home & Navigation")
     }
 
-    // MARK: - Live Preview
-
     private var previewSection: some View {
         Section {
-            HomeLayoutPreviewCard(
-                layout: layout,
-                flavour: activeFlavour,
-                accentHex: activeAccentHex
-            )
-            .clipShape(ConcentricRectangle())
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
+            HomeLayoutPreviewCard(layout: layout, flavour: activeFlavour, accentHex: activeAccentHex)
+                .clipShape(ConcentricRectangle())
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
         }
     }
-
-    // MARK: - Layout Presets
 
     private var presetsSection: some View {
         Section {
@@ -83,20 +58,11 @@ struct HomeNavigationView: View {
         }
     }
 
-    // MARK: - Top Bar
-
     private var topBarSection: some View {
         Section {
             Picker(
                 "Left Button",
-                selection: Binding(
-                    get: { layout.leading },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.leading = value }
-                        }
-                    }
-                )
+                selection: layoutBinding(\.leading)
             ) {
                 Text("Profile").tag(ModernLayout.TopLeadingButton.profile)
                 Text("Edit").tag(ModernLayout.TopLeadingButton.edit)
@@ -108,21 +74,9 @@ struct HomeNavigationView: View {
         }
     }
 
-    // MARK: - Bottom Bar
-
     private var bottomBarSection: some View {
         Section {
-            Picker(
-                "Bottom Bar",
-                selection: Binding(
-                    get: { layout.bottom },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.bottom = value }
-                        }
-                    }
-                )
-            ) {
+            Picker("Bottom Bar", selection: layoutBinding(\.bottom)) {
                 Text("Search Pill").tag(ModernLayout.BottomBarStyle.searchPill)
                 Text("Search & Compose").tag(ModernLayout.BottomBarStyle.searchAndCompose)
                 Text("Tab Bar").tag(ModernLayout.BottomBarStyle.tabs)
@@ -146,95 +100,17 @@ struct HomeNavigationView: View {
         }
     }
 
-    // MARK: - Folders & List
-
-    private var foldersAndListSection: some View {
+    private var folderBarSection: some View {
         Section {
-            Picker(
-                "Folder Bar",
-                selection: Binding(
-                    get: { layout.folders },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.folders = value }
-                        }
-                    }
-                )
-            ) {
+            Picker("Folder Bar", selection: layoutBinding(\.folders)) {
                 Text("Pills").tag(ModernLayout.FolderBarStyle.pills)
-                Text("Capsule").tag(ModernLayout.FolderBarStyle.capsule)
                 Text("Hidden").tag(ModernLayout.FolderBarStyle.hidden)
             }
             .font(DiguesTypography.listRowTitle)
-
-            Picker(
-                "Row Density",
-                selection: Binding(
-                    get: { layout.density },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.density = value }
-                        }
-                    }
-                )
-            ) {
-                Text("Compact").tag(ModernLayout.RowDensity.compact)
-                Text("Comfortable").tag(ModernLayout.RowDensity.comfortable)
-                Text("Spacious").tag(ModernLayout.RowDensity.spacious)
-            }
-            .font(DiguesTypography.listRowTitle)
-
-            Picker(
-                "Avatar Shape",
-                selection: Binding(
-                    get: { layout.avatarShape },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.avatarShape = value }
-                        }
-                    }
-                )
-            ) {
-                Text("Circle").tag(ModernLayout.AvatarShape.circle)
-                Text("Squircle").tag(ModernLayout.AvatarShape.squircle)
-            }
-            .font(DiguesTypography.listRowTitle)
-
-            Picker(
-                "Unread Badge",
-                selection: Binding(
-                    get: { layout.badgeStyle },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.badgeStyle = value }
-                        }
-                    }
-                )
-            ) {
-                Text("Accent").tag(ModernLayout.UnreadBadgeStyle.accent)
-                Text("Monochrome").tag(ModernLayout.UnreadBadgeStyle.monochrome)
-            }
-            .font(DiguesTypography.listRowTitle)
-
-            Toggle(
-                isOn: Binding(
-                    get: { layout.showFolderDots },
-                    set: { value in
-                        withAnimation(.easeInOut(duration: 0.2)) {
-                            appearance.updateLayout { $0.showFolderDots = value }
-                        }
-                    }
-                )
-            ) {
-                Text("Folder Dots").font(DiguesTypography.listRowTitle)
-            }
-            .tint(theme.list.switchOn)
         } header: {
-            Text("Folders & List")
+            Text("Folder Bar")
         }
     }
-
-    // MARK: - Reset
 
     private var resetSection: some View {
         Section {
@@ -252,14 +128,22 @@ struct HomeNavigationView: View {
         }
     }
 
-    // MARK: - Helpers
+    private func layoutBinding<Value>(_ keyPath: WritableKeyPath<ModernLayout, Value>) -> Binding<Value> {
+        Binding(
+            get: { layout[keyPath: keyPath] },
+            set: { value in
+                withAnimation(.easeInOut(duration: 0.2)) {
+                    appearance.updateLayout { $0[keyPath: keyPath] = value }
+                }
+            }
+        )
+    }
 
     private func applyPreset(_ preset: ModernLayout.Preset) {
         let target = ModernLayout.preset(preset)
         withAnimation(.easeInOut(duration: 0.2)) {
             appearance.updateLayout { state in
                 state.leading = target.leading
-                state.trailing = target.trailing
                 state.bottom = target.bottom
                 state.tabs = target.tabs
             }
@@ -274,13 +158,10 @@ struct HomeNavigationView: View {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     appearance.updateLayout { state in
                         if enabled {
-                            if !state.tabs.contains(tab) {
-                                state.tabs.append(tab)
-                            }
+                            if !state.tabs.contains(tab) { state.tabs.append(tab) }
                         } else {
                             state.tabs.removeAll { $0 == tab }
                         }
-                        // Keep canonical order: Chats, Contacts, Settings.
                         let order: [ModernLayout.HomeTab] = [.chats, .contacts, .settings]
                         state.tabs = order.filter { state.tabs.contains($0) }
                     }
@@ -299,66 +180,59 @@ private struct HomeLayoutPreviewCard: View {
 
     private static let height: CGFloat = 200
 
-    private var avatarSize: CGFloat {
-        switch layout.density {
-        case .compact: 24
-        case .comfortable: 28
-        case .spacious: 32
-        }
-    }
-
-    private var rowSpacing: CGFloat {
-        switch layout.density {
-        case .compact: 4
-        case .comfortable: 7
-        case .spacious: 10
-        }
-    }
-
     var body: some View {
-        let palette = flavour.palette
+        let palette = flavour.resolvedPalette(accentRGB: accentHex)
         let accent = Color(hex: accentHex)
         let accentOnText: Color =
             ModernThemeCatalog.wcagContrastRatio(0xFFFFFF, accentHex)
                 >= ModernThemeCatalog.wcagContrastRatio(0x000000, accentHex)
             ? Color(hex: 0xFFFFFF) : Color(hex: 0x000000)
-        let badgeBackground = layout.badgeStyle == .accent ? accent : Color(hex: palette.elevatedSurface)
-        let badgeForeground = layout.badgeStyle == .accent ? accentOnText : Color(hex: palette.primaryText)
 
         VStack(spacing: 6) {
             topBar(palette: palette, accent: accent)
 
             if layout.bottom == .none {
-                topSearchBar(palette: palette)
+                HStack(spacing: 5) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
+                    Text("Search").font(.system(size: 10.5))
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color(hex: palette.secondaryText))
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: palette.surface)))
             }
 
             if layout.folders != .hidden {
-                folderBar(palette: palette, accent: accent, accentOnText: accentOnText)
+                HStack(spacing: 6) {
+                    let folders: [(String, Bool)] = [
+                        (String(localized: "All"), true),
+                        (String(localized: "Work"), false),
+                        (String(localized: "Friends"), false),
+                    ]
+                    ForEach(folders, id: \.0) { title, selected in
+                        Text(title)
+                            .font(.system(size: 10, weight: selected ? .semibold : .medium))
+                            .foregroundStyle(selected ? accentOnText : Color(hex: palette.secondaryText))
+                            .padding(.horizontal, 8)
+                            .frame(height: 20)
+                            .background { Capsule().fill(selected ? accent : Color(hex: palette.surface)) }
+                    }
+                    Spacer(minLength: 0)
+                }
             }
 
-            VStack(spacing: rowSpacing) {
+            VStack(spacing: 7) {
                 sampleRow(
-                    initials: "DT",
-                    title: String(localized: "Design Team"),
-                    preview: String(localized: "New mockups are ready"),
-                    time: "19:20",
-                    unread: 3,
+                    initials: "DT", title: String(localized: "Design Team"),
+                    preview: String(localized: "New mockups are ready"), time: "19:20", unread: 3,
                     palette: palette,
                     avatarColor: Color(hex: flavour.family.groupAuthorPalette.first ?? accentHex),
-                    badgeBackground: badgeBackground,
-                    badgeForeground: badgeForeground
-                )
+                    accent: accent, accentOnText: accentOnText)
                 sampleRow(
-                    initials: "MA",
-                    title: String(localized: "Marta"),
-                    preview: String(localized: "See you tomorrow!"),
-                    time: "18:10",
-                    unread: 0,
-                    palette: palette,
-                    avatarColor: accent,
-                    badgeBackground: badgeBackground,
-                    badgeForeground: badgeForeground
-                )
+                    initials: "MA", title: String(localized: "Marta"),
+                    preview: String(localized: "See you tomorrow!"), time: "18:10", unread: 0,
+                    palette: palette, avatarColor: accent, accent: accent, accentOnText: accentOnText)
             }
             .padding(.top, 2)
 
@@ -381,18 +255,12 @@ private struct HomeLayoutPreviewCard: View {
             Group {
                 switch layout.leading {
                 case .profile:
-                    Circle()
-                        .fill(accent.opacity(0.22))
-                        .frame(width: 22, height: 22)
+                    Circle().fill(accent.opacity(0.22)).frame(width: 22, height: 22)
                         .overlay {
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(accent)
+                            Image(systemName: "person.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(accent)
                         }
                 case .edit:
-                    Text("Edit")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(accent)
+                    Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
                 case .none:
                     Color.clear.frame(width: 22, height: 22)
                 }
@@ -400,23 +268,15 @@ private struct HomeLayoutPreviewCard: View {
             .frame(width: 36, alignment: .leading)
 
             Spacer(minLength: 0)
-
-            Text("Chats")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color(hex: palette.primaryText))
-
+            Text("Chats").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color(hex: palette.primaryText))
             Spacer(minLength: 0)
 
             Group {
                 switch layout.trailing {
                 case .compose:
-                    Image(systemName: "square.and.pencil")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(accent)
+                    Image(systemName: "square.and.pencil").font(.system(size: 12, weight: .semibold)).foregroundStyle(accent)
                 case .edit:
-                    Text("Edit")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(accent)
+                    Text("Edit").font(.system(size: 11, weight: .medium)).foregroundStyle(accent)
                 }
             }
             .frame(width: 36, alignment: .trailing)
@@ -424,138 +284,29 @@ private struct HomeLayoutPreviewCard: View {
         .frame(height: 22)
     }
 
-    private func topSearchBar(palette: ModernFlavourPalette) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Color(hex: palette.secondaryText))
-            Text("Search")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color(hex: palette.secondaryText))
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 22)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color(hex: palette.surface)))
-    }
-
-    private func folderBar(palette: ModernFlavourPalette, accent: Color, accentOnText: Color) -> some View {
-        HStack(spacing: 6) {
-            folderChip(
-                title: String(localized: "All"),
-                selected: true,
-                showDot: false,
-                palette: palette,
-                accent: accent,
-                accentOnText: accentOnText
-            )
-            folderChip(
-                title: String(localized: "Work"),
-                selected: false,
-                showDot: layout.showFolderDots,
-                palette: palette,
-                accent: accent,
-                accentOnText: accentOnText
-            )
-            folderChip(
-                title: String(localized: "Friends"),
-                selected: false,
-                showDot: false,
-                palette: palette,
-                accent: accent,
-                accentOnText: accentOnText
-            )
-            Spacer(minLength: 0)
-        }
-        .padding(layout.folders == .capsule ? 3 : 0)
-        .background {
-            if layout.folders == .capsule {
-                Capsule().fill(Color(hex: palette.surface))
-            }
-        }
-    }
-
-    private func folderChip(
-        title: String,
-        selected: Bool,
-        showDot: Bool,
-        palette: ModernFlavourPalette,
-        accent: Color,
-        accentOnText: Color
-    ) -> some View {
-        HStack(spacing: 4) {
-            Text(title)
-                .font(.system(size: 10, weight: selected ? .semibold : .medium))
-                .foregroundStyle(selected ? accentOnText : Color(hex: palette.secondaryText))
-            if showDot {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 5, height: 5)
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(height: 20)
-        .background {
-            if selected {
-                Capsule().fill(accent)
-            } else if layout.folders == .pills {
-                Capsule().fill(Color(hex: palette.surface))
-            }
-        }
-    }
-
     private func sampleRow(
-        initials: String,
-        title: String,
-        preview: String,
-        time: String,
-        unread: Int,
-        palette: ModernFlavourPalette,
-        avatarColor: Color,
-        badgeBackground: Color,
-        badgeForeground: Color
+        initials: String, title: String, preview: String, time: String, unread: Int,
+        palette: ModernFlavourPalette, avatarColor: Color, accent: Color, accentOnText: Color
     ) -> some View {
         HStack(spacing: 8) {
-            Group {
-                if layout.avatarShape == .circle {
-                    Circle()
-                        .fill(avatarColor.opacity(0.22))
-                } else {
-                    RoundedRectangle(cornerRadius: avatarSize * 0.28, style: .continuous)
-                        .fill(avatarColor.opacity(0.22))
-                }
-            }
-            .frame(width: avatarSize, height: avatarSize)
-            .overlay {
-                Text(verbatim: initials)
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(avatarColor)
-            }
+            Circle()
+                .fill(avatarColor.opacity(0.22))
+                .frame(width: 28, height: 28)
+                .overlay { Text(verbatim: initials).font(.system(size: 10, weight: .bold)).foregroundStyle(avatarColor) }
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
-                    Text(title)
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(Color(hex: palette.primaryText))
+                    Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(Color(hex: palette.primaryText))
                         .lineLimit(1)
                     Spacer(minLength: 4)
-                    Text(verbatim: time)
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(Color(hex: palette.secondaryText))
+                    Text(verbatim: time).font(.system(size: 9.5)).foregroundStyle(Color(hex: palette.secondaryText))
                 }
                 HStack(spacing: 4) {
-                    Text(preview)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(Color(hex: palette.secondaryText))
-                        .lineLimit(1)
+                    Text(preview).font(.system(size: 10.5)).foregroundStyle(Color(hex: palette.secondaryText)).lineLimit(1)
                     Spacer(minLength: 4)
                     if unread > 0 {
-                        Text(verbatim: "\(unread)")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(badgeForeground)
-                            .padding(.horizontal, 5)
-                            .frame(height: 14)
-                            .background(Capsule().fill(badgeBackground))
+                        Text(verbatim: "\(unread)").font(.system(size: 9, weight: .semibold)).foregroundStyle(accentOnText)
+                            .padding(.horizontal, 5).frame(height: 14).background(Capsule().fill(accent))
                     }
                 }
             }
@@ -567,10 +318,8 @@ private struct HomeLayoutPreviewCard: View {
         switch layout.bottom {
         case .searchPill:
             HStack(spacing: 5) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 10, weight: .medium))
-                Text("Search")
-                    .font(.system(size: 10.5, weight: .medium))
+                Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
+                Text("Search").font(.system(size: 10.5, weight: .medium))
             }
             .foregroundStyle(Color(hex: palette.secondaryText))
             .padding(.horizontal, 14)
@@ -581,10 +330,8 @@ private struct HomeLayoutPreviewCard: View {
         case .searchAndCompose:
             HStack(spacing: 8) {
                 HStack(spacing: 5) {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 10, weight: .medium))
-                    Text("Search")
-                        .font(.system(size: 10.5, weight: .medium))
+                    Image(systemName: "magnifyingglass").font(.system(size: 10, weight: .medium))
+                    Text("Search").font(.system(size: 10.5, weight: .medium))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(Color(hex: palette.secondaryText))
@@ -605,10 +352,8 @@ private struct HomeLayoutPreviewCard: View {
                 ForEach(layout.tabs) { tab in
                     let isChats = tab == .chats
                     VStack(spacing: 1) {
-                        Image(systemName: tabSymbol(tab))
-                            .font(.system(size: 10.5, weight: .semibold))
-                        Text(tabTitle(tab))
-                            .font(.system(size: 8.5, weight: .medium))
+                        Image(systemName: tabSymbol(tab)).font(.system(size: 10.5, weight: .semibold))
+                        Text(tabTitle(tab)).font(.system(size: 8.5, weight: .medium))
                     }
                     .foregroundStyle(isChats ? accent : Color(hex: palette.secondaryText))
                     .frame(maxWidth: .infinity)

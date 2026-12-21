@@ -6,13 +6,23 @@ struct PeerInfoEditButton: View {
     let accountId: Int
     let peer: PeerContact
     let onSave: () -> Void
+    @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernFontFamily) private var modernFontFamily
     @State private var editing = false
 
     var body: some View {
-        Button("Edit") { editing = true }
-            .sheet(isPresented: $editing) {
-                ContactNameEditor(client: client, accountId: accountId, peer: peer, onSave: onSave)
+        Group {
+            if modernFontFamily != nil {
+                Button("Edit") { editing = true }
+                    .font(DiguesTypography.navButton)
+                    .foregroundStyle(theme.chrome.navBarPrimaryText)
+            } else {
+                Button("Edit") { editing = true }
             }
+        }
+        .sheet(isPresented: $editing) {
+            ContactNameEditor(client: client, accountId: accountId, peer: peer, onSave: onSave)
+        }
     }
 }
 

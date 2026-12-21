@@ -225,7 +225,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     /// A new text size or corner radius redraws and re-measures every row on the next `apply`.
     var messageAppearance = MessageAppearance() {
-        didSet { if messageAppearance != oldValue { refreshPresentation = true } }
+        didSet {
+            if messageAppearance != oldValue { refreshPresentation = true }
+            if messageAppearance.modern != oldValue.modern, isViewLoaded { updateTopFadeMask() }
+        }
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
@@ -295,6 +298,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
     private var stickyFlashTimer: Timer?
+    private let topFadeMask = CAGradientLayer()
+    nonisolated static let topFadeHeight: CGFloat = 72
+    private static let topFadeColors: [CGColor] = [
+        UIColor.clear.cgColor,
+        UIColor.black.withAlphaComponent(0.15).cgColor,
+        UIColor.black.withAlphaComponent(0.48).cgColor,
+        UIColor.black.withAlphaComponent(0.82).cgColor,
+        UIColor.black.cgColor,
+    ]
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
     /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
@@ -309,6 +321,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     override func viewDidLoad() {
         super.viewDidLoad()
         view.clipsToBounds = true
+        topFadeMask.colors = Self.topFadeColors
+        topFadeMask.startPoint = CGPoint(x: 0.5, y: 0)
+        topFadeMask.endPoint = CGPoint(x: 0.5, y: 1)
         // A new text size changes RowGeometry; the next layout pass re-measures every row.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: Self, _) in
             controller.view.setNeedsLayout()
@@ -388,17 +403,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
-        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _) = item else { return false }
+        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _, _, _) = item else { return false }
         return botSenderIds.contains(message.fromId) || message.isOutgoing
     }
 
     static func itemContainsMentionCandidate(_ item: HistoryItem) -> Bool {
-        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("@") }
+        if case .message(let message, _, _, _, _, _, _, _, _) = item { return message.text.contains("@") }
         return false
     }
 
     static func itemContainsCommandCandidate(_ item: HistoryItem) -> Bool {
-        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("/") }
+        if case .message(let message, _, _, _, _, _, _, _, _) = item { return message.text.contains("/") }
         return false
     }
 
@@ -421,7 +436,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// Excludes rows whose height depends on external mutable stores (link previews, webxdc/polls/packs, vCards,
     /// calls, or media without dimensions) so cross-open caching never reintroduces a frame-1 layout shift.
     private static func canCacheHeight(for item: HistoryItem) -> Bool {
-        guard case .message(let message, _, _, _, _, _, _) = item else { return true }
+        guard case .message(let message, _, _, _, _, _, _, _, _) = item else { return true }
         switch message.viewType {
         case "Webxdc", "Vcard", "Call":
             return false
@@ -483,7 +498,36 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             applyCollectionGeometry(for: view.bounds)
         }
         if showsNewest { positionNewestButton() }
+        updateTopFadeMask()
         relayoutForGeometryChangeIfNeeded(preResizeAnchor: preResizeAnchor)
+    }
+
+    /// Normalized gradient stop locations so the conversation stays opaque below the header and fades out behind it.
+    nonisolated static func topFadeLocations(
+        viewHeight: CGFloat, topInset: CGFloat, fadeHeight: CGFloat = topFadeHeight
+    ) -> [NSNumber]? {
+        guard viewHeight > 0, topInset > 0 else { return nil }
+        let fadeEnd = min(topInset, viewHeight)
+        let fadeStart = max(0, fadeEnd - fadeHeight)
+        let span = fadeEnd - fadeStart
+        guard span > 0 else { return nil }
+        let stops: [CGFloat] = [0, 0.25, 0.5, 0.75, 1]
+        return stops.map { NSNumber(value: Double((fadeStart + span * $0) / viewHeight)) }
+    }
+
+    private func updateTopFadeMask() {
+        guard messageAppearance.modern,
+            let locations = Self.topFadeLocations(viewHeight: view.bounds.height, topInset: navigationInset)
+        else {
+            if view.layer.mask === topFadeMask { view.layer.mask = nil }
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        topFadeMask.frame = view.bounds
+        topFadeMask.locations = locations
+        if view.layer.mask !== topFadeMask { view.layer.mask = topFadeMask }
+        CATransaction.commit()
     }
 
     @discardableResult
@@ -837,6 +881,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if showsNewest { positionNewestButton() }
         }
         navigationInset = top
+        updateTopFadeMask()
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap + Self.topOverscan, right: 0)
         let verticalChanged = collectionView.contentInset != insets
         if verticalChanged || horizontalChanged {
@@ -1074,7 +1119,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let pinned = unreadOpening == nil && (returned || (isAtNewest && !self.hasNewer))
             // The sender whose avatar already sits at the newest end; it stays put when their next message arrives.
             let avatarSender = existing.first.flatMap { itemsById[$0] }.flatMap { item -> Int? in
-                guard case let .message(message, _, _, true, _, _, _) = item else { return nil }
+                guard case let .message(message, _, _, true, _, _, _, _, _) = item else { return nil }
                 return message.sender.id
             }
             // Album pictures that joined a row already shown, to fly them from the picker.
@@ -1102,7 +1147,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             orderedIds = ids
             let previousLastOutgoingId = lastOutgoingRowId
             lastOutgoingRowId = ids.first { id in
-                guard case let .message(message, _, _, _, _, _, _)? = itemsById[id] else { return false }
+                guard case let .message(message, _, _, _, _, _, _, _, _)? = itemsById[id] else { return false }
                 return message.isOutgoing
             }
             var changed = changed
@@ -1245,7 +1290,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .reduce(0, +)
         }()
         let sent = inserted.compactMap { itemsById[$0] }.contains { item in
-            if case let .message(message, _, _, _, _, _, _) = item { return message.isOutgoing }
+            if case let .message(message, _, _, _, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
         if sent {
@@ -1284,11 +1329,11 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             } else if isOutgoing, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
                 flew = true
-            } else if isOutgoing, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
+            } else if isOutgoing, case let .message(message, position, _, _, _, _, _, burstPosition, _)? = itemsById[id],
                 message.viewType == "Text",
                 SendFlight.fly(
-                    cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius,
-                    under: view)
+                    cell: cell, position: messageAppearance.modern ? burstPosition : position, theme: theme,
+                    cornerRadius: messageAppearance.resolvedCornerRadius, under: view)
             {
                 // The copy over the composer stands in for the row until it lands.
                 flew = true
@@ -1489,7 +1534,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         prefetchWorker = Task(priority: .utility) { [weak self] in
             while let self, !Task.isCancelled, !self.prefetchQueue.isEmpty {
                 let id = self.prefetchQueue.removeFirst()
-                guard let item = self.itemsById[id], case let .message(message, _, _, _, _, _, album) = item else {
+                guard let item = self.itemsById[id], case let .message(message, _, _, _, _, _, album, _, _) = item else {
                     continue
                 }
                 let messages = album.isEmpty ? [message] : album
@@ -2144,11 +2189,13 @@ struct HistoryRow: View {
             .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-        case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album):
+        case .message(
+            let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album,
+            let burstPosition, let hidesBurstFooter):
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
                 reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album,
-                isLastOutgoing: isLastOutgoing)
+                isLastOutgoing: isLastOutgoing, burstPosition: burstPosition, hidesBurstFooter: hidesBurstFooter)
         case .unread:
             UnreadSeparator()
         }
@@ -2302,8 +2349,8 @@ extension Transaction {
 private extension HistoryItem {
     func matches(_ other: HistoryItem) -> Bool {
         switch (self, other) {
-        case let (.message(l, lp, ln, la, lg, _, lm), .message(r, rp, rn, ra, rg, _, rm)):
-            l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm
+        case let (.message(l, lp, ln, la, lg, _, lm, lsp, lhf), .message(r, rp, rn, ra, rg, _, rm, rsp, rhf)):
+            l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm && lsp == rsp && lhf == rhf
         case let (.day(lhs, _), .day(rhs, _)): lhs == rhs
         case let (.service(_, lhs), .service(_, rhs)): lhs == rhs
         case (.unread, .unread): true

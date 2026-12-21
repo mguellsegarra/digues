@@ -1,19 +1,8 @@
 import SwiftUI
 
-/// Appearance's Media Viewer and App Icon sections; place inside a `List`.
+/// Appearance's App Icon section; place inside a `List`.
 struct AppearanceExtrasSections: View {
-    @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
-    @Environment(\.diguesTheme) private var theme
-
     var body: some View {
-        Section {
-            Toggle(isOn: $tapToShowNextMedia) {
-                SettingsRowText("Tap Edges to Browse", detail: "Tap the left or right edge to see the next photo or video")
-            }
-            .tint(theme.list.switchOn)
-        } header: {
-            Text("Media Viewer")
-        }
         if UIApplication.shared.supportsAlternateIcons { AppIconSection() }
     }
 }
@@ -44,6 +33,8 @@ private struct AppIconSection: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
         } header: {
             Text("App Icon")
+                .font(DiguesTypography.listSectionHeader)
+                .foregroundStyle(theme.list.sectionHeaderText)
         }
         .alert("App Icon", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
             Button("OK") { error = nil }

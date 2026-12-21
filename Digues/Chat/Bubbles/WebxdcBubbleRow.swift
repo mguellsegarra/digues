@@ -54,8 +54,10 @@ struct WebxdcBubbleRow<Meta: View>: View {
     }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
-    /// White controls (Day outgoing) carry the bubble colour inside, as cut-out glyphs.
-    private var glyph: Color { control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : .white }
+    /// White controls carry the bubble colour inside; tinted capsules pick dark or light ink by WCAG contrast.
+    private var glyph: Color {
+        control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : DiguesTheme.textColor(over: [control])
+    }
 
     /// The file name is known on the first frame; a pack's one button keeps its place through the download and the check.
     private var isStickerPack: Bool { StickerPackInstall.isPack(message.fileName) }
@@ -127,9 +129,9 @@ struct WebxdcBubbleRow<Meta: View>: View {
                     )
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline)
+                    Text(title).font(DiguesFont(size: 17, weight: .semibold))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
-                    Text(subtitle).font(.subheadline)
+                    Text(subtitle).font(DiguesFont(size: 15))
                         .foregroundStyle(
                             isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
                 }
@@ -195,7 +197,7 @@ struct WebxdcBubbleRow<Meta: View>: View {
             }
             text
         }
-        .font(.subheadline.weight(.semibold))
+        .font(DiguesFont(size: 15, weight: .semibold))
         .foregroundStyle(checked ? control : glyph)
         .lineLimit(1)
         .minimumScaleFactor(0.8)

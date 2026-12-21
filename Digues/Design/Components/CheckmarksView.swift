@@ -31,36 +31,42 @@ public struct CheckmarksView: View {
         let checkLeadingInset: CGFloat = -2
         let failedDiameter = max(12, size + 2)
         let isList = context == .chatList
+        let isModernReceipt =
+            !isList && modernChat
+            && (status == .sending || status == .sent || status == .delivered || status == .read)
         // The date advances 13pt for an 11pt receipt, including the space before it.
         // The second stroke can draw into the bubble's trailing inset.
         let receiptWidth: CGFloat =
-            if modernChat, status == .sent || status == .delivered || status == .read {
-                max(10, size) * 1.45 + 1
+            if isModernReceipt {
+                18
             } else {
                 max(0, size * 13 / 11 - DiguesMetrics.Bubble.timestampItemSpacing)
             }
+        let receiptHeight: CGFloat = isModernReceipt ? 12 : failedDiameter
         return Group {
             switch status {
             case .sending:
-                SendingClockView(
-                    color: sendingTint,
-                    size: size,
-                    animate: !reduceMotion
-                )
-                // Clock centre 8.5pt past the date: 3pt item spacing + half the 13pt slot - 1.
-                .padding(.leading, isList ? 0 : -1)
+                if modernChat && !isList {
+                    ModernSendingCircleView(color: sendingTint, animate: !reduceMotion)
+                } else {
+                    SendingClockView(
+                        color: sendingTint,
+                        size: size,
+                        animate: !reduceMotion
+                    )
+                    // Clock centre 8.5pt past the date: 3pt item spacing + half the 13pt slot - 1.
+                    .padding(.leading, isList ? 0 : -1)
+                }
             case .sent where isList, .delivered where isList, .read where isList:
                 ListChecksShape(isRead: status == .read)
                     .stroke(resolvedTint, style: StrokeStyle(lineWidth: 4.0 / 3, lineCap: .round, lineJoin: .round))
             case .sent, .delivered, .read:
                 if modernChat {
-                    SignalDoubleCheckView(
+                    ModernDoubleCheckView(
                         isRead: status == .read,
                         isDelivered: status == .delivered || status == .read,
-                        color: resolvedTint,
-                        size: size
+                        color: resolvedTint
                     )
-                    .padding(.leading, 1)
                 } else {
                     // 11x9 checks, 0.99pt stroke: the read check sits 6pt right of the sent one in a slot that
                     // starts 1pt after the date (HStack spacing 3 - 2) and is 17pt wide either way.
@@ -80,7 +86,7 @@ public struct CheckmarksView: View {
             }
         }
         // The list gives every status a 24pt slot before the date, so a check ends 4pt short of it.
-        .frame(width: isList ? 24 : receiptWidth, height: isList ? 17 : failedDiameter, alignment: isList ? .center : .leading)
+        .frame(width: isList ? 24 : receiptWidth, height: isList ? 17 : receiptHeight, alignment: isList ? .center : .leading)
         .animation(.easeInOut(duration: DiguesMotion.checkmarkCrossfadeDuration), value: status)
         .id(historyRowId)
         .accessibilityElement(children: .ignore)
@@ -115,17 +121,42 @@ public struct CheckmarksView: View {
     private var accessibilityLabel: String { status.label }
 }
 
-/// Signal-style overlapping double-circle checkmarks for Modern mode bubbles:
+/// Modern-style rotating dashed circle for `.sending` (`12×12` right-aligned inside `18×12`).
+private struct ModernSendingCircleView: View {
+    let color: Color
+    let animate: Bool
+
+    var body: some View {
+        if animate {
+            TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+                let angle = (timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.4) / 1.4) * 360
+                dashedCircle(rotationDegrees: angle)
+            }
+            .frame(width: 18, height: 12, alignment: .trailing)
+        } else {
+            dashedCircle(rotationDegrees: 0)
+                .frame(width: 18, height: 12, alignment: .trailing)
+        }
+    }
+
+    private func dashedCircle(rotationDegrees: Double) -> some View {
+        Circle()
+            .stroke(color.opacity(0.85), style: StrokeStyle(lineWidth: 1.25, lineCap: .round, dash: [2.2, 2.4]))
+            .frame(width: 10.5, height: 10.5)
+            .rotationEffect(.degrees(rotationDegrees))
+    }
+}
+
+/// Modern double-circle checkmarks for Modern mode bubbles:
 /// outlined double circles for sent/delivered, filled circles with cutout checkmarks for read.
-private struct SignalDoubleCheckView: View {
+private struct ModernDoubleCheckView: View {
     let isRead: Bool
     let isDelivered: Bool
     let color: Color
-    let size: CGFloat
 
     var body: some View {
-        let d = max(10, size)
-        let overlap = d * 0.45
+        let d: CGFloat = 12
+        let overlap: CGFloat = 6
         let totalWidth = d + overlap
         Canvas { ctx, canvasSize in
             let r = d / 2

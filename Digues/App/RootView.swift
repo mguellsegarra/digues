@@ -168,6 +168,7 @@ private struct ActiveAppearance: ViewModifier {
     @Environment(AppearanceStore.self) private var appearance
 
     func body(content: Content) -> some View {
+        let isModern = appearance.settings.resolvedHomeMode == .modern
         content
             .diguesTheme(
                 light: appearance.theme(isDark: false, chat: chat),
@@ -175,9 +176,19 @@ private struct ActiveAppearance: ViewModifier {
             )
             .environment(
                 \.modernFontFamily,
-                appearance.settings.resolvedHomeMode == .modern
-                    ? appearance.settings.resolvedModern.resolvedFont : nil)
+                isModern
+                    ? appearance.settings.resolvedModern(forChat: chat).resolvedFont : nil
+            )
+            .environment(
+                \.modernIconStyle,
+                isModern ? appearance.settings.resolvedModern.resolvedIconStyle : .colorful
+            )
     }
+}
+
+extension EnvironmentValues {
+    /// Active icon style in Modern mode; `.colorful` in Classic mode.
+    @Entry var modernIconStyle: ModernIconStyle = .colorful
 }
 
 private struct MainTabView: View {

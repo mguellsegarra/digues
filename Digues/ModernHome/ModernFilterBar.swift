@@ -1,7 +1,7 @@
 import UIKit
 
 /// Horizontal pill strip for Modern Home filters (`All` and custom chat folders) with unread counts,
-/// optional long-press context menus, and a 120fps sliding active capsule driven by `ChatFolderPagerState.onProgress`.
+/// optional long-press context menus, and a 120fps sliding active pill driven by `ChatFolderPagerState.onProgress`.
 final class ModernFilterBar: UIView {
     struct Pill: Equatable, Hashable {
         let id: String
@@ -24,7 +24,6 @@ final class ModernFilterBar: UIView {
 
     private let scrollView = UIScrollView()
     private let contentContainer = UIView()
-    private let capsuleBackdrop = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
     private let stackView = UIStackView()
     private let activeLensView = UIView()
 
@@ -34,10 +33,6 @@ final class ModernFilterBar: UIView {
     private var inactiveBackings: [UIView] = []
     private var progress: CGFloat = 0
 
-    private var effectiveStyle: ModernLayout.FolderBarStyle {
-        style == .capsule && pills.count <= 4 ? .capsule : .pills
-    }
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         scrollView.translatesAutoresizingMaskIntoConstraints = false
@@ -46,11 +41,6 @@ final class ModernFilterBar: UIView {
         scrollView.contentInset = UIEdgeInsets(top: 0, left: 18, bottom: 0, right: 18)
 
         contentContainer.translatesAutoresizingMaskIntoConstraints = false
-
-        capsuleBackdrop.layer.cornerRadius = 19
-        capsuleBackdrop.clipsToBounds = true
-        capsuleBackdrop.isUserInteractionEnabled = false
-        capsuleBackdrop.isHidden = true
 
         activeLensView.layer.cornerRadius = 17
         activeLensView.clipsToBounds = true
@@ -63,7 +53,6 @@ final class ModernFilterBar: UIView {
 
         addSubview(scrollView)
         scrollView.addSubview(contentContainer)
-        contentContainer.addSubview(capsuleBackdrop)
         contentContainer.addSubview(activeLensView)
         contentContainer.addSubview(stackView)
 
@@ -163,32 +152,19 @@ final class ModernFilterBar: UIView {
         applyProgressAppearance(scrollIntoView: true, animated: !isInteractive && false)
     }
 
-    /// Reapplies palette colors, font family, and capsule/pills styling immediately on theme or layout change.
+    /// Reapplies palette colors and font family immediately on theme or layout change.
     func applyTheme() {
         applyProgressAppearance(scrollIntoView: false)
         setNeedsLayout()
     }
 
     private func applyProgressAppearance(scrollIntoView: Bool, animated: Bool = false) {
-        let isCapsule = effectiveStyle == .capsule
         let bordered = ModernPalette.isMonospacedBordered
         let hairline = ModernPalette.hairline.resolvedColor(with: traitCollection).cgColor
 
-        stackView.spacing = isCapsule ? 2 : 8
-        capsuleBackdrop.isHidden = !isCapsule || orderedButtons.isEmpty
-        if isCapsule {
-            let effect = UIGlassEffect(style: .regular)
-            effect.tintColor = ModernPalette.glassTint
-            capsuleBackdrop.effect = effect
-            capsuleBackdrop.layer.borderWidth = bordered ? 1 : 0.5
-            capsuleBackdrop.layer.borderColor = hairline
-        }
-
         activeLensView.backgroundColor = ModernPalette.pillActiveBackground
-        activeLensView.layer.cornerRadius = isCapsule ? 16 : 17
         let inactiveColor = ModernPalette.pillInactiveBackground
         for backing in inactiveBackings {
-            backing.isHidden = isCapsule
             backing.backgroundColor = inactiveColor
             backing.layer.borderWidth = bordered ? 1 : 0
             backing.layer.borderColor = bordered ? hairline : nil
@@ -230,22 +206,9 @@ final class ModernFilterBar: UIView {
     private func layoutBackingsAndLens() {
         guard !orderedButtons.isEmpty else {
             activeLensView.isHidden = true
-            capsuleBackdrop.isHidden = true
             return
         }
         contentContainer.layoutIfNeeded()
-        let isCapsule = effectiveStyle == .capsule
-        if isCapsule, let first = orderedButtons.first, let last = orderedButtons.last, first.frame.width > 0 {
-            let minX = first.frame.minX - 3
-            let maxX = last.frame.maxX + 3
-            let height = first.frame.height + 4
-            let y = first.frame.midY - height / 2
-            capsuleBackdrop.isHidden = false
-            capsuleBackdrop.frame = CGRect(x: minX, y: y, width: maxX - minX, height: height)
-            capsuleBackdrop.layer.cornerRadius = height / 2
-        } else {
-            capsuleBackdrop.isHidden = true
-        }
         for (index, button) in orderedButtons.enumerated() where index < inactiveBackings.count {
             inactiveBackings[index].frame = button.frame
         }
@@ -260,10 +223,8 @@ final class ModernFilterBar: UIView {
 
         let x = fromFrame.minX + (toFrame.minX - fromFrame.minX) * fraction
         let width = fromFrame.width + (toFrame.width - fromFrame.width) * fraction
-        let insetY: CGFloat = isCapsule ? 1 : 0
         activeLensView.isHidden = false
-        activeLensView.frame = CGRect(
-            x: x, y: fromFrame.minY + insetY, width: width, height: fromFrame.height - insetY * 2)
+        activeLensView.frame = CGRect(x: x, y: fromFrame.minY, width: width, height: fromFrame.height)
     }
 
     private func scrollLensIntoView(animated: Bool) {

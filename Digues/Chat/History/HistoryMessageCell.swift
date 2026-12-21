@@ -29,13 +29,13 @@ final class HistoryMessageCell: UICollectionViewCell {
     private static let selectionLeading: CGFloat = 10
 
     var message: ChatMessage? {
-        guard case let .message(message, _, _, _, _, _, _) = item else { return nil }
+        guard case let .message(message, _, _, _, _, _, _, _, _) = item else { return nil }
         return message
     }
 
     /// The album picture under `point` (content view coordinates); nil outside an album.
     func albumMessage(at point: CGPoint) -> ChatMessage? {
-        guard case let .message(_, _, _, _, _, _, album) = item, !album.isEmpty else { return nil }
+        guard case let .message(_, _, _, _, _, _, album, _, _) = item, !album.isEmpty else { return nil }
         let tile = (markers(in: contentView) as [AlbumTileMarker.Marker]).first {
             $0.convert($0.bounds, to: contentView).contains(point)
         }
@@ -245,7 +245,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         let shape = CAShapeLayer()
         let fill: Color
         switch item {
-        case .message(let message, let position, _, _, _, _, let album):
+        case .message(let message, let position, _, _, _, _, let album, _, _):
             shape.path =
                 BubbleShape(
                     direction: message.isOutgoing ? .outgoing : .incoming,
@@ -277,7 +277,7 @@ final class HistoryMessageCell: UICollectionViewCell {
     }
 
     func setSelection(active: Bool, selected: Bool, theme: DiguesTheme, animated: Bool) {
-        guard case let .message(message, _, _, _, _, _, _) = item else {
+        guard case let .message(message, _, _, _, _, _, _, _, _) = item else {
             showsSelection = false
             isMessageSelected = false
             selectionBadge?.removeFromSuperview()

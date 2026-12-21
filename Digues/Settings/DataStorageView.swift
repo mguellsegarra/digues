@@ -156,6 +156,7 @@ import UniformTypeIdentifiers
 /// Settings → Data and Storage.
 struct DataStorageView: View {
     @Environment(\.diguesTheme) private var theme
+    @AppStorage(MediaPreferences.tapToShowNextMedia) private var tapToShowNextMedia = true
     @State private var settings: DataStorageSettings
 
     init(client: any CoreClient, accountId: Int) {
@@ -208,6 +209,14 @@ struct DataStorageView: View {
                 Text("Sending")
             } footer: {
                 Text("Save Data sends smaller photos to use less data. Videos and voice messages aren't affected")
+            }
+            Section {
+                Toggle(isOn: $tapToShowNextMedia) {
+                    SettingsRowText("Tap Edges to Browse", detail: "Tap the left or right edge to see the next photo or video")
+                }
+                .tint(theme.list.switchOn)
+            } header: {
+                Text("Media Viewer")
             }
             if let error = settings.error {
                 Section { Text(error).foregroundStyle(theme.list.destructive) }

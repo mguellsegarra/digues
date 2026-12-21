@@ -23,9 +23,10 @@ public struct DiguesFont: Sendable {
     public var design: Font.Design = .default
     public var italic = false
     public var monospacedDigit = false
+    public var scalesWithDynamicType = true
 
     public func pointSize(for dynamicTypeSize: DynamicTypeSize) -> CGFloat {
-        DiguesTypography.scaled(size, for: dynamicTypeSize)
+        scalesWithDynamicType ? DiguesTypography.scaled(size, for: dynamicTypeSize) : size
     }
 
     func font(for dynamicTypeSize: DynamicTypeSize, family: ModernFontFamily? = nil) -> Font {
@@ -201,14 +202,14 @@ public enum DiguesTypography {
 
     static func bubbleTimestampSize(base: CGFloat) -> CGFloat { (base * 11 / 17).rounded() }
 
-    public static let datePill: Font = .system(size: 13, weight: .medium)
+    public static let datePill = DiguesFont(size: 13, weight: .medium, scalesWithDynamicType: false)
     public static let servicePill = DiguesFont(size: 13)
-    public static let unreadBanner: Font = .system(size: 13, weight: .regular)
+    public static let unreadBanner = DiguesFont(size: 13, weight: .regular, scalesWithDynamicType: false)
     public static let replyAuthor = DiguesFont(size: 14, weight: .semibold)
     public static let replySnippet = DiguesFont(size: 14)
     public static let forwardPrefix = DiguesFont(size: 14)
     public static let forwardSender = DiguesFont(size: 14, weight: .medium)
-    public static let reactionCount: Font = .system(size: 11, weight: .medium)
+    public static let reactionCount = DiguesFont(size: 11, weight: .medium, scalesWithDynamicType: false)
     /// The composer panel's section titles, tabs and emoji: it takes the keyboard's place, so it keeps its size.
     public static let panelSectionHeader: Font = .system(size: 13, weight: .medium)
     public static let panelTab: Font = .system(size: 14, weight: .medium)
@@ -219,10 +220,11 @@ public enum DiguesTypography {
 
     // MARK: Navigation & Tabs
 
-    public static let navTitle: Font = .system(size: 17, weight: .semibold)
-    public static let navSubtitle: Font = .system(size: 13, weight: .regular)
-    public static let navButton: Font = .system(size: 17, weight: .medium)
-    public static let navButtonPrimary: Font = .system(size: 17, weight: .bold)
+    public static let navTitle = DiguesFont(size: 17, weight: .semibold, scalesWithDynamicType: false)
+    public static let navSubtitle = DiguesFont(size: 13, weight: .regular, scalesWithDynamicType: false)
+    public static let navSubtitleMedium = DiguesFont(size: 13, weight: .medium, scalesWithDynamicType: false)
+    public static let navButton = DiguesFont(size: 17, weight: .medium, scalesWithDynamicType: false)
+    public static let navButtonPrimary = DiguesFont(size: 17, weight: .bold, scalesWithDynamicType: false)
     public static let tabLabel: Font = .system(size: 10, weight: .medium)
     public static let tabLabelSelected: Font = .system(size: 10, weight: .semibold)
     public static let tabBadge: Font = .system(size: 12, weight: .medium)
@@ -234,8 +236,10 @@ public enum DiguesTypography {
     public static let chatListPreview = DiguesFont(size: 15)
     public static let chatListServicePreview = DiguesFont(size: 15, italic: true)
     public static let chatListTimestamp = DiguesFont(size: 14)
-    public static let unreadBadge: Font = .system(size: 12, weight: .semibold).monospacedDigit()
-    public static let scrollBadge: Font = .system(size: 13, weight: .regular).monospacedDigit()
+    public static let unreadBadge = DiguesFont(
+        size: 12, weight: .semibold, monospacedDigit: true, scalesWithDynamicType: false)
+    public static let scrollBadge = DiguesFont(
+        size: 13, weight: .regular, monospacedDigit: true, scalesWithDynamicType: false)
     public static let swipeActionLabel: Font = .system(size: 11, weight: .regular)
 
     // MARK: Lists, Settings, Contacts & Onboarding

@@ -359,7 +359,6 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
             attributes: [.foregroundColor: ModernPalette.secondaryText])
         closeButton.tintColor = ModernPalette.primaryText
 
-        filterBar.style = ModernPalette.currentLayout.folders == .capsule ? .capsule : .pills
         filterBar.applyTheme()
 
         for cell in collectionView.visibleCells {

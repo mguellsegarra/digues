@@ -19,11 +19,11 @@ struct FileBubbleRow<Meta: View>: View {
                 // The size line starts 1pt above the title's bottom.
                 VStack(alignment: .leading, spacing: -1) {
                     Text(message.fileName ?? String(localized: "File"))
-                        .font(.system(size: 16))
+                        .font(DiguesFont(size: 16))
                         .foregroundStyle(isOutgoing ? theme.bubbles.outgoingFileTitle : theme.bubbles.incomingFileTitle)
                     if let description {
                         Text(description)
-                            .font(.system(size: 13).monospacedDigit())
+                            .font(DiguesFont(size: 13, monospacedDigit: true))
                             .foregroundStyle(
                                 isOutgoing ? theme.bubbles.outgoingFileDescription : theme.bubbles.incomingFileDescription)
                     }

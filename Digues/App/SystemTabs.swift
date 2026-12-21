@@ -69,7 +69,11 @@ struct SystemTabs: UIViewControllerRepresentable {
     func updateUIViewController(_ tabs: TabNavigationController, context: Context) {
         ModernPalette.bind(appearance)
         let theme = context.environment.diguesTheme
+        let modernFont: ModernFontFamily? =
+            appearance.settings.resolvedHomeMode == .modern
+            ? appearance.settings.resolvedModern.resolvedFont : nil
         tabs.view.tintColor = UIColor(theme.accent)
+        tabs.applyChromeTheme(theme, fontFamily: modernFont)
         if appearance.settings.resolvedHomeMode == .modern {
             tabs.applyModernLayout(appearance.settings.resolvedLayout)
         } else {
@@ -132,6 +136,15 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private var hiddenForRootMode = false
     private var hidesTabBarInModernMode = false
     private var appliedModernLayout: ModernLayout?
+    private struct ChromeThemeKey: Equatable {
+        let navPrimary: Color
+        let navSecondary: Color
+        let accent: Color
+        let tabUnselected: Color
+        let tabSelected: Color
+        let font: ModernFontFamily?
+    }
+    private var appliedChromeTheme: ChromeThemeKey?
     /// Counts bar swaps, so a late one does not show the tab's bar during the next.
     private var barSwaps = 0
     /// A pop to the tabs is running; it puts the screen's bar back itself if the back swipe is cancelled.
@@ -199,6 +212,100 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     override func viewIsAppearing(_ animated: Bool) {
         super.viewIsAppearing(animated)
         updateSplit()
+    }
+
+    /// Styles navigation and tab bar typography and colors for Modern mode (e.g. Geist Mono + phosphor ink
+    /// in Terminal), and restores default system appearance only when leaving Modern mode.
+    func applyChromeTheme(_ theme: DiguesTheme, fontFamily: ModernFontFamily?) {
+        let key = ChromeThemeKey(
+            navPrimary: theme.chrome.navBarPrimaryText,
+            navSecondary: theme.chrome.navBarSecondaryText,
+            accent: theme.accent,
+            tabUnselected: theme.chrome.tabBarLabelUnselected,
+            tabSelected: theme.chrome.tabBarLabelSelected,
+            font: fontFamily
+        )
+        guard key != appliedChromeTheme else { return }
+        let wasModern = appliedChromeTheme?.font != nil
+        appliedChromeTheme = key
+
+        let navBars = [navigationBar, detail.navigationBar, contacts.navigationBar, chats.navigationBar, settings.navigationBar]
+        if let fontFamily {
+            let titleFont = ModernFont.uiFont(size: 17, weight: .semibold, family: fontFamily)
+            let largeTitleFont = ModernFont.uiFont(size: 34, weight: .bold, family: fontFamily)
+            let buttonFont = ModernFont.uiFont(size: 17, weight: .regular, family: fontFamily)
+            let titleColor = UIColor(theme.chrome.navBarPrimaryText)
+            let backImage = UIImage(
+                systemName: "chevron.backward",
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
+            )?.withTintColor(titleColor, renderingMode: .alwaysOriginal)
+
+            let appearance = UINavigationBarAppearance()
+            appearance.configureWithDefaultBackground()
+            appearance.titleTextAttributes = [.font: titleFont, .foregroundColor: titleColor]
+            appearance.largeTitleTextAttributes = [.font: largeTitleFont, .foregroundColor: titleColor]
+            appearance.buttonAppearance.normal.titleTextAttributes = [.font: buttonFont, .foregroundColor: titleColor]
+            appearance.backButtonAppearance.normal.titleTextAttributes = [.font: buttonFont, .foregroundColor: titleColor]
+            if let backImage {
+                appearance.setBackIndicatorImage(backImage, transitionMaskImage: backImage)
+            }
+
+            let scrollEdge = UINavigationBarAppearance()
+            scrollEdge.configureWithTransparentBackground()
+            scrollEdge.titleTextAttributes = appearance.titleTextAttributes
+            scrollEdge.largeTitleTextAttributes = appearance.largeTitleTextAttributes
+            scrollEdge.buttonAppearance = appearance.buttonAppearance
+            scrollEdge.backButtonAppearance = appearance.backButtonAppearance
+            if let backImage {
+                scrollEdge.setBackIndicatorImage(backImage, transitionMaskImage: backImage)
+            }
+
+            for bar in navBars {
+                bar.standardAppearance = appearance
+                bar.compactAppearance = appearance
+                bar.scrollEdgeAppearance = scrollEdge
+                bar.tintColor = titleColor
+            }
+
+            let tabFont = ModernFont.uiFont(size: 10, weight: .medium, family: fontFamily)
+            let tabSelectedFont = ModernFont.uiFont(size: 10, weight: .semibold, family: fontFamily)
+            let tabAppearance = UITabBarAppearance()
+            tabAppearance.configureWithDefaultBackground()
+            let itemAppearances = [
+                tabAppearance.stackedLayoutAppearance,
+                tabAppearance.inlineLayoutAppearance,
+                tabAppearance.compactInlineLayoutAppearance,
+            ]
+            for item in itemAppearances {
+                item.normal.titleTextAttributes = [
+                    .font: tabFont,
+                    .foregroundColor: UIColor(theme.chrome.tabBarLabelUnselected),
+                ]
+                item.normal.iconColor = UIColor(theme.chrome.tabBarIconUnselected)
+                item.selected.titleTextAttributes = [
+                    .font: tabSelectedFont,
+                    .foregroundColor: UIColor(theme.chrome.tabBarLabelSelected),
+                ]
+                item.selected.iconColor = UIColor(theme.chrome.tabBarIconSelected)
+            }
+            tabs.tabBar.standardAppearance = tabAppearance
+            tabs.tabBar.scrollEdgeAppearance = tabAppearance
+        } else if wasModern {
+            let defaultNav = UINavigationBarAppearance()
+            defaultNav.configureWithDefaultBackground()
+            let defaultScroll = UINavigationBarAppearance()
+            defaultScroll.configureWithTransparentBackground()
+            for bar in navBars {
+                bar.standardAppearance = defaultNav
+                bar.compactAppearance = defaultNav
+                bar.scrollEdgeAppearance = defaultScroll
+                bar.tintColor = UIColor(theme.accent)
+            }
+            let defaultTab = UITabBarAppearance()
+            defaultTab.configureWithDefaultBackground()
+            tabs.tabBar.standardAppearance = defaultTab
+            tabs.tabBar.scrollEdgeAppearance = nil
+        }
     }
 
     /// Folding, unfolding and rotating keep what is open: the screens move between the stack and the pane.

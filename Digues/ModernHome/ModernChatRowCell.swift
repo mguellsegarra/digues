@@ -5,16 +5,10 @@ import UIKit
 private final class GradientAvatarView: UIView {
     let gradientLayer = CAGradientLayer()
 
-    var avatarShape: ModernLayout.AvatarShape = .circle {
-        didSet {
-            guard avatarShape != oldValue else { return }
-            updateShape()
-        }
-    }
-
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
+        layer.cornerCurve = .circular
         layer.addSublayer(gradientLayer)
     }
 
@@ -23,26 +17,14 @@ private final class GradientAvatarView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        updateShape()
+        layer.cornerRadius = min(bounds.width, bounds.height) / 2
         gradientLayer.frame = bounds
-    }
-
-    private func updateShape() {
-        let side = min(bounds.width, bounds.height)
-        switch avatarShape {
-        case .circle:
-            layer.cornerCurve = .circular
-            layer.cornerRadius = side / 2
-        case .squircle:
-            layer.cornerCurve = .continuous
-            layer.cornerRadius = (side * 0.28).rounded()
-        }
     }
 }
 
 /// Pure UIKit chat list cell for the Modern Home mode: supports dynamic `ModernPalette` themes,
-/// `ModernFont` families, row density, avatar shapes, badge styles, folder dots, inline media thumbnails,
-/// checkmarks, verified/request/silent/muted/pin indicators, and zero row dividers.
+/// `ModernFont` families, inline media thumbnails, checkmarks, verified/request/silent/muted/pin
+/// indicators, folder dots, and zero row dividers.
 final class ModernChatRowCell: UICollectionViewListCell {
     struct Model: Equatable {
         let id: String
@@ -88,13 +70,6 @@ final class ModernChatRowCell: UICollectionViewListCell {
     private let previewRow = UIStackView()
     private let textStack = UIStackView()
 
-    private var avatarWidthConstraint: NSLayoutConstraint!
-    private var avatarHeightConstraint: NSLayoutConstraint!
-    private var avatarTopConstraint: NSLayoutConstraint!
-    private var avatarBottomConstraint: NSLayoutConstraint!
-    private var textTopConstraint: NSLayoutConstraint!
-    private var textBottomConstraint: NSLayoutConstraint!
-
     private var loadedAvatarPath: String?
     private var loadedMediaPath: String?
     private var mediaTask: Task<Void, Never>?
@@ -102,6 +77,93 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
     private static let horizontalInset: CGFloat = 16
     private static let avatarToTextGap: CGFloat = 14
+    private static let sentCheckmarkImage: UIImage = renderStatusIcon(style: .sent)
+    private static let deliveredCheckmarkImage: UIImage = renderStatusIcon(style: .delivered)
+    private static let readCheckmarkImage: UIImage = renderStatusIcon(style: .read)
+
+    private enum StatusIconStyle {
+        case sent
+        case delivered
+        case read
+    }
+
+    private static func renderStatusIcon(style: StatusIconStyle) -> UIImage {
+        let size = CGSize(width: 18, height: 12)
+        let format = UIGraphicsImageRendererFormat.preferred()
+        format.opaque = false
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let cg = context.cgContext
+            let cy: CGFloat = 6
+            let leftCenter = CGPoint(x: 6, y: cy)
+            let rightCenter = CGPoint(x: 12, y: cy)
+
+            func strokeCircle(center: CGPoint, radius: CGFloat, lineWidth: CGFloat) {
+                cg.setStrokeColor(UIColor.black.cgColor)
+                cg.setLineWidth(lineWidth)
+                cg.strokeEllipse(
+                    in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+            }
+
+            func fillCircle(center: CGPoint, radius: CGFloat) {
+                cg.fillEllipse(
+                    in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+            }
+
+            func drawCheckmark(center: CGPoint, radius: CGFloat, lineWidth: CGFloat) {
+                cg.setLineWidth(lineWidth)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+                cg.beginPath()
+                cg.move(to: CGPoint(x: center.x - radius * 0.44, y: center.y + radius * 0.05))
+                cg.addLine(to: CGPoint(x: center.x - radius * 0.12, y: center.y + radius * 0.36))
+                cg.addLine(to: CGPoint(x: center.x + radius * 0.46, y: center.y - radius * 0.30))
+                cg.strokePath()
+            }
+
+            switch style {
+            case .sent:
+                let strokeWidth: CGFloat = 1.25
+                let radius: CGFloat = 6 - strokeWidth / 2 - 0.2
+                strokeCircle(center: rightCenter, radius: radius, lineWidth: strokeWidth)
+                cg.setStrokeColor(UIColor.black.cgColor)
+                drawCheckmark(center: rightCenter, radius: 5.0, lineWidth: strokeWidth)
+
+            case .delivered:
+                let strokeWidth: CGFloat = 1.25
+                let radius: CGFloat = 6 - strokeWidth / 2 - 0.2
+                let outerRadius = radius + strokeWidth / 2
+                strokeCircle(center: leftCenter, radius: radius, lineWidth: strokeWidth)
+                cg.setStrokeColor(UIColor.black.cgColor)
+                drawCheckmark(center: leftCenter, radius: 5.0, lineWidth: strokeWidth)
+
+                cg.setBlendMode(.clear)
+                fillCircle(center: rightCenter, radius: outerRadius + 0.75)
+
+                cg.setBlendMode(.normal)
+                strokeCircle(center: rightCenter, radius: radius, lineWidth: strokeWidth)
+                cg.setStrokeColor(UIColor.black.cgColor)
+                drawCheckmark(center: rightCenter, radius: 5.0, lineWidth: strokeWidth)
+
+            case .read:
+                let radius: CGFloat = 5.7
+                let checkWidth: CGFloat = 1.35
+                cg.setFillColor(UIColor.black.cgColor)
+                fillCircle(center: leftCenter, radius: radius)
+
+                cg.setBlendMode(.clear)
+                drawCheckmark(center: leftCenter, radius: 5.6, lineWidth: checkWidth)
+                fillCircle(center: rightCenter, radius: radius + 0.8)
+
+                cg.setBlendMode(.normal)
+                cg.setFillColor(UIColor.black.cgColor)
+                fillCircle(center: rightCenter, radius: radius)
+
+                cg.setBlendMode(.clear)
+                drawCheckmark(center: rightCenter, radius: 5.6, lineWidth: checkWidth)
+            }
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -253,13 +315,6 @@ final class ModernChatRowCell: UICollectionViewListCell {
         contentView.addSubview(avatarContainer)
         contentView.addSubview(textStack)
 
-        avatarTopConstraint = avatarContainer.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 11)
-        avatarBottomConstraint = avatarContainer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -11)
-        avatarWidthConstraint = avatarContainer.widthAnchor.constraint(equalToConstant: 60)
-        avatarHeightConstraint = avatarContainer.heightAnchor.constraint(equalToConstant: 60)
-        textTopConstraint = textStack.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 11)
-        textBottomConstraint = textStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -11)
-
         let mediaThumbWidth = mediaThumbView.widthAnchor.constraint(equalToConstant: 18)
         mediaThumbWidth.priority = UILayoutPriority(999)
         let mediaThumbHeight = mediaThumbView.heightAnchor.constraint(equalToConstant: 18)
@@ -267,10 +322,10 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
         NSLayoutConstraint.activate([
             avatarContainer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: Self.horizontalInset),
-            avatarTopConstraint,
-            avatarBottomConstraint,
-            avatarWidthConstraint,
-            avatarHeightConstraint,
+            avatarContainer.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 11),
+            avatarContainer.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -11),
+            avatarContainer.widthAnchor.constraint(equalToConstant: 60),
+            avatarContainer.heightAnchor.constraint(equalToConstant: 60),
 
             avatarImageView.topAnchor.constraint(equalTo: avatarContainer.topAnchor),
             avatarImageView.bottomAnchor.constraint(equalTo: avatarContainer.bottomAnchor),
@@ -291,8 +346,8 @@ final class ModernChatRowCell: UICollectionViewListCell {
             textStack.leadingAnchor.constraint(equalTo: avatarContainer.trailingAnchor, constant: Self.avatarToTextGap),
             textStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -Self.horizontalInset),
             textStack.centerYAnchor.constraint(equalTo: avatarContainer.centerYAnchor),
-            textTopConstraint,
-            textBottomConstraint,
+            textStack.topAnchor.constraint(greaterThanOrEqualTo: contentView.topAnchor, constant: 11),
+            textStack.bottomAnchor.constraint(lessThanOrEqualTo: contentView.bottomAnchor, constant: -11),
 
             unreadContainer.heightAnchor.constraint(equalToConstant: 20),
             unreadContainer.widthAnchor.constraint(greaterThanOrEqualToConstant: 20),
@@ -301,50 +356,16 @@ final class ModernChatRowCell: UICollectionViewListCell {
             unreadBadge.centerYAnchor.constraint(equalTo: unreadContainer.centerYAnchor),
         ])
 
-        applyLayout(ModernPalette.currentLayout)
         applyFonts()
     }
 
     func applyThemeAndLayout() {
-        applyLayout(ModernPalette.currentLayout)
         applyFonts()
         if let model = lastModel {
             applyPreviewText(model)
             configureFolderDots(model.folderTagColors)
             applyColors(model)
         }
-    }
-
-    private func applyLayout(_ layout: ModernLayout) {
-        let avatarSize: CGFloat
-        let verticalPadding: CGFloat
-        switch layout.density {
-        case .compact:
-            avatarSize = 52
-            verticalPadding = 8
-            previewLabel.numberOfLines = 1
-            textStack.spacing = 4
-            previewRow.alignment = .center
-        case .comfortable:
-            avatarSize = 60
-            verticalPadding = 11
-            previewLabel.numberOfLines = 1
-            textStack.spacing = 6
-            previewRow.alignment = .center
-        case .spacious:
-            avatarSize = 60
-            verticalPadding = 11
-            previewLabel.numberOfLines = 2
-            textStack.spacing = 5
-            previewRow.alignment = .top
-        }
-        avatarWidthConstraint.constant = avatarSize
-        avatarHeightConstraint.constant = avatarSize
-        avatarTopConstraint.constant = verticalPadding
-        avatarBottomConstraint.constant = -verticalPadding
-        textTopConstraint.constant = verticalPadding
-        textBottomConstraint.constant = -verticalPadding
-        avatarContainer.avatarShape = layout.avatarShape
     }
 
     private func applyPreviewText(_ model: Model) {
@@ -366,7 +387,6 @@ final class ModernChatRowCell: UICollectionViewListCell {
 
     func configure(_ model: Model) {
         lastModel = model
-        applyLayout(ModernPalette.currentLayout)
         applyFonts()
 
         titleLabel.text = model.title
@@ -390,12 +410,25 @@ final class ModernChatRowCell: UICollectionViewListCell {
             muteIcon.isHidden = true
         }
 
-        if let indicator = model.deliveryStatus?.modernIndicator {
+        if let status = model.deliveryStatus {
             statusIcon.isHidden = false
-            statusIcon.image = UIImage(
-                systemName: indicator.symbol,
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
-            statusIcon.accessibilityLabel = indicator.label
+            switch status {
+            case .sending:
+                statusIcon.image = UIImage(
+                    systemName: "clock",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+            case .sent:
+                statusIcon.image = Self.sentCheckmarkImage
+            case .delivered:
+                statusIcon.image = Self.deliveredCheckmarkImage
+            case .read:
+                statusIcon.image = Self.readCheckmarkImage
+            case .failed:
+                statusIcon.image = UIImage(
+                    systemName: "exclamationmark.circle.fill",
+                    withConfiguration: UIImage.SymbolConfiguration(pointSize: 11, weight: .semibold))
+            }
+            statusIcon.accessibilityLabel = status.modernAccessibilityLabel
         } else {
             statusIcon.isHidden = true
             statusIcon.image = nil
@@ -419,10 +452,6 @@ final class ModernChatRowCell: UICollectionViewListCell {
         for view in folderDotsStack.arrangedSubviews {
             folderDotsStack.removeArrangedSubview(view)
             view.removeFromSuperview()
-        }
-        guard ModernPalette.currentLayout.showFolderDots else {
-            folderDotsStack.isHidden = true
-            return
         }
         let visible = colors.prefix(3)
         folderDotsStack.isHidden = visible.isEmpty
@@ -549,13 +578,12 @@ final class ModernChatRowCell: UICollectionViewListCell {
     }
 
     private func applyFonts() {
-        let isCompact = ModernPalette.currentLayout.density == .compact
         titleLabel.font = ModernFont.font(size: 17, weight: .medium, traits: traitCollection)
         previewLabel.font = ModernFont.font(size: 15, weight: .regular, traits: traitCollection)
         timeLabel.font = ModernFont.font(size: 13.5, weight: .regular, traits: traitCollection)
         unreadBadge.font = ModernFont.font(size: 12, weight: .semibold, tabularDigits: true)
         requestBadge.font = ModernFont.font(size: 11, weight: .semibold)
-        avatarInitials.font = ModernFont.font(size: isCompact ? 18.5 : 21, weight: .semibold)
+        avatarInitials.font = ModernFont.font(size: 21, weight: .semibold)
     }
 
     private func applyColors(_ model: Model) {
@@ -571,27 +599,15 @@ final class ModernChatRowCell: UICollectionViewListCell {
         verifiedIcon.tintColor = accent
         requestBadge.textColor = accent
         requestBadge.backgroundColor = accent.resolvedColor(with: traitCollection).withAlphaComponent(0.14)
-        if let indicator = model.deliveryStatus?.modernIndicator {
-            if indicator.isError {
-                statusIcon.tintColor = .systemRed
-            } else if indicator.isAccent {
-                statusIcon.tintColor = accent
-            } else {
-                statusIcon.tintColor = ModernPalette.tertiaryText
-            }
+        if let status = model.deliveryStatus {
+            statusIcon.tintColor = status.modernTintColor(accent: accent)
         }
         if model.isMuted {
             unreadContainer.backgroundColor = ModernPalette.mutedBadgeBackground
             unreadBadge.textColor = ModernPalette.secondaryText
         } else {
-            switch ModernPalette.currentLayout.badgeStyle {
-            case .accent:
-                unreadContainer.backgroundColor = accent
-                unreadBadge.textColor = ModernPalette.accentOnColor
-            case .monochrome:
-                unreadContainer.backgroundColor = ModernPalette.pillActiveBackground
-                unreadBadge.textColor = ModernPalette.pillActiveText
-            }
+            unreadContainer.backgroundColor = accent
+            unreadBadge.textColor = ModernPalette.accentOnColor
         }
     }
 
@@ -682,6 +698,26 @@ final class ModernChatRowCell: UICollectionViewListCell {
                 folderTagColors: folderTagColors,
                 accentColor: accentColor
             )
+        }
+    }
+}
+
+extension MessageDeliveryStatus {
+    fileprivate var modernAccessibilityLabel: String {
+        switch self {
+        case .sending: String(localized: "Sending")
+        case .sent, .delivered: String(localized: "Sent")
+        case .read: String(localized: "delivery.read", defaultValue: "Read", comment: "Message status: it was read")
+        case .failed: String(localized: "Not Sent")
+        }
+    }
+
+    @MainActor
+    fileprivate func modernTintColor(accent: UIColor) -> UIColor {
+        switch self {
+        case .sending, .sent, .delivered: ModernPalette.tertiaryText
+        case .read: accent
+        case .failed: .systemRed
         }
     }
 }

@@ -91,7 +91,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache.descriptor = nil
             cache.blocksAbove = measure.blocksAbove
             cache.endsWithBlock = measure.last == nil
-            cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
+            let measuredFont =
+                measure.last.flatMap { last in
+                    last.length > 0 ? last.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
+                }
+            cache.singleLineHeight = (measuredFont ?? UIFont.systemFont(ofSize: fontSize)).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
             cache.text = measure.last
             return
@@ -256,6 +260,7 @@ public struct BubbleTimestampLayout: Layout, Sendable {
 /// Standard bottom-right metadata cluster (`edited`, time, optional unencrypted icon, outgoing checkmarks).
 public struct BubbleTimestampView: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
 
     private let timeText: String
     private let isOutgoing: Bool
@@ -309,7 +314,7 @@ public struct BubbleTimestampView: View {
     }
 
     public var body: some View {
-        HStack(spacing: DiguesMetrics.Bubble.timestampItemSpacing) {
+        HStack(spacing: modernChat ? 4 : DiguesMetrics.Bubble.timestampItemSpacing) {
             if isUnencrypted {
                 Image(systemName: "lock.open.fill")
                     .font(.system(size: 9.5, weight: .semibold))
@@ -318,7 +323,7 @@ public struct BubbleTimestampView: View {
             }
 
             if isEdited {
-                Text("edited")
+                Text(modernChat ? "Edited" : "edited")
                     .font(DiguesTypography.bubbleTimestamp(base: baseFontSize))
                     .foregroundStyle(secondaryColor)
             }

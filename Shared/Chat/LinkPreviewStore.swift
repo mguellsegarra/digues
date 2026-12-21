@@ -160,6 +160,12 @@ enum LinkPreviewStore {
     static func warm(_ url: URL) -> LinkPreview? { memory[key(for: url)] }
     static func isWarm(_ url: URL) -> Bool { warm(url) != nil }
 
+    static func seedMemory(_ preview: LinkPreview) {
+        let key = key(for: preview.url)
+        failed.remove(key)
+        remember(preview, key: key)
+    }
+
     static func cached(_ url: URL) -> LinkPreview? {
         let key = key(for: url)
         if let hit = memory[key] { return hit }

@@ -357,4 +357,41 @@ struct HistoryScrollTests {
         let floatingOverlay = controller.view.subviews.first { $0 !== list && !$0.isHidden }
         #expect(floatingOverlay == nil)
     }
+
+    @Test func topFadeMaskStaysOpaqueBelowHeaderAndFadesBehindIt() throws {
+        #expect(ChatHistoryViewController.topFadeLocations(viewHeight: 0, topInset: 108) == nil)
+        #expect(ChatHistoryViewController.topFadeLocations(viewHeight: 852, topInset: 0) == nil)
+
+        let locations = try #require(
+            ChatHistoryViewController.topFadeLocations(viewHeight: 852, topInset: 108, fadeHeight: 72)
+        )
+        #expect(locations.count == 5)
+        // Fade begins at y = 36 (108 - 72) and reaches full opacity right at the header's bottom edge (y = 108).
+        #expect(abs(locations[0].doubleValue - (36.0 / 852.0)) < 1e-6)
+        #expect(abs(locations[4].doubleValue - (108.0 / 852.0)) < 1e-6)
+        #expect(zip(locations, locations.dropFirst()).allSatisfy { $0.doubleValue < $1.doubleValue })
+
+        // When topInset is smaller than fadeHeight, the fade clamps cleanly to y = 0.
+        let compact = try #require(
+            ChatHistoryViewController.topFadeLocations(viewHeight: 667, topInset: 54, fadeHeight: 72)
+        )
+        #expect(compact[0].doubleValue == 0)
+        #expect(abs(compact[4].doubleValue - (54.0 / 667.0)) < 1e-6)
+
+        // Classic mode leaves the view unmasked; modern mode attaches the gradient mask when topInset > 0.
+        let (window, controller, _) = try makeHostedController()
+        defer { window.isHidden = true }
+        controller.setInsets(top: 108, bottom: 60)
+        controller.view.layoutIfNeeded()
+        #expect(controller.view.layer.mask == nil)
+
+        var modernAppearance = controller.messageAppearance
+        modernAppearance.modern = true
+        controller.messageAppearance = modernAppearance
+        #expect(controller.view.layer.mask is CAGradientLayer)
+
+        controller.setInsets(top: 0, bottom: 60)
+        controller.view.layoutIfNeeded()
+        #expect(controller.view.layer.mask == nil)
+    }
 }

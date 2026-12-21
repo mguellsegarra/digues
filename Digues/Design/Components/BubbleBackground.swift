@@ -9,6 +9,7 @@ public struct BubbleBackground: View {
     @Environment(\.bubbleCornerRadius) private var cornerRadius
     @Environment(\.bubbleAuxiliaryRadius) private var auxiliaryRadius
     @Environment(\.bubbleTailGutter) private var tailGutter
+    @Environment(\.modernBubbleFill) private var modernBubbleFill
     @Environment(RowEntrance.self) private var entrance: RowEntrance?
 
     private let direction: BubbleDirection
@@ -39,6 +40,8 @@ public struct BubbleBackground: View {
             reservesTailGutter: effectiveTailGutter
         )
 
+        let isModernOutline = modernBubbleFill == .outline && direction == .outgoing
+
         ZStack {
             fillLayer(for: shape)
 
@@ -46,11 +49,12 @@ public struct BubbleBackground: View {
                 shape.stroke(
                     strokeColor,
                     style: StrokeStyle(
-                        lineWidth: hairline + DiguesMetrics.Bubble.strokeExtraWidth,
+                        lineWidth: isModernOutline ? 1.5 : hairline + DiguesMetrics.Bubble.strokeExtraWidth,
                         lineCap: .round,
                         lineJoin: .round
                     )
                 )
+                .padding(isModernOutline ? 0.75 : 0)
             }
         }
         .opacity(entrance?.fillHidden == true ? 0 : 1)

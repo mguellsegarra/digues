@@ -263,7 +263,7 @@ struct ComposerAttachButton: UIViewRepresentable {
     /// The dot and the bin play in an overlay above the glass; inside the glass's content view they didn't animate.
     final class Box: ComposerGlassCircle {
         static let symbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .medium)
-        static let modernSymbol = UIImage.SymbolConfiguration(pointSize: 22, weight: .regular)
+        static let modernSymbol = UIImage.SymbolConfiguration(pointSize: 20, weight: .regular)
         let paperclip = UIImageView(image: UIImage(systemName: "paperclip", withConfiguration: Box.symbol))
         let overlay = ComposerRowControl(frame: CGRect(origin: .zero, size: ComposerAttachButton.size))
         let dot = UIView(frame: CGRect(x: 15, y: 15, width: 10, height: 10))
@@ -364,6 +364,35 @@ struct ComposerAttachButton: UIViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: Box, context: Context) -> CGSize? { Self.size }
 }
 
+/// Opens the camera/media attachment picker from inside the modern composer pill.
+struct ComposerCameraButton: UIViewRepresentable {
+    let enabled: Bool
+    let color: Color
+    let action: () -> Void
+
+    static let size = CGSize(width: 36, height: 40)
+
+    func makeUIView(context: Context) -> ComposerRowControl {
+        let control = ComposerRowControl(frame: CGRect(origin: .zero, size: Self.size))
+        let image = UIImage(
+            systemName: "camera",
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 19, weight: .regular))
+        control.content.addSubview(UIImageView(image: image))
+        control.accessibilityLabel = String(localized: "Camera")
+        return control
+    }
+
+    func updateUIView(_ control: ComposerRowControl, context: Context) {
+        control.onTap = action
+        control.tintColor = UIColor(color)
+        let enabled = enabled && context.environment.isEnabled
+        control.isEnabled = enabled
+        control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: ComposerRowControl, context: Context) -> CGSize? { Self.size }
+}
+
 /// The microphone's resting glass; `MicrophoneTouch` above it takes the touches.
 struct ComposerMicrophoneGlyph: UIViewRepresentable {
     let color: Color
@@ -391,7 +420,8 @@ struct ComposerMicrophoneGlyph: UIViewRepresentable {
     }
 }
 
-/// Sends the draft or saves the edit: an icon on a filled capsule, 3pt inside its 46pt-wide slot at the card's end.
+/// Sends the draft or saves the edit: an icon on a filled capsule, 3pt inside its 46pt-wide slot at the card's end,
+/// or a 40pt circular prominent-glass button outside the pill in modern mode.
 struct ComposerSendButton: UIViewRepresentable {
     let editing: Bool
     let enabled: Bool
@@ -402,13 +432,17 @@ struct ComposerSendButton: UIViewRepresentable {
     let animateEntrance: Bool
     let action: () -> Void
 
-    private var size: CGSize { CGSize(width: 46, height: height) }
+    private func preferredSize(isModern: Bool) -> CGSize {
+        isModern ? CGSize(width: 40, height: 40) : CGSize(width: 46, height: height)
+    }
 
     final class Control: ComposerRowControl {
         let capsule = UIView()
+        let glass = UIVisualEffectView()
         let icon = UIImageView()
         var editing: Bool?
-        var isModern = false
+        var isModern: Bool?
+        var glassTint: Color?
         var animateEntrance = false
         private var didAnimateEntrance = false
 
@@ -418,7 +452,10 @@ struct ComposerSendButton: UIViewRepresentable {
             pressedAlpha = 0.75
             disabledAlpha = 0.5
             content.layer.allowsGroupOpacity = false
-            for view in [capsule, icon] { content.addSubview(view) }
+            glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            glass.cornerConfiguration = .capsule()
+            glass.isUserInteractionEnabled = false
+            for view in [capsule, glass, icon] { content.addSubview(view) }
         }
 
         override func didMoveToWindow() {
@@ -429,12 +466,12 @@ struct ComposerSendButton: UIViewRepresentable {
         }
 
         override func layoutSubviews() {
-            if isModern {
-                let side: CGFloat = 32
-                capsule.frame = CGRect(
-                    x: bounds.maxX - 4 - side, y: (bounds.height - side) / 2, width: side, height: side)
-                capsule.layer.cornerRadius = side / 2
-                iconArea = capsule.frame
+            let modern = isModern ?? false
+            glass.frame = bounds
+            if modern {
+                capsule.frame = bounds
+                capsule.layer.cornerRadius = min(bounds.width, bounds.height) / 2
+                iconArea = bounds
             } else {
                 capsule.frame = bounds.insetBy(dx: 3, dy: 3)
                 capsule.layer.cornerRadius = min(capsule.bounds.width, capsule.bounds.height) / 2
@@ -445,6 +482,7 @@ struct ComposerSendButton: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> Control {
+        let size = preferredSize(isModern: context.environment.modernChat)
         let control = Control(frame: CGRect(origin: .zero, size: size))
         control.animateEntrance = animateEntrance
         return control
@@ -455,17 +493,30 @@ struct ComposerSendButton: UIViewRepresentable {
         control.animateEntrance = animateEntrance
         control.icon.tintColor = UIColor(color)
         control.capsule.backgroundColor = UIColor(background)
+        let isModern = context.environment.modernChat
+        control.capsule.isHidden = isModern
+        control.glass.isHidden = !isModern
+        if isModern {
+            if control.glassTint != background || control.isModern != true {
+                control.glassTint = background
+                let effect = UIGlassEffect(style: .regular)
+                effect.tintColor = UIColor(background)
+                control.glass.effect = effect
+            }
+        } else if control.glass.effect != nil {
+            control.glassTint = nil
+            control.glass.effect = nil
+        }
         let enabled = enabled && context.environment.isEnabled
         control.isEnabled = enabled
         control.accessibilityLabel = label
         control.accessibilityTraits = enabled ? .button : [.button, .notEnabled]
-        let isModern = context.environment.modernChat
         guard control.editing != editing || control.isModern != isModern else { return }
         let symbolName: String
         let configuration: UIImage.SymbolConfiguration
         if isModern {
             symbolName = editing ? "checkmark" : "arrow.up"
-            configuration = UIImage.SymbolConfiguration(pointSize: 16, weight: .bold)
+            configuration = UIImage.SymbolConfiguration(pointSize: 18, weight: .semibold)
         } else {
             symbolName = editing ? "checkmark" : "paperplane.fill"
             configuration = UIImage.SymbolConfiguration(pointSize: editing ? 19 : 18, weight: editing ? .bold : .regular)
@@ -478,7 +529,9 @@ struct ComposerSendButton: UIViewRepresentable {
         control.setNeedsLayout()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? { size }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: Control, context: Context) -> CGSize? {
+        preferredSize(isModern: context.environment.modernChat)
+    }
 }
 
 /// A plain icon button: the clear button of an `@gif` query.

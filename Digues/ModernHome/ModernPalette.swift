@@ -20,13 +20,13 @@ import UIKit
     }
 
     static var isMonospacedBordered: Bool {
-        currentAppearance.family == .terminal
+        let isDark = UITraitCollection.current.userInterfaceStyle == .dark
+        return currentAppearance.resolvedFlavour(systemIsDark: isDark).palette.bordered
     }
 
     static let background = dynamic { $0.canvas }
     static let surface = dynamic { $0.surface }
     static let elevatedBackground = dynamic { $0.elevatedSurface }
-    static let elevatedSurface = elevatedBackground
     static let primaryText = dynamic { $0.primaryText }
     static let secondaryText = dynamic { $0.secondaryText }
     static let tertiaryText = dynamic { $0.tertiaryText }
@@ -41,39 +41,38 @@ import UIKit
     static let accentColor = UIColor { traits in
         let appearance = MainActor.assumeIsolated { currentAppearance }
         let flavour = appearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
-        let hex = flavour.resolvedAccentHex(accentRGB: appearance.accentIndex == nil ? nil : appearance.resolvedAccentRGB)
-        return uiColor(hex)
+        return uiColor(appearance.activeAccentHex(for: flavour))
     }
 
     static let accentOnColor = UIColor { traits in
         let appearance = MainActor.assumeIsolated { currentAppearance }
         let flavour = appearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
-        let hex = flavour.resolvedAccentHex(accentRGB: appearance.accentIndex == nil ? nil : appearance.resolvedAccentRGB)
+        let hex = appearance.activeAccentHex(for: flavour)
         let whiteContrast = ModernThemeCatalog.wcagContrastRatio(0xFFFFFF, hex)
         let blackContrast = ModernThemeCatalog.wcagContrastRatio(0x000000, hex)
         return whiteContrast >= blackContrast ? .white : .black
     }
 
     static let selectionHighlight = UIColor { traits in
-        let flavour = MainActor.assumeIsolated {
-            currentAppearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
-        }
-        return uiColor(flavour.palette.elevatedSurface, alpha: 0.65)
+        let appearance = MainActor.assumeIsolated { currentAppearance }
+        let flavour = appearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
+        let palette = flavour.resolvedPalette(accentRGB: appearance.accentOverrideRGB)
+        return uiColor(palette.elevatedSurface, alpha: 0.65)
     }
 
     static let glassTint = UIColor { traits in
-        let flavour = MainActor.assumeIsolated {
-            currentAppearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
-        }
-        return uiColor(flavour.palette.surface, alpha: flavour.isDark ? 0.55 : 0.65)
+        let appearance = MainActor.assumeIsolated { currentAppearance }
+        let flavour = appearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
+        let palette = flavour.resolvedPalette(accentRGB: appearance.accentOverrideRGB)
+        return uiColor(palette.surface, alpha: flavour.isDark ? 0.55 : 0.65)
     }
 
     private static func dynamic(_ keyPath: @escaping @Sendable (ModernFlavourPalette) -> UInt32) -> UIColor {
         UIColor { traits in
-            let flavour = MainActor.assumeIsolated {
-                currentAppearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
-            }
-            return uiColor(keyPath(flavour.palette))
+            let appearance = MainActor.assumeIsolated { currentAppearance }
+            let flavour = appearance.resolvedFlavour(systemIsDark: traits.userInterfaceStyle == .dark)
+            let palette = flavour.resolvedPalette(accentRGB: appearance.accentOverrideRGB)
+            return uiColor(keyPath(palette))
         }
     }
 
@@ -87,12 +86,14 @@ import UIKit
     }
 }
 
-/// Registers the bundled Inter variable font once and returns Dynamic Type-scaled UIFonts
+/// Registers the bundled Inter and Geist Mono variable fonts once and returns Dynamic Type-scaled UIFonts
 /// honoring `ModernAppearance.resolvedFont`.
 enum ModernFont {
-    private static let registerInterOnce: Void = {
-        guard let url = Bundle.main.url(forResource: "Inter-Variable", withExtension: "ttf") else { return }
-        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    private static let registerFontsOnce: Void = {
+        for name in ["Inter-Variable", "GeistMono-Variable"] {
+            guard let url = Bundle.main.url(forResource: name, withExtension: "ttf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
     }()
 
     enum Weight: Sendable {
@@ -104,6 +105,15 @@ enum ModernFont {
             case .medium: "Inter-Regular_Medium"
             case .semibold: "Inter-Regular_SemiBold"
             case .bold: "Inter-Regular_Bold"
+            }
+        }
+
+        var geistMonoPostScriptName: String {
+            switch self {
+            case .regular: "GeistMono-Regular"
+            case .medium: "GeistMono-Medium"
+            case .semibold: "GeistMono-SemiBold"
+            case .bold: "GeistMono-Bold"
             }
         }
 
@@ -130,7 +140,7 @@ enum ModernFont {
     }
 
     nonisolated static func registerIfNeeded() {
-        _ = registerInterOnce
+        _ = registerFontsOnce
     }
 
     nonisolated static func uiFont(
@@ -140,36 +150,40 @@ enum ModernFont {
         italic: Bool = false,
         monospacedDigit: Bool = false
     ) -> UIFont {
+        let effectiveSize = family == .monospaced ? (size * 0.90) : size
         var base: UIFont
         switch family {
         case .inter:
             registerIfNeeded()
             base =
-                UIFont(name: Weight(weight).postScriptName, size: size)
-                ?? UIFont.systemFont(ofSize: size, weight: weight)
+                UIFont(name: Weight(weight).postScriptName, size: effectiveSize)
+                ?? UIFont.systemFont(ofSize: effectiveSize, weight: weight)
         case .system:
-            base = UIFont.systemFont(ofSize: size, weight: weight)
+            base = UIFont.systemFont(ofSize: effectiveSize, weight: weight)
         case .rounded:
-            let system = UIFont.systemFont(ofSize: size, weight: weight)
+            let system = UIFont.systemFont(ofSize: effectiveSize, weight: weight)
             if let descriptor = system.fontDescriptor.withDesign(.rounded) {
-                base = UIFont(descriptor: descriptor, size: size)
+                base = UIFont(descriptor: descriptor, size: effectiveSize)
             } else {
                 base = system
             }
         case .monospaced:
-            base = UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+            registerIfNeeded()
+            base =
+                UIFont(name: Weight(weight).geistMonoPostScriptName, size: effectiveSize)
+                ?? UIFont.monospacedSystemFont(ofSize: effectiveSize, weight: weight)
         }
         if italic {
             let traits = base.fontDescriptor.symbolicTraits.union(.traitItalic)
             if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
-                base = UIFont(descriptor: descriptor, size: size)
+                base = UIFont(descriptor: descriptor, size: effectiveSize)
             } else {
                 let oblique = CGAffineTransform(a: 1, b: 0, c: 0.18, d: 1, tx: 0, ty: 0)
-                base = UIFont(descriptor: base.fontDescriptor.withMatrix(oblique), size: size)
+                base = UIFont(descriptor: base.fontDescriptor.withMatrix(oblique), size: effectiveSize)
             }
         }
         if monospacedDigit, family != .monospaced {
-            base = withMonospacedDigits(base, size: size)
+            base = withMonospacedDigits(base, size: effectiveSize)
         }
         return base
     }

@@ -1,5 +1,15 @@
 # Digues: rules for agents
 
+## Active focus: iOS only (Mac frozen)
+
+Mac development (`DiguesMac/`, `DiguesMacTests/`, and the `Digues Mac` scheme) is **frozen by default**. Unless Marc
+explicitly asks for a Mac change in his prompt:
+
+- Do **not** implement features, UI changes, or fixes in `DiguesMac/` or `DiguesMacTests/`.
+- Do **not** build or test the `Digues Mac` scheme (not even after editing `Shared/`).
+- Focus 100% on iOS (`Digues`, `DiguesTests`, and `Shared/`). When Mac is unfrozen later, a dedicated catch-up pass will
+  bring it up to date.
+
 Digues is a native chatmail / Delta Chat client for iPhone and Mac. Swift 6. The iPhone app (iOS 26) is SwiftUI with a
 UIKit chat history (`UICollectionView`); the Mac app (macOS 26, Apple silicon) is AppKit. The core runs in-process
 through the `chatmail-swift` package (`import Chatmail`) and is reached over the same JSON-RPC API as
@@ -118,8 +128,8 @@ xcodebuild test -project Digues.xcodeproj -scheme 'Digues Mac' -destination 'pla
 python3 scripts/check-strings.py
 ```
 
-- A change is done when both apps build with no new warnings, lint is empty, the tests pass and `check-strings.py`
-  passes. A change to `Shared/` always builds both.
+- A change is done when iOS (`Digues`) builds with no new warnings, lint is empty, the relevant iOS tests pass and
+  `check-strings.py` passes. Skip `Digues Mac` builds and tests unless Marc explicitly asked for Mac work.
 - Known Mac warning until `chatmail-swift` rebuilds its macOS slice: `blake3_neon.o` "built for newer 'macOS'
   version (27.2)". Don't silence it.
 - Look at the Mac app off screen by running its Debug binary with `-DiguesSnapshot -DiguesSnapshotPNG "$png"`.

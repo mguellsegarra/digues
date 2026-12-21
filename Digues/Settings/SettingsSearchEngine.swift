@@ -538,6 +538,16 @@ nonisolated enum SettingsSearchEngine {
                 action: .dataStorage
             )
         )
+        items.append(
+            SettingsSearchItem(
+                id: "data/tap-edges",
+                title: String(localized: "Tap Edges to Browse"),
+                alternate: ["photos", "media viewer", "gallery"],
+                icon: .dataStorage,
+                breadcrumbs: [dataTitle],
+                action: .dataStorage
+            )
+        )
 
         // Chat Folders
         items.append(
@@ -557,7 +567,10 @@ nonisolated enum SettingsSearchEngine {
                 SettingsSearchItem(
                     id: "appearance",
                     title: appearanceTitle,
-                    alternate: ["colors", "theme", "themes", "dark mode", "light mode", "style", "font", "accent", "oled"],
+                    alternate: [
+                        "colors", "theme", "themes", "dark mode", "light mode", "style", "font", "accent", "oled",
+                        "wallpaper", "background",
+                    ],
                     icon: .appearance,
                     action: .appearance
                 )
@@ -584,20 +597,10 @@ nonisolated enum SettingsSearchEngine {
             )
             items.append(
                 SettingsSearchItem(
-                    id: "appearance/tap-edges",
-                    title: String(localized: "Tap Edges to Browse"),
-                    alternate: ["photos", "media viewer", "gallery"],
-                    icon: .appearance,
-                    breadcrumbs: [appearanceTitle],
-                    action: .appearance
-                )
-            )
-            items.append(
-                SettingsSearchItem(
                     id: "home-navigation",
                     title: String(localized: "Home & Navigation"),
                     alternate: [
-                        "home", "navigation", "layout", "tabs", "bottom bar", "top bar", "folders", "density",
+                        "home", "navigation", "layout", "tabs", "bottom bar", "top bar", "folders",
                         "preset", "search pill",
                     ],
                     icon: .homeNavigation,
@@ -690,16 +693,6 @@ nonisolated enum SettingsSearchEngine {
                     id: "appearance/app-icon",
                     title: String(localized: "App Icon"),
                     alternate: ["icon", "home screen"],
-                    icon: .appearance,
-                    breadcrumbs: [appearanceTitle],
-                    action: .appearance
-                )
-            )
-            items.append(
-                SettingsSearchItem(
-                    id: "appearance/tap-edges",
-                    title: String(localized: "Tap Edges to Browse"),
-                    alternate: ["photos", "media viewer", "gallery"],
                     icon: .appearance,
                     breadcrumbs: [appearanceTitle],
                     action: .appearance

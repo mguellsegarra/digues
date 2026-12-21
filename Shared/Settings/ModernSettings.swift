@@ -1,36 +1,186 @@
 import SwiftUI
 
-enum ModernColorScheme: String, Codable, CaseIterable, Hashable, Sendable {
-    case automatic
+enum ModernThemeMode: String, Codable, CaseIterable, Hashable, Sendable {
+    case system
     case light
     case dark
+    case oled
+
+    var localizedName: String {
+        switch self {
+        case .system: String(localized: "System")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
+        case .oled: String(localized: "OLED")
+        }
+    }
 }
 
 struct ModernAppearance: Codable, Equatable, Hashable, Sendable {
     var family: ModernThemeFamily = .digues
-    var lightFlavour: ModernThemeFlavour = .diguesLight
-    var darkFlavour: ModernThemeFlavour = .diguesDark
-    var scheme: ModernColorScheme = .automatic
+    var mode: ModernThemeMode = .system
     var accentIndex: Int?
+    var customAccentHex: UInt32?
+    var secondaryAccentHex: UInt32?
+    var bubbleShape: ModernBubbleShape?
+    var bubbleFill: ModernBubbleFill?
+    var iconStyle: ModernIconStyle?
     var font: ModernFontFamily?
+    var wallpaperGrain: Double?
+
+    init(
+        family: ModernThemeFamily = .digues,
+        mode: ModernThemeMode = .system,
+        accentIndex: Int? = nil,
+        customAccentHex: UInt32? = nil,
+        secondaryAccentHex: UInt32? = nil,
+        bubbleShape: ModernBubbleShape? = nil,
+        bubbleFill: ModernBubbleFill? = nil,
+        iconStyle: ModernIconStyle? = nil,
+        font: ModernFontFamily? = nil,
+        wallpaperGrain: Double? = nil
+    ) {
+        self.family = family
+        self.mode = mode
+        self.accentIndex = accentIndex
+        self.customAccentHex = customAccentHex
+        self.secondaryAccentHex = secondaryAccentHex
+        self.bubbleShape = bubbleShape
+        self.bubbleFill = bubbleFill
+        self.iconStyle = iconStyle
+        self.font = font
+        self.wallpaperGrain = wallpaperGrain
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case family, mode, accentIndex, customAccentHex, secondaryAccentHex
+        case bubbleShape, bubbleFill, iconStyle, font, wallpaperGrain
+    }
+
+    private enum LegacyCodingKeys: String, CodingKey {
+        case scheme, darkFlavour
+    }
+
+    static func migratedAccentHex(forRemovedFamily rawValue: String) -> UInt32? {
+        switch rawValue {
+        case "solar": 0xFACC15
+        case "sunset": 0xFF5A36
+        case "cobalt": 0x2C6BED
+        default: nil
+        }
+    }
+
+    static func decodeHexColor(_ raw: String) -> UInt32? {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let hex = trimmed.hasPrefix("#") ? String(trimmed.dropFirst()) : trimmed
+        guard hex.count == 6, hex.allSatisfy(\.isHexDigit) else { return nil }
+        return UInt32(hex, radix: 16)
+    }
+
+    private static func decodeHex(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        forKey key: CodingKeys
+    ) -> UInt32? {
+        if let value = try? container.decodeIfPresent(UInt32.self, forKey: key) {
+            return value
+        }
+        if let string = try? container.decodeIfPresent(String.self, forKey: key) {
+            return decodeHexColor(string)
+        }
+        return nil
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let familyRaw = try? container.decodeIfPresent(String.self, forKey: .family)
+        self.family = familyRaw.flatMap(ModernThemeFamily.init(rawValue:)) ?? .digues
+
+        if let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode),
+            let decodedMode = ModernThemeMode(rawValue: modeRaw)
+        {
+            self.mode = decodedMode
+        } else {
+            let legacy = try decoder.container(keyedBy: LegacyCodingKeys.self)
+            let scheme = try? legacy.decodeIfPresent(String.self, forKey: .scheme)
+            let darkFlavour = try? legacy.decodeIfPresent(String.self, forKey: .darkFlavour)
+            switch scheme {
+            case "light":
+                self.mode = .light
+            case "dark":
+                self.mode = darkFlavour?.contains("OLED") == true ? .oled : .dark
+            default:
+                self.mode = .system
+            }
+        }
+
+        self.accentIndex = try? container.decodeIfPresent(Int.self, forKey: .accentIndex)
+        var decodedCustomAccent = Self.decodeHex(container, forKey: .customAccentHex)
+        if decodedCustomAccent == nil, let familyRaw,
+            let migratedHex = Self.migratedAccentHex(forRemovedFamily: familyRaw)
+        {
+            decodedCustomAccent = migratedHex
+        }
+        self.customAccentHex = decodedCustomAccent
+        self.secondaryAccentHex = Self.decodeHex(container, forKey: .secondaryAccentHex)
+
+        let shapeRaw = try? container.decodeIfPresent(String.self, forKey: .bubbleShape)
+        self.bubbleShape = shapeRaw.flatMap(ModernBubbleShape.init(rawValue:))
+
+        let fillRaw = try? container.decodeIfPresent(String.self, forKey: .bubbleFill)
+        self.bubbleFill = fillRaw.flatMap(ModernBubbleFill.init(rawValue:))
+
+        let iconRaw = try? container.decodeIfPresent(String.self, forKey: .iconStyle)
+        self.iconStyle = iconRaw.flatMap(ModernIconStyle.init(rawValue:))
+
+        let fontRaw = try? container.decodeIfPresent(String.self, forKey: .font)
+        self.font = fontRaw.flatMap(ModernFontFamily.init(rawValue:))
+        self.wallpaperGrain = try? container.decodeIfPresent(Double.self, forKey: .wallpaperGrain)
+    }
 
     func resolvedFlavour(systemIsDark: Bool) -> ModernThemeFlavour {
-        if !family.supportsLightMode {
-            return darkFlavour.family == family ? darkFlavour : family.defaultDarkFlavour
+        switch mode {
+        case .system: systemIsDark ? family.darkFlavour : family.lightFlavour
+        case .light: family.lightFlavour
+        case .dark: family.darkFlavour
+        case .oled: family.oledFlavour
         }
-        let useDark: Bool =
-            switch scheme {
-            case .automatic: systemIsDark
-            case .light: false
-            case .dark: true
-            }
-        if useDark {
-            return (darkFlavour.family == family && darkFlavour.isDark) ? darkFlavour : family.defaultDarkFlavour
+    }
+
+    var accentOverrideRGB: UInt32? {
+        if let customAccentHex {
+            return customAccentHex
         }
-        return (lightFlavour.family == family && !lightFlavour.isDark) ? lightFlavour : family.defaultLightFlavour
+        if let accentIndex, family.accents.indices.contains(accentIndex) {
+            return family.accents[accentIndex]
+        }
+        return nil
+    }
+
+    func activeAccentHex(for flavour: ModernThemeFlavour) -> UInt32 {
+        flavour.resolvedAccentHex(accentRGB: accentOverrideRGB)
+    }
+
+    func rawSelectedAccentRGB(for flavour: ModernThemeFlavour) -> UInt32 {
+        accentOverrideRGB ?? flavour.palette.defaultAccent
+    }
+
+    func selectedAccentIndex(for flavour: ModernThemeFlavour) -> Int {
+        if customAccentHex != nil {
+            return -1
+        }
+        if let idx = accentIndex, family.accents.indices.contains(idx) {
+            return idx
+        }
+        if let match = family.accents.firstIndex(of: flavour.palette.defaultAccent) {
+            return match
+        }
+        return 0
     }
 
     var resolvedAccentRGB: UInt32 {
+        if let customAccentHex {
+            return customAccentHex
+        }
         let accents = family.accents
         if let accentIndex, accents.indices.contains(accentIndex) {
             return accents[accentIndex]
@@ -42,13 +192,122 @@ struct ModernAppearance: Codable, Equatable, Hashable, Sendable {
         font ?? family.defaultFont
     }
 
+    var resolvedBubbleShape: ModernBubbleShape {
+        bubbleShape ?? family.defaultBubbleShape
+    }
+
+    var resolvedBubbleFill: ModernBubbleFill {
+        bubbleFill ?? family.defaultBubbleFill
+    }
+
+    var resolvedIconStyle: ModernIconStyle {
+        iconStyle ?? family.defaultIconStyle
+    }
+
+    var resolvedGrain: Double {
+        guard let wallpaperGrain, wallpaperGrain.isFinite else { return 0.65 }
+        return min(max(wallpaperGrain, 0), 1)
+    }
+
+    func resolvedSecondaryAccentHex(for flavour: ModernThemeFlavour) -> UInt32? {
+        secondaryAccentHex ?? flavour.palette.defaultSecondaryAccent
+    }
+
+    var isCustomized: Bool {
+        accentIndex != nil
+            || customAccentHex != nil
+            || secondaryAccentHex != nil
+            || bubbleShape != nil
+            || bubbleFill != nil
+            || iconStyle != nil
+            || font != nil
+            || wallpaperGrain != nil
+    }
+
     var preferredColorScheme: ColorScheme? {
-        if !family.supportsLightMode { return .dark }
-        switch scheme {
-        case .automatic: return nil
-        case .light: return .light
-        case .dark: return .dark
+        switch mode {
+        case .system: nil
+        case .light: .light
+        case .dark, .oled: .dark
         }
+    }
+}
+
+struct DiguesThemeDocument: Codable, Identifiable, Equatable, Hashable, Sendable {
+    static let currentSchemaVersion = 1
+
+    enum ImportError: LocalizedError, Equatable, Hashable, Sendable {
+        case unsupportedVersion(Int)
+        case fileTooLarge
+
+        var errorDescription: String? {
+            switch self {
+            case .unsupportedVersion(let version):
+                String(localized: "This theme requires a newer version of Digues (schema v\(version)).")
+            case .fileTooLarge:
+                String(localized: "This theme file is too large to import.")
+            }
+        }
+    }
+
+    var schemaVersion: Int = 1
+    var id: UUID = UUID()
+    var name: String
+    var author: String?
+    var theme: ModernAppearance
+    var wallpaperPreset: String?
+
+    init(
+        schemaVersion: Int = DiguesThemeDocument.currentSchemaVersion,
+        id: UUID = UUID(),
+        name: String,
+        author: String? = nil,
+        theme: ModernAppearance,
+        wallpaperPreset: String? = nil
+    ) {
+        self.schemaVersion = schemaVersion
+        self.id = id
+        self.name = name
+        self.author = author
+        self.theme = theme
+        self.wallpaperPreset = wallpaperPreset
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case schemaVersion, id, name, author, theme, wallpaperPreset
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.schemaVersion = try container.decodeIfPresent(Int.self, forKey: .schemaVersion) ?? Self.currentSchemaVersion
+        self.id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.name = try container.decode(String.self, forKey: .name)
+        self.author = try container.decodeIfPresent(String.self, forKey: .author)
+        self.theme = try container.decode(ModernAppearance.self, forKey: .theme)
+        self.wallpaperPreset = try container.decodeIfPresent(String.self, forKey: .wallpaperPreset)
+    }
+
+    func encodeJSON() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return try encoder.encode(self)
+    }
+
+    static func decodeJSON(_ data: Data) throws -> DiguesThemeDocument {
+        guard data.count <= 16_384 else {
+            throw ImportError.fileTooLarge
+        }
+        var document = try JSONDecoder().decode(DiguesThemeDocument.self, from: data)
+        guard document.schemaVersion >= 1, document.schemaVersion <= currentSchemaVersion else {
+            throw ImportError.unsupportedVersion(document.schemaVersion)
+        }
+        if document.name.count > 64 {
+            document.name = String(document.name.prefix(64))
+        }
+        if let grain = document.theme.wallpaperGrain {
+            document.theme.wallpaperGrain = grain.isFinite ? min(max(grain, 0), 1) : 0.65
+        }
+        return document
     }
 }
 
@@ -81,24 +340,17 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
 
     enum FolderBarStyle: String, Codable, CaseIterable, Sendable {
         case pills
-        case capsule
         case hidden
-    }
 
-    enum RowDensity: String, Codable, CaseIterable, Sendable {
-        case compact
-        case comfortable
-        case spacious
-    }
-
-    enum AvatarShape: String, Codable, CaseIterable, Sendable {
-        case circle
-        case squircle
-    }
-
-    enum UnreadBadgeStyle: String, Codable, CaseIterable, Sendable {
-        case accent
-        case monochrome
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            switch raw {
+            case "capsule":
+                self = .pills
+            default:
+                self = FolderBarStyle(rawValue: raw) ?? .pills
+            }
+        }
     }
 
     enum Preset: String, Codable, CaseIterable, Identifiable, Sendable {
@@ -111,14 +363,47 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
     }
 
     var leading: TopLeadingButton = .profile
-    var trailing: TopTrailingButton = .compose
     var bottom: BottomBarStyle = .searchPill
     var tabs: [HomeTab] = [.chats, .contacts, .settings]
     var folders: FolderBarStyle = .pills
-    var density: RowDensity = .comfortable
-    var avatarShape: AvatarShape = .circle
-    var badgeStyle: UnreadBadgeStyle = .accent
-    var showFolderDots = true
+
+    var trailing: TopTrailingButton {
+        bottom == .searchAndCompose ? .edit : .compose
+    }
+
+    init(
+        leading: TopLeadingButton = .profile,
+        bottom: BottomBarStyle = .searchPill,
+        tabs: [HomeTab] = [.chats, .contacts, .settings],
+        folders: FolderBarStyle = .pills
+    ) {
+        self.leading = leading
+        self.bottom = bottom
+        self.tabs = tabs
+        self.folders = folders
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case leading, bottom, tabs, folders
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let leadingRaw = try? container.decodeIfPresent(String.self, forKey: .leading)
+        self.leading = leadingRaw.flatMap(TopLeadingButton.init(rawValue:)) ?? .profile
+
+        let bottomRaw = try? container.decodeIfPresent(String.self, forKey: .bottom)
+        self.bottom = bottomRaw.flatMap(BottomBarStyle.init(rawValue:)) ?? .searchPill
+
+        if let tabRaws = try? container.decodeIfPresent([String].self, forKey: .tabs) {
+            let decodedTabs = tabRaws.compactMap(HomeTab.init(rawValue:))
+            self.tabs = decodedTabs.isEmpty ? [.chats, .contacts, .settings] : decodedTabs
+        } else {
+            self.tabs = [.chats, .contacts, .settings]
+        }
+
+        self.folders = (try? container.decodeIfPresent(FolderBarStyle.self, forKey: .folders)) ?? .pills
+    }
 
     func normalized() -> ModernLayout {
         var result = self
@@ -132,8 +417,6 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         }
         result.tabs = uniqueTabs
 
-        result.trailing = result.bottom == .searchAndCompose ? .edit : .compose
-
         if result.bottom != .tabs || !result.tabs.contains(.settings) {
             result.leading = .profile
         }
@@ -146,22 +429,18 @@ struct ModernLayout: Codable, Equatable, Hashable, Sendable {
         switch preset {
         case .minimal:
             layout.leading = .profile
-            layout.trailing = .compose
             layout.bottom = .searchPill
             layout.tabs = [.chats, .contacts, .settings]
         case .oneHanded:
             layout.leading = .profile
-            layout.trailing = .edit
             layout.bottom = .searchAndCompose
             layout.tabs = [.chats, .contacts, .settings]
         case .tabs:
             layout.leading = .edit
-            layout.trailing = .compose
             layout.bottom = .tabs
             layout.tabs = [.chats, .contacts, .settings]
         case .topSearch:
             layout.leading = .profile
-            layout.trailing = .compose
             layout.bottom = .none
             layout.tabs = [.chats, .contacts, .settings]
         }

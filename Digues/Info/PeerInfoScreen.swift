@@ -52,6 +52,7 @@ struct PeerInfoScreen: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
 
     private enum Confirmation: Identifiable, Hashable {
         case clear, block, leave, remove(PeerContact)
@@ -171,7 +172,13 @@ struct PeerInfoScreen: View {
                 }
             } else if canEditGroup, chat != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Edit") { editingGroup = true }
+                    if appearance.settings.resolvedHomeMode == .modern {
+                        Button("Edit") { editingGroup = true }
+                            .font(DiguesTypography.navButton)
+                            .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    } else {
+                        Button("Edit") { editingGroup = true }
+                    }
                 }
             }
         }
@@ -535,9 +542,17 @@ struct PeerInfoScreen: View {
             if let chat {
                 Menu {
                     if !chat.isDeviceChat {
-                        Button("Chat Wallpaper", systemImage: "photo") {
+                        let isModern = appearance.settings.resolvedHomeMode == .modern
+                        Button(
+                            isModern ? String(localized: "Chat Theme") : String(localized: "Chat Wallpaper"),
+                            systemImage: isModern ? "paintpalette" : "photo"
+                        ) {
                             let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                            router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                            if isModern {
+                                router?.push(ModernChatAppearanceView(chat: key).appearanceTheme(chat: key))
+                            } else {
+                                router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                            }
                         }
                     }
                     if isGroup {
@@ -1357,8 +1372,8 @@ struct PeerInfoScreen: View {
             .foregroundStyle(.white)
             .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText).lineLimit(1)
-                Text(detail).font(.system(size: 14))
+                Text(title).font(DiguesFont(size: 16, weight: .semibold)).foregroundStyle(theme.list.primaryText).lineLimit(1)
+                Text(detail).font(DiguesFont(size: 14))
                     .foregroundStyle(detailAccent ? theme.accent : theme.list.secondaryText).lineLimit(1)
             }
             Spacer(minLength: 0)

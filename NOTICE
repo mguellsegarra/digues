@@ -141,6 +141,12 @@ See LICENSE for the full license text.
 - Upstream license: SIL Open Font License 1.1 (OFL-1.1)
 - Local use (2026-12-19): bundled variable typeface registered at runtime for the Modern Home display mode.
 
+### Geist Mono font (`Digues/Resources/Fonts/GeistMono-Variable.ttf`)
+
+- Upstream: Geist Mono v1.10.0 by Vercel (https://github.com/vercel/geist-font)
+- Upstream license: SIL Open Font License 1.1 (OFL-1.1; full text in `Digues/Resources/Fonts/OFL-GeistMono.txt`)
+- Local use (2026-12-20): bundled variable monospaced typeface registered at runtime for Modern mode and inline code.
+
 ### Open-source color palettes (`Shared/Design/ModernThemeCatalog.swift`)
 
 - Catppuccin (https://github.com/catppuccin/catppuccin) — MIT

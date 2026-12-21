@@ -24,6 +24,9 @@ enum MessageTextStyle {
     static func font(
         _ style: MessageMarkup.Style, base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil
     ) -> Font {
+        if let family {
+            return Font(uiFont(style, base: base, cell: cell, family: family))
+        }
         if let cell {
             let font = Font.system(
                 size: cellSize(base: base), weight: cell == .header ? .semibold : weight(style).0, design: .monospaced)
@@ -33,11 +36,8 @@ enum MessageTextStyle {
             let font = Font.system(size: size(style, base: base), weight: weight(style).0, design: .monospaced)
             return style.contains(.italic) ? font.italic() : font
         }
-        guard let family else {
-            let font = Font.system(size: size(style, base: base), weight: weight(style).0, design: .default)
-            return style.contains(.italic) ? font.italic() : font
-        }
-        return Font(uiFont(style, base: base, cell: nil, family: family))
+        let font = Font.system(size: size(style, base: base), weight: weight(style).0, design: .default)
+        return style.contains(.italic) ? font.italic() : font
     }
 
     static func uiFont(
@@ -45,42 +45,40 @@ enum MessageTextStyle {
     ) -> UIFont {
         let size = cell == nil ? size(style, base: base) : cellSize(base: base)
         let weight = cell == .header ? .semibold : weight(style).1
-        if cell != nil || style.contains(.code) {
-            var font = UIFont.monospacedSystemFont(ofSize: size, weight: weight)
-            if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
-                font = UIFont(descriptor: descriptor, size: size)
-            }
-            return font
-        }
+        let isMono = cell != nil || style.contains(.code)
         guard let family else {
-            var font = UIFont.systemFont(ofSize: size, weight: weight)
+            var font =
+                isMono
+                ? UIFont.monospacedSystemFont(ofSize: size, weight: weight)
+                : UIFont.systemFont(ofSize: size, weight: weight)
             if style.contains(.italic), let descriptor = font.fontDescriptor.withSymbolicTraits(.traitItalic) {
                 font = UIFont(descriptor: descriptor, size: size)
             }
             return font
         }
-        return ModernFont.uiFont(size: size, weight: weight, family: family, italic: style.contains(.italic))
+        return ModernFont.uiFont(
+            size: size, weight: weight, family: isMono ? .monospaced : family, italic: style.contains(.italic))
     }
 
     static func mentionFont(base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil) -> Font {
+        if let family {
+            return Font(mentionUIFont(base: base, cell: cell, family: family))
+        }
         if cell != nil {
             return Font.system(size: cellSize(base: base), weight: .semibold, design: .monospaced)
         }
-        guard let family else {
-            return Font.system(size: size([], base: base), weight: .semibold)
-        }
-        return Font(mentionUIFont(base: base, cell: nil, family: family))
+        return Font.system(size: size([], base: base), weight: .semibold)
     }
 
     static func mentionUIFont(base: CGFloat, cell: Cell? = nil, family: ModernFontFamily? = nil) -> UIFont {
         let fontSize = cell == nil ? size([], base: base) : cellSize(base: base)
-        if cell != nil {
-            return UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
-        }
         guard let family else {
+            if cell != nil {
+                return UIFont.monospacedSystemFont(ofSize: fontSize, weight: .semibold)
+            }
             return UIFont.systemFont(ofSize: fontSize, weight: .semibold)
         }
-        return ModernFont.uiFont(size: fontSize, weight: .semibold, family: family)
+        return ModernFont.uiFont(size: fontSize, weight: .semibold, family: cell != nil ? .monospaced : family)
     }
 
     /// True when no styled markup run overlaps `range`, so a mention takes its semibold weight without overriding markup.

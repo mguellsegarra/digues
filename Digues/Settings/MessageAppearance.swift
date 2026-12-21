@@ -15,8 +15,12 @@ struct MessageAppearance: Equatable, Sendable {
     var modern = false
     /// Non-persisted Modern font family so `ChatHistoryViewController`'s row height cache invalidates on font changes.
     var fontFamily: ModernFontFamily = .inter
+    /// Non-persisted Modern bubble shape so `ChatHistoryViewController`'s row height cache invalidates on shape changes.
+    var bubbleShape: ModernBubbleShape = .rounded
+    /// Non-persisted Modern bubble fill so `ChatHistoryViewController`'s row height cache invalidates on fill changes.
+    var bubbleFill: ModernBubbleFill = .solid
 
-    var resolvedCornerRadius: CGFloat { modern ? 18 : cornerRadius }
+    var resolvedCornerRadius: CGFloat { modern ? bubbleShape.mainRadius : cornerRadius }
 
     /// The message point size at `size`, as shown to the user.
     static func points(_ size: DynamicTypeSize) -> String {
@@ -69,16 +73,25 @@ extension EnvironmentValues {
     @Entry var bubbleTailGutter = DiguesMetrics.Bubble.tailProtrusion
     /// True when the conversation uses the Modern presentation.
     @Entry var modernChat = false
+    /// Bubble fill style in Modern chat presentation.
+    @Entry var modernBubbleFill: ModernBubbleFill = .solid
 }
 
 extension View {
     /// Draws the messages below with the picked text size and corners.
     func messageAppearance(_ appearance: MessageAppearance) -> some View {
         environment(\.bubbleCornerRadius, appearance.resolvedCornerRadius)
-            .environment(\.bubbleAuxiliaryRadius, appearance.modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius)
-            .environment(\.bubbleTailGutter, appearance.modern ? 0 : DiguesMetrics.Bubble.tailProtrusion)
+            .environment(
+                \.bubbleAuxiliaryRadius,
+                appearance.modern ? appearance.bubbleShape.auxiliaryRadius : DiguesMetrics.Bubble.auxiliaryRadius
+            )
+            .environment(
+                \.bubbleTailGutter,
+                appearance.modern ? appearance.bubbleShape.tailWidth : DiguesMetrics.Bubble.tailProtrusion
+            )
             .environment(\.modernChat, appearance.modern)
             .environment(\.modernFontFamily, appearance.modern ? appearance.fontFamily : nil)
+            .environment(\.modernBubbleFill, appearance.modern ? appearance.bubbleFill : .solid)
             .transformEnvironment(\.dynamicTypeSize) { if let size = appearance.textSize { $0 = size } }
     }
 }

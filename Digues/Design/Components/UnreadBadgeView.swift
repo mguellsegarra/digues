@@ -58,7 +58,7 @@ public struct UnreadBadgeView: View {
         }
     }
 
-    private var labelFont: Font {
+    private var labelFont: DiguesFont {
         switch style {
         case .chatList:
             DiguesTypography.unreadBadge

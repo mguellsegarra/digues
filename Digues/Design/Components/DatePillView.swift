@@ -6,6 +6,8 @@ public struct DatePillView: View {
     @Environment(\.modernChat) private var modernChat
 
     private let text: String
+    private let date: Date?
+    private let calendar: Calendar
     private let inRowContainer: Bool
     private let useBlur: Bool
     private let isSticky: Bool
@@ -17,6 +19,8 @@ public struct DatePillView: View {
         isSticky: Bool = false
     ) {
         self.text = text
+        self.date = nil
+        self.calendar = .current
         self.inRowContainer = inRowContainer
         self.useBlur = useBlur
         self.isSticky = isSticky
@@ -29,26 +33,33 @@ public struct DatePillView: View {
         useBlur: Bool = false,
         isSticky: Bool = false
     ) {
-        self.init(
-            text: Self.formatDate(date, calendar: calendar),
-            inRowContainer: inRowContainer,
-            useBlur: useBlur,
-            isSticky: isSticky
-        )
+        self.text = Self.formatDate(date, calendar: calendar)
+        self.date = date
+        self.calendar = calendar
+        self.inRowContainer = inRowContainer
+        self.useBlur = useBlur
+        self.isSticky = isSticky
     }
 
     public var body: some View {
-        let label = Text(text)
+        let displayText =
+            if modernChat, let date {
+                Self.formatModernDate(date, calendar: calendar)
+            } else {
+                text
+            }
+        let showsModernGlass = modernChat && (isSticky || theme.wallpaper.hasWallpaper)
+        let label = Text(displayText)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(modernChat && !isSticky ? theme.list.secondaryText : theme.bubbles.pillText)
+            .foregroundStyle(modernChat && !showsModernGlass ? theme.list.secondaryText : theme.bubbles.pillText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)
 
         let pill = Group {
-            if modernChat && !isSticky {
+            if modernChat && !showsModernGlass {
                 label
-            } else if modernChat && isSticky {
+            } else if showsModernGlass {
                 label.diguesGlassPill(.panel)
             } else {
                 label.background {
@@ -88,6 +99,26 @@ public struct DatePillView: View {
         calendar: Calendar = .current
     ) -> String {
         HistoryItem.dateLabel(date, now: now, calendar: calendar)
+    }
+
+    /// Formats Modern-style chat dates (`Today`, `Yesterday`, `Thu, 5 Nov`, `Thu, 5 Nov 2025`).
+    public static func formatModernDate(
+        _ date: Date,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return String(localized: "Today")
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+            calendar.isDate(date, inSameDayAs: yesterday)
+        {
+            return String(localized: "Yesterday")
+        }
+        if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
+            return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
     }
 }
 

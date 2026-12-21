@@ -103,7 +103,15 @@ struct WebxdcInfo: Decodable, Sendable, Equatable {
 
     func icon(accountId: Int, messageId: Int) -> ChatThumbnailImage? { icons[Key(accountId: accountId, messageId: messageId)] }
 
+    /// Seeds an offline preview entry in memory without touching core RPC.
+    func seedMemory(accountId: Int, messageId: Int, info: WebxdcInfo, icon: ChatThumbnailImage?) {
+        let key = Key(accountId: accountId, messageId: messageId)
+        infos[key] = info
+        if let icon { icons[key] = icon }
+    }
+
     func load(accountId: Int, messageId: Int) async {
+        guard accountId >= 0 else { return }
         let key = Key(accountId: accountId, messageId: messageId)
         guard let client else { return }
         let reload = loads[key] ?? Coalescer()

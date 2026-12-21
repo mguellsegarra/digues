@@ -12,7 +12,7 @@ struct OutsideReactionsLayout: Layout {
     var isModern = false
     static let gap: CGFloat = 4
     static let edgeInset: CGFloat = 7
-    static let modernTopOverlap: CGFloat = -5
+    static let modernTopOverlap: CGFloat = -7
     static let modernBottomGap: CGFloat = 4
     static let modernEdgeInset: CGFloat = 8
 

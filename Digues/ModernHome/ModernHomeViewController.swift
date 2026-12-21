@@ -640,7 +640,6 @@ final class ModernHomeViewController: UIViewController {
         updateEditButtonTitle(editArchiveButton, title: String(localized: "Archive"), color: ModernPalette.primaryText)
         updateEditButtonTitle(editDeleteButton, title: String(localized: "Delete"), color: .systemRed)
 
-        filterBar.style = currentLayout.folders
         filterBar.applyTheme()
         searchOverlay.applyTheme()
 
@@ -790,7 +789,6 @@ final class ModernHomeViewController: UIViewController {
 
         inlineSearchGlass.isHidden = !inlineSearch
         filterBar.isHidden = !hasFilterBar
-        filterBar.style = currentLayout.folders
 
         filterBarTopToTopBar.isActive = !inlineSearch
         filterBarTopToInlineSearch.isActive = inlineSearch

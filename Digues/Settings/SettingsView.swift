@@ -388,22 +388,16 @@ struct SettingsView: View {
             Text("Chats")
         }
         Section {
+            TabNavigationLink {
+                appearanceDestination
+            } label: {
+                SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
+            }
             if appearance.settings.resolvedHomeMode == .modern {
-                TabNavigationLink {
-                    ModernAppearanceView()
-                } label: {
-                    SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
-                }
                 TabNavigationLink {
                     HomeNavigationView()
                 } label: {
                     SettingsRow(title: "Home & Navigation", icon: "rectangle.3.group", color: .indigo)
-                }
-            } else {
-                TabNavigationLink {
-                    AppearanceSettingsView(profile: profile)
-                } label: {
-                    SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
                 }
             }
             TabNavigationLink {
@@ -554,20 +548,46 @@ struct SettingsView: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
+        let isModern = appearance.settings.resolvedHomeMode == .modern
         if editing {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }
-                    .disabled(isSaving)
+                if isModern {
+                    Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }
+                        .font(DiguesTypography.navButton)
+                        .foregroundStyle(isSaving ? theme.chrome.navBarDisabledText : theme.chrome.navBarPrimaryText)
+                        .disabled(isSaving)
+                } else {
+                    Button("Cancel") { withAnimation(DiguesMotion.settingsEdit) { editing = false } }
+                        .disabled(isSaving)
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Done", action: save)
-                    .fontWeight(.semibold)
-                    .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
+                let doneDisabled = draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving
+                if isModern {
+                    Button("Done", action: save)
+                        .font(DiguesTypography.navButtonPrimary)
+                        .foregroundStyle(doneDisabled ? theme.chrome.navBarDisabledText : theme.accent)
+                        .disabled(doneDisabled)
+                } else {
+                    Button("Done", action: save)
+                        .fontWeight(.semibold)
+                        .disabled(doneDisabled)
+                }
             }
         } else {
             ToolbarItem(placement: .topBarLeading) {
-                Button("Add Contact", systemImage: "qrcode") {
-                    router?.push(AddContactView(client: client, accountId: accountId))
+                if isModern {
+                    Button {
+                        router?.push(AddContactView(client: client, accountId: accountId))
+                    } label: {
+                        Image(systemName: "qrcode")
+                            .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    }
+                    .accessibilityLabel("Add Contact")
+                } else {
+                    Button("Add Contact", systemImage: "qrcode") {
+                        router?.push(AddContactView(client: client, accountId: accountId))
+                    }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -575,15 +595,20 @@ struct SettingsView: View {
                     searching = true
                 } label: {
                     Image(systemName: "magnifyingglass")
+                        .foregroundStyle(isModern ? theme.chrome.navBarPrimaryText : .primary)
                 }
                 .accessibilityLabel("Search")
             }
             ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
-                if appearance.settings.resolvedHomeMode == .modern {
-                    Button("Edit", systemImage: "pencil") {
+                if isModern {
+                    Button {
                         beginEditing()
+                    } label: {
+                        Image(systemName: "pencil")
+                            .foregroundStyle(theme.chrome.navBarPrimaryText)
                     }
+                    .accessibilityLabel("Edit")
                 } else {
                     Button("Edit") {
                         beginEditing()
@@ -598,6 +623,15 @@ struct SettingsView: View {
         (draftName, draftBio) = original
         saveError = nil
         withAnimation(DiguesMotion.settingsEdit) { editing = true }
+    }
+
+    @ViewBuilder
+    private var appearanceDestination: some View {
+        if appearance.settings.resolvedHomeMode == .modern {
+            ModernAppearanceView()
+        } else {
+            AppearanceSettingsView(profile: profile)
+        }
     }
 
     private var searchItems: [SettingsSearchItem] {
@@ -664,11 +698,7 @@ struct SettingsView: View {
         case .chatFolders:
             router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
         case .appearance:
-            if appearance.settings.resolvedHomeMode == .modern {
-                router?.push(ModernAppearanceView())
-            } else {
-                router?.push(AppearanceSettingsView(profile: profile))
-            }
+            router?.push(appearanceDestination)
         case .homeNavigation:
             router?.push(HomeNavigationView())
         case .chatThemes:
@@ -678,7 +708,11 @@ struct SettingsView: View {
         case .createNewTheme:
             router?.push(ChatThemesView(initialEditor: .create))
         case .chatWallpaper:
-            router?.push(ChatBackgroundView())
+            if appearance.settings.resolvedHomeMode == .modern {
+                router?.push(appearanceDestination)
+            } else {
+                router?.push(ChatBackgroundView())
+            }
         case .autoNightMode:
             router?.push(AutoNightModeView())
         case .textSize:

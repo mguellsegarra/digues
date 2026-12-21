@@ -16,6 +16,14 @@ enum HomeDisplayMode: String, Codable, Hashable, CaseIterable, Identifiable {
     }
 }
 
+/// Wallpaper selection in Modern mode: inherited (per-chat), plain canvas, a catalog preset, or a photo.
+enum ModernWallpaperChoice: Equatable, Hashable, Sendable {
+    case inherit
+    case none
+    case preset(String)
+    case photo(ChatBackground)
+}
+
 /// What the user picked on the Appearance screen. Stored as JSON in UserDefaults and resolved into the
 /// `DiguesTheme` the root view puts in the environment.
 struct AppearanceSettings: Codable, Hashable {
@@ -50,6 +58,8 @@ struct AppearanceSettings: Codable, Hashable {
     /// Optional so preferences saved before the Modern home mode still decode.
     var homeMode: HomeDisplayMode?
     var modern: ModernAppearance?
+    var modernWallpaperId: String?
+    var savedModernThemes: [DiguesThemeDocument]?
     var layout: ModernLayout?
 
     var resolvedHomeMode: HomeDisplayMode { homeMode ?? .classic }
@@ -98,6 +108,103 @@ struct AppearanceSettings: Codable, Hashable {
         if chats[chat] == ChatStyle() { chats[chat] = nil }
     }
 
+    mutating func setChatModernTheme(
+        family: ModernThemeFamily?,
+        accentIndex: Int?,
+        customAccentHex: UInt32? = nil,
+        chat: String
+    ) {
+        chats[chat, default: ChatStyle()].modernFamily = family
+        chats[chat, default: ChatStyle()].modernAccentIndex = accentIndex
+        chats[chat, default: ChatStyle()].modernCustomAccentHex = customAccentHex
+        if chats[chat] == ChatStyle() { chats[chat] = nil }
+    }
+
+    func modernWallpaperChoice(forChat chat: String?) -> ModernWallpaperChoice {
+        if let chat {
+            let style = chats[chat]
+            if let background = style?.background {
+                return .photo(background)
+            }
+            if let wallpaperId = style?.modernWallpaperId {
+                if wallpaperId == ModernWallpaperCatalog.noneId { return .none }
+                return .preset(
+                    ModernWallpaperCatalog.preset(id: wallpaperId) != nil
+                        ? wallpaperId : ModernWallpaperCatalog.themeGrainId)
+            }
+            return .inherit
+        }
+        if let wallpaperId = modernWallpaperId {
+            if wallpaperId == ModernWallpaperCatalog.noneId { return .none }
+            return .preset(
+                ModernWallpaperCatalog.preset(id: wallpaperId) != nil
+                    ? wallpaperId : ModernWallpaperCatalog.themeGrainId)
+        }
+        let defaultId = resolvedModern.family.defaultWallpaperId
+        if defaultId == ModernWallpaperCatalog.noneId { return .none }
+        return .preset(defaultId)
+    }
+
+    mutating func setModernWallpaperChoice(_ choice: ModernWallpaperChoice, chat: String?) {
+        if let chat {
+            switch choice {
+            case .inherit:
+                chats[chat]?.background = nil
+                chats[chat]?.modernWallpaperId = nil
+            case .none:
+                chats[chat, default: ChatStyle()].background = nil
+                chats[chat, default: ChatStyle()].modernWallpaperId = ModernWallpaperCatalog.noneId
+            case .preset(let id):
+                chats[chat, default: ChatStyle()].background = nil
+                chats[chat, default: ChatStyle()].modernWallpaperId = id
+            case .photo(let background):
+                chats[chat, default: ChatStyle()].background = background
+                chats[chat, default: ChatStyle()].modernWallpaperId = nil
+            }
+            if chats[chat] == ChatStyle() { chats[chat] = nil }
+        } else {
+            switch choice {
+            case .inherit:
+                modernWallpaperId = nil
+            case .none:
+                modernWallpaperId = ModernWallpaperCatalog.noneId
+            case .preset(let id):
+                modernWallpaperId = id == resolvedModern.family.defaultWallpaperId ? nil : id
+            case .photo:
+                break
+            }
+        }
+    }
+
+    mutating func setModernWallpaper(_ id: String?, chat: String?) {
+        if let id {
+            setModernWallpaperChoice(id == ModernWallpaperCatalog.noneId ? .none : .preset(id), chat: chat)
+        } else {
+            setModernWallpaperChoice(.inherit, chat: chat)
+        }
+    }
+
+    func resolvedModern(forChat chat: String?) -> ModernAppearance {
+        var effective = resolvedModern
+        if let style = chat.flatMap({ chats[$0] }) {
+            if let family = style.modernFamily, family != effective.family {
+                effective.family = family
+                effective.accentIndex = style.modernAccentIndex
+                effective.customAccentHex = style.modernCustomAccentHex
+                if family == .terminal {
+                    effective.font = nil
+                }
+            } else if let custom = style.modernCustomAccentHex {
+                effective.customAccentHex = custom
+                effective.accentIndex = nil
+            } else if let idx = style.modernAccentIndex {
+                effective.accentIndex = idx
+                effective.customAccentHex = nil
+            }
+        }
+        return effective
+    }
+
     /// The theme shown for a system appearance.
     func preset(isDark: Bool) -> DiguesThemePreset {
         followsSystem ? (isDark ? darkTheme : lightTheme) : fixedTheme
@@ -139,7 +246,26 @@ struct AppearanceSettings: Codable, Hashable {
         photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
         if resolvedHomeMode == .modern {
-            return ModernThemeCatalog.theme(for: resolvedModern, isDark: preset.isDark)
+            let effective = resolvedModern(forChat: chat)
+            let flavour = effective.resolvedFlavour(systemIsDark: preset.isDark)
+            var theme = ModernThemeCatalog.theme(for: effective, isDark: preset.isDark)
+            let style = chat.flatMap { chats[$0] }
+            theme.wallpaper = resolvedModernWallpaper(
+                style: style,
+                flavour: flavour,
+                accentRGB: effective.accentOverrideRGB,
+                grainScale: effective.resolvedGrain,
+                over: theme.wallpaper,
+                photo: photo
+            )
+            if let harmonized = ModernWallpaperCatalog.harmonizedIncomingBubble(
+                for: theme.wallpaper, flavour: flavour, accentRGB: effective.accentOverrideRGB
+            ) {
+                theme.bubbles.incomingFill = harmonized.fill
+                theme.bubbles.incomingHighlightedFill = harmonized.highlightedFill
+                theme.bubbles.incomingStroke = harmonized.stroke
+            }
+            return theme
         }
         var theme = preset.theme
         baseStyle(for: currentStyleID).apply(to: &theme)
@@ -172,11 +298,66 @@ struct ChatStyle: Codable, Hashable {
     var accent: String?
     /// One background for both appearances.
     var background: ChatBackground?
+    /// Per-chat Modern theme family override; nil inherits the global Modern family.
+    var modernFamily: ModernThemeFamily?
+    /// Per-chat Modern accent index override; nil inherits the family's default (or global when family is nil).
+    var modernAccentIndex: Int?
+    /// Per-chat custom Modern accent RGB override (`0xRRGGBB`); takes precedence over `modernAccentIndex`.
+    var modernCustomAccentHex: UInt32?
+    /// Per-chat bundled Modern wallpaper id; nil inherits the global Modern wallpaper.
+    var modernWallpaperId: String?
+
+    init(
+        accent: String? = nil,
+        background: ChatBackground? = nil,
+        modernFamily: ModernThemeFamily? = nil,
+        modernAccentIndex: Int? = nil,
+        modernCustomAccentHex: UInt32? = nil,
+        modernWallpaperId: String? = nil
+    ) {
+        self.accent = accent
+        self.background = background
+        self.modernFamily = modernFamily
+        self.modernAccentIndex = modernAccentIndex
+        self.modernCustomAccentHex = modernCustomAccentHex
+        self.modernWallpaperId = modernWallpaperId
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case accent, background, modernFamily, modernAccentIndex, modernCustomAccentHex, modernWallpaperId
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.accent = try container.decodeIfPresent(String.self, forKey: .accent)
+        self.background = try container.decodeIfPresent(ChatBackground.self, forKey: .background)
+        self.modernAccentIndex = try container.decodeIfPresent(Int.self, forKey: .modernAccentIndex)
+        self.modernCustomAccentHex =
+            (try? container.decodeIfPresent(UInt32.self, forKey: .modernCustomAccentHex))
+            ?? (try? container.decodeIfPresent(String.self, forKey: .modernCustomAccentHex))
+            .flatMap(ModernAppearance.decodeHexColor)
+        self.modernWallpaperId = try container.decodeIfPresent(String.self, forKey: .modernWallpaperId)
+
+        if let familyRaw = try container.decodeIfPresent(String.self, forKey: .modernFamily) {
+            if let decoded = ModernThemeFamily(rawValue: familyRaw) {
+                self.modernFamily = decoded
+            } else if let migratedHex = ModernAppearance.migratedAccentHex(forRemovedFamily: familyRaw) {
+                self.modernFamily = .digues
+                if self.modernCustomAccentHex == nil {
+                    self.modernCustomAccentHex = migratedHex
+                }
+            } else {
+                self.modernFamily = nil
+            }
+        } else {
+            self.modernFamily = nil
+        }
+    }
 }
 
 /// A chat background as the user configured it. Colours are `0xRRGGBB`.
-enum ChatBackground: Codable, Hashable {
-    enum Scenery: String, Codable, CaseIterable {
+enum ChatBackground: Codable, Hashable, Sendable {
+    enum Scenery: String, Codable, CaseIterable, Sendable {
         case nebula, forest, coffee
 
         var name: LocalizedStringResource {
@@ -437,9 +618,33 @@ final class AppearanceStore {
 
     func theme(isDark: Bool, chat: String? = nil) -> DiguesTheme {
         if settings.resolvedHomeMode == .modern {
-            return ModernThemeCatalog.theme(for: settings.resolvedModern, isDark: isDark)
+            let effective = settings.resolvedModern(forChat: chat)
+            let effectiveIsDark = effective.resolvedFlavour(systemIsDark: isDark).isDark
+            return settings.theme(effectiveIsDark ? .night : .day, chat: chat, photo: photo(named:))
         }
         return theme(settings.preset(isDark: isDark), chat: chat)
+    }
+
+    func setChatModernTheme(
+        family: ModernThemeFamily?,
+        accentIndex: Int?,
+        customAccentHex: UInt32? = nil,
+        chat: String
+    ) {
+        settings.setChatModernTheme(
+            family: family,
+            accentIndex: accentIndex,
+            customAccentHex: customAccentHex,
+            chat: chat
+        )
+    }
+
+    func setModernWallpaperChoice(_ choice: ModernWallpaperChoice, chat: String?) {
+        settings.setModernWallpaperChoice(choice, chat: chat)
+    }
+
+    func setModernWallpaper(_ id: String?, chat: String?) {
+        settings.setModernWallpaper(id, chat: chat)
     }
 
     func updateModern(_ change: (inout ModernAppearance) -> Void) {
@@ -539,6 +744,32 @@ final class AppearanceStore {
 }
 
 private extension AppearanceSettings {
+    func resolvedModernWallpaper(
+        style: ChatStyle?,
+        flavour: ModernThemeFlavour,
+        accentRGB: UInt32?,
+        grainScale: Double,
+        over base: DiguesTheme.WallpaperPalette,
+        photo: (String) -> WallpaperImage?
+    ) -> DiguesTheme.WallpaperPalette {
+        if let bg = style?.background, let palette = bg.palette(over: base, photo: photo) {
+            return palette
+        }
+        if let wallpaperId = style?.modernWallpaperId {
+            return ModernWallpaperCatalog.palette(
+                forId: wallpaperId, flavour: flavour, accentRGB: accentRGB, grainScale: grainScale)
+        }
+        if style?.modernFamily != nil {
+            return ModernWallpaperCatalog.palette(
+                forId: flavour.family.defaultWallpaperId, flavour: flavour, accentRGB: accentRGB, grainScale: grainScale)
+        }
+        return ModernWallpaperCatalog.palette(
+            forId: modernWallpaperId ?? flavour.family.defaultWallpaperId,
+            flavour: flavour,
+            accentRGB: accentRGB,
+            grainScale: grainScale)
+    }
+
     var wallpaperFiles: Set<String> {
         let used = Array(backgrounds.values) + chats.values.compactMap(\.background)
         let saved = (wallpaperGallery ?? [:]).values.joined()

@@ -34,6 +34,8 @@ public struct SettingsIconBadge: View {
     private let systemName: String
     private let backgroundColor: Color
     private let size: CGFloat
+    @Environment(\.modernIconStyle) private var iconStyle
+    @Environment(\.diguesTheme) private var theme
 
     public init(
         systemName: String,
@@ -60,6 +62,24 @@ public struct SettingsIconBadge: View {
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         ZStack {
+            badgeBackground(shape: shape)
+
+            // Each symbol fits the same box, so wide glyphs (a laptop, two gears) don't overflow the squircle.
+            Image(systemName: systemName)
+                .resizable()
+                .fontWeight(.semibold)
+                .scaledToFit()
+                .frame(width: size * 0.62, height: size * 0.62)
+                .foregroundStyle(glyphColor)
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func badgeBackground(shape: RoundedRectangle) -> some View {
+        switch iconStyle {
+        case .colorful:
             shape
                 .fill(backgroundColor)
                 .overlay(
@@ -71,17 +91,23 @@ public struct SettingsIconBadge: View {
                         )
                     )
                 )
-
-            // Each symbol fits the same box, so wide glyphs (a laptop, two gears) don't overflow the squircle.
-            Image(systemName: systemName)
-                .resizable()
-                .fontWeight(.semibold)
-                .scaledToFit()
-                .frame(width: size * 0.62, height: size * 0.62)
-                .foregroundStyle(.white)
+        case .tinted:
+            shape
+                .fill(theme.accent.opacity(theme.isDark ? 0.22 : 0.14))
+                .overlay(shape.strokeBorder(theme.accent.opacity(0.35), lineWidth: 0.75))
+        case .monochrome:
+            shape
+                .fill(theme.list.blockCardBackground)
+                .overlay(shape.strokeBorder(theme.list.separator, lineWidth: 0.75))
         }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+    }
+
+    private var glyphColor: Color {
+        switch iconStyle {
+        case .colorful: .white
+        case .tinted: theme.accent
+        case .monochrome: theme.list.primaryText
+        }
     }
 }
 

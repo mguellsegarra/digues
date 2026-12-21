@@ -20,7 +20,7 @@ enum HistoryItem: Identifiable, Equatable {
     /// `album`: photos and videos sent together, drawn as one mosaic; the row's message is the last one (caption, date).
     case message(
         ChatMessage, position: BubbleMergePosition, showsName: Bool, showsAvatar: Bool, groupColumn: Bool, key: Int,
-        album: [ChatMessage] = [])
+        album: [ChatMessage] = [], burstPosition: BubbleMergePosition = .standalone, hidesBurstFooter: Bool = false)
 
     var id: String {
         switch self {
@@ -28,7 +28,7 @@ enum HistoryItem: Identifiable, Equatable {
         case .day(_, let firstMessageId): "day-\(firstMessageId)"
         case .service(let id, _): "msg-\(id)"
         case .recovered(let message): "msg-\(message.id)"
-        case .message(_, _, _, _, _, let key, _): "msg-\(key)"
+        case .message(_, _, _, _, _, let key, _, _, _): "msg-\(key)"
         case .unread: "unread"
         }
     }
@@ -38,13 +38,13 @@ enum HistoryItem: Identifiable, Equatable {
         case .day, .unread: nil
         case .service(let id, _): id
         case .recovered(let message): message.id
-        case .message(let message, _, _, _, _, _, _): message.id
+        case .message(let message, _, _, _, _, _, _, _, _): message.id
         }
     }
 
     /// Every message the row draws: all of an album, or its one message.
     var messageIds: [Int] {
-        if case .message(_, _, _, _, _, _, let album) = self, !album.isEmpty { return album.map(\.id) }
+        if case .message(_, _, _, _, _, _, let album, _, _) = self, !album.isEmpty { return album.map(\.id) }
         return messageId.map { [$0] } ?? []
     }
 
@@ -96,12 +96,20 @@ enum HistoryItem: Identifiable, Equatable {
             let below =
                 index + 1 < groups.count
                 && groups[index + 1].first.map { $0.id != unreadBoundary && merges(message, $0, calendar) } == true
+            let burstAbove =
+                index > 0 && !opensUnread && groups[index - 1].last.map { burstMerges($0, first, calendar) } == true
+            let nextMessage = index + 1 < groups.count ? groups[index + 1].first : nil
+            let burstBelow = nextMessage.map { $0.id != unreadBoundary && burstMerges(message, $0, calendar) } == true
+            let hidesBurstFooter = Self.hidesBurstFooter(
+                message: message, nextMessage: nextMessage, burstBelow: burstBelow, calendar: calendar)
             let incomingGroup = isGroup && !message.isOutgoing
             items.append(
                 .message(
                     message, position: .from(hasMergedAbove: above, hasMergedBelow: below),
                     showsName: incomingGroup && !above, showsAvatar: incomingGroup && !below,
-                    groupColumn: incomingGroup, key: rowKeys[first.id] ?? first.id, album: group.count > 1 ? group : []))
+                    groupColumn: incomingGroup, key: rowKeys[first.id] ?? first.id, album: group.count > 1 ? group : [],
+                    burstPosition: .from(hasMergedAbove: burstAbove, hasMergedBelow: burstBelow),
+                    hidesBurstFooter: hidesBurstFooter))
         }
         return items
     }
@@ -121,18 +129,45 @@ enum HistoryItem: Identifiable, Equatable {
     /// Seconds between two pictures of one album.
     private static let albumTimeWindow: Int64 = 10
 
+    private static let burstMergeTimeWindow: TimeInterval = 180
+
     /// Same sender, same day, both regular messages, and within a 10-minute window.
     private static func merges(_ a: ChatMessage, _ b: ChatMessage, _ calendar: Calendar) -> Bool {
         !a.isInfo && !b.isInfo && a.fromId == b.fromId && calendar.isDate(a.sortDate, inSameDayAs: b.sortDate)
             && abs(b.date.timeIntervalSince(a.date)) < DiguesMetrics.Bubble.mergeTimeWindow
     }
 
+    /// Modern burst clustering: same sender, same day, regular messages, no reactions on the earlier message, within 3 minutes.
+    private static func burstMerges(_ a: ChatMessage, _ b: ChatMessage, _ calendar: Calendar) -> Bool {
+        !a.isInfo && !b.isInfo && a.fromId == b.fromId && calendar.isDate(a.sortDate, inSameDayAs: b.sortDate)
+            && (a.reactions?.reactions.isEmpty ?? true)
+            && abs(b.date.timeIntervalSince(a.date)) < burstMergeTimeWindow
+    }
+
+    private static func hidesBurstFooter(
+        message: ChatMessage, nextMessage: ChatMessage?, burstBelow: Bool, calendar: Calendar
+    ) -> Bool {
+        guard burstBelow, let nextMessage else { return false }
+        guard !message.isFailed, message.id >= 0, MessageDeliveryStatus(coreState: message.state) != .sending,
+            !(message.isEdited ?? false)
+        else { return false }
+        let minuteComponents: Set<Calendar.Component> = [.year, .month, .day, .hour, .minute]
+        guard
+            calendar.dateComponents(minuteComponents, from: message.date)
+                == calendar.dateComponents(minuteComponents, from: nextMessage.date)
+        else { return false }
+        if message.isOutgoing {
+            return MessageDeliveryStatus(coreState: message.state) == MessageDeliveryStatus(coreState: nextMessage.state)
+        }
+        return true
+    }
+
     /// False when two versions of the same row only differ in non-layout metadata (e.g. delivery checkmarks moving
     /// from sending -> sent -> delivered -> read), so the list can reconfigure the cell without invalidating layout.
     static func needsRelayout(from previous: HistoryItem, to current: HistoryItem) -> Bool {
         switch (previous, current) {
-        case let (.message(l, lp, ln, la, lg, _, lm), .message(r, rp, rn, ra, rg, _, rm)):
-            guard lp == rp, ln == rn, la == ra, lg == rg, lm.count == rm.count else { return true }
+        case let (.message(l, lp, ln, la, lg, _, lm, lsp, lhf), .message(r, rp, rn, ra, rg, _, rm, rsp, rhf)):
+            guard lp == rp, ln == rn, la == ra, lg == rg, lm.count == rm.count, lsp == rsp, lhf == rhf else { return true }
             guard sameLayout(l, r) else { return true }
             return zip(lm, rm).contains { !sameLayout($0, $1) }
         case let (.day(l, _), .day(r, _)):
