@@ -153,6 +153,7 @@ python3 scripts/check-strings.py
   before the archive.
 - Before uploading to external testers (especially after a large batch of commits), run the dual-model security,
   concurrency, architecture and dead-code review playbook in `PRE_TESTFLIGHT_REVIEW.md`.
+- Product, App Store launch, ASO and post-launch growth notes live in `APP_STORE_GROWTH.md`.
 - **Release notes ("What to Test"):** always write them in English, short, informal and human-sounding (no AI filler,
   no intro sentence, no marketing tone, no bold labels, no emojis, no trailing periods, straight ASCII quotes and
   apostrophes). One brief bullet per change.
