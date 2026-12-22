@@ -140,6 +140,18 @@ private struct ChatScreenContent: View {
     private var usesCapsuleHeader: Bool { isModern && chatChrome.header == .capsule }
     /// Kept in the top inset during selection mode so entering/exiting selection never shifts the chat history.
     private var showsCenteredHeader: Bool { isModern && chatChrome.header == .centered && search == nil }
+    /// Portion of the centered header (56pt avatar + -6pt overlap + 48pt pill = 98pt) that extends below the 50pt
+    /// navigation bar.
+    private static let centeredHeaderHeight: CGFloat = 48
+    private var showsTopBars: Bool {
+        let speaking = MessageSpeech.shared.item?.accountId == store.accountId
+        let playing = speaking || VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
+        return playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil
+    }
+    /// Extra top inset for `centeredHeaderPill` when no top bars are already reserving that space in `safeAreaInset`.
+    private var centeredHeaderExtraInset: CGFloat {
+        showsCenteredHeader && !showsTopBars ? Self.centeredHeaderHeight : 0
+    }
 
     private var chatModern: ModernAppearance {
         appearance.settings.resolvedModern(
@@ -184,9 +196,10 @@ private struct ChatScreenContent: View {
 
     private var chatContent: some View {
         GeometryReader { geometry in
+            let historyTopInset = geometry.safeAreaInsets.top + centeredHeaderExtraInset
             ChatHistoryView(
                 items: store.historyItems,
-                topInset: geometry.safeAreaInsets.top, bottomInset: geometry.safeAreaInsets.bottom,
+                topInset: historyTopInset, bottomInset: geometry.safeAreaInsets.bottom,
                 leadingInset: geometry.safeAreaInsets.leading, trailingInset: geometry.safeAreaInsets.trailing,
                 actions: actions, jumpTarget: historyTarget, hasNewer: store.hasNewer, hasOlder: store.hasOlder,
                 unreadBoundary: store.unreadBoundaryId,
@@ -253,7 +266,7 @@ private struct ChatScreenContent: View {
                     stickerFlight: actions.stickerFlight,
                     onSelect: sendSuggestedSticker
                 )
-                .padding(.top, geometry.safeAreaInsets.top)
+                .padding(.top, historyTopInset)
                 .ignoresSafeArea()
                 .allowsHitTesting(!stickers.isEmpty)
             }
@@ -291,21 +304,25 @@ private struct ChatScreenContent: View {
             }
         }
         .background { NavigationBarPassthrough(isActive: search != nil || panelLift > 0) }
+        .overlay(alignment: .top) {
+            // Kept outside `.safeAreaInset(edge: .top)` so iOS 26's top scroll-edge blur stays confined to the
+            // navigation bar instead of expanding behind the floating header pill, and so the 56pt avatar isn't
+            // clipped to the navigation bar's 44pt principal slot.
+            if showsCenteredHeader {
+                centeredHeader
+                    .opacity(selectedMessageIds == nil ? 1 : 0)
+                    .allowsHitTesting(selectedMessageIds == nil)
+                    .accessibilityHidden(selectedMessageIds != nil)
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if search == nil {
-                VStack(spacing: 0) {
-                    if showsCenteredHeader {
-                        centeredHeaderPill
-                            .opacity(selectedMessageIds == nil ? 1 : 0)
-                            .allowsHitTesting(selectedMessageIds == nil)
-                            .accessibilityHidden(selectedMessageIds != nil)
-                    }
-                    ChatTopBarsView(
-                        store: store, locations: locations, showsLiveBar: showsLiveBar,
-                        pinnedShown: $pinnedShown, jumpTarget: $jumpTarget, mapFocus: $mapFocus
-                    )
-                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                }
+                ChatTopBarsView(
+                    store: store, locations: locations, showsLiveBar: showsLiveBar,
+                    extraTopPadding: showsCenteredHeader ? Self.centeredHeaderHeight : 0,
+                    pinnedShown: $pinnedShown, jumpTarget: $jumpTarget, mapFocus: $mapFocus
+                )
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -391,10 +408,6 @@ private struct ChatScreenContent: View {
             .sharedBackgroundVisibility(.hidden)
             trailingActionsToolbar
         } else if isModern && chatChrome.header == .centered {
-            ToolbarItem(placement: .principal) {
-                centeredHeaderAvatar
-            }
-            .sharedBackgroundVisibility(.hidden)
             trailingActionsToolbar
         } else {
             // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
@@ -1758,12 +1771,24 @@ private struct ChatScreenContent: View {
         }
     }
 
-    /// A 44pt portrait in the bar; the title pill below it carries the name.
+    /// Unified centered header: 56pt portrait aligned with the top of the navigation bar buttons, overlapping the top
+    /// edge of the floating glass title pill below it.
+    private var centeredHeader: some View {
+        VStack(spacing: -6) {
+            centeredHeaderAvatar
+                .zIndex(1)
+            centeredHeaderPill
+        }
+        .padding(.top, -50)
+        .padding(.horizontal, 16)
+    }
+
+    /// A 56pt portrait in the centered header; sits in front of the title pill.
     private var centeredHeaderAvatar: some View {
         Button {
             openInfo(fromAvatar: true)
         } label: {
-            avatar(size: 44)
+            avatar(size: 56)
                 .clipShape(Circle())
                 .overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 0.5) }
                 .contentShape(Circle())
@@ -1775,10 +1800,10 @@ private struct ChatScreenContent: View {
         .accessibilityLabel(store.chat?.name ?? seed?.name ?? String(localized: "Profile"))
     }
 
-    /// Fixed 44pt tall so the first frame matches the settled one.
+    /// Fixed 48pt tall so the first frame matches the settled one.
     private var centeredHeaderPill: some View {
         profileTap(
-            VStack(spacing: 0) {
+            VStack(spacing: 1) {
                 HStack(spacing: 3) {
                     Text(store.chat?.name ?? seed?.name ?? "")
                         .font(DiguesTypography.navTitle)
@@ -1787,10 +1812,6 @@ private struct ChatScreenContent: View {
                     if isDeviceChat {
                         VerifiedBadgeView(kind: .deviceSystem, size: 15)
                     }
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.chrome.navBarSecondaryText)
-                        .accessibilityHidden(true)
                 }
                 if let subtitle {
                     Text(subtitle)
@@ -1799,21 +1820,23 @@ private struct ChatScreenContent: View {
                         .lineLimit(1)
                 }
             }
-            .padding(.horizontal, 16)
-            .frame(maxWidth: 240)
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .frame(maxWidth: 220)
             .fixedSize(horizontal: true, vertical: false)
-            .frame(minWidth: 110, minHeight: 44, maxHeight: 44)
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .diguesGlass(.panel, in: RoundedRectangle(cornerRadius: 20, style: .continuous), interactive: true)
+            .frame(minWidth: 110, minHeight: 48, maxHeight: 48)
+            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .diguesGlass(.panel, in: RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: true)
             .background { ProfileZoomSource(router: tabRouter, kind: .title) }
             .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
         )
         .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-        .padding(.top, -8)
-        .padding(.horizontal, 16)
     }
 
-    private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
+    private var subtitle: String? {
+        store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer, compact: isModern) }
+    }
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
@@ -1840,6 +1863,7 @@ private struct ChatScreenContent: View {
         let store: ChatStore
         let locations: ChatLocations
         let showsLiveBar: Bool
+        var extraTopPadding: CGFloat = 0
         @Binding var pinnedShown: Int?
         @Binding var jumpTarget: Int?
         @Binding var mapFocus: LocationMapFocus?
@@ -1873,7 +1897,11 @@ private struct ChatScreenContent: View {
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil ? 12 : 0)
+            .padding(
+                .top,
+                playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil
+                    ? 12 + extraTopPadding : 0
+            )
             .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
             .animation(.spring(duration: 0.3, bounce: 0), value: store.historyReadError)
             .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)

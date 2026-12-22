@@ -358,40 +358,53 @@ struct HistoryScrollTests {
         #expect(floatingOverlay == nil)
     }
 
-    @Test func topFadeMaskStaysOpaqueBelowHeaderAndFadesBehindIt() throws {
-        #expect(ChatHistoryViewController.topFadeLocations(viewHeight: 0, topInset: 108) == nil)
-        #expect(ChatHistoryViewController.topFadeLocations(viewHeight: 852, topInset: 0) == nil)
+    @Test func topEdgeBackdropTracksContentOverflowInModernMode() throws {
+        #expect(ChatHistoryViewController.topEdgeHeight(navigationInset: 0, safeAreaTop: 62) == 0)
+        // Tall centered header caps the blur band to safeAreaTop + 42 so it stops at the nav bar bottom.
+        #expect(ChatHistoryViewController.topEdgeHeight(navigationInset: 154, safeAreaTop: 62) == 104)
+        // Compact header smaller than the cap keeps its exact navigationInset.
+        #expect(ChatHistoryViewController.topEdgeHeight(navigationInset: 80, safeAreaTop: 62) == 80)
 
-        let locations = try #require(
-            ChatHistoryViewController.topFadeLocations(viewHeight: 852, topInset: 108, fadeHeight: 72)
-        )
-        #expect(locations.count == 5)
-        // Fade begins at y = 36 (108 - 72) and reaches full opacity right at the header's bottom edge (y = 108).
-        #expect(abs(locations[0].doubleValue - (36.0 / 852.0)) < 1e-6)
-        #expect(abs(locations[4].doubleValue - (108.0 / 852.0)) < 1e-6)
-        #expect(zip(locations, locations.dropFirst()).allSatisfy { $0.doubleValue < $1.doubleValue })
+        #expect(
+            ChatHistoryViewController.topEdgeOverflow(
+                contentHeight: 500, contentOffsetY: -80, viewHeight: 0, topInset: 104) == 0)
+        #expect(
+            ChatHistoryViewController.topEdgeOverflow(
+                contentHeight: 500, contentOffsetY: -80, viewHeight: 852, topInset: 0) == 0)
 
-        // When topInset is smaller than fadeHeight, the fade clamps cleanly to y = 0.
-        let compact = try #require(
-            ChatHistoryViewController.topFadeLocations(viewHeight: 667, topInset: 54, fadeHeight: 72)
-        )
-        #expect(compact[0].doubleValue == 0)
-        #expect(abs(compact[4].doubleValue - (54.0 / 667.0)) < 1e-6)
+        // Short chat whose messages stay below the header has zero overflow.
+        #expect(
+            ChatHistoryViewController.topEdgeOverflow(
+                contentHeight: 200, contentOffsetY: -91, viewHeight: 852, topInset: 104) == 0)
 
-        // Classic mode leaves the view unmasked; modern mode attaches the gradient mask when topInset > 0.
-        let (window, controller, _) = try makeHostedController()
+        // Tall chat extending past the header reports the exact distance behind it.
+        #expect(
+            ChatHistoryViewController.topEdgeOverflow(
+                contentHeight: 1200, contentOffsetY: -91, viewHeight: 852, topInset: 104) == 543)
+
+        // Classic mode leaves the backdrop hidden and the view unmasked; modern mode shows it when content overflows.
+        let (window, controller, list) = try makeHostedController()
         defer { window.isHidden = true }
-        controller.setInsets(top: 108, bottom: 60)
+        controller.apply(try makeItems(ids: Array(1...30)), jumpTarget: .constant(nil))
+        controller.setInsets(top: 154, bottom: 60)
+        list.layoutIfNeeded()
         controller.view.layoutIfNeeded()
         #expect(controller.view.layer.mask == nil)
+        let backdrop = try #require(
+            controller.view.subviews.first { $0 !== list && !$0.isUserInteractionEnabled }
+        )
+        #expect(backdrop.isHidden)
 
         var modernAppearance = controller.messageAppearance
         modernAppearance.modern = true
         controller.messageAppearance = modernAppearance
-        #expect(controller.view.layer.mask is CAGradientLayer)
+        controller.view.layoutIfNeeded()
+        #expect(!backdrop.isHidden)
+        #expect(backdrop.alpha > 0.9)
+        #expect(controller.view.layer.mask == nil)
 
         controller.setInsets(top: 0, bottom: 60)
         controller.view.layoutIfNeeded()
-        #expect(controller.view.layer.mask == nil)
+        #expect(backdrop.isHidden)
     }
 }

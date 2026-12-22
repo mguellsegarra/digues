@@ -227,7 +227,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     var messageAppearance = MessageAppearance() {
         didSet {
             if messageAppearance != oldValue { refreshPresentation = true }
-            if messageAppearance.modern != oldValue.modern, isViewLoaded { updateTopFadeMask() }
+            if messageAppearance.modern != oldValue.modern, isViewLoaded { updateTopEdgeBackdrop() }
         }
     }
     var showsLargeEmoji = true {
@@ -298,15 +298,9 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
     private var stickyFlashTimer: Timer?
-    private let topFadeMask = CAGradientLayer()
-    nonisolated static let topFadeHeight: CGFloat = 72
-    private static let topFadeColors: [CGColor] = [
-        UIColor.clear.cgColor,
-        UIColor.black.withAlphaComponent(0.15).cgColor,
-        UIColor.black.withAlphaComponent(0.48).cgColor,
-        UIColor.black.withAlphaComponent(0.82).cgColor,
-        UIColor.black.cgColor,
-    ]
+    /// Subtle two-band progressive blur over the status bar and nav buttons in Modern mode, avoiding the heavy
+    /// milky scrim of UIKit's default `UIScrollEdgeEffect.Style.soft`.
+    private let topEdgeBackdrop = SubtleTopBlurView()
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
     /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
@@ -321,9 +315,6 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     override func viewDidLoad() {
         super.viewDidLoad()
         view.clipsToBounds = true
-        topFadeMask.colors = Self.topFadeColors
-        topFadeMask.startPoint = CGPoint(x: 0.5, y: 0)
-        topFadeMask.endPoint = CGPoint(x: 0.5, y: 1)
         // A new text size changes RowGeometry; the next layout pass re-measures every row.
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (controller: Self, _) in
             controller.view.setNeedsLayout()
@@ -346,11 +337,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.bottomEdgeEffect.isHidden = true
         view.addSubview(collectionView)
 
+        topEdgeBackdrop.isHidden = true
+        view.addSubview(topEdgeBackdrop)
+
         collectionView.willScrollForAccessibility = { [weak self] in self?.releaseUnreadOpening() }
         collectionView.didScrollForAccessibility = { [weak self] in self?.requestPageEdge(userScroll: true) }
         collectionView.didLayout = { [weak self] in
             self?.restoreAnchor()
             self?.updateStickyDate()
+            self?.updateTopEdgeBackdrop()
         }
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
@@ -498,36 +493,46 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             applyCollectionGeometry(for: view.bounds)
         }
         if showsNewest { positionNewestButton() }
-        updateTopFadeMask()
+        updateTopEdgeBackdrop()
         relayoutForGeometryChangeIfNeeded(preResizeAnchor: preResizeAnchor)
     }
 
-    /// Normalized gradient stop locations so the conversation stays opaque below the header and fades out behind it.
-    nonisolated static func topFadeLocations(
-        viewHeight: CGFloat, topInset: CGFloat, fadeHeight: CGFloat = topFadeHeight
-    ) -> [NSNumber]? {
-        guard viewHeight > 0, topInset > 0 else { return nil }
-        let fadeEnd = min(topInset, viewHeight)
-        let fadeStart = max(0, fadeEnd - fadeHeight)
-        let span = fadeEnd - fadeStart
-        guard span > 0 else { return nil }
-        let stops: [CGFloat] = [0, 0.25, 0.5, 0.75, 1]
-        return stops.map { NSNumber(value: Double((fadeStart + span * $0) / viewHeight)) }
+    /// Height of the subtle top progressive blur: covers the status bar and nav buttons without extending below them.
+    nonisolated static func topEdgeHeight(navigationInset: CGFloat, safeAreaTop: CGFloat) -> CGFloat {
+        guard navigationInset > 0 else { return 0 }
+        let navBarBottom = (safeAreaTop > 0 ? safeAreaTop : 20) + 42
+        return min(navigationInset, navBarBottom)
     }
 
-    private func updateTopFadeMask() {
-        guard messageAppearance.modern,
-            let locations = Self.topFadeLocations(viewHeight: view.bounds.height, topInset: navigationInset)
-        else {
-            if view.layer.mask === topFadeMask { view.layer.mask = nil }
+    /// Distance in points that older history content extends above `topInset` (behind the navigation header).
+    nonisolated static func topEdgeOverflow(
+        contentHeight: CGFloat, contentOffsetY: CGFloat, viewHeight: CGFloat, topInset: CGFloat
+    ) -> CGFloat {
+        guard viewHeight > 0, topInset > 0 else { return 0 }
+        return max(0, contentHeight - (contentOffsetY + viewHeight - topInset))
+    }
+
+    private func updateTopEdgeBackdrop() {
+        let safeTop = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
+        let height = Self.topEdgeHeight(navigationInset: navigationInset, safeAreaTop: safeTop)
+        guard messageAppearance.modern, height > 0, view.bounds.height > 0 else {
+            topEdgeBackdrop.isHidden = true
             return
         }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        topFadeMask.frame = view.bounds
-        topFadeMask.locations = locations
-        if view.layer.mask !== topFadeMask { view.layer.mask = topFadeMask }
-        CATransaction.commit()
+        let targetFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
+        if topEdgeBackdrop.frame != targetFrame {
+            topEdgeBackdrop.frame = targetFrame
+        }
+        topEdgeBackdrop.safeAreaTop = safeTop > 0 ? safeTop : 20
+        let overflow = Self.topEdgeOverflow(
+            contentHeight: collectionView.contentSize.height,
+            contentOffsetY: collectionView.contentOffset.y,
+            viewHeight: view.bounds.height,
+            topInset: height
+        )
+        let intensity = min(1, overflow / 28)
+        topEdgeBackdrop.isHidden = intensity <= 0.001
+        topEdgeBackdrop.alpha = intensity
     }
 
     @discardableResult
@@ -881,7 +886,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             if showsNewest { positionNewestButton() }
         }
         navigationInset = top
-        updateTopFadeMask()
+        updateTopEdgeBackdrop()
         let insets = UIEdgeInsets(top: bottom + Self.bottomGap, left: 0, bottom: top + Self.gap + Self.topOverscan, right: 0)
         let verticalChanged = collectionView.contentInset != insets
         if verticalChanged || horizontalChanged {
@@ -1674,6 +1679,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateStickyDate(animated: true)
+        updateTopEdgeBackdrop()
         updateNewestButton()
         requestPageEdge()
     }
@@ -2392,5 +2398,127 @@ final class ReplySwipeRecognizer: UIPanGestureRecognizer {
             validated = abs(dx) > 2 && dy * 2 < abs(dx)
         }
         if validated { super.touchesMoved(touches, with: event) }
+    }
+}
+
+/// Two-band subtle progressive blur over the top edge of the chat history: keeps colors vivid without the heavy
+/// milky scrim of `UIScrollEdgeEffect.Style.soft` while tapering cleanly to sharp before the floating header pill.
+private final class SubtleTopBlurView: UIView {
+    private final class BlurBand: UIView {
+        private let effectView = UIVisualEffectView(effect: nil)
+        private let maskLayer = CAGradientLayer()
+        private var animator: UIViewPropertyAnimator?
+        private let fraction: CGFloat
+
+        init(fraction: CGFloat, locations: [NSNumber]) {
+            self.fraction = fraction
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            addSubview(effectView)
+            maskLayer.colors = [
+                UIColor.black.cgColor,
+                UIColor.black.withAlphaComponent(0.75).cgColor,
+                UIColor.black.withAlphaComponent(0.35).cgColor,
+                UIColor.black.withAlphaComponent(0.08).cgColor,
+                UIColor.clear.cgColor,
+            ]
+            maskLayer.locations = locations
+            maskLayer.startPoint = CGPoint(x: 0.5, y: 0)
+            maskLayer.endPoint = CGPoint(x: 0.5, y: 1)
+            layer.mask = maskLayer
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            effectView.frame = bounds
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            maskLayer.frame = bounds
+            CATransaction.commit()
+        }
+
+        isolated deinit {
+            stopBlur()
+        }
+
+        func rebuildBlur() {
+            stopBlur()
+            effectView.effect = nil
+            let next = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak effectView] in
+                effectView?.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            }
+            next.fractionComplete = fraction
+            animator = next
+        }
+
+        func stopBlur() {
+            guard let animator else { return }
+            if animator.state != .inactive {
+                animator.stopAnimation(true)
+            }
+            self.animator = nil
+        }
+    }
+
+    var safeAreaTop: CGFloat = 59 {
+        didSet { if safeAreaTop != oldValue { setNeedsLayout() } }
+    }
+
+    private let lowerBand = BlurBand(fraction: 0.22, locations: [0, 0.35, 0.62, 0.84, 1])
+    private let upperBand = BlurBand(fraction: 0.42, locations: [0, 0.30, 0.58, 0.82, 1])
+    private var foregroundObserver: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = .clear
+        addSubview(lowerBand)
+        addSubview(upperBand)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.rebuildBlurs()
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            lowerBand.stopBlur()
+            upperBand.stopBlur()
+            if let foregroundObserver {
+                NotificationCenter.default.removeObserver(foregroundObserver)
+                self.foregroundObserver = nil
+            }
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        rebuildBlurs()
+        if foregroundObserver == nil {
+            foregroundObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rebuildBlurs() }
+            }
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        lowerBand.frame = bounds
+        upperBand.frame = CGRect(
+            x: 0, y: 0, width: bounds.width, height: min(bounds.height, safeAreaTop + 14))
+    }
+
+    private func rebuildBlurs() {
+        lowerBand.rebuildBlur()
+        upperBand.rebuildBlur()
     }
 }

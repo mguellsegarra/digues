@@ -345,15 +345,11 @@ private struct ChatLayoutPreviewCard: View {
                     actionCapsule(palette: palette)
                 }
                 .frame(maxHeight: .infinity, alignment: .bottom)
-                HStack(spacing: 3) {
-                    title(palette: palette)
-                    Image(systemName: "chevron.right").font(.system(size: 7, weight: .bold))
-                        .foregroundStyle(Color(hex: palette.secondaryText))
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(glass(palette))
-                .padding(.top, 19)
+                title(palette: palette)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(glass(palette))
+                    .padding(.top, 19)
                 avatar(22, accent: accent)
                     .background(Circle().fill(Color(hex: palette.canvas)))
             }
