@@ -91,6 +91,24 @@ When Marc asks for something to look, move or behave like Telegram ("igual que T
 The limits above still apply: no code from Telegram for macOS, check `third-party/` licenses, never copy the Telegram
 name, logo or artwork, and app code does not name other messengers outside the one-line attribution header.
 
+### Replicating UI interactions (`21ar/open-ui`)
+
+When designing or replicating a UI interaction, transition, gesture, or screen pattern from other apps (anything other
+than "like Telegram", which uses `TelegramMessenger/Telegram-iOS` above), consult `21ar/open-ui` on GitHub
+(https://github.com/21ar/open-ui) — a library of 2,500+ recorded app interactions, storyboards, and `DESIGN.md` guides:
+
+1. Read `AI.md` and look up relevant examples via `guides/index.json`, `APPS.md`, `browse/tags.md`,
+   `browse/storyboards.md`, or `browse/snippets.md` (`gh api`, `raw.githubusercontent.com`, or a sparse checkout when
+   inspecting clips/frames).
+2. Study the `DESIGN.md` guide and actual frames/recordings to nail down the trigger, persistent anchor, intermediate /
+   commit / cancel states, motion timing, and settle behaviour.
+3. Adapt the pattern to Digues's own components, `DiguesTypography`, semantic colours (Light and Dark Mode), keyboard /
+   VoiceOver accessibility, and Reduced Motion.
+4. **Reference only (no license):** `21ar/open-ui` has no open-source license, so take layout, behaviour, timings and
+   interaction patterns, and write Digues's own implementation with original assets — do not copy-paste archived snippets
+   or brand artwork verbatim.
+5. Cite the consulted `21ar/open-ui` section IDs or links in the final summary.
+
 ## Build, lint, test
 
 ```sh
