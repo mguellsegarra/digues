@@ -539,7 +539,7 @@ struct PeerInfoScreen: View {
                         if appearance.settings.usesNewDesign {
                             Button("Chat Theme", systemImage: "paintbrush") {
                                 let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                                router?.push(NewDesignChatThemeView(chat: key).appearanceTheme(chat: key))
+                                router?.push(NewDesignChatThemeView(chat: key))
                             }
                         } else {
                             Button("Chat Wallpaper", systemImage: "photo") {
@@ -1358,7 +1358,7 @@ struct PeerInfoScreen: View {
     ) -> some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accent)
+                RoundedRectangle(cornerRadius: icon == nil ? 6 : 20, style: .continuous).fill(theme.accentFill)
                 if let icon { Image(systemName: icon).font(.system(size: 18, weight: .medium)) }
                 if let letter { Text(letter).font(.system(size: 20, weight: .medium)) }
             }

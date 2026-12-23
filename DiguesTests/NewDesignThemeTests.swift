@@ -13,33 +13,102 @@ struct NewDesignThemeTests {
         #expect(!families.map(\.rawValue).contains("terminal"))
         #expect(NewDesignThemeFlavour.allCases.count == 18)
         #expect(NewDesignWallpaperCatalog.all.count == 16)
+        #expect(NewDesignMode.allCases == [.system, .light, .dark])
+    }
+
+    @Test func bundledInterFontLoadsAllFourWeights() {
+        DiguesInterFont.registerIfNeeded()
+        for weight: UIFont.Weight in [.regular, .medium, .semibold, .bold] {
+            let name = DiguesInterFont.postScriptName(for: weight)
+            let loaded = UIFont(name: name, size: 17)
+            #expect(loaded != nil, "Expected bundled Inter font weight \(name)")
+        }
     }
 
     @Test(arguments: NewDesignThemeFlavour.allCases)
-    func contrastMeetsWCAGAA(flavour: NewDesignThemeFlavour) {
+    func allAccentPairsMeetWCAGAAAndAlwaysUseWhiteOutgoingText(flavour: NewDesignThemeFlavour) {
         let p = flavour.palette
         #expect(NewDesignThemeCatalog.wcagContrastRatio(p.primaryText, p.canvas) >= 4.5)
         #expect(NewDesignThemeCatalog.wcagContrastRatio(p.primaryText, p.surface) >= 4.5)
 
         let plainWallpaper = NewDesignWallpaperCatalog.palette(
             forId: NewDesignWallpaperCatalog.noneId, flavour: flavour)
-        let plainTheme = flavour.theme(wallpaper: plainWallpaper)
-        let outgoingFill = plainTheme.bubbles.outgoingFillColors[0].rgbHex
-        let outgoingInk = plainTheme.bubbles.outgoingText.rgbHex
-        #expect(NewDesignThemeCatalog.wcagContrastRatio(outgoingInk, outgoingFill) >= 4.5)
-        #expect(plainTheme.bubbles.outgoingStroke == nil)
-
-        for color in plainTheme.bubbles.groupAuthorPalette {
-            #expect(NewDesignThemeCatalog.wcagContrastRatio(color.rgbHex, p.incomingBubble) >= 4.5)
-        }
-
         let grainWallpaper = NewDesignWallpaperCatalog.palette(
             forId: "cobalt-slate", flavour: flavour)
-        let grainTheme = flavour.theme(wallpaper: grainWallpaper)
-        let harmonizedBg = grainTheme.bubbles.incomingFill.rgbHex
-        for color in grainTheme.bubbles.groupAuthorPalette {
-            #expect(NewDesignThemeCatalog.wcagContrastRatio(color.rgbHex, harmonizedBg) >= 4.5)
+
+        for option in flavour.family.accentOptions {
+            for wallpaper in [plainWallpaper, grainWallpaper] {
+                let theme = flavour.theme(accentPair: option.pair, wallpaper: wallpaper)
+                let outgoingFill = theme.bubbles.outgoingFillColors[0].rgbHex
+                let outgoingInk = theme.bubbles.outgoingText.rgbHex
+                let incomingFill = theme.bubbles.incomingFill.rgbHex
+
+                #expect(outgoingInk == 0xFFFFFF)
+                #expect(theme.bubbles.outgoingStroke == nil)
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, outgoingFill) >= 5.5)
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, theme.accentFill.rgbHex) >= 5.5)
+                #expect(theme.chrome.tabBadgeText.rgbHex == 0xFFFFFF)
+                #expect(theme.chatList.unreadBadgeText.rgbHex == 0xFFFFFF)
+                #expect(theme.composer.sendButtonIcon.rgbHex == 0xFFFFFF)
+
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingAccentText.rgbHex, incomingFill) >= 4.5)
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingSecondaryText.rgbHex, incomingFill) >= 4.5)
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingFileTitle.rgbHex, incomingFill) >= 4.5)
+                #expect(
+                    NewDesignThemeCatalog.wcagContrastRatio(theme.bubbles.incomingFileDescription.rgbHex, incomingFill) >= 4.5)
+                for color in theme.bubbles.groupAuthorPalette {
+                    #expect(NewDesignThemeCatalog.wcagContrastRatio(color.rgbHex, incomingFill) >= 4.5)
+                }
+            }
         }
+    }
+
+    @Test(arguments: [0xFFFF00 as UInt32, 0xBFFF00, 0x00FFFF, 0x05FFA1, 0xFFFFFF, 0x000000, 0x111111, 0x331144])
+    func derivedCustomColorsStaySafeAndVisibleOnPureBlack(hex: UInt32) {
+        let pair = NewDesignThemeCatalog.derivedAccentPair(from: hex)
+        #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, pair.deep) >= 5.5)
+        #expect(NewDesignThemeCatalog.wcagContrastRatio(pair.deep, 0x000000) > 1.8)
+        #expect(NewDesignThemeCatalog.wcagContrastRatio(pair.bright, 0x141414) >= 5.0)
+    }
+
+    @Test func appChromeStaysNeutralDiguesWhileChatUsesSelectedFamily() {
+        var settings = AppearanceSettings()
+        settings.designMode = .modern
+        settings.newDesign = NewDesignAppearance(family: .gruvbox, mode: .light)
+
+        let appTheme = settings.appTheme(isDark: false)
+        let chatTheme = settings.chatTheme(isDark: false)
+        #expect(appTheme.chatList.background.rgbHex == NewDesignThemeFlavour.diguesLight.palette.canvas)
+        #expect(chatTheme.wallpaper.baseBackground.rgbHex != NewDesignThemeFlavour.diguesLight.palette.canvas)
+        #expect(appTheme.accentFill.rgbHex == NewDesignThemeFamily.gruvbox.defaultAccentPair.deep)
+
+        settings.newDesign = NewDesignAppearance(family: .cyberpunk, mode: .dark, pureBlack: true)
+        let oledApp = settings.appTheme(isDark: true)
+        let oledChat = settings.chatTheme(isDark: true)
+        #expect(oledApp.chatList.background.rgbHex == 0x000000)
+        #expect(oledChat.wallpaper.kind == .solid)
+        #expect(oledChat.wallpaper.baseBackground.rgbHex == 0x000000)
+        #expect(oledChat.bubbles.incomingFill.rgbHex == NewDesignThemeFlavour.cyberpunkOLED.palette.elevatedSurface)
+    }
+
+    @Test func tolerantDecoderPreservesClassicSettingsOnUnknownValuesAndMigratesLegacyOled() throws {
+        let unknownFamily = Data(
+            #"{"followsSystem":false,"lightTheme":"day","darkTheme":"night","fixedTheme":"day","accents":{},"backgrounds":{},"chats":{},"designMode":"modern","newDesign":{"family":"terminal","mode":"mystery","accentHex":16576010}}"#
+                .utf8)
+        let decoded = try JSONDecoder().decode(AppearanceSettings.self, from: unknownFamily)
+        #expect(!decoded.followsSystem)
+        #expect(decoded.fixedTheme == .day)
+        #expect(decoded.resolvedNewDesign.family == .digues)
+        #expect(decoded.resolvedNewDesign.mode == .system)
+        #expect(decoded.resolvedNewDesign.customAccentHex == 16_576_010)
+
+        let legacyOled = Data(
+            #"{"followsSystem":true,"lightTheme":"classic","darkTheme":"night","fixedTheme":"classic","accents":{},"backgrounds":{},"chats":{},"designMode":"modern","newDesign":{"family":"tokyoNight","mode":"oled"}}"#
+                .utf8)
+        let migrated = try JSONDecoder().decode(AppearanceSettings.self, from: legacyOled)
+        #expect(migrated.resolvedNewDesign.family == .tokyoNight)
+        #expect(migrated.resolvedNewDesign.mode == .dark)
+        #expect(migrated.resolvedNewDesign.pureBlack)
     }
 
     @Test @MainActor func switchingDesignModePreservesClassicChatWallpaperPhoto() async throws {
@@ -67,7 +136,8 @@ struct NewDesignThemeTests {
         store.updateNewDesignChat(key) { $0.wallpaper = .plain }
         store.updateNewDesignChat(key) {
             $0.family = nil
-            $0.accentHex = nil
+            $0.accentId = nil
+            $0.customAccentHex = nil
             $0.wallpaper = nil
         }
 
@@ -137,9 +207,10 @@ struct NewDesignThemeTests {
         settings.newDesign?.mode = .dark
         #expect(settings.colorScheme == .dark)
 
-        settings.newDesign?.mode = .oled
+        settings.newDesign?.mode = .dark
+        settings.newDesign?.pureBlack = true
         #expect(settings.colorScheme == .dark)
-        #expect(settings.theme(isDark: true).chatList.background.rgbHex == 0x000000)
+        #expect(settings.appTheme(isDark: true).chatList.background.rgbHex == 0x000000)
 
         settings.designMode = .classic
         #expect(settings.colorScheme == .light)

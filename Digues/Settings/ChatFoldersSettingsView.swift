@@ -72,7 +72,7 @@ struct ChatFoldersSettingsView: View {
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 34, height: 34)
-                        .background(theme.accent, in: Circle())
+                        .background(theme.accentFill, in: Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Done")
@@ -202,7 +202,7 @@ struct ChatFoldersSettingsView: View {
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .frame(height: 28)
-                            .background(theme.accent, in: Capsule())
+                            .background(theme.accentFill, in: Capsule())
                     }
                     .buttonStyle(.pressDim)
                 }

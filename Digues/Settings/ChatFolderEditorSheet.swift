@@ -115,7 +115,7 @@ struct ChatFolderEditorSheet: View {
                     .foregroundStyle(draft.isValid ? .white : theme.list.secondaryText)
                     .frame(width: 34, height: 34)
                     .background(
-                        draft.isValid ? theme.accent : theme.list.secondaryText.opacity(0.22),
+                        draft.isValid ? theme.accentFill : theme.list.secondaryText.opacity(0.22),
                         in: Circle()
                     )
             }
@@ -586,7 +586,7 @@ private struct ChatFolderChatPickerView: View {
                 .frame(width: 24, height: 24)
             if selected {
                 Circle()
-                    .fill(theme.accent)
+                    .fill(theme.accentFill)
                     .frame(width: 24, height: 24)
                 Image(systemName: "checkmark")
                     .font(.system(size: 12, weight: .bold))

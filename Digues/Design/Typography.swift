@@ -1,5 +1,61 @@
+import CoreText
 import SwiftUI
 import UIKit
+
+/// Registers the bundled Inter variable font once and returns Dynamic Type-scaled UIFonts for New Design.
+enum DiguesInterFont {
+    private static let registerOnce: Void = {
+        guard let url = Bundle.main.url(forResource: "Inter-Variable", withExtension: "ttf") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }()
+
+    nonisolated static func registerIfNeeded() {
+        _ = registerOnce
+    }
+
+    nonisolated static func postScriptName(for weight: UIFont.Weight) -> String {
+        if weight.rawValue >= UIFont.Weight.bold.rawValue {
+            "Inter-Regular_Bold"
+        } else if weight.rawValue >= UIFont.Weight.semibold.rawValue {
+            "Inter-Regular_SemiBold"
+        } else if weight.rawValue >= UIFont.Weight.medium.rawValue {
+            "Inter-Regular_Medium"
+        } else {
+            "Inter-Regular"
+        }
+    }
+
+    nonisolated static func uiFont(
+        size: CGFloat,
+        weight: UIFont.Weight = .regular,
+        italic: Bool = false,
+        monospacedDigit: Bool = false
+    ) -> UIFont {
+        registerIfNeeded()
+        var base = UIFont(name: postScriptName(for: weight), size: size) ?? UIFont.systemFont(ofSize: size, weight: weight)
+        if italic {
+            let traits = base.fontDescriptor.symbolicTraits.union(.traitItalic)
+            if let descriptor = base.fontDescriptor.withSymbolicTraits(traits) {
+                base = UIFont(descriptor: descriptor, size: size)
+            } else {
+                let oblique = CGAffineTransform(a: 1, b: 0, c: 0.18, d: 1, tx: 0, ty: 0)
+                base = UIFont(descriptor: base.fontDescriptor.withMatrix(oblique), size: size)
+            }
+        }
+        if monospacedDigit {
+            let descriptor = base.fontDescriptor.addingAttributes([
+                .featureSettings: [
+                    [
+                        UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+                        UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+                    ]
+                ]
+            ])
+            base = UIFont(descriptor: descriptor, size: size)
+        }
+        return base
+    }
+}
 
 /// The text steps (`regular` = 17pt default) the system text size maps to.
 public enum DiguesFontScale: CGFloat, CaseIterable, Sendable, Hashable, Identifiable {
@@ -23,24 +79,100 @@ public struct DiguesFont: Sendable {
     public var design: Font.Design = .default
     public var italic = false
     public var monospacedDigit = false
+    public var scalesWithDynamicType = true
 
     public func pointSize(for dynamicTypeSize: DynamicTypeSize) -> CGFloat {
-        DiguesTypography.scaled(size, for: dynamicTypeSize)
+        scalesWithDynamicType ? DiguesTypography.scaled(size, for: dynamicTypeSize) : size
     }
 
     public func font(for dynamicTypeSize: DynamicTypeSize) -> Font {
-        var font = Font.system(size: pointSize(for: dynamicTypeSize), weight: weight, design: design)
-        if italic { font = font.italic() }
-        if monospacedDigit { font = font.monospacedDigit() }
-        return font
+        font(for: dynamicTypeSize, useInter: false)
+    }
+
+    func font(for dynamicTypeSize: DynamicTypeSize, useInter: Bool) -> Font {
+        let scaled = pointSize(for: dynamicTypeSize)
+        guard useInter, design == .default else {
+            var font = Font.system(size: scaled, weight: weight, design: design)
+            if italic { font = font.italic() }
+            if monospacedDigit { font = font.monospacedDigit() }
+            return font
+        }
+        return Font(
+            DiguesInterFont.uiFont(
+                size: scaled,
+                weight: Self.uiWeight(weight),
+                italic: italic,
+                monospacedDigit: monospacedDigit
+            )
+        )
+    }
+
+    func uiFont(for dynamicTypeSize: DynamicTypeSize, useInter: Bool) -> UIFont {
+        let scaled = pointSize(for: dynamicTypeSize)
+        let resolvedWeight = Self.uiWeight(weight)
+        guard useInter, design == .default else {
+            var font: UIFont =
+                switch design {
+                case .monospaced:
+                    .monospacedSystemFont(ofSize: scaled, weight: resolvedWeight)
+                case .rounded:
+                    UIFont.systemFont(ofSize: scaled, weight: resolvedWeight).fontDescriptor.withDesign(.rounded)
+                        .map { UIFont(descriptor: $0, size: scaled) } ?? .systemFont(ofSize: scaled, weight: resolvedWeight)
+                case .serif:
+                    UIFont.systemFont(ofSize: scaled, weight: resolvedWeight).fontDescriptor.withDesign(.serif)
+                        .map { UIFont(descriptor: $0, size: scaled) } ?? .systemFont(ofSize: scaled, weight: resolvedWeight)
+                default:
+                    .systemFont(ofSize: scaled, weight: resolvedWeight)
+                }
+            if italic,
+                let descriptor = font.fontDescriptor.withSymbolicTraits(font.fontDescriptor.symbolicTraits.union(.traitItalic))
+            {
+                font = UIFont(descriptor: descriptor, size: scaled)
+            }
+            if monospacedDigit, design != .monospaced {
+                let descriptor = font.fontDescriptor.addingAttributes([
+                    .featureSettings: [
+                        [
+                            UIFontDescriptor.FeatureKey.type: kNumberSpacingType,
+                            UIFontDescriptor.FeatureKey.selector: kMonospacedNumbersSelector,
+                        ]
+                    ]
+                ])
+                font = UIFont(descriptor: descriptor, size: scaled)
+            }
+            return font
+        }
+        return DiguesInterFont.uiFont(
+            size: scaled,
+            weight: resolvedWeight,
+            italic: italic,
+            monospacedDigit: monospacedDigit
+        )
+    }
+
+    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .ultraLight: .ultraLight
+        case .thin: .thin
+        case .light: .light
+        case .medium: .medium
+        case .semibold: .semibold
+        case .bold: .bold
+        case .heavy: .heavy
+        case .black: .black
+        default: .regular
+        }
     }
 }
 
 private struct DiguesFontModifier: ViewModifier {
     let token: DiguesFont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.diguesDesignMode) private var designMode
 
-    func body(content: Content) -> some View { content.font(token.font(for: dynamicTypeSize)) }
+    func body(content: Content) -> some View {
+        content.font(token.font(for: dynamicTypeSize, useInter: designMode == .modern))
+    }
 }
 
 public extension View {
@@ -84,7 +216,10 @@ public enum DiguesTypography {
         (font.ascender - font.descender) * 0.12
     }
 
-    static func messageLineSpacing(size: CGFloat) -> CGFloat { messageLineSpacing(for: .systemFont(ofSize: size)) }
+    static func messageLineSpacing(size: CGFloat, useInter: Bool = false) -> CGFloat {
+        let font = useInter ? DiguesInterFont.uiFont(size: size) : .systemFont(ofSize: size)
+        return messageLineSpacing(for: font)
+    }
 
     static let messageBodyLineSpacing = messageLineSpacing(for: .systemFont(ofSize: defaultBaseSize))
 

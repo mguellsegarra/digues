@@ -170,20 +170,25 @@ extension View {
     }
 
     func appearanceTheme(chat: String? = nil) -> some View {
-        modifier(ActiveAppearance(chat: chat))
+        modifier(ActiveAppearance(chat: chat, forcesChatTheme: false))
+    }
+
+    func chatPreviewTheme(chat: String? = nil) -> some View {
+        modifier(ActiveAppearance(chat: chat, forcesChatTheme: true))
     }
 }
 
 private struct ActiveAppearance: ViewModifier {
     let chat: String?
+    let forcesChatTheme: Bool
     @Environment(AppearanceStore.self) private var appearance
 
     func body(content: Content) -> some View {
+        let light =
+            forcesChatTheme ? appearance.chatTheme(isDark: false, chat: chat) : appearance.theme(isDark: false, chat: chat)
+        let dark = forcesChatTheme ? appearance.chatTheme(isDark: true, chat: chat) : appearance.theme(isDark: true, chat: chat)
         content
-            .diguesTheme(
-                light: appearance.theme(isDark: false, chat: chat),
-                dark: appearance.theme(isDark: true, chat: chat)
-            )
+            .diguesTheme(light: light, dark: dark)
             .environment(\.diguesDesignMode, appearance.settings.resolvedDesignMode)
     }
 }

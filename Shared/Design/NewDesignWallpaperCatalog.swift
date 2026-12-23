@@ -93,23 +93,32 @@ enum NewDesignWallpaperCatalog {
         byId[id]
     }
 
+    static func isFixedPreset(_ id: String?) -> Bool {
+        guard let id, let chosen = preset(id: id) else { return false }
+        return !chosen.isAdaptive
+    }
+
+    static func defaultWallpaperId(for flavour: NewDesignThemeFlavour) -> String {
+        flavour.isOLED ? noneId : flavour.family.defaultWallpaperId
+    }
+
     static func palette(
         forId id: String?,
         flavour: NewDesignThemeFlavour,
-        accentRGB: UInt32? = nil
+        accentDeep: UInt32? = nil
     ) -> DiguesTheme.WallpaperPalette {
-        let resolvedId = id ?? flavour.family.defaultWallpaperId
+        let resolvedId = id ?? defaultWallpaperId(for: flavour)
         let chosen = preset(id: resolvedId) ?? byId[themeGrainId]!
-        return palette(for: chosen, flavour: flavour, accentRGB: accentRGB)
+        return palette(for: chosen, flavour: flavour, accentDeep: accentDeep)
     }
 
     static func palette(
         for preset: NewDesignWallpaperPreset,
         flavour: NewDesignThemeFlavour,
-        accentRGB: UInt32? = nil
+        accentDeep: UInt32? = nil
     ) -> DiguesTheme.WallpaperPalette {
         let p = flavour.palette
-        let effectiveAccent = flavour.resolvedAccentHex(accentRGB: accentRGB)
+        let effectiveAccent = accentDeep ?? flavour.family.defaultAccentPair.deep
         // Soften saturated accents toward the flavour's surface so wallpapers stay calmer than incoming bubbles.
         let mutedPigment = NewDesignThemeCatalog.mixRGB(
             effectiveAccent,

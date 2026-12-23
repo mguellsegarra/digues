@@ -234,7 +234,7 @@ struct ChatListView: View {
                     Image("ChatListCompose")
                         .foregroundStyle(.white)
                         .frame(width: 44, height: 44)
-                        .diguesGlassCircle(.tinted(theme.accent), interactive: true)
+                        .diguesGlassCircle(.tinted(theme.accentFill), interactive: true)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("New Message")

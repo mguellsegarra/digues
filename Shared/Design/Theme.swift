@@ -52,6 +52,8 @@ public struct DiguesTheme: Sendable, Hashable {
     public var preset: DiguesThemePreset
     public var isDark: Bool
     public var accent: Color
+    /// Deep fill variant of `accent` with high contrast under white text and icons.
+    public var accentFill: Color
     public var chrome: Chrome
     public var list: ListColors
     public var chatList: ChatListColors
@@ -64,6 +66,7 @@ public struct DiguesTheme: Sendable, Hashable {
         preset: DiguesThemePreset,
         isDark: Bool,
         accent: Color,
+        accentFill: Color? = nil,
         chrome: Chrome,
         list: ListColors,
         chatList: ChatListColors,
@@ -75,6 +78,7 @@ public struct DiguesTheme: Sendable, Hashable {
         self.preset = preset
         self.isDark = isDark
         self.accent = accent
+        self.accentFill = accentFill ?? accent
         self.chrome = chrome
         self.list = list
         self.chatList = chatList

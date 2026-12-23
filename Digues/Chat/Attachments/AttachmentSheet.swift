@@ -285,7 +285,7 @@ struct AttachmentSheet: View {
                             .padding(.horizontal, 16)
                             .frame(height: 44)
                             .diguesGlassPill(
-                                pollDraft.canSend ? .tinted(theme.accent) : .panel,
+                                pollDraft.canSend ? .tinted(theme.accentFill) : .panel,
                                 interactive: pollDraft.canSend)
                     }
                     .buttonStyle(.plain)
@@ -507,7 +507,7 @@ struct AttachmentSheet: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 24)
                         .frame(height: 52)
-                        .diguesGlassPill(.tinted(theme.accent), interactive: true)
+                        .diguesGlassPill(.tinted(theme.accentFill), interactive: true)
                 }
                 .buttonStyle(.plain)
             }

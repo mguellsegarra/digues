@@ -26,11 +26,16 @@ struct VoiceMessageView: View {
     }
 
     var body: some View {
+        let activeTint = theme.voiceActive(outgoing: message.isOutgoing)
+        let usesCutoutGlyph =
+            theme.preset == .night
+            || (message.isOutgoing && theme.preset == .day)
+            || (theme.preset == .nightBlue && DiguesTheme.textColor(over: [activeTint]) == .black)
         VStack(alignment: .trailing, spacing: 0) {
             VoicePlayerRow(
                 file: url, messageID: message.id, sender: message.voiceSenderName, envelope: envelope, duration: duration,
-                tint: theme.voiceActive(outgoing: message.isOutgoing),
-                glyph: theme.preset == .night || (message.isOutgoing && theme.preset == .day)
+                tint: activeTint,
+                glyph: usesCutoutGlyph
                     ? (message.isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill) : .white,
                 secondary: message.isOutgoing ? theme.bubbles.outgoingSecondaryText : theme.bubbles.incomingSecondaryText,
                 inactive: theme.voiceInactive(outgoing: message.isOutgoing),

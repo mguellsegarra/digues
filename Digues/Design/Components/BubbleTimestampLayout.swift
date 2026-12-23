@@ -91,7 +91,11 @@ public struct BubbleTimestampLayout: Layout, Sendable {
             cache.descriptor = nil
             cache.blocksAbove = measure.blocksAbove
             cache.endsWithBlock = measure.last == nil
-            cache.singleLineHeight = UIFont.systemFont(ofSize: fontSize).lineHeight
+            let measuredFont =
+                measure.last.flatMap { last in
+                    last.length > 0 ? last.attribute(.font, at: 0, effectiveRange: nil) as? UIFont : nil
+                }
+            cache.singleLineHeight = (measuredFont ?? UIFont.systemFont(ofSize: fontSize)).lineHeight
             cache.endsWithNewline = measure.last?.string.hasSuffix("\n") ?? false
             cache.text = measure.last
             return

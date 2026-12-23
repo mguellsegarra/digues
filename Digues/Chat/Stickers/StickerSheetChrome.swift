@@ -37,7 +37,7 @@ struct StickerActionButtonStyle: ButtonStyle {
             let muted = !isEnabled && !isBusy
             content
                 .foregroundStyle(.white.opacity(muted ? 0.75 : 1))
-                .background(muted ? mutedAccent : theme.accent, in: Capsule())
+                .background(muted ? mutedAccent : theme.accentFill, in: Capsule())
         case .secondary:
             content
                 .foregroundStyle(theme.list.primaryText)

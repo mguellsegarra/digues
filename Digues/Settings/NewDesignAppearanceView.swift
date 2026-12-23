@@ -15,11 +15,20 @@ struct NewDesignAppearanceView: View {
         config.resolvedFlavour(systemIsDark: colorScheme == .dark)
     }
 
+    private var activeAccentPair: NewDesignAccentPair {
+        config.resolvedAccentPair()
+    }
+
+    private var effectiveWallpaperId: String {
+        config.wallpaperId ?? NewDesignWallpaperCatalog.defaultWallpaperId(for: activeFlavour)
+    }
+
     var body: some View {
         let messages = MessageAppearanceStore.shared
         List {
             Section {
                 AppearancePreviewCard(author: profile.name)
+                    .chatPreviewTheme()
                     .clipShape(ConcentricRectangle())
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
@@ -43,20 +52,42 @@ struct NewDesignAppearanceView: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .listRowInsets(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 16))
+
+                if config.mode != .light {
+                    Toggle(
+                        "Pure Black",
+                        isOn: Binding(
+                            get: { config.pureBlack },
+                            set: { enabled in
+                                withAnimation(.easeInOut(duration: 0.22)) {
+                                    appearance.updateNewDesign { $0.pureBlack = enabled }
+                                }
+                                DiguesHaptics.tap()
+                            }
+                        )
+                    )
+                    .font(DiguesTypography.listRowTitle)
+                    .tint(theme.list.switchOn)
+                }
             }
 
             Section {
                 NewDesignFamilyGrid(
                     selectedFamily: config.family,
                     mode: config.mode,
+                    pureBlack: config.pureBlack,
                     systemIsDark: colorScheme == .dark,
+                    fixedWallpaperId: NewDesignWallpaperCatalog.isFixedPreset(config.wallpaperId) ? config.wallpaperId : nil,
                     activeAccent: theme.accent
                 ) { family in
                     withAnimation(.easeInOut(duration: 0.22)) {
                         appearance.updateNewDesign {
                             $0.family = family
-                            $0.accentHex = nil
-                            $0.wallpaperId = nil
+                            $0.accentId = nil
+                            $0.customAccentHex = nil
+                            if !NewDesignWallpaperCatalog.isFixedPreset($0.wallpaperId) {
+                                $0.wallpaperId = nil
+                            }
                         }
                     }
                     DiguesHaptics.tap()
@@ -69,15 +100,28 @@ struct NewDesignAppearanceView: View {
             Section {
                 NewDesignAccentRow(
                     options: config.family.accentOptions,
-                    selectedHex: config.accentHex ?? activeFlavour.palette.defaultAccent,
-                    ringColor: theme.list.primaryText
-                ) { hex in
-                    let defaultHex = activeFlavour.palette.defaultAccent
-                    withAnimation(.easeInOut(duration: 0.22)) {
-                        appearance.updateNewDesign { $0.accentHex = hex == defaultHex ? nil : hex }
+                    selectedAccentId: config.customAccentHex == nil
+                        ? (config.accentId ?? config.family.defaultAccentOption.id) : nil,
+                    customHex: config.customAccentHex,
+                    pickerSeedHex: activeAccentPair.deep,
+                    ringColor: theme.list.primaryText,
+                    onSelectOption: { option in
+                        let defaultId = config.family.defaultAccentOption.id
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateNewDesign {
+                                $0.accentId = option.id == defaultId ? nil : option.id
+                                $0.customAccentHex = nil
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    },
+                    onCommitCustomHex: { hex in
+                        appearance.updateNewDesign {
+                            $0.accentId = nil
+                            $0.customAccentHex = hex
+                        }
                     }
-                    DiguesHaptics.tap()
-                }
+                )
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             } header: {
                 Text("Accent Color")
@@ -85,32 +129,19 @@ struct NewDesignAppearanceView: View {
 
             Section {
                 NewDesignWallpaperStrip(
-                    selectedId: config.wallpaperId ?? config.family.defaultWallpaperId,
+                    selectedId: effectiveWallpaperId,
                     selectedPhoto: nil,
                     flavour: activeFlavour,
-                    accentRGB: config.accentHex,
+                    accentDeep: activeAccentPair.deep,
                     selectionBorder: theme.accent
                 ) { presetId in
-                    let defaultId = config.family.defaultWallpaperId
+                    let defaultId = NewDesignWallpaperCatalog.defaultWallpaperId(for: activeFlavour)
                     withAnimation(.easeInOut(duration: 0.22)) {
                         appearance.updateNewDesign { $0.wallpaperId = presetId == defaultId ? nil : presetId }
                     }
                     DiguesHaptics.tap()
                 }
                 .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0))
-
-                if config.isCustomized {
-                    Button("Reset to Default", role: .destructive) {
-                        withAnimation(.easeInOut(duration: 0.22)) {
-                            appearance.updateNewDesign {
-                                $0.accentHex = nil
-                                $0.wallpaperId = nil
-                            }
-                        }
-                        DiguesHaptics.tap()
-                    }
-                    .font(DiguesTypography.listRowTitle)
-                }
             } header: {
                 Text("Chat Wallpaper")
             }
@@ -126,6 +157,22 @@ struct NewDesignAppearanceView: View {
             }
 
             AppearanceExtrasSections()
+
+            if config.isCustomized {
+                Section {
+                    Button("Reset to Default", role: .destructive) {
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateNewDesign {
+                                $0.accentId = nil
+                                $0.customAccentHex = nil
+                                $0.wallpaperId = nil
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    }
+                    .font(DiguesTypography.listRowTitle)
+                }
+            }
         }
         .appearanceList(topInset: 22)
         .navigationTitle("Appearance")
@@ -154,25 +201,54 @@ struct NewDesignChatThemeView: View {
     }
 
     private var activeFlavour: NewDesignThemeFlavour {
-        NewDesignAppearance(family: effectiveFamily, mode: globalConfig.mode)
+        NewDesignAppearance(family: effectiveFamily, mode: globalConfig.mode, pureBlack: globalConfig.pureBlack)
             .resolvedFlavour(systemIsDark: colorScheme == .dark)
     }
 
-    private var effectiveAccent: UInt32? {
-        chatOverride.accentHex ?? (chatOverride.family == nil ? globalConfig.accentHex : nil)
+    private var effectiveAccentPair: NewDesignAccentPair {
+        if let customHex = chatOverride.customAccentHex {
+            return NewDesignThemeCatalog.derivedAccentPair(from: customHex)
+        }
+        if let accentId = chatOverride.accentId, let option = effectiveFamily.accentOption(id: accentId) {
+            return option.pair
+        }
+        if chatOverride.family == nil {
+            return globalConfig.resolvedAccentPair(for: effectiveFamily)
+        }
+        return effectiveFamily.defaultAccentPair
+    }
+
+    private var selectedAccentId: String? {
+        if chatOverride.customAccentHex != nil { return nil }
+        if let accentId = chatOverride.accentId { return accentId }
+        if chatOverride.family == nil {
+            if globalConfig.customAccentHex != nil { return nil }
+            return globalConfig.accentId ?? effectiveFamily.defaultAccentOption.id
+        }
+        return effectiveFamily.defaultAccentOption.id
+    }
+
+    private var customAccentHex: UInt32? {
+        if let hex = chatOverride.customAccentHex { return hex }
+        if chatOverride.accentId == nil, chatOverride.family == nil {
+            return globalConfig.customAccentHex
+        }
+        return nil
     }
 
     private var selectedWallpaperId: String? {
         switch chatOverride.wallpaper {
         case nil:
-            chatOverride.family == nil
-                ? (globalConfig.wallpaperId ?? effectiveFamily.defaultWallpaperId) : effectiveFamily.defaultWallpaperId
+            if chatOverride.family == nil, let globalWallpaperId = globalConfig.wallpaperId {
+                return globalWallpaperId
+            }
+            return NewDesignWallpaperCatalog.defaultWallpaperId(for: activeFlavour)
         case .plain:
-            NewDesignWallpaperCatalog.noneId
+            return NewDesignWallpaperCatalog.noneId
         case .preset(let id):
-            id
+            return id
         case .photo:
-            nil
+            return nil
         }
     }
 
@@ -187,6 +263,7 @@ struct NewDesignChatThemeView: View {
         List {
             Section {
                 AppearancePreviewCard()
+                    .chatPreviewTheme(chat: chat)
                     .clipShape(ConcentricRectangle())
                     .listRowInsets(EdgeInsets())
                     .listRowSeparator(.hidden)
@@ -196,14 +273,18 @@ struct NewDesignChatThemeView: View {
                 NewDesignFamilyGrid(
                     selectedFamily: effectiveFamily,
                     mode: globalConfig.mode,
+                    pureBlack: globalConfig.pureBlack,
                     systemIsDark: colorScheme == .dark,
+                    fixedWallpaperId: NewDesignWallpaperCatalog.isFixedPreset(selectedWallpaperId) ? selectedWallpaperId : nil,
                     activeAccent: theme.accent
                 ) { family in
                     withAnimation(.easeInOut(duration: 0.22)) {
                         appearance.updateNewDesignChat(chat) {
                             $0.family = family == globalConfig.family ? nil : family
-                            $0.accentHex = nil
+                            $0.accentId = nil
+                            $0.customAccentHex = nil
                             if case .photo = $0.wallpaper { return }
+                            if case .preset(let id) = $0.wallpaper, NewDesignWallpaperCatalog.isFixedPreset(id) { return }
                             $0.wallpaper = nil
                         }
                     }
@@ -217,17 +298,30 @@ struct NewDesignChatThemeView: View {
             Section {
                 NewDesignAccentRow(
                     options: effectiveFamily.accentOptions,
-                    selectedHex: effectiveAccent ?? activeFlavour.palette.defaultAccent,
-                    ringColor: theme.list.primaryText
-                ) { hex in
-                    let inherited = chatOverride.family == nil ? globalConfig.accentHex : nil
-                    withAnimation(.easeInOut(duration: 0.22)) {
+                    selectedAccentId: selectedAccentId,
+                    customHex: customAccentHex,
+                    pickerSeedHex: effectiveAccentPair.deep,
+                    ringColor: theme.list.primaryText,
+                    onSelectOption: { option in
+                        let inheritedId = chatOverride.family == nil ? globalConfig.accentId : nil
+                        let inheritedCustom = chatOverride.family == nil ? globalConfig.customAccentHex : nil
+                        let matchesInherited =
+                            inheritedCustom == nil && option.id == (inheritedId ?? effectiveFamily.defaultAccentOption.id)
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.updateNewDesignChat(chat) {
+                                $0.accentId = matchesInherited ? nil : option.id
+                                $0.customAccentHex = nil
+                            }
+                        }
+                        DiguesHaptics.tap()
+                    },
+                    onCommitCustomHex: { hex in
                         appearance.updateNewDesignChat(chat) {
-                            $0.accentHex = (hex == (inherited ?? activeFlavour.palette.defaultAccent)) ? nil : hex
+                            $0.accentId = nil
+                            $0.customAccentHex = hex
                         }
                     }
-                    DiguesHaptics.tap()
-                }
+                )
                 .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
             } header: {
                 Text("Accent Color")
@@ -238,7 +332,7 @@ struct NewDesignChatThemeView: View {
                     selectedId: selectedWallpaperId,
                     selectedPhoto: activePhoto.flatMap { appearance.photo(named: $0.file) },
                     flavour: activeFlavour,
-                    accentRGB: effectiveAccent,
+                    accentDeep: effectiveAccentPair.deep,
                     selectionBorder: theme.accent
                 ) { presetId in
                     withAnimation(.easeInOut(duration: 0.22)) {
@@ -295,7 +389,8 @@ struct NewDesignChatThemeView: View {
                         withAnimation(.easeInOut(duration: 0.22)) {
                             appearance.updateNewDesignChat(chat) {
                                 $0.family = nil
-                                $0.accentHex = nil
+                                $0.accentId = nil
+                                $0.customAccentHex = nil
                                 $0.wallpaper = nil
                             }
                         }
@@ -359,7 +454,9 @@ struct NewDesignChatThemeView: View {
 private struct NewDesignFamilyGrid: View {
     let selectedFamily: NewDesignThemeFamily
     let mode: NewDesignMode
+    let pureBlack: Bool
     let systemIsDark: Bool
+    let fixedWallpaperId: String?
     let activeAccent: Color
     let onSelect: (NewDesignThemeFamily) -> Void
 
@@ -372,33 +469,42 @@ private struct NewDesignFamilyGrid: View {
     var body: some View {
         LazyVGrid(columns: Self.columns, spacing: 12) {
             ForEach(NewDesignThemeFamily.allCases) { family in
-                let flavour = NewDesignAppearance(family: family, mode: mode).resolvedFlavour(systemIsDark: systemIsDark)
-                let p = flavour.palette
+                let flavour = NewDesignAppearance(family: family, mode: mode, pureBlack: pureBlack)
+                    .resolvedFlavour(systemIsDark: systemIsDark)
+                let pair = family.defaultAccentPair
+                let wallpaper = NewDesignWallpaperCatalog.palette(
+                    forId: fixedWallpaperId, flavour: flavour, accentDeep: pair.deep)
+                let previewTheme = flavour.theme(accentPair: pair, wallpaper: wallpaper)
                 let isSelected = family == selectedFamily
                 Button {
                     onSelect(family)
                 } label: {
                     VStack(spacing: 8) {
                         ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .fill(Color(hex: p.canvas))
+                            ChatWallpaperView(wallpaper: wallpaper)
                             VStack(spacing: 6) {
                                 Capsule()
-                                    .fill(Color(hex: p.incomingBubble))
+                                    .fill(previewTheme.bubbles.incomingFill)
+                                    .overlay {
+                                        if let stroke = previewTheme.bubbles.incomingStroke {
+                                            Capsule().strokeBorder(stroke, lineWidth: 0.75)
+                                        }
+                                    }
                                     .frame(width: 44, height: 12)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                 Capsule()
-                                    .fill(Color(hex: p.defaultAccent))
+                                    .fill(previewTheme.bubbles.outgoingFill)
                                     .frame(width: 44, height: 12)
                                     .frame(maxWidth: .infinity, alignment: .trailing)
                             }
                             .padding(8)
                         }
                         .frame(height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         .overlay {
                             RoundedRectangle(cornerRadius: 10, style: .continuous)
                                 .strokeBorder(
-                                    isSelected ? activeAccent : Color(hex: p.border),
+                                    isSelected ? activeAccent : Color(hex: flavour.palette.border),
                                     lineWidth: isSelected ? 2.5 : 1)
                         }
                         Text(family.localizedName)
@@ -420,21 +526,30 @@ private struct NewDesignFamilyGrid: View {
 
 private struct NewDesignAccentRow: View {
     let options: [NewDesignAccentOption]
-    let selectedHex: UInt32
+    let selectedAccentId: String?
+    let customHex: UInt32?
+    let pickerSeedHex: UInt32
     let ringColor: Color
-    let onSelect: (UInt32) -> Void
+    let onSelectOption: (NewDesignAccentOption) -> Void
+    let onCommitCustomHex: (UInt32) -> Void
+
+    @State private var draftCustomColor: Color = .clear
+    @State private var hasLoadedSeed = false
+    @State private var commitTask: Task<Void, Never>?
 
     var body: some View {
         HStack(spacing: 8) {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
-                    ForEach(options, id: \.rgb) { option in
-                        let isSelected = option.rgb == selectedHex
+                    ForEach(options) { option in
+                        let isSelected = customHex == nil && option.id == selectedAccentId
                         Button {
-                            onSelect(option.rgb)
+                            commitTask?.cancel()
+                            commitTask = nil
+                            draftCustomColor = Color(hex: option.deep)
+                            onSelectOption(option)
                         } label: {
-                            Circle()
-                                .fill(Color(hex: option.rgb))
+                            swatchCircle(for: option)
                                 .frame(width: 30, height: 30)
                                 .padding(4)
                                 .overlay {
@@ -459,13 +574,75 @@ private struct NewDesignAccentRow: View {
             ColorPicker(
                 "Custom Color",
                 selection: Binding(
-                    get: { Color(hex: selectedHex) },
-                    set: { onSelect($0.rgbHex) }
+                    get: { hasLoadedSeed ? draftCustomColor : Color(hex: customHex ?? pickerSeedHex) },
+                    set: { newColor in
+                        hasLoadedSeed = true
+                        draftCustomColor = newColor
+                        let hex = newColor.rgbHex
+                        commitTask?.cancel()
+                        commitTask = Task {
+                            do {
+                                try await Task.sleep(for: .milliseconds(150))
+                            } catch {
+                                return
+                            }
+                            onCommitCustomHex(hex)
+                        }
+                    }
                 ),
                 supportsOpacity: false
             )
             .labelsHidden()
             .frame(width: 44, height: 44)
+            .overlay {
+                if customHex != nil {
+                    Circle()
+                        .strokeBorder(ringColor, lineWidth: 2)
+                        .frame(width: 38, height: 38)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .onAppear {
+            if !hasLoadedSeed {
+                draftCustomColor = Color(hex: customHex ?? pickerSeedHex)
+                hasLoadedSeed = true
+            }
+        }
+        .onChange(of: pickerSeedHex) { _, newSeed in
+            if customHex == nil {
+                draftCustomColor = Color(hex: newSeed)
+            }
+        }
+        .onDisappear {
+            commitTask?.cancel()
+            commitTask = nil
+        }
+    }
+
+    @ViewBuilder private func swatchCircle(for option: NewDesignAccentOption) -> some View {
+        if option.isDualTone {
+            Canvas { ctx, size in
+                let rect = CGRect(origin: .zero, size: size)
+                var topHalf = Path()
+                topHalf.move(to: CGPoint(x: 0, y: 0))
+                topHalf.addLine(to: CGPoint(x: size.width, y: 0))
+                topHalf.addLine(to: CGPoint(x: 0, y: size.height))
+                topHalf.closeSubpath()
+
+                var bottomHalf = Path()
+                bottomHalf.move(to: CGPoint(x: size.width, y: 0))
+                bottomHalf.addLine(to: CGPoint(x: size.width, y: size.height))
+                bottomHalf.addLine(to: CGPoint(x: 0, y: size.height))
+                bottomHalf.closeSubpath()
+
+                ctx.fill(topHalf, with: .color(Color(hex: option.deep)))
+                ctx.fill(bottomHalf, with: .color(Color(hex: option.bright)))
+                let _ = rect
+            }
+            .clipShape(Circle())
+        } else {
+            Circle().fill(Color(hex: option.deep))
         }
     }
 }
@@ -474,7 +651,7 @@ private struct NewDesignWallpaperStrip: View {
     let selectedId: String?
     let selectedPhoto: WallpaperImage?
     let flavour: NewDesignThemeFlavour
-    let accentRGB: UInt32?
+    let accentDeep: UInt32
     let selectionBorder: Color
     let onSelect: (String) -> Void
 
@@ -501,7 +678,7 @@ private struct NewDesignWallpaperStrip: View {
 
                 ForEach(NewDesignWallpaperCatalog.all) { preset in
                     let isSelected = selectedId == preset.id
-                    let palette = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour, accentRGB: accentRGB)
+                    let palette = NewDesignWallpaperCatalog.palette(for: preset, flavour: flavour, accentDeep: accentDeep)
                     Button {
                         onSelect(preset.id)
                     } label: {

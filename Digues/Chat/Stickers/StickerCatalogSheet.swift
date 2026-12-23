@@ -478,7 +478,7 @@ struct StickerCatalogSheet: View {
 
     private func pillBackground(for status: RowStatus) -> Color {
         switch status {
-        case .add: theme.accent
+        case .add: theme.accentFill
         case .added, .adding: theme.accent.opacity(0.16)
         case .tryLater: theme.list.secondaryText.opacity(0.16)
         }

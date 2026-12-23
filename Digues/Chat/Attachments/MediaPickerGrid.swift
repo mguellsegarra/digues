@@ -320,7 +320,7 @@ struct SelectionCheck: View {
     var body: some View {
         ZStack {
             if let number {
-                Circle().fill(theme.accent).padding(3.5)
+                Circle().fill(theme.accentFill).padding(3.5)
                 Text(number, format: .number)
                     .font(.system(size: number < 10 ? 16 : number < 100 ? 15 : 13, weight: .medium, design: .rounded))
                     .foregroundStyle(.white)
@@ -371,7 +371,7 @@ struct LimitedAccessBanner: View {
                     .foregroundStyle(.white)
                     .padding(.horizontal, 12)
                     .frame(height: 28)
-                    .background(Capsule().fill(theme.accent))
+                    .background(Capsule().fill(theme.accentFill))
             }
             .buttonStyle(.plain)
         }
@@ -418,7 +418,7 @@ struct MediaAccessPlaceholder: View {
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .frame(height: 52)
-                    .diguesGlassPill(.tinted(theme.accent), interactive: true)
+                    .diguesGlassPill(.tinted(theme.accentFill), interactive: true)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, 16)
