@@ -135,13 +135,6 @@ See LICENSE for the full license text.
 - Upstream license: GPL-3.0
 - Local changes (2026-12-14): ported OpenPGP fingerprint parsing and SHA-256 emoji code generation to Swift using CryptoKit and NSRegularExpression.
 
-### Open-source color palettes (`Shared/Design/NewDesignThemeCatalog.swift`)
-
-- Catppuccin (https://github.com/catppuccin/catppuccin) — MIT
-- Tokyo Night (https://github.com/folke/tokyonight.nvim) — Apache-2.0
-- Gruvbox (https://github.com/morhetz/gruvbox) — MIT
-- Monokai (https://github.com/monokai/monokai) — color values referenced only (no license file detected upstream)
-
 ### Inter variable font (`Digues/Resources/Fonts/Inter-Variable.ttf`)
 
 - Upstream: Inter (https://github.com/rsms/inter)

@@ -43,6 +43,8 @@ enum NewDesignWallpaperCatalog {
     static let themeSmoothId = "theme-smooth"
     static let themeSolidId = "theme-solid"
     static let grainPatternId = "modern-grain"
+    /// 0x1F1F23 at 88% alpha composited over a white photo area.
+    nonisolated static let darkPhotoWorstCaseBubbleHex: UInt32 = 0x3A3A3D
 
     static let all: [NewDesignWallpaperPreset] = [
         .init(id: noneId, name: "None", isAdaptive: true, style: .none),
@@ -74,12 +76,6 @@ enum NewDesignWallpaperCatalog {
             id: "sage-dust", name: "Sage", isAdaptive: false, style: .grainGradient,
             lightColors: [0xE7F3EC, 0xD3E8DC], darkColors: [0x1D2F27, 0x111D18]),
         .init(
-            id: "midnight-neon", name: "Midnight", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xF6E6F1, 0xDDD6F2], darkColors: [0x341A40, 0x110C24]),
-        .init(
-            id: "neon-cyan", name: "Neon", isAdaptive: false, style: .grainGradient,
-            lightColors: [0xDFF5F7, 0xD2E2F4], darkColors: [0x0D2F3B, 0x0A1426]),
-        .init(
             id: "graphite-chrome", name: "Graphite", isAdaptive: false, style: .grainGradient,
             lightColors: [0xF1F2F6, 0xD9DDE6], darkColors: [0x292C34, 0x141519]),
         .init(
@@ -89,17 +85,20 @@ enum NewDesignWallpaperCatalog {
 
     private static let byId: [String: NewDesignWallpaperPreset] = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
 
-    static func preset(id: String) -> NewDesignWallpaperPreset? {
-        byId[id]
+    nonisolated static func canonicalId(_ id: String) -> String {
+        switch id {
+        case "neon-cyan": "ocean-mist"
+        case "midnight-neon": "plum-dust"
+        default: id
+        }
     }
 
-    static func isFixedPreset(_ id: String?) -> Bool {
-        guard let id, let chosen = preset(id: id) else { return false }
-        return !chosen.isAdaptive
+    static func preset(id: String) -> NewDesignWallpaperPreset? {
+        byId[canonicalId(id)]
     }
 
     static func defaultWallpaperId(for flavour: NewDesignThemeFlavour) -> String {
-        flavour.isOLED ? noneId : flavour.family.defaultWallpaperId
+        flavour.isPureBlack ? noneId : themeGrainId
     }
 
     static func palette(
@@ -107,7 +106,7 @@ enum NewDesignWallpaperCatalog {
         flavour: NewDesignThemeFlavour,
         accentDeep: UInt32? = nil
     ) -> DiguesTheme.WallpaperPalette {
-        let resolvedId = id ?? defaultWallpaperId(for: flavour)
+        let resolvedId = canonicalId(id ?? defaultWallpaperId(for: flavour))
         let chosen = preset(id: resolvedId) ?? byId[themeGrainId]!
         return palette(for: chosen, flavour: flavour, accentDeep: accentDeep)
     }
@@ -118,7 +117,7 @@ enum NewDesignWallpaperCatalog {
         accentDeep: UInt32? = nil
     ) -> DiguesTheme.WallpaperPalette {
         let p = flavour.palette
-        let effectiveAccent = accentDeep ?? flavour.family.defaultAccentPair.deep
+        let effectiveAccent = accentDeep ?? NewDesignThemeCatalog.defaultAccentPair.deep
         // Soften saturated accents toward the flavour's surface so wallpapers stay calmer than incoming bubbles.
         let mutedPigment = NewDesignThemeCatalog.mixRGB(
             effectiveAccent,
@@ -134,14 +133,14 @@ enum NewDesignWallpaperCatalog {
             let intensity: Double
             if preset.isAdaptive {
                 let top = NewDesignThemeCatalog.mixRGB(
-                    p.canvas, with: mutedPigment, amount: flavour.isOLED ? 0.16 : (flavour.isDark ? 0.24 : 0.14))
+                    p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.16 : (flavour.isDark ? 0.24 : 0.14))
                 let bottom =
-                    flavour.isOLED
+                    flavour.isPureBlack
                     ? p.canvas
                     : NewDesignThemeCatalog.mixRGB(
                         p.canvas, with: flavour.isDark ? 0x000000 : p.surface, amount: flavour.isDark ? 0.20 : 0.45)
                 colors = [top, bottom]
-                intensity = flavour.isOLED ? 0.05 : (flavour.isDark ? 0.075 : 0.055)
+                intensity = flavour.isPureBlack ? 0.05 : (flavour.isDark ? 0.075 : 0.055)
             } else {
                 colors = preset.colors(isDark: flavour.isDark)
                 intensity = flavour.isDark ? 0.075 : 0.055
@@ -154,28 +153,25 @@ enum NewDesignWallpaperCatalog {
                 patternId: grainPatternId)
         case .smoothGradient:
             let deepAnchor =
-                flavour.isOLED
+                flavour.isPureBlack
                 ? p.canvas
                 : NewDesignThemeCatalog.mixRGB(
                     p.canvas, with: flavour.isDark ? 0x000000 : p.surface, amount: flavour.isDark ? 0.16 : 0.40)
             let c0 = NewDesignThemeCatalog.mixRGB(
-                p.canvas, with: mutedPigment, amount: flavour.isOLED ? 0.20 : (flavour.isDark ? 0.30 : 0.18))
+                p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.20 : (flavour.isDark ? 0.30 : 0.18))
             let c1 = deepAnchor
             let c2 = NewDesignThemeCatalog.mixRGB(
                 p.canvas,
                 with: NewDesignThemeCatalog.mixRGB(p.elevatedSurface, with: mutedPigment, amount: 0.35),
-                amount: flavour.isOLED ? 0.22 : (flavour.isDark ? 0.34 : 0.24))
+                amount: flavour.isPureBlack ? 0.22 : (flavour.isDark ? 0.34 : 0.24))
             let c3 = NewDesignThemeCatalog.mixRGB(
-                deepAnchor, with: mutedPigment, amount: flavour.isOLED ? 0.10 : (flavour.isDark ? 0.14 : 0.08))
+                deepAnchor, with: mutedPigment, amount: flavour.isPureBlack ? 0.10 : (flavour.isDark ? 0.14 : 0.08))
             return .init(
                 kind: .gradient, baseBackground: Color(hex: c3),
                 meshColors: [c0, c1, c2, c3].map { Color(hex: $0) }, patternIntensity: 0, patternId: "")
         case .solidTint:
-            let hex =
-                preset.isAdaptive
-                ? NewDesignThemeCatalog.mixRGB(
-                    p.canvas, with: mutedPigment, amount: flavour.isOLED ? 0.16 : (flavour.isDark ? 0.22 : 0.14))
-                : (preset.colors(isDark: flavour.isDark).first ?? p.canvas)
+            let hex = NewDesignThemeCatalog.mixRGB(
+                p.canvas, with: mutedPigment, amount: flavour.isPureBlack ? 0.16 : (flavour.isDark ? 0.22 : 0.14))
             let color = Color(hex: hex)
             return .init(kind: .solid, baseBackground: color, meshColors: [color], patternIntensity: 0, patternId: "")
         }

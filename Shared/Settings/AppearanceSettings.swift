@@ -175,29 +175,12 @@ struct AppearanceSettings: Codable, Hashable {
         photo: (String) -> WallpaperImage? = { _ in nil }
     ) -> DiguesTheme {
         guard usesNewDesign else { return theme(preset(isDark: isDark), chat: chat, photo: photo) }
-        let base = resolvedNewDesign
-        let chatOverride = chat.flatMap { newDesignChats?[$0] }
-        let family = chatOverride?.family ?? base.family
-        let flavour = NewDesignAppearance(family: family, mode: base.mode, pureBlack: base.pureBlack)
-            .resolvedFlavour(systemIsDark: isDark)
-        let accentPair: NewDesignAccentPair
-        if let customHex = chatOverride?.customAccentHex {
-            accentPair = NewDesignThemeCatalog.derivedAccentPair(from: customHex)
-        } else if let chatAccentId = chatOverride?.accentId, let option = family.accentOption(id: chatAccentId) {
-            accentPair = option.pair
-        } else if chatOverride?.family == nil {
-            accentPair = base.resolvedAccentPair(for: family)
-        } else {
-            accentPair = family.defaultAccentPair
-        }
-        let defaultWallpaperId: String
-        if chatOverride?.family == nil, let globalWallpaperId = base.wallpaperId {
-            defaultWallpaperId = globalWallpaperId
-        } else {
-            defaultWallpaperId = NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
-        }
+        let effective = resolvedNewDesign.applying(chat.flatMap { newDesignChats?[$0] })
+        let flavour = effective.resolvedFlavour(systemIsDark: isDark)
+        let accentPair = effective.resolvedAccentPair()
+        let defaultWallpaperId = NewDesignWallpaperCatalog.defaultWallpaperId(for: flavour)
         let wallpaper: DiguesTheme.WallpaperPalette
-        switch chatOverride?.wallpaper {
+        switch effective.wallpaper {
         case nil:
             wallpaper = NewDesignWallpaperCatalog.palette(
                 forId: defaultWallpaperId, flavour: flavour, accentDeep: accentPair.deep)
@@ -223,42 +206,66 @@ struct AppearanceSettings: Codable, Hashable {
     }
 }
 
+private func decodeNewDesignAccent(
+    accentId: String?,
+    customAccentHex: UInt32?,
+    legacyHex: UInt32?,
+    legacyFamily: String?,
+    includeDiguesDefault: Bool
+) -> (accentId: String?, customAccentHex: UInt32?) {
+    if let accentId, let mapped = NewDesignThemeCatalog.migratedAccentId(fromLegacyId: accentId) {
+        return (mapped, nil)
+    }
+    if let customAccentHex {
+        return (nil, customAccentHex)
+    }
+    if let legacyHex {
+        if let matched = NewDesignThemeCatalog.matchingAccentId(forLegacyHex: legacyHex) {
+            return (matched, nil)
+        }
+        return (nil, legacyHex)
+    }
+    if let legacyFamily,
+        let mapped = NewDesignThemeCatalog.defaultAccentId(
+            forLegacyFamily: legacyFamily, includeDiguesDefault: includeDiguesDefault)
+    {
+        return (mapped, nil)
+    }
+    return (nil, nil)
+}
+
 struct NewDesignAppearance: Codable, Hashable, Sendable {
-    var family: NewDesignThemeFamily = .digues
     var mode: NewDesignMode = .system
     var pureBlack: Bool = false
     var accentId: String?
     var customAccentHex: UInt32?
-    var wallpaperId: String?
+    var wallpaper: NewDesignWallpaperChoice?
 
     var isCustomized: Bool {
-        accentId != nil || customAccentHex != nil || wallpaperId != nil
+        accentId != nil || customAccentHex != nil || wallpaper != nil
     }
 
     init(
-        family: NewDesignThemeFamily = .digues,
         mode: NewDesignMode = .system,
         pureBlack: Bool = false,
         accentId: String? = nil,
         customAccentHex: UInt32? = nil,
-        wallpaperId: String? = nil
+        wallpaper: NewDesignWallpaperChoice? = nil
     ) {
-        self.family = family
         self.mode = mode
         self.pureBlack = pureBlack
         self.accentId = accentId
         self.customAccentHex = customAccentHex
-        self.wallpaperId = wallpaperId
+        self.wallpaper = wallpaper
     }
 
     private enum CodingKeys: String, CodingKey {
-        case family, mode, pureBlack, accentId, customAccentHex, wallpaperId, accentHex
+        case family, mode, pureBlack, accentId, customAccentHex, wallpaper, wallpaperId, accentHex
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let familyRaw = try? container.decodeIfPresent(String.self, forKey: .family)
-        self.family = familyRaw.flatMap(NewDesignThemeFamily.init(rawValue:)) ?? .digues
+        let legacyFamily = try? container.decodeIfPresent(String.self, forKey: .family)
         let modeRaw = try? container.decodeIfPresent(String.self, forKey: .mode)
         if modeRaw == "oled" {
             self.mode = .dark
@@ -267,56 +274,65 @@ struct NewDesignAppearance: Codable, Hashable, Sendable {
             self.mode = modeRaw.flatMap(NewDesignMode.init(rawValue:)) ?? .system
             self.pureBlack = (try? container.decodeIfPresent(Bool.self, forKey: .pureBlack)) ?? false
         }
-        let decodedAccentId = try? container.decodeIfPresent(String.self, forKey: .accentId)
-        let decodedCustomHex = try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)
-        if let decodedAccentId, family.accentOption(id: decodedAccentId) != nil {
-            self.accentId = decodedAccentId
-            self.customAccentHex = nil
-        } else if let decodedCustomHex {
-            self.accentId = nil
-            self.customAccentHex = decodedCustomHex
-        } else if let legacyHex = try? container.decodeIfPresent(UInt32.self, forKey: .accentHex) {
-            if let matched = family.matchingAccentId(forLegacyHex: legacyHex) {
-                self.accentId = matched
-                self.customAccentHex = nil
-            } else {
-                self.accentId = nil
-                self.customAccentHex = legacyHex
-            }
+        let accent = decodeNewDesignAccent(
+            accentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
+            customAccentHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
+            legacyHex: try? container.decodeIfPresent(UInt32.self, forKey: .accentHex),
+            legacyFamily: legacyFamily,
+            includeDiguesDefault: false
+        )
+        self.accentId = accent.accentId
+        self.customAccentHex = accent.customAccentHex
+        if let decodedWallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper) {
+            self.wallpaper = decodedWallpaper
+        } else if let legacyWallpaperId = try? container.decodeIfPresent(String.self, forKey: .wallpaperId) {
+            self.wallpaper =
+                legacyWallpaperId == NewDesignWallpaperCatalog.noneId
+                ? .plain
+                : .preset(NewDesignWallpaperCatalog.canonicalId(legacyWallpaperId))
         } else {
-            self.accentId = nil
-            self.customAccentHex = nil
+            self.wallpaper = nil
         }
-        self.wallpaperId = try? container.decodeIfPresent(String.self, forKey: .wallpaperId)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(family, forKey: .family)
         try container.encode(mode, forKey: .mode)
         try container.encode(pureBlack, forKey: .pureBlack)
         try container.encodeIfPresent(accentId, forKey: .accentId)
         try container.encodeIfPresent(customAccentHex, forKey: .customAccentHex)
-        try container.encodeIfPresent(wallpaperId, forKey: .wallpaperId)
+        try container.encodeIfPresent(wallpaper, forKey: .wallpaper)
     }
 
     func resolvedFlavour(systemIsDark: Bool) -> NewDesignThemeFlavour {
         let isDark = mode == .dark || (mode == .system && systemIsDark)
         if isDark {
-            return pureBlack ? family.oledFlavour : family.darkFlavour
+            return pureBlack ? .pureBlack : .dark
         }
-        return family.lightFlavour
+        return .light
     }
 
-    func resolvedAccentPair(for familyOverride: NewDesignThemeFamily? = nil) -> NewDesignAccentPair {
-        let targetFamily = familyOverride ?? family
+    func resolvedAccentPair() -> NewDesignAccentPair {
         if let customAccentHex {
             return NewDesignThemeCatalog.derivedAccentPair(from: customAccentHex)
         }
-        if let accentId, let option = targetFamily.accentOption(id: accentId) {
+        if let accentId, let option = NewDesignThemeCatalog.accentOption(id: accentId) {
             return option.pair
         }
-        return targetFamily.defaultAccentPair
+        return NewDesignThemeCatalog.defaultAccentPair
+    }
+
+    func applying(_ chat: NewDesignChatStyle?) -> NewDesignAppearance {
+        guard let chat else { return self }
+        var result = self
+        if chat.accentId != nil || chat.customAccentHex != nil {
+            result.accentId = chat.accentId
+            result.customAccentHex = chat.customAccentHex
+        }
+        if let wallpaper = chat.wallpaper {
+            result.wallpaper = wallpaper
+        }
+        return result
     }
 }
 
@@ -336,7 +352,7 @@ enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
         } else if let nested = try? container.nestedContainer(keyedBy: PresetKeys.self, forKey: .preset),
             let id = try? nested.decode(String.self, forKey: ._0)
         {
-            self = .preset(id)
+            self = id == NewDesignWallpaperCatalog.noneId ? .plain : .preset(NewDesignWallpaperCatalog.canonicalId(id))
         } else if let nested = try? container.nestedContainer(keyedBy: PhotoKeys.self, forKey: .photo),
             let file = try? nested.decode(String.self, forKey: .file)
         {
@@ -353,18 +369,15 @@ enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
 }
 
 struct NewDesignChatStyle: Codable, Hashable, Sendable {
-    var family: NewDesignThemeFamily?
     var accentId: String?
     var customAccentHex: UInt32?
     var wallpaper: NewDesignWallpaperChoice?
 
     init(
-        family: NewDesignThemeFamily? = nil,
         accentId: String? = nil,
         customAccentHex: UInt32? = nil,
         wallpaper: NewDesignWallpaperChoice? = nil
     ) {
-        self.family = family
         self.accentId = accentId
         self.customAccentHex = customAccentHex
         self.wallpaper = wallpaper
@@ -376,34 +389,21 @@ struct NewDesignChatStyle: Codable, Hashable, Sendable {
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let familyRaw = try? container.decodeIfPresent(String.self, forKey: .family)
-        self.family = familyRaw.flatMap(NewDesignThemeFamily.init(rawValue:))
-        let decodedAccentId = try? container.decodeIfPresent(String.self, forKey: .accentId)
-        let decodedCustomHex = try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex)
-        if let decodedAccentId {
-            self.accentId = decodedAccentId
-            self.customAccentHex = nil
-        } else if let decodedCustomHex {
-            self.accentId = nil
-            self.customAccentHex = decodedCustomHex
-        } else if let legacyHex = try? container.decodeIfPresent(UInt32.self, forKey: .accentHex) {
-            if let family = self.family, let matched = family.matchingAccentId(forLegacyHex: legacyHex) {
-                self.accentId = matched
-                self.customAccentHex = nil
-            } else {
-                self.accentId = nil
-                self.customAccentHex = legacyHex
-            }
-        } else {
-            self.accentId = nil
-            self.customAccentHex = nil
-        }
+        let legacyFamily = try? container.decodeIfPresent(String.self, forKey: .family)
+        let accent = decodeNewDesignAccent(
+            accentId: try? container.decodeIfPresent(String.self, forKey: .accentId),
+            customAccentHex: try? container.decodeIfPresent(UInt32.self, forKey: .customAccentHex),
+            legacyHex: try? container.decodeIfPresent(UInt32.self, forKey: .accentHex),
+            legacyFamily: legacyFamily,
+            includeDiguesDefault: true
+        )
+        self.accentId = accent.accentId
+        self.customAccentHex = accent.customAccentHex
         self.wallpaper = try? container.decodeIfPresent(NewDesignWallpaperChoice.self, forKey: .wallpaper)
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encodeIfPresent(family, forKey: .family)
         try container.encodeIfPresent(accentId, forKey: .accentId)
         try container.encodeIfPresent(customAccentHex, forKey: .customAccentHex)
         try container.encodeIfPresent(wallpaper, forKey: .wallpaper)
@@ -647,6 +647,7 @@ final class AppearanceStore {
             guard settings != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(settings), forKey: Self.defaultsKey)
             if settings.backgrounds != oldValue.backgrounds || settings.chats != oldValue.chats
+                || settings.newDesign != oldValue.newDesign
                 || settings.newDesignChats != oldValue.newDesignChats
                 || settings.wallpaperGallery != oldValue.wallpaperGallery
             {
@@ -798,9 +799,12 @@ private extension AppearanceSettings {
             if case .photo(let file, _, _) = background { return file }
             return nil
         }
-        let modernFiles = (newDesignChats ?? [:]).values.compactMap { style -> String? in
+        var modernFiles = (newDesignChats ?? [:]).values.compactMap { style -> String? in
             if case .photo(let file, _, _) = style.wallpaper { return file }
             return nil
+        }
+        if case .photo(let file, _, _) = newDesign?.wallpaper {
+            modernFiles.append(file)
         }
         return Set(classicFiles + modernFiles)
     }

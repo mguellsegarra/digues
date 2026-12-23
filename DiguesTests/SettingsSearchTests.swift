@@ -96,4 +96,13 @@ struct SettingsSearchTests {
         #expect(item.formattedBreadcrumbs(isRTL: false) == "Appearance → Chat Themes")
         #expect(item.formattedBreadcrumbs(isRTL: true) == "Appearance ← Chat Themes")
     }
+
+    @Test func newDesignCatalogIncludesAccentColorAndPureBlackSearchTerms() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true, usesNewDesign: true)
+        #expect(items.contains { $0.id == "appearance/accent" && $0.title == "Accent Color" })
+        let newDesignToggle = items.first { $0.id == "settings/new-design" }
+        #expect(newDesignToggle?.alternate.contains("themes") == false)
+        #expect(SettingsSearchEngine.search(items: items, query: "pure black").first?.id == "appearance")
+        #expect(SettingsSearchEngine.search(items: items, query: "oled").first?.id == "appearance")
+    }
 }

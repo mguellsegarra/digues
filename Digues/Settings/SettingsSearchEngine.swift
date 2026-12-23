@@ -555,7 +555,7 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "settings/new-design",
                 title: String(localized: "New Digues Design"),
-                alternate: ["modern", "redesign", "beta", "themes"],
+                alternate: ["modern", "redesign", "beta"],
                 icon: .newDesign,
                 action: .newDesign
             )
@@ -568,11 +568,23 @@ nonisolated enum SettingsSearchEngine {
             SettingsSearchItem(
                 id: "appearance",
                 title: appearanceTitle,
-                alternate: ["colors", "dark mode", "light mode", "style"],
+                alternate: ["colors", "dark mode", "light mode", "style", "pure black", "oled"],
                 icon: .appearance,
                 action: .appearance
             )
         )
+        if usesNewDesign {
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/accent",
+                    title: String(localized: "Accent Color"),
+                    alternate: ["color", "bubble", "theme", "custom"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .appearance
+                )
+            )
+        }
         if !usesNewDesign {
             items.append(
                 SettingsSearchItem(
