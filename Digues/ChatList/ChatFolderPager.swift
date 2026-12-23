@@ -43,10 +43,6 @@ struct ChatFolderPager: UIViewControllerRepresentable {
             onActiveScrollOffset: onActiveScrollOffset
         )
     }
-
-    static func dismantleUIViewController(_ controller: ChatFolderPagerController, coordinator: ()) {
-        controller.resetSwipeActions()
-    }
 }
 
 final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {

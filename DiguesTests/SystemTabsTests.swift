@@ -221,19 +221,65 @@ struct SystemTabsTests {
         }
     }
 
-    @Test func resetSwipeActionsIsSafeOnLoadedAndEmptyCollection() {
+    @Test func resetSwipeActionsClearsSwipedRowAndKeepsItem() throws {
         let controller = ChatListCollectionController()
-        controller.loadViewIfNeeded()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
         controller.resetSwipeActions()
         #expect(!controller.hasSwipedRow)
+
         controller.update(
             rows: [.archive(unread: 0, names: ["Alex"])],
             showsSearchBand: false,
             archiveHidden: false,
             theme: .classic
         )
+        window.layoutIfNeeded()
+
+        let collectionView = try #require(controller.view as? UICollectionView)
+        let cell = try #require(collectionView.visibleCells.first as? UICollectionViewListCell)
+        var state = UICellConfigurationState(traitCollection: window.traitCollection)
+        state.isSwiped = true
+        cell.configurationUpdateHandler?(cell, state)
+        try #require(controller.hasSwipedRow)
+
         controller.resetSwipeActions()
         #expect(!controller.hasSwipedRow)
+        #expect(collectionView.numberOfItems(inSection: 0) == 1)
+    }
+
+    @Test func enteringEditModeResetsSwipedRowBeforeEditing() throws {
+        let controller = ChatListCollectionController()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+
+        controller.update(
+            rows: [.archive(unread: 0, names: ["Alex"])],
+            showsSearchBand: false,
+            archiveHidden: false,
+            theme: .classic
+        )
+        window.layoutIfNeeded()
+
+        let collectionView = try #require(controller.view as? UICollectionView)
+        let cell = try #require(collectionView.visibleCells.first as? UICollectionViewListCell)
+        var state = UICellConfigurationState(traitCollection: window.traitCollection)
+        state.isSwiped = true
+        cell.configurationUpdateHandler?(cell, state)
+        try #require(controller.hasSwipedRow)
+
+        controller.setEditing(true, selection: [])
+        #expect(!controller.hasSwipedRow)
+        #expect(collectionView.isEditing)
     }
 }
 

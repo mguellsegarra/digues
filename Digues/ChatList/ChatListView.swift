@@ -68,9 +68,6 @@ struct ChatListView: View {
                 search.scope = .all
             }
         }
-        .onChange(of: isEditing) { _, editing in
-            if editing { swipeResetToken += 1 }
-        }
         .onChange(of: showsNewMessage) { _, presented in
             if presented { swipeResetToken += 1 }
         }
@@ -80,10 +77,7 @@ struct ChatListView: View {
         .task(id: search.revision) {
             if search.term.isEmpty { await search.loadRecentItems() }
         }
-        .onDisappear {
-            openingSearchResult?.cancel()
-            swipeResetToken += 1
-        }
+        .onDisappear { openingSearchResult?.cancel() }
         .alert("Search", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button("OK") { openError = nil }
         } message: {

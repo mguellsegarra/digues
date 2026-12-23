@@ -10,6 +10,7 @@ struct RootView: View {
     @State private var sendTask: Task<Void, Never>?
     @State private var mainContentReady = false
     @State private var splashDismissed = false
+    @State private var launchGeneration = 0
 
     private var isSplashReadyToExit: Bool {
         switch model.phase {
@@ -22,12 +23,22 @@ struct RootView: View {
     var body: some View {
         ZStack {
             content
+                .accessibilityHidden(!splashDismissed)
             if !splashDismissed {
+                let generation = launchGeneration
                 LaunchSplashView(isReady: isSplashReadyToExit) {
+                    guard generation == launchGeneration else { return }
                     splashDismissed = true
                 }
+                .id(generation)
                 .zIndex(1)
             }
+        }
+        .onChange(of: model.phase) { _, phase in
+            guard phase == .starting else { return }
+            launchGeneration += 1
+            mainContentReady = false
+            splashDismissed = false
         }
         .sheet(
             item: Binding {
@@ -202,7 +213,7 @@ private struct MainTabView: View {
 
     init(
         model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int,
-        onReady: @escaping () -> Void = {}
+        onReady: @escaping () -> Void
     ) {
         self.model = model
         self.session = session

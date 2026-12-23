@@ -53,10 +53,6 @@ struct ChatListCollection: UIViewControllerRepresentable {
             mediaPreviewProvider: mediaPreviewProvider, swipeResetToken: swipeResetToken)
         controller.setEditing(isEditing, selection: selection)
     }
-
-    static func dismantleUIViewController(_ controller: ChatListCollectionController, coordinator: ()) {
-        controller.resetSwipeActions()
-    }
 }
 
 final class ChatListCollectionController: UIViewController, UICollectionViewDelegate {
@@ -479,7 +475,10 @@ final class ChatListCollectionController: UIViewController, UICollectionViewDele
     }
 
     func setEditing(_ editing: Bool, selection: Set<String>) {
-        if collectionView.isEditing != editing { collectionView.isEditing = editing }
+        if collectionView.isEditing != editing {
+            if editing { resetSwipeActions() }
+            collectionView.isEditing = editing
+        }
         let selected = collectionView.indexPathsForSelectedItems ?? []
         for indexPath in selected where !editing || !(rowId(indexPath).map(selection.contains) ?? false) {
             collectionView.deselectItem(at: indexPath, animated: false)
