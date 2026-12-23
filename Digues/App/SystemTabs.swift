@@ -18,13 +18,31 @@ struct SystemTabs: UIViewControllerRepresentable {
     @AppStorage(NotificationPreferences.enabledKey, store: NotificationPreferences.store) private var notificationsOn = true
 
     func makeUIViewController(context: Context) -> TabNavigationController {
+        let usesNewDesign = appearance.settings.usesNewDesign
         let people = tab(
             String(localized: "Contacts"), image: "TabContacts",
             router: TabRouter(model: model, appearance: appearance),
             root: ContactsView(session: session, store: contacts))
-        let messages = tab(
-            String(localized: "Chats"), image: "TabChats", router: chatRouter,
-            root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+        let messages: UINavigationController
+        if usesNewDesign {
+            let modern = ModernHomeViewController(
+                session: session,
+                store: chats,
+                contacts: contacts,
+                folderStore: folders,
+                model: model,
+                appearance: appearance,
+                router: chatRouter,
+                profile: $profile)
+            messages = UINavigationController(rootViewController: chatRouter.attach(modern))
+            messages.setNavigationBarHidden(true, animated: false)
+            messages.tabBarItem = UITabBarItem(
+                title: String(localized: "Chats"), image: UIImage(named: "TabChats"), selectedImage: nil)
+        } else {
+            messages = tab(
+                String(localized: "Chats"), image: "TabChats", router: chatRouter,
+                root: ChatListView(session: session, store: chats, contacts: contacts, folderStore: folders))
+        }
         let settings = tab(
             String(localized: "Settings"), image: "TabSettings", router: TabRouter(model: model, appearance: appearance),
             root: SettingsView(
@@ -32,7 +50,8 @@ struct SystemTabs: UIViewControllerRepresentable {
                 chatListStore: chats, folderStore: folders, profile: $profile))
         let tabs = TabNavigationController(
             contacts: people, chats: messages, settings: settings,
-            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane()))
+            emptyDetail: TabRouter(model: model, appearance: appearance).host(EmptyDetailPane().chatPreviewTheme()),
+            hidesTabBar: usesNewDesign)
         tabs.onReselect = { [weak chatRouter] tab in
             tab === messages ? (chatRouter?.onReselect?() ?? false) : false
         }
@@ -89,6 +108,7 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     private let contacts: UINavigationController
     private let chats: UINavigationController
     private let settings: UINavigationController
+    private let hidesTabBar: Bool
     private var suspended: [UIViewController: [UIViewController]] = [:]
     private var hiddenForRootMode = false
     /// Counts bar swaps, so a late one does not show the tab's bar during the next.
@@ -131,17 +151,22 @@ final class TabNavigationController: UINavigationController, UINavigationControl
 
     init(
         contacts: UINavigationController, chats: UINavigationController, settings: UINavigationController,
-        emptyDetail: UIViewController
+        emptyDetail: UIViewController, hidesTabBar: Bool = false
     ) {
         self.contacts = contacts
         self.chats = chats
         self.settings = settings
         self.emptyDetail = emptyDetail
+        self.hidesTabBar = hidesTabBar
         root = SplitRoot(tabs: tabs, detail: UINavigationController(rootViewController: emptyDetail))
         super.init(nibName: nil, bundle: nil)
         tabs.viewControllers = [contacts, chats, settings]
         tabs.selectedViewController = chats
         tabs.delegate = self
+        if hidesTabBar {
+            hiddenForRootMode = true
+            tabs.setTabBarHidden(true, animated: false)
+        }
         root.title = chats.tabBarItem.title
         setNavigationBarHidden(true, animated: false)
         detail.setNavigationBarHidden(true, animated: false)
@@ -485,9 +510,10 @@ final class TabNavigationController: UINavigationController, UINavigationControl
     }
 
     func setRootModeHidden(_ hidden: Bool, animated: Bool) {
-        guard hidden != hiddenForRootMode else { return }
-        hiddenForRootMode = hidden
-        tabs.setTabBarHidden(hidden, animated: animated)
+        let effective = hidesTabBar || hidden
+        guard effective != hiddenForRootMode else { return }
+        hiddenForRootMode = effective
+        tabs.setTabBarHidden(effective, animated: animated)
     }
 
     func isShowing(_ source: UIViewController) -> Bool {
@@ -623,6 +649,12 @@ final class SplitRoot: UIViewController {
     func host(_ view: some View) -> UIViewController {
         let controller = UIHostingController(
             rootView: view.appEnvironment(model, appearance: appearance).environment(\.tabRouter, self))
+        source = controller
+        return controller
+    }
+
+    @discardableResult
+    func attach(_ controller: UIViewController) -> UIViewController {
         source = controller
         return controller
     }

@@ -17,6 +17,8 @@ struct SettingsView: View {
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
+    /// Set when pushed from New Design Home so Back stays uncluttered.
+    var isPushed = false
     @State private var editing = false
     @State private var searching = false
     @State private var highlightedRowId: String?
@@ -87,6 +89,7 @@ struct SettingsView: View {
         }
         .navigationTitle("Settings")  // back-button menus; the principal item draws the visible title
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isPushed && editing)
         .toolbar { toolbar }
         .rootTabBarHidden(editing || searching)
         .background {
@@ -562,9 +565,11 @@ struct SettingsView: View {
                     .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty || isSaving)
             }
         } else {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Add Contact", systemImage: "qrcode") {
-                    router?.push(AddContactView(client: client, accountId: accountId))
+            if !isPushed {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Add Contact", systemImage: "qrcode") {
+                        router?.push(AddContactView(client: client, accountId: accountId))
+                    }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

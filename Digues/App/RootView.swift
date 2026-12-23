@@ -218,6 +218,7 @@ private struct MainTabView: View {
 
     @State private var pushRelayPrompt: PushRelayPromptPresentation?
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.diguesDesignMode) private var designMode
 
     init(
         model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int,
@@ -249,6 +250,7 @@ private struct MainTabView: View {
                         chatRouter: chatRouter, unread: chats.unread,
                         otherProfilesUnread: model.profiles.unread(outside: chats.accountId)
                     )
+                    .id(designMode)
                     .ignoresSafeArea()
                     .task(id: model.chatToOpen) {
                         guard let chat = model.chatToOpen, chat.accountId == chats.accountId else { return }

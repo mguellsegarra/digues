@@ -5,6 +5,8 @@ import SwiftUI
 struct ContactsView: View {
     let session: CoreSession
     @Bindable var store: ContactsStore
+    /// Set when pushed from New Design Home so Back stays uncluttered.
+    var isPushed = false
     @Environment(\.tabRouter) private var router
     @Environment(\.diguesTheme) private var theme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
@@ -59,7 +61,7 @@ struct ContactsView: View {
         .navigationTitle("Contacts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if !searching {
+            if !searching, !isPushed {
                 ToolbarItem(placement: .topBarLeading) {
                     editButton
                         .offset(y: 2)

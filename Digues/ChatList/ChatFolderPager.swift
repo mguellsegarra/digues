@@ -55,6 +55,9 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var scrollOffsets: [ChatFolderTabId: CGFloat] = [:]
     private var theme = DiguesTheme.classic
     private var showsSearchBand = false
+    var displayMode: DesignMode = .classic
+    var topContentInset: CGFloat = 0
+    var bottomContentInset: CGFloat = 0
     private weak var pager: ChatFolderPagerState?
     private var lastProgrammaticSelection = -1
     private var currentTab: ChatFolderTabId = .allChats
@@ -71,6 +74,10 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     private var lastSwipeResetToken = 0
 
     private static let springOmega: CGFloat = 2 * .pi / 0.34
+
+    var activeScrollOffset: CGFloat {
+        pages[pager?.selectedTab ?? currentTab]?.currentScrollOffset ?? 0
+    }
 
     func resetSwipeActions() {
         for page in pages.values {
@@ -142,6 +149,7 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
         tagsProvider: @escaping (ChatListItem) -> [ChatFolder],
         mediaPreviewProvider: @escaping (ChatListItem) -> ChatListMediaPreview? = { _ in nil },
         swipeResetToken: Int = 0,
+        silentRevision: Int = 0,
         selection: Set<String>,
         onSelectionChange: @escaping (Set<String>) -> Void,
         pager: ChatFolderPagerState,
@@ -197,6 +205,9 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
             }
             child.actions = tabActions
             child.environment = environment
+            child.displayMode = displayMode
+            child.topContentInset = topContentInset
+            child.bottomContentInset = bottomContentInset
             child.onSelectionChange = onSelectionChange
             child.update(
                 rows: rowsForTab(tab),
@@ -206,7 +217,8 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
                 showsEmptyFolderState: tab != .allChats,
                 theme: environment.diguesTheme,
                 tagsProvider: tagsProvider,
-                mediaPreviewProvider: mediaPreviewProvider
+                mediaPreviewProvider: mediaPreviewProvider,
+                silentRevision: silentRevision
             )
             child.setEditing(isEditing, selection: selection)
         }
@@ -284,11 +296,15 @@ final class ChatFolderPagerController: UIViewController, UIScrollViewDelegate, U
     }
 
     private func updateHeaderBackground() {
-        guard isViewLoaded, !tabs.isEmpty else {
+        guard isViewLoaded, !tabs.isEmpty, displayMode != .modern else {
+            headerBackgroundView.isHidden = displayMode == .modern
+            edgeEffectView.isHidden = displayMode == .modern
             headerBackgroundView.frame = .zero
             edgeEffectView.frame = .zero
             return
         }
+        headerBackgroundView.isHidden = false
+        edgeEffectView.isHidden = false
         let progress: CGFloat =
             if scrollView.bounds.width > 0 {
                 min(max(scrollView.contentOffset.x / scrollView.bounds.width, 0), CGFloat(tabs.count - 1))
