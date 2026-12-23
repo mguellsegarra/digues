@@ -25,6 +25,7 @@ struct ChatListView: View {
     @State private var openError: String?
     @State private var pendingDelete: [Int] = []
     @State private var openingArchive = false
+    @State private var swipeResetToken = 0
     /// The profile menu's pictures: a menu shows images, not views.
     @State private var menuAvatars: [Int: UIImage] = [:]
     @Environment(\.diguesTheme) private var theme
@@ -43,7 +44,7 @@ struct ChatListView: View {
         ChatListContent(
             store: store, session: session, selection: $selection, pendingDelete: $pendingDelete,
             searchActive: $searchActive, search: search, folderStore: folderStore,
-            selfName: model.profiles.name(of: store.accountId), open: open
+            selfName: model.profiles.name(of: store.accountId), swipeResetToken: swipeResetToken, open: open
         )
         .environment(\.editMode, $editMode)
         .navigationTitle("Chats")
@@ -59,16 +60,30 @@ struct ChatListView: View {
             }
         }
         .onChange(of: search.term) { openingSearchResult?.cancel() }
-        .onChange(of: searchActive) {
-            if !searchActive {
+        .onChange(of: searchActive) { _, active in
+            if active {
+                swipeResetToken += 1
+            } else {
                 openingSearchResult?.cancel()
                 search.scope = .all
             }
         }
+        .onChange(of: isEditing) { _, editing in
+            if editing { swipeResetToken += 1 }
+        }
+        .onChange(of: showsNewMessage) { _, presented in
+            if presented { swipeResetToken += 1 }
+        }
+        .onChange(of: model.addProfile != nil) { _, presented in
+            if presented { swipeResetToken += 1 }
+        }
         .task(id: search.revision) {
             if search.term.isEmpty { await search.loadRecentItems() }
         }
-        .onDisappear { openingSearchResult?.cancel() }
+        .onDisappear {
+            openingSearchResult?.cancel()
+            swipeResetToken += 1
+        }
         .alert("Search", isPresented: Binding(get: { openError != nil }, set: { if !$0 { openError = nil } })) {
             Button("OK") { openError = nil }
         } message: {
@@ -89,6 +104,7 @@ struct ChatListView: View {
         .task(id: model.profiles.profiles) { renderMenuAvatars() }
         .onChange(of: model.chatToOpen) { _, chat in
             guard chat != nil else { return }
+            swipeResetToken += 1
             showsNewMessage = false
             if isEditing { setEditing(false) }
         }
@@ -380,6 +396,7 @@ struct ChatListContent: View {
     var folderStore: ChatFolderStore? = nil
     /// The profile's own name for `/me` previews; core calls the self contact "Me".
     var selfName: String? = nil
+    var swipeResetToken = 0
     let open: (ChatListRoute, (@MainActor () -> Void)?) -> Void
     @Environment(\.tabRouter) private var router
     @Environment(\.editMode) private var editMode
@@ -397,12 +414,14 @@ struct ChatListContent: View {
     @State private var pendingBlock: ChatListItem?
     @State private var pager = ChatFolderPagerState()
     @State private var editingFolder: ChatFolder?
+    @State private var sheetResetToken = 0
 
     private static let archiveRevealPull: CGFloat = 60
 
     /// A hidden archive is left out of the rows until a pull reveals it.
     private var archiveCollapsed: Bool { store.archiveHidden && !archiveRevealed }
     private var showsFolderBar: Bool { folderStore?.hasFolders == true && !store.archived }
+    private var combinedSwipeResetToken: Int { swipeResetToken + sheetResetToken }
 
     var body: some View {
         ZStack {
@@ -451,6 +470,9 @@ struct ChatListContent: View {
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         .onChange(of: folderStore?.orderedTabs ?? []) { _, tabs in
             pager.syncSelection(tabs: tabs)
+        }
+        .onChange(of: editingFolder != nil) { _, presented in
+            if presented { sheetResetToken += 1 }
         }
         .onAppear {
             let scrollOffset = $scrollOffset
@@ -541,6 +563,7 @@ struct ChatListContent: View {
                     isEditing: editMode?.wrappedValue.isEditing == true,
                     tagsProvider: tagsProvider,
                     mediaPreviewProvider: mediaPreviewProvider,
+                    swipeResetToken: combinedSwipeResetToken,
                     selection: $selection,
                     pager: pager,
                     actionsForTab: { tab in rowActions(for: tab) },
@@ -554,6 +577,7 @@ struct ChatListContent: View {
                     rows: baseRows, showsSearchBand: searchActive != nil, archiveHidden: store.archiveHidden,
                     isEditing: editMode?.wrappedValue.isEditing == true, tagsProvider: tagsProvider,
                     mediaPreviewProvider: mediaPreviewProvider,
+                    swipeResetToken: combinedSwipeResetToken,
                     selection: $selection, actions: rowActions(for: .allChats)
                 )
             }

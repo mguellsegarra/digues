@@ -220,6 +220,21 @@ struct SystemTabsTests {
             }
         }
     }
+
+    @Test func resetSwipeActionsIsSafeOnLoadedAndEmptyCollection() {
+        let controller = ChatListCollectionController()
+        controller.loadViewIfNeeded()
+        controller.resetSwipeActions()
+        #expect(!controller.hasSwipedRow)
+        controller.update(
+            rows: [.archive(unread: 0, names: ["Alex"])],
+            showsSearchBand: false,
+            archiveHidden: false,
+            theme: .classic
+        )
+        controller.resetSwipeActions()
+        #expect(!controller.hasSwipedRow)
+    }
 }
 
 private struct AppearanceProbe: View {
