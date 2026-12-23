@@ -1489,11 +1489,12 @@ private struct ChatScreenContent: View {
                                 .lineLimit(1)
                         }
                     }
-                    .frame(maxWidth: 190, alignment: .leading)
+                    .frame(maxWidth: canCall ? 156 : 190, alignment: .leading)
                 }
                 .padding(.leading, 6)
                 .padding(.trailing, 14)
                 .frame(height: 44)
+                .fixedSize()
                 .contentShape(Capsule())
                 .diguesGlassPill(.panel, interactive: true)
                 .background { ProfileZoomSource(router: tabRouter, kind: .title) }

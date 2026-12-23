@@ -300,28 +300,28 @@ final class ModernSearchOverlayView: UIView, UICollectionViewDelegate, UITextFie
 
         NSLayoutConstraint.activate([
             filterBar.topAnchor.constraint(equalTo: safeAreaLayoutGuide.topAnchor, constant: 6),
-            filterBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            filterBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            filterBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            filterBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             filterBar.heightAnchor.constraint(greaterThanOrEqualToConstant: 42),
 
             collectionView.topAnchor.constraint(equalTo: filterBar.bottomAnchor, constant: 4),
-            collectionView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            collectionView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: pageRetryBar.topAnchor),
 
             emptyLabel.centerXAnchor.constraint(equalTo: collectionView.centerXAnchor),
             emptyLabel.topAnchor.constraint(equalTo: collectionView.topAnchor, constant: 48),
 
-            errorStack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 32),
-            errorStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -32),
+            errorStack.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 32),
+            errorStack.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -32),
             errorStack.topAnchor.constraint(equalTo: collectionView.topAnchor, constant: 48),
 
-            pageRetryBar.leadingAnchor.constraint(equalTo: leadingAnchor),
-            pageRetryBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            pageRetryBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor),
+            pageRetryBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor),
             pageRetryBar.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -4),
 
-            bottomBar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
-            bottomBar.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            bottomBar.leadingAnchor.constraint(equalTo: safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            bottomBar.trailingAnchor.constraint(equalTo: safeAreaLayoutGuide.trailingAnchor, constant: -16),
             bottomBar.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor, constant: -10),
             bottomBar.heightAnchor.constraint(equalToConstant: 46),
 

@@ -172,8 +172,8 @@ final class ModernHomeViewController: UIViewController {
         NSLayoutConstraint.activate([
             listHost.topAnchor.constraint(equalTo: view.topAnchor),
             listHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            listHost.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            listHost.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            listHost.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            listHost.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
         ])
     }
 
@@ -279,8 +279,8 @@ final class ModernHomeViewController: UIViewController {
             topEdgeBottomToTopBar,
 
             topBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 4),
-            topBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            topBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            topBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            topBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             topBar.heightAnchor.constraint(equalToConstant: 44),
 
             profileGlass.leadingAnchor.constraint(equalTo: topBar.leadingAnchor),
@@ -332,8 +332,8 @@ final class ModernHomeViewController: UIViewController {
             composeButton.trailingAnchor.constraint(equalTo: composeGlass.contentView.trailingAnchor),
 
             filterBar.topAnchor.constraint(equalTo: topBar.bottomAnchor, constant: 12),
-            filterBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            filterBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            filterBar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            filterBar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             filterBar.heightAnchor.constraint(greaterThanOrEqualToConstant: 38),
         ])
     }
@@ -374,8 +374,8 @@ final class ModernHomeViewController: UIViewController {
             bottomFadeHost.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             bottomFadeHost.heightAnchor.constraint(equalToConstant: 112),
 
-            searchPillGlass.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            searchPillGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            searchPillGlass.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            searchPillGlass.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             searchPillGlass.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
             searchPillGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
 
@@ -384,8 +384,8 @@ final class ModernHomeViewController: UIViewController {
             searchPillButton.leadingAnchor.constraint(equalTo: searchPillGlass.contentView.leadingAnchor),
             searchPillButton.trailingAnchor.constraint(equalTo: searchPillGlass.contentView.trailingAnchor),
 
-            editBarGlass.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
-            editBarGlass.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            editBarGlass.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+            editBarGlass.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16),
             editBarGlass.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8),
             editBarGlass.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
 
@@ -875,8 +875,8 @@ final class ModernHomeViewController: UIViewController {
             NSLayoutConstraint.activate([
                 host.view.topAnchor.constraint(equalTo: view.topAnchor),
                 host.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+                host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             ])
             emptyStateHost = host
         }
@@ -901,8 +901,8 @@ final class ModernHomeViewController: UIViewController {
         let toSearch = host.view.bottomAnchor.constraint(equalTo: searchPillGlass.topAnchor, constant: -8)
         syncBarBottomToSearchPill = toSearch
         NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             toSearch,
         ])
         syncBarHost = host
@@ -1415,8 +1415,8 @@ final class ModernHomeViewController: UIViewController {
         view.insertSubview(host.view, belowSubview: searchOverlay)
         host.didMove(toParent: self)
         NSLayoutConstraint.activate([
-            host.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            host.view.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            host.view.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            host.view.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
             host.view.bottomAnchor.constraint(equalTo: searchPillGlass.topAnchor, constant: -8),
         ])
         toastHost = host
