@@ -43,16 +43,45 @@ enum NewDesignMode: String, Codable, CaseIterable, Identifiable, Hashable, Senda
 struct NewDesignAccentPair: Equatable, Hashable, Sendable {
     let deep: UInt32
     let bright: UInt32
+    let gradientBottom: UInt32?
+
+    init(deep: UInt32, bright: UInt32, gradientBottom: UInt32? = nil) {
+        self.deep = deep
+        self.bright = bright
+        self.gradientBottom = gradientBottom
+    }
+
+    var bubbleFillColors: [Color] {
+        if let gradientBottom {
+            return [Color(hex: deep), Color(hex: gradientBottom)]
+        }
+        return [Color(hex: deep)]
+    }
 }
 
 struct NewDesignAccentOption: Identifiable, Sendable {
     let id: String
     let deep: UInt32
     let bright: UInt32
+    let gradientBottom: UInt32?
     let name: LocalizedStringResource
 
+    init(
+        id: String,
+        deep: UInt32,
+        bright: UInt32,
+        gradientBottom: UInt32? = nil,
+        name: LocalizedStringResource
+    ) {
+        self.id = id
+        self.deep = deep
+        self.bright = bright
+        self.gradientBottom = gradientBottom
+        self.name = name
+    }
+
     var pair: NewDesignAccentPair {
-        NewDesignAccentPair(deep: deep, bright: bright)
+        NewDesignAccentPair(deep: deep, bright: bright, gradientBottom: gradientBottom)
     }
 }
 
@@ -142,7 +171,9 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
             p.secondaryText, against: incomingTextBackgrounds, minRatio: 4.5, isDark: isDark)
 
         let deepHex = pair.deep
-        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(deepHex, with: 0xFFFFFF, amount: 0.14)
+        let highlightBaseHex =
+            pair.gradientBottom.map { NewDesignThemeCatalog.mixRGB(deepHex, with: $0, amount: 0.5) } ?? deepHex
+        let outgoingHighlightedHex = NewDesignThemeCatalog.mixRGB(highlightBaseHex, with: 0xFFFFFF, amount: 0.14)
         let selectedRowHex = NewDesignThemeCatalog.mixRGB(p.surface, with: accentHex, amount: isDark ? 0.22 : 0.16)
 
         let accentColor = Color(hex: accentHex)
@@ -224,7 +255,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
                 incomingText: Color(hex: p.primaryText),
                 incomingSecondaryText: Color(hex: incomingSecondaryHex),
                 incomingAccentText: Color(hex: incomingAccentHex),
-                outgoingFillColors: [accentFillColor],
+                outgoingFillColors: pair.bubbleFillColors,
                 outgoingStroke: nil,
                 outgoingHighlightedFill: Color(hex: outgoingHighlightedHex),
                 outgoingText: whiteColor,
@@ -296,7 +327,7 @@ enum NewDesignThemeFlavour: CaseIterable, Identifiable, Hashable, Sendable {
 }
 
 enum NewDesignThemeCatalog {
-    nonisolated static let accents: [NewDesignAccentOption] = [
+    nonisolated static let solidAccents: [NewDesignAccentOption] = [
         .init(id: "magenta", deep: 0xA9309A, bright: 0xE070CE, name: "Magenta"),
         .init(id: "blue", deep: 0x2459D6, bright: 0x6FA3FF, name: "Blue"),
         .init(id: "teal", deep: 0x076C80, bright: 0x3CC4DA, name: "Teal"),
@@ -307,7 +338,20 @@ enum NewDesignThemeCatalog {
         .init(id: "indigo", deep: 0x5A52C8, bright: 0xA29DFF, name: "Indigo"),
     ]
 
-    nonisolated static let defaultAccentOption: NewDesignAccentOption = accents[0]
+    nonisolated static let gradientAccents: [NewDesignAccentOption] = [
+        .init(id: "gradient-slate", deep: 0x2760D4, bright: 0x7BA5F9, gradientBottom: 0x0552F0, name: "Slate"),
+        .init(id: "gradient-plum", deep: 0x9932C8, bright: 0xD485F9, gradientBottom: 0x5F57C9, name: "Plum"),
+        .init(id: "gradient-rose", deep: 0xCA163D, bright: 0xF0859C, gradientBottom: 0xAA377A, name: "Rose"),
+        .init(id: "gradient-terracotta", deep: 0xB93B09, bright: 0xF08B63, gradientBottom: 0xAA2244, name: "Terracotta"),
+        .init(id: "gradient-ocean", deep: 0x067185, bright: 0x3AB4C9, gradientBottom: 0x326AA1, name: "Ocean"),
+        .init(id: "gradient-sage", deep: 0x197456, bright: 0x4CB894, gradientBottom: 0x397342, name: "Sage"),
+        .init(id: "gradient-synthwave", deep: 0xA42BC2, bright: 0xE07FF7, gradientBottom: 0x067185, name: "Synthwave"),
+        .init(id: "gradient-sand", deep: 0x875B64, bright: 0xC999A2, gradientBottom: 0x6C6756, name: "Sand"),
+    ]
+
+    nonisolated static let accents: [NewDesignAccentOption] = solidAccents + gradientAccents
+
+    nonisolated static let defaultAccentOption: NewDesignAccentOption = solidAccents[0]
     nonisolated static let defaultAccentPair: NewDesignAccentPair = defaultAccentOption.pair
     nonisolated static let rawGroupAuthorPalette: [UInt32] = [0xE05A4F, 0xD97706, 0x16A34A, 0x0D9488, 0x2563EB, 0x9333EA]
 
@@ -317,7 +361,10 @@ enum NewDesignThemeCatalog {
     }
 
     nonisolated static func matchingAccentId(forLegacyHex hex: UInt32) -> String? {
-        accents.first { $0.deep == hex || $0.bright == hex }?.id
+        if let solid = solidAccents.first(where: { $0.deep == hex || $0.bright == hex }) {
+            return solid.id
+        }
+        return gradientAccents.first { $0.deep == hex || $0.bright == hex }?.id
     }
 
     nonisolated static func migratedAccentId(fromLegacyId id: String) -> String? {

@@ -348,71 +348,61 @@ private struct NewDesignAccentRow: View {
     @State private var commitTask: Task<Void, Never>?
 
     var body: some View {
-        HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 8) {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(NewDesignThemeCatalog.solidAccents) { option in
+                            swatchButton(for: option)
+                        }
+                    }
+                }
+                .scrollIndicators(.hidden)
+
+                Divider()
+                    .frame(height: 24)
+
+                ColorPicker(
+                    "Custom Color",
+                    selection: Binding(
+                        get: { hasLoadedSeed ? draftCustomColor : Color(hex: customHex ?? pickerSeedHex) },
+                        set: { newColor in
+                            hasLoadedSeed = true
+                            draftCustomColor = newColor
+                            let hex = newColor.rgbHex
+                            commitTask?.cancel()
+                            commitTask = Task {
+                                do {
+                                    try await Task.sleep(for: .milliseconds(150))
+                                } catch {
+                                    return
+                                }
+                                onCommitCustomHex(hex)
+                            }
+                        }
+                    ),
+                    supportsOpacity: false
+                )
+                .labelsHidden()
+                .frame(width: 44, height: 44)
+                .overlay {
+                    if customHex != nil {
+                        Circle()
+                            .strokeBorder(ringColor, lineWidth: 2)
+                            .frame(width: 38, height: 38)
+                            .allowsHitTesting(false)
+                    }
+                }
+            }
+
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
-                    ForEach(NewDesignThemeCatalog.accents) { option in
-                        let isSelected = customHex == nil && option.id == selectedAccentId
-                        Button {
-                            commitTask?.cancel()
-                            commitTask = nil
-                            draftCustomColor = Color(hex: option.deep)
-                            onSelectOption(option)
-                        } label: {
-                            Circle()
-                                .fill(Color(hex: option.deep))
-                                .frame(width: 30, height: 30)
-                                .padding(4)
-                                .overlay {
-                                    if isSelected {
-                                        Circle().strokeBorder(ringColor, lineWidth: 2)
-                                    }
-                                }
-                                .frame(width: 44, height: 44)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(Text(option.name))
-                        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                    ForEach(NewDesignThemeCatalog.gradientAccents) { option in
+                        swatchButton(for: option)
                     }
                 }
             }
             .scrollIndicators(.hidden)
-
-            Divider()
-                .frame(height: 24)
-
-            ColorPicker(
-                "Custom Color",
-                selection: Binding(
-                    get: { hasLoadedSeed ? draftCustomColor : Color(hex: customHex ?? pickerSeedHex) },
-                    set: { newColor in
-                        hasLoadedSeed = true
-                        draftCustomColor = newColor
-                        let hex = newColor.rgbHex
-                        commitTask?.cancel()
-                        commitTask = Task {
-                            do {
-                                try await Task.sleep(for: .milliseconds(150))
-                            } catch {
-                                return
-                            }
-                            onCommitCustomHex(hex)
-                        }
-                    }
-                ),
-                supportsOpacity: false
-            )
-            .labelsHidden()
-            .frame(width: 44, height: 44)
-            .overlay {
-                if customHex != nil {
-                    Circle()
-                        .strokeBorder(ringColor, lineWidth: 2)
-                        .frame(width: 38, height: 38)
-                        .allowsHitTesting(false)
-                }
-            }
         }
         .onAppear {
             if !hasLoadedSeed {
@@ -434,6 +424,45 @@ private struct NewDesignAccentRow: View {
             commitTask?.cancel()
             commitTask = nil
         }
+    }
+
+    private func swatchButton(for option: NewDesignAccentOption) -> some View {
+        let isSelected = customHex == nil && option.id == selectedAccentId
+        return Button {
+            commitTask?.cancel()
+            commitTask = nil
+            draftCustomColor = Color(hex: option.deep)
+            onSelectOption(option)
+        } label: {
+            Group {
+                if let gradientBottom = option.gradientBottom {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(hex: option.deep), Color(hex: gradientBottom)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                } else {
+                    Circle()
+                        .fill(Color(hex: option.deep))
+                }
+            }
+            .frame(width: 30, height: 30)
+            .padding(4)
+            .overlay {
+                if isSelected {
+                    Circle().strokeBorder(ringColor, lineWidth: 2)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(option.name))
+        .accessibilityValue(option.gradientBottom == nil ? Text("") : Text("Gradient"))
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
     }
 }
 

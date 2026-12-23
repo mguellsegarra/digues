@@ -6,11 +6,14 @@ import UIKit
 @testable import Digues
 
 struct NewDesignThemeTests {
-    @Test func singleDiguesThemeHasThreeFlavoursEightAccentsAndFourteenWallpapers() {
+    @Test func singleDiguesThemeHasThreeFlavoursSixteenAccentsAndFourteenWallpapers() {
         #expect(NewDesignThemeFlavour.allCases == [.light, .dark, .pureBlack])
-        #expect(NewDesignThemeCatalog.accents.count == 8)
+        #expect(NewDesignThemeCatalog.solidAccents.count == 8)
+        #expect(NewDesignThemeCatalog.gradientAccents.count == 8)
+        #expect(NewDesignThemeCatalog.accents.count == 16)
         #expect(NewDesignThemeCatalog.defaultAccentOption.id == "magenta")
         #expect(NewDesignThemeCatalog.accentOption(id: "purple") != nil)
+        #expect(NewDesignThemeCatalog.accentOption(id: "gradient-plum")?.gradientBottom != nil)
         #expect(NewDesignWallpaperCatalog.all.count == 14)
         #expect(!NewDesignWallpaperCatalog.all.map(\.id).contains("neon-cyan"))
         #expect(!NewDesignWallpaperCatalog.all.map(\.id).contains("midnight-neon"))
@@ -47,16 +50,20 @@ struct NewDesignThemeTests {
         for option in NewDesignThemeCatalog.accents {
             for wallpaper in [plainWallpaper, grainWallpaper, photoWallpaper] {
                 let theme = flavour.theme(accentPair: option.pair, wallpaper: wallpaper)
-                let outgoingFill = theme.bubbles.outgoingFillColors[0].rgbHex
+                let outgoingStops = theme.bubbles.outgoingFillColors.map(\.rgbHex)
                 let outgoingInk = theme.bubbles.outgoingText.rgbHex
                 var incomingBackgrounds = [theme.bubbles.incomingFill.rgbHex]
                 if flavour.isDark, case .photo = wallpaper.kind {
                     incomingBackgrounds.append(NewDesignWallpaperCatalog.darkPhotoWorstCaseBubbleHex)
                 }
 
+                #expect(outgoingStops.count == (option.gradientBottom == nil ? 1 : 2))
                 #expect(outgoingInk == 0xFFFFFF)
                 #expect(theme.bubbles.outgoingStroke == nil)
-                #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, outgoingFill) >= 5.5)
+                for stop in outgoingStops {
+                    #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, stop) >= 5.5)
+                }
+                #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, theme.bubbles.outgoingFill.rgbHex) >= 5.5)
                 #expect(NewDesignThemeCatalog.wcagContrastRatio(0xFFFFFF, theme.accentFill.rgbHex) >= 5.5)
                 #expect(theme.chrome.tabBadgeText.rgbHex == 0xFFFFFF)
                 #expect(theme.chatList.unreadBadgeText.rgbHex == 0xFFFFFF)
@@ -366,6 +373,27 @@ struct NewDesignThemeTests {
 
         settings.designMode = .classic
         #expect(settings.colorScheme == .light)
+    }
+
+    @Test func gradientAccentPresetsRoundTripAndProduceTwoStopOutgoingBubbles() throws {
+        var settings = AppearanceSettings()
+        settings.designMode = .modern
+        settings.newDesign = NewDesignAppearance(mode: .dark, accentId: "gradient-plum")
+        let chatKey = AppearanceSettings.chatKey(accountId: 1, chatId: 77)
+        settings.newDesignChats = [chatKey: NewDesignChatStyle(accentId: "gradient-synthwave")]
+
+        let data = try JSONEncoder().encode(settings)
+        let decoded = try JSONDecoder().decode(AppearanceSettings.self, from: data)
+        #expect(decoded.resolvedNewDesign.accentId == "gradient-plum")
+        #expect(decoded.newDesignChats?[chatKey]?.accentId == "gradient-synthwave")
+
+        let globalTheme = decoded.chatTheme(isDark: true)
+        #expect(globalTheme.bubbles.outgoingFillColors.count == 2)
+        #expect(globalTheme.bubbles.outgoingFillColors.map(\.rgbHex) == [0x9932C8, 0x5F57C9])
+
+        let chatTheme = decoded.chatTheme(isDark: true, chat: chatKey)
+        #expect(chatTheme.bubbles.outgoingFillColors.count == 2)
+        #expect(chatTheme.bubbles.outgoingFillColors.map(\.rgbHex) == [0xA42BC2, 0x067185])
     }
 
     private func makeSolidImage(color: UIColor) throws -> UIImage {
