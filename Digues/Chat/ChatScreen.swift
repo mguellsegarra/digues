@@ -71,11 +71,7 @@ private struct ChatScreenContent: View {
     @State private var webxdcInfoTask: Task<Void, Never>?
     /// The attachment sheet's photo library, started before the sheet shows.
     @State private var attachmentLibrary: PhotoLibrary?
-    private struct ForwardBatch: Identifiable {
-        let id = UUID()
-        let messageIds: [Int]
-    }
-    @State private var forwarding: ForwardBatch?
+    @State private var forwarding: ChatScreenForwardBatch?
     @State private var selectedMessageIds: Set<Int>?
     @State private var showingOriginal: ChatMessage?
     @State private var addingSticker: ChatMessage?
@@ -188,82 +184,91 @@ private struct ChatScreenContent: View {
             .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0), value: listPhase.inFront)
             .accessibilityHidden(listPhase.inFront)
             .allowsHitTesting(!listPhase.inFront)
-            .overlay {
-                if let search = search ?? departingSearch, search.showsList || listPhase != .hidden {
-                    ChatSearchResults(
-                        client: session.client, accountId: store.accountId, search: search,
-                        insets: geometry.safeAreaInsets, select: chooseMatch
-                    )
-                    .id(search.resolved)
-                    .scaleEffect(listPhase.inFront || reduceMotion ? 1 : 0.95)
-                    .animation(
-                        reduceMotion ? nil : .spring(duration: listPhase.inFront ? 0.4 : 0.3, bounce: 0), value: listPhase.inFront
-                    )
-                    .blur(radius: listPhase.inFront || reduceMotion ? 0 : 30)
-                    .opacity(listPhase.inFront ? 1 : 0)
-                    .allowsHitTesting(listPhase.inFront && self.search === search && search.showsList && search.isCurrent)
-                    .accessibilityHidden(!listPhase.inFront)
-                }
-            }
             .ignoresSafeArea()
             .overlay {
-                let stickers = suggestedEmojiStickers
-                InlineStickerSearchOverlay(
-                    stickers: stickers,
-                    query: emojiSuggestionQuery,
-                    leftInset: geometry.safeAreaInsets.leading,
-                    rightInset: geometry.safeAreaInsets.trailing,
-                    bottomInset: geometry.safeAreaInsets.bottom + InlineStickerSearchLayout.bottomGapAboveComposer,
+                ChatHistoryOverlays(
+                    session: session,
+                    store: store,
+                    actions: actions,
+                    geometry: geometry,
+                    search: search,
+                    departingSearch: departingSearch,
+                    listPhase: listPhase,
+                    suggestedEmojiStickers: suggestedEmojiStickers,
+                    emojiSuggestionQuery: emojiSuggestionQuery,
                     isDark: theme.isDark,
-                    stickerFlight: actions.stickerFlight,
-                    onSelect: sendSuggestedSticker
-                )
-                .padding(.top, geometry.safeAreaInsets.top)
-                .ignoresSafeArea()
-                .allowsHitTesting(!stickers.isEmpty)
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if let search, !search.filter.isEmpty, !search.ids.isEmpty, !search.showsList {
-                    ChatSearchArrows(sideInset: searchSideInset, search: search, select: chooseMatch)
-                }
-            }
-            .overlay(alignment: .bottom) {
-                if search == nil, panelLift == 0 {
-                    if let toast = forwardToast {
-                        let canOpen = toast.accountId == store.accountId && toast.chatId != store.chatId
-                        ForwardToastView(toast: toast, canOpen: canOpen) {
-                            dismissForwardToast()
-                            if canOpen {
-                                navigationTask.replace {
-                                    await tabRouter?.openChat(toast.chatId, session: session, accountId: toast.accountId)
-                                }
-                            }
+                    panelLift: panelLift,
+                    forwardToast: forwardToast,
+                    stickerToast: stickerToast,
+                    searchSideInset: searchSideInset,
+                    reduceMotion: reduceMotion,
+                    onChooseMatch: chooseMatch,
+                    onSendSuggestedSticker: sendSuggestedSticker,
+                    onOpenForwardToast: { toast in
+                        dismissForwardToast()
+                        guard toast.accountId == store.accountId, toast.chatId != store.chatId else { return }
+                        navigationTask.replace {
+                            await tabRouter?.openChat(toast.chatId, session: session, accountId: toast.accountId)
                         }
-                        .id(toast.id)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    } else if let toast = stickerToast {
-                        StickerPackToastView(toast: toast) { dismissStickerToast() }
-                            .id(toast.id)
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                    }
-                }
-            }
-            .overlay(alignment: .top) {
-                if let search {
-                    let top = (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) + SearchPill.activeTopInset
-                    searchField(search).offset(y: top - geometry.frame(in: .global).minY)
-                }
+                    },
+                    onDismissStickerToast: dismissStickerToast,
+                    searchField: searchField
+                )
             }
         }
         .background { NavigationBarPassthrough(isActive: search != nil || panelLift > 0) }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if search == nil { topBars.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
+            if search == nil {
+                ChatTopBarsView(
+                    store: store,
+                    locations: locations,
+                    showsLiveBar: showsLiveBar,
+                    mapFocus: $mapFocus,
+                    jumpTarget: $jumpTarget,
+                    pinnedShown: $pinnedShown
+                )
+                .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ZStack(alignment: .bottom) {
-                bottomBar
-                    .animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: selectedMessageIds != nil)
+                ChatBottomBarView(
+                    store: store,
+                    model: model,
+                    actions: actions,
+                    keyboardHold: keyboardHold,
+                    mentions: mentions,
+                    botCommands: botCommands,
+                    isSearching: search != nil,
+                    selectedMessageIds: selectedMessageIds,
+                    aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                    composerMode: $composerMode,
+                    captionSent: $captionSent,
+                    insertedCommand: $insertedCommand,
+                    emojiSuggestionQuery: $emojiSuggestionQuery,
+                    emojiStickerEvent: $emojiStickerEvent,
+                    panelLift: $panelLift,
+                    panelPull: panelPull,
+                    confirmsBlock: $confirmsBlock,
+                    forwarding: $forwarding,
+                    replyTarget: { replyTarget },
+                    onAttach: {
+                        attachmentCaption = $0
+                        openAttachments()
+                    },
+                    onCamera: { openCamera(caption: $0) },
+                    onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
+                    onDeleteSelected: { deleteSelected(forAll: $0) },
+                    onShareSelected: { shareSelected($0) },
+                    rankSuggestions: { items in
+                        MentionUsage.rank(
+                            items, accountId: store.accountId,
+                            history: MentionUsage.history(in: store.messages, roster: mentions),
+                            store.linkPreviewDefaults)
+                    }
+                )
+                .animation(DiguesMotion.standardSpring, value: store.chat?.isContactRequest)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: selectedMessageIds != nil)
                 if let search {
                     ChatSearchPanel(
                         client: session.client, accountId: store.accountId, chatId: store.chatId,
@@ -387,191 +392,95 @@ private struct ChatScreenContent: View {
 
     var body: some View {
         chatContent
-            .addingSticker(
-                $addingSticker, previewingPack: $previewingStickerPack, browsingCatalog: $browsingStickerCatalog,
-                session: session, actions: actions
-            )
-            .sheet(isPresented: $showsAttachments) {
-                AttachmentSheet(
-                    library: attachmentLibrary, caption: attachmentCaption,
-                    locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
-                    onSendLocation: { coordinate in
-                        let sent = await store.sendLocation(
-                            latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
-                        if sent { composerMode = nil }
-                        return sent
-                    },
-                    appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
-                    contactsClient: session.client,
-                    ownProfile: model.profiles.profiles.first { $0.id == store.accountId },
-                    makeVCard: { [store] contactId in try await store.makeVCard(contactIds: [contactId]) },
-                    loadRecentApps: { await store.appsInChats() },
-                    fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
-                    onSendPoll: { attachment, draft in
-                        let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
-                        if sent { composerMode = nil }
-                        return sent
-                    }
-                ) { items, caption in
-                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                    // The reply went with the first attachment; keep it while nothing was sent.
-                    if unsent.count < items.count {
-                        composerMode = nil
-                        // Without a caption (an app, or one the user erased) the composer keeps its draft.
-                        if caption != nil { captionSent = attachmentCaption }
-                    }
-                    return unsent
-                }
-            }
-            .fullScreenCover(
-                isPresented: $showsCamera,
-                onDismiss: {
-                    guard let result = pendingCameraResult else { return }
-                    pendingCameraResult = nil
-                    finishCamera(result)
-                }
-            ) {
-                CameraPicker { result in
-                    pendingCameraResult = result
-                    showsCamera = false
-                }
-                .ignoresSafeArea()
-            }
-            .fullScreenCover(item: $preparedPhoto) { review in
-                PastedMediaSheet(prepared: review.items, caption: review.caption, fromCamera: review.fromCamera) {
-                    items, caption in
-                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                    if unsent.count < items.count {
-                        composerMode = nil
-                        if caption != nil { captionSent = review.caption }
-                    }
-                    return unsent
-                }
-            }
-            .alert(
-                "Chat",
-                isPresented: Binding(get: { mediaError != nil }, set: { if !$0 { mediaError = nil } })
-            ) {
-                Button("OK", role: .cancel) { mediaError = nil }
-            } message: {
-                Text(mediaError ?? "")
-            }
-            .fullScreenCover(item: $pasted) { media in
-                PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
-                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
-                    if unsent.count < items.count {
-                        composerMode = nil
-                        captionSent = media.caption
-                    }
-                    return unsent
-                }
-            }
-            .modifier(
-                VCardPresentationModifier(
-                    client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
-                    onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
-                    onOpenContact: { contactId in actions.openContact(contactId) },
-                    onOpenProfile: { contactId in actions.openSenderProfile(contactId) })
-            )
-            .onDrop(of: [.image], isTargeted: nil) { providers in
-                guard store.chat?.canSend == true, !showsAttachments else { return false }
-                pasted = PastedMedia(providers: providers)
-                return true
-            }
-            .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
-                Button("Block and Delete", role: .destructive) {
-                    Task { if await store.block() { tabRouter?.pop() } }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("You will no longer receive messages from this contact, and the chat will be deleted.")
-            }
-            .sheet(item: $forwarding) { batch in
-                ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
-                    accountId, chat in
-                    let ids = batch.messageIds
-                    exitSelection()
-                    Task {
-                        let ok = await store.forward(ids, to: chat.id, in: accountId)
-                        guard ok else { return }
-                        showForwardToast(
-                            ForwardToast(
-                                accountId: accountId,
-                                chatId: chat.id,
-                                chatName: chat.name,
-                                isSavedMessages: chat.isSelfTalk,
-                                messageCount: ids.count
-                            ))
-                    }
-                }
-            }
-            .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
-            .quickLookPreview($quickLookURL)
-            .onChange(of: theme, initial: true) { bindActions() }
-            .onChange(of: model.screens.webxdcDock.presented == nil, initial: true) { _, closed in
-                if !closed {
-                    newestAtAppOpen = store.newestId
-                } else if let opened = newestAtAppOpen, store.newestId != opened {
-                    store.scrollToNewest()
-                }
-            }
-            .onChange(of: presentsList) { _, visible in animateResultList(visible) }
-            .onChange(of: search?.filter) { dateTarget = nil }
-            .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
-            // A new newest pin shows first, wherever the bar was.
-            .onChange(of: store.pinned.last?.id) { pinnedShown = nil }
-            .task(id: SearchRequest(filter: search?.filter, revision: search?.revision, retry: searchRetry)) {
-                guard let search else { return }
-                let previous = search.selected
-                if let id = await search.resolve(
-                    session.client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages),
-                    !Task.isCancelled, self.search === search, !search.showsList, id != previous
-                {
-                    searchJump = .init(id: id, towardOlder: previous.map { id < $0 } ?? true)
-                    jumpTarget = id
-                }
-            }
-            // A draft read after the push (slow preload) still restores its reply.
-            .onChange(of: store.draftReply?.id) {
-                if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
-            }
-            .coreEvents(session.events) { event in
-                store.handle(event)
-                locations.handle(event)
-                search?.handle(event, accountId: store.accountId, chatId: store.chatId)
-                // A bot's status carries its commands and can change at any message.
-                if event.contextId == store.accountId, event.kind == .unknown("ContactsChanged"), !bots.isEmpty {
-                    botsReloadTask?.cancel()
-                    botsReloadTask = Task { await loadBots() }
-                }
-            }
-            // The notification extension may have fetched into this chat from its own process, without events here.
-            .onChange(of: model.scenePhase) { _, phase in
-                store.isVisible = appeared && phase == .active
-                if phase == .active { store.reload() }
-            }
-            .onAppear {
-                appeared = true
-                store.isVisible = model.scenePhase == .active
-                // Webxdc notifications don't increment fresh count, so core may not emit `MsgsNoticed` on open.
-                model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
-            }
-            .task { locations.reload() }
-            .onChange(of: store.members, initial: true) { syncMembersFromStore() }
-            .onChange(of: store.messages.last?.id) { updateBotCommands() }
-            .sheet(item: $mapFocus) { focus in
-                LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
-            }
-            .task(id: photoRequest) { await preparePhoto(photoRequest)?.value }
-            .task {
-                // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
-                // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
-                if store.chat != nil {
-                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                }
-                store.reload()
-            }
-            .onDisappear {
+            .modifier(mediaPresentations)
+            .modifier(actionPresentations)
+            .modifier(observers)
+            .modifier(lifecycle)
+    }
+
+    private var mediaPresentations: ChatMediaPresentationsModifier {
+        ChatMediaPresentationsModifier(
+            session: session,
+            store: store,
+            model: model,
+            actions: actions,
+            attachmentLibrary: attachmentLibrary,
+            attachmentCaption: attachmentCaption,
+            addingSticker: $addingSticker,
+            previewingStickerPack: $previewingStickerPack,
+            browsingStickerCatalog: $browsingStickerCatalog,
+            showsAttachments: $showsAttachments,
+            showsCamera: $showsCamera,
+            pendingCameraResult: $pendingCameraResult,
+            preparedPhoto: $preparedPhoto,
+            mediaError: $mediaError,
+            pasted: $pasted,
+            composerMode: $composerMode,
+            captionSent: $captionSent,
+            onCameraFinish: { finishCamera($0) }
+        )
+    }
+
+    private var actionPresentations: ChatActionPresentationsModifier {
+        ChatActionPresentationsModifier(
+            session: session,
+            store: store,
+            model: model,
+            actions: actions,
+            locations: locations,
+            tabRouter: tabRouter,
+            vcardSheet: $vcardSheet,
+            vcardError: $vcardError,
+            confirmsBlock: $confirmsBlock,
+            forwarding: $forwarding,
+            showingOriginal: $showingOriginal,
+            quickLookURL: $quickLookURL,
+            mapFocus: $mapFocus,
+            onExitSelection: { exitSelection() },
+            onShowForwardToast: { showForwardToast($0) }
+        )
+    }
+
+    private var observers: ChatObserversModifier {
+        ChatObserversModifier(
+            store: store,
+            model: model,
+            presentsList: presentsList,
+            searchFilter: search?.filter,
+            appeared: { appeared },
+            newestAtAppOpen: $newestAtAppOpen,
+            dateTarget: $dateTarget,
+            jumpTarget: $jumpTarget,
+            pinnedShown: $pinnedShown,
+            composerMode: $composerMode,
+            onBindActions: { bindActions() },
+            onAnimateResultList: { animateResultList($0) },
+            onSyncMembers: { syncMembersFromStore() },
+            onUpdateBotCommands: { updateBotCommands() }
+        )
+    }
+
+    private var lifecycle: ChatLifecycleModifier {
+        ChatLifecycleModifier(
+            session: session,
+            store: store,
+            model: model,
+            locations: locations,
+            searchFilter: search?.filter,
+            searchRevision: search?.revision,
+            searchRetry: searchRetry,
+            photoRequest: photoRequest,
+            appeared: $appeared,
+            searchJump: $searchJump,
+            jumpTarget: $jumpTarget,
+            currentSearch: { search },
+            onContactsChanged: {
+                guard !bots.isEmpty else { return }
+                botsReloadTask?.cancel()
+                botsReloadTask = Task { await loadBots() }
+            },
+            onPreparePhoto: { await preparePhoto($0)?.value },
+            onDisappearCleanup: {
                 navigationTask.cancel()
                 appeared = false
                 store.isVisible = false
@@ -594,6 +503,434 @@ private struct ChatScreenContent: View {
                 botsReloadTask?.cancel()
                 botsReloadTask = nil
             }
+        )
+    }
+
+    private struct ChatMediaPresentationsModifier: ViewModifier {
+        let session: CoreSession
+        let store: ChatStore
+        let model: AppModel
+        let actions: ChatActions
+        let attachmentLibrary: PhotoLibrary?
+        let attachmentCaption: String
+        @Binding var addingSticker: ChatMessage?
+        @Binding var previewingStickerPack: ChatMessage?
+        @Binding var browsingStickerCatalog: StickerCatalogTarget?
+        @Binding var showsAttachments: Bool
+        @Binding var showsCamera: Bool
+        @Binding var pendingCameraResult: CameraPicker.Result?
+        @Binding var preparedPhoto: PreparedReview?
+        @Binding var mediaError: String?
+        @Binding var pasted: PastedMedia?
+        @Binding var composerMode: ComposerMode?
+        @Binding var captionSent: String?
+        let onCameraFinish: (CameraPicker.Result) -> Void
+
+        private var replyTarget: ChatMessage? {
+            if case .reply(let message) = composerMode { message } else { nil }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .addingSticker(
+                    $addingSticker, previewingPack: $previewingStickerPack, browsingCatalog: $browsingStickerCatalog,
+                    session: session, actions: actions
+                )
+                .sheet(isPresented: $showsAttachments) {
+                    let initialCaption = attachmentCaption
+                    AttachmentSheet(
+                        library: attachmentLibrary, caption: initialCaption,
+                        locationChat: LocationSharing.ChatKey(accountId: store.accountId, chatId: store.chatId),
+                        onSendLocation: { coordinate in
+                            let sent = await store.sendLocation(
+                                latitude: coordinate.latitude, longitude: coordinate.longitude, quoting: replyTarget)
+                            if sent { composerMode = nil }
+                            return sent
+                        },
+                        appsAccountId: store.accountId, appsChatName: store.chat?.name ?? "",
+                        contactsClient: session.client,
+                        ownProfile: model.profiles.profiles.first { $0.id == store.accountId },
+                        makeVCard: { [store] contactId in try await store.makeVCard(contactIds: [contactId]) },
+                        loadRecentApps: { await store.appsInChats() },
+                        fetchApp: { [store] url, maxBytes in try await store.fetch(url, maxBytes: maxBytes) },
+                        onSendPoll: { attachment, draft in
+                            let sent = await store.sendPoll(attachment, draft: draft, quoting: replyTarget)
+                            if sent { composerMode = nil }
+                            return sent
+                        }
+                    ) { items, caption in
+                        let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                        // The reply went with the first attachment; keep it while nothing was sent.
+                        if unsent.count < items.count {
+                            composerMode = nil
+                            // Without a caption (an app, or one the user erased) the composer keeps its draft.
+                            if caption != nil { captionSent = initialCaption }
+                        }
+                        return unsent
+                    }
+                }
+                .fullScreenCover(
+                    isPresented: $showsCamera,
+                    onDismiss: {
+                        guard let result = pendingCameraResult else { return }
+                        pendingCameraResult = nil
+                        onCameraFinish(result)
+                    }
+                ) {
+                    CameraPicker { result in
+                        pendingCameraResult = result
+                        showsCamera = false
+                    }
+                    .ignoresSafeArea()
+                }
+                .fullScreenCover(item: $preparedPhoto) { review in
+                    PastedMediaSheet(prepared: review.items, caption: review.caption, fromCamera: review.fromCamera) {
+                        items, caption in
+                        let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                        if unsent.count < items.count {
+                            composerMode = nil
+                            if caption != nil { captionSent = review.caption }
+                        }
+                        return unsent
+                    }
+                }
+                .alert(
+                    "Chat",
+                    isPresented: Binding(get: { mediaError != nil }, set: { if !$0 { mediaError = nil } })
+                ) {
+                    Button("OK", role: .cancel) { mediaError = nil }
+                } message: {
+                    Text(mediaError ?? "")
+                }
+                .fullScreenCover(item: $pasted) { media in
+                    PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
+                        let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                        if unsent.count < items.count {
+                            composerMode = nil
+                            captionSent = media.caption
+                        }
+                        return unsent
+                    }
+                }
+                .onDrop(of: [.image], isTargeted: nil) { providers in
+                    guard store.chat?.canSend == true, !showsAttachments else { return false }
+                    pasted = PastedMedia(providers: providers)
+                    return true
+                }
+        }
+    }
+
+    private struct ChatActionPresentationsModifier: ViewModifier {
+        let session: CoreSession
+        let store: ChatStore
+        let model: AppModel
+        let actions: ChatActions
+        let locations: ChatLocations
+        let tabRouter: TabRouter?
+        @Binding var vcardSheet: VCardSheetTarget?
+        @Binding var vcardError: String?
+        @Binding var confirmsBlock: Bool
+        @Binding var forwarding: ChatScreenForwardBatch?
+        @Binding var showingOriginal: ChatMessage?
+        @Binding var quickLookURL: URL?
+        @Binding var mapFocus: LocationMapFocus?
+        let onExitSelection: () -> Void
+        let onShowForwardToast: (ForwardToast) -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .modifier(
+                    VCardPresentationModifier(
+                        client: session.client, accountId: store.accountId, sheet: $vcardSheet, error: $vcardError,
+                        onImported: { [weak store] messageId in await store?.refreshVCardStatus(for: messageId) },
+                        onOpenContact: { contactId in actions.openContact(contactId) },
+                        onOpenProfile: { contactId in actions.openSenderProfile(contactId) })
+                )
+                .alert(String(localized: "Block \(store.chat?.name ?? "")?"), isPresented: $confirmsBlock) {
+                    Button("Block and Delete", role: .destructive) {
+                        Task { if await store.block() { tabRouter?.pop() } }
+                    }
+                    Button("Cancel", role: .cancel) {}
+                } message: {
+                    Text("You will no longer receive messages from this contact, and the chat will be deleted.")
+                }
+                .sheet(item: $forwarding) { batch in
+                    ChatPicker(client: session.client, accountId: store.accountId, profiles: model.profiles.profiles) {
+                        accountId, chat in
+                        let ids = batch.messageIds
+                        onExitSelection()
+                        Task {
+                            let ok = await store.forward(ids, to: chat.id, in: accountId)
+                            guard ok else { return }
+                            onShowForwardToast(
+                                ForwardToast(
+                                    accountId: accountId,
+                                    chatId: chat.id,
+                                    chatName: chat.name,
+                                    isSavedMessages: chat.isSelfTalk,
+                                    messageCount: ids.count
+                                ))
+                        }
+                    }
+                }
+                .sheet(item: $showingOriginal) { OriginalMessageSheet(message: $0) }
+                .quickLookPreview($quickLookURL)
+                .sheet(item: $mapFocus) { focus in
+                    LocationMapScreen(locations: locations, focus: focus, messages: store.messages)
+                }
+        }
+    }
+
+    private struct ChatObserversModifier: ViewModifier {
+        let store: ChatStore
+        let model: AppModel
+        let presentsList: Bool
+        let searchFilter: ChatSearch.Filter?
+        let appeared: () -> Bool
+        @Binding var newestAtAppOpen: Int?
+        @Binding var dateTarget: Int?
+        @Binding var jumpTarget: Int?
+        @Binding var pinnedShown: Int?
+        @Binding var composerMode: ComposerMode?
+        let onBindActions: () -> Void
+        let onAnimateResultList: (Bool) -> Void
+        let onSyncMembers: () -> Void
+        let onUpdateBotCommands: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .modifier(ChatThemeBinderModifier(onBindActions: onBindActions))
+                .modifier(
+                    ChatSearchAndScrollObserversModifier(
+                        store: store,
+                        model: model,
+                        presentsList: presentsList,
+                        searchFilter: searchFilter,
+                        newestAtAppOpen: $newestAtAppOpen,
+                        dateTarget: $dateTarget,
+                        jumpTarget: $jumpTarget,
+                        pinnedShown: $pinnedShown,
+                        onAnimateResultList: onAnimateResultList
+                    )
+                )
+                .modifier(
+                    ChatStateObserversModifier(
+                        store: store,
+                        model: model,
+                        appeared: appeared,
+                        composerMode: $composerMode,
+                        onSyncMembers: onSyncMembers,
+                        onUpdateBotCommands: onUpdateBotCommands
+                    )
+                )
+        }
+    }
+
+    private struct ChatThemeBinderModifier: ViewModifier {
+        @Environment(\.diguesTheme) private var theme
+        let onBindActions: () -> Void
+
+        func body(content: Content) -> some View {
+            content.onChange(of: theme, initial: true) { onBindActions() }
+        }
+    }
+
+    private struct ChatSearchAndScrollObserversModifier: ViewModifier {
+        let store: ChatStore
+        let model: AppModel
+        let presentsList: Bool
+        let searchFilter: ChatSearch.Filter?
+        @Binding var newestAtAppOpen: Int?
+        @Binding var dateTarget: Int?
+        @Binding var jumpTarget: Int?
+        @Binding var pinnedShown: Int?
+        let onAnimateResultList: (Bool) -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: model.screens.webxdcDock.presented == nil, initial: true) { _, closed in
+                    if !closed {
+                        newestAtAppOpen = store.newestId
+                    } else if let opened = newestAtAppOpen, store.newestId != opened {
+                        store.scrollToNewest()
+                    }
+                }
+                .onChange(of: presentsList) { _, visible in onAnimateResultList(visible) }
+                .onChange(of: searchFilter) { dateTarget = nil }
+                .onChange(of: jumpTarget, initial: true) { _, id in if let id { store.include(id) } }
+                // A new newest pin shows first, wherever the bar was.
+                .onChange(of: store.pinned.last?.id) { pinnedShown = nil }
+        }
+    }
+
+    private struct ChatStateObserversModifier: ViewModifier {
+        let store: ChatStore
+        let model: AppModel
+        let appeared: () -> Bool
+        @Binding var composerMode: ComposerMode?
+        let onSyncMembers: () -> Void
+        let onUpdateBotCommands: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                // A draft read after the push (slow preload) still restores its reply.
+                .onChange(of: store.draftReply?.id) {
+                    if composerMode == nil, let reply = store.draftReply { composerMode = .reply(reply) }
+                }
+                // The notification extension may have fetched into this chat from its own process, without events here.
+                .onChange(of: model.scenePhase) { _, phase in
+                    store.isVisible = appeared() && phase == .active
+                    if phase == .active { store.reload() }
+                }
+                .onChange(of: store.members, initial: true) { onSyncMembers() }
+                .onChange(of: store.messages.last?.id) { onUpdateBotCommands() }
+        }
+    }
+
+    private struct ChatHistoryOverlays<SearchField: View>: View {
+        let session: CoreSession
+        let store: ChatStore
+        let actions: ChatActions
+        let geometry: GeometryProxy
+        let search: ChatSearch?
+        let departingSearch: ChatSearch?
+        let listPhase: ResultListPhase
+        let suggestedEmojiStickers: [Sticker]
+        let emojiSuggestionQuery: String?
+        let isDark: Bool
+        let panelLift: CGFloat
+        let forwardToast: ForwardToast?
+        let stickerToast: StickerPackToast?
+        let searchSideInset: CGFloat
+        let reduceMotion: Bool
+        let onChooseMatch: (Int) -> Void
+        let onSendSuggestedSticker: (Sticker) -> Void
+        let onOpenForwardToast: (ForwardToast) -> Void
+        let onDismissStickerToast: () -> Void
+        @ViewBuilder let searchField: (ChatSearch) -> SearchField
+
+        var body: some View {
+            ZStack {
+                if let active = search ?? departingSearch, active.showsList || listPhase != .hidden {
+                    ChatSearchResults(
+                        client: session.client, accountId: store.accountId, search: active,
+                        insets: geometry.safeAreaInsets, select: onChooseMatch
+                    )
+                    .id(active.resolved)
+                    .scaleEffect(listPhase.inFront || reduceMotion ? 1 : 0.95)
+                    .animation(
+                        reduceMotion ? nil : .spring(duration: listPhase.inFront ? 0.4 : 0.3, bounce: 0),
+                        value: listPhase.inFront
+                    )
+                    .blur(radius: listPhase.inFront || reduceMotion ? 0 : 30)
+                    .opacity(listPhase.inFront ? 1 : 0)
+                    .allowsHitTesting(listPhase.inFront && search === active && active.showsList && active.isCurrent)
+                    .accessibilityHidden(!listPhase.inFront)
+                    .ignoresSafeArea()
+                }
+
+                InlineStickerSearchOverlay(
+                    stickers: suggestedEmojiStickers,
+                    query: emojiSuggestionQuery,
+                    leftInset: geometry.safeAreaInsets.leading,
+                    rightInset: geometry.safeAreaInsets.trailing,
+                    bottomInset: geometry.safeAreaInsets.bottom + InlineStickerSearchLayout.bottomGapAboveComposer,
+                    isDark: isDark,
+                    stickerFlight: actions.stickerFlight,
+                    onSelect: onSendSuggestedSticker
+                )
+                .padding(.top, geometry.safeAreaInsets.top)
+                .ignoresSafeArea()
+                .allowsHitTesting(!suggestedEmojiStickers.isEmpty)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .bottomTrailing) {
+                if let search, !search.filter.isEmpty, !search.ids.isEmpty, !search.showsList {
+                    ChatSearchArrows(sideInset: searchSideInset, search: search, select: onChooseMatch)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if search == nil, panelLift == 0 {
+                    if let toast = forwardToast {
+                        let canOpen = toast.accountId == store.accountId && toast.chatId != store.chatId
+                        ForwardToastView(toast: toast, canOpen: canOpen) {
+                            onOpenForwardToast(toast)
+                        }
+                        .id(toast.id)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    } else if let toast = stickerToast {
+                        StickerPackToastView(toast: toast) { onDismissStickerToast() }
+                            .id(toast.id)
+                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    }
+                }
+            }
+            .overlay(alignment: .top) {
+                if let search {
+                    let top = (UIApplication.shared.activeWindow?.safeAreaInsets.top ?? 0) + SearchPill.activeTopInset
+                    searchField(search).offset(y: top - geometry.frame(in: .global).minY)
+                }
+            }
+        }
+    }
+
+    private struct ChatLifecycleModifier: ViewModifier {
+        let session: CoreSession
+        let store: ChatStore
+        let model: AppModel
+        let locations: ChatLocations
+        let searchFilter: ChatSearch.Filter?
+        let searchRevision: Int?
+        let searchRetry: Int
+        let photoRequest: PhotoRequest
+        @Binding var appeared: Bool
+        @Binding var searchJump: ChatHistoryView.SearchJump?
+        @Binding var jumpTarget: Int?
+        let currentSearch: () -> ChatSearch?
+        let onContactsChanged: () -> Void
+        let onPreparePhoto: (PhotoRequest) async -> Void
+        let onDisappearCleanup: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .task(id: SearchRequest(filter: searchFilter, revision: searchRevision, retry: searchRetry)) {
+                    guard let search = currentSearch() else { return }
+                    let previous = search.selected
+                    if let id = await search.resolve(
+                        session.client, accountId: store.accountId, chatId: store.chatId, knownMessages: store.messages),
+                        !Task.isCancelled, currentSearch() === search, !search.showsList, id != previous
+                    {
+                        searchJump = .init(id: id, towardOlder: previous.map { id < $0 } ?? true)
+                        jumpTarget = id
+                    }
+                }
+                .coreEvents(session.events) { event in
+                    store.handle(event)
+                    locations.handle(event)
+                    currentSearch()?.handle(event, accountId: store.accountId, chatId: store.chatId)
+                    // A bot's status carries its commands and can change at any message.
+                    if event.contextId == store.accountId, event.kind == .unknown("ContactsChanged") {
+                        onContactsChanged()
+                    }
+                }
+                .onAppear {
+                    appeared = true
+                    store.isVisible = model.scenePhase == .active
+                    // Webxdc notifications don't increment fresh count, so core may not emit `MsgsNoticed` on open.
+                    model.clearDeliveredNotifications(accountId: store.accountId, chatId: store.chatId)
+                }
+                .task { locations.reload() }
+                .task(id: photoRequest) { await onPreparePhoto(photoRequest) }
+                .task {
+                    // A chat that arrived loaded (ChatPreload) reloads after the push: re-rendering it mid-push holds the
+                    // main thread and the bar morph waits. The reload still catches earlier events and marks it noticed.
+                    if store.chat != nil {
+                        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                    }
+                    store.reload()
+                }
+                .onDisappear { onDisappearCleanup() }
+        }
     }
 
     private func dismissStickerToast() {
@@ -842,7 +1179,7 @@ private struct ChatScreenContent: View {
         actions.edit = { [weak store] in if store?.hasReadDraft == true { mode.wrappedValue = .edit($0) } }
         actions.forward = {
             UIApplication.shared.dismissKeyboard()
-            forwarding.wrappedValue = ForwardBatch(messageIds: [$0.id])
+            forwarding.wrappedValue = ChatScreenForwardBatch(messageIds: [$0.id])
         }
         let selected = $selectedMessageIds
         let search = $search
@@ -1548,44 +1885,6 @@ private struct ChatScreenContent: View {
             || !locations.live(sharing: false).isEmpty
     }
 
-    /// Bars docked under the header: voice playback, live location, then the pinned message.
-    @ViewBuilder private var topBars: some View {
-        // Like voice playback, read-aloud keeps its bar in the profile's other chats.
-        let speaking = MessageSpeech.shared.item?.accountId == store.accountId
-        let playing = speaking || VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
-        VStack(spacing: 8) {
-            // Glass ignores the default fade, so the bars slide in from under the navigation bar instead of popping in.
-            if playing {
-                ChatVoiceBar(messages: store.messages, speaking: speaking)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            if showsLiveBar {
-                LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            if let historyError = store.historyReadError {
-                ChatHistoryErrorBar(message: historyError, retry: store.retryRead)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            let pins = store.pinned
-            if let index = PinnedCycle.shown(pinnedShown, in: pins.map(\.id)) {
-                let message = pins[index]
-                ChatPinnedBar(message: message, number: index + 1, count: pins.count) {
-                    jumpTarget = message.id
-                    pinnedShown = PinnedCycle.previous(index).map { pins[$0].id }
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil ? 12 : 0)
-        .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
-        .animation(.spring(duration: 0.3, bounce: 0), value: store.historyReadError)
-        .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)
-        .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
-        .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
-    }
-
     @ViewBuilder private func avatar(size: CGFloat) -> some View {
         if let chat = store.chat {
             avatar(
@@ -1621,20 +1920,6 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private var selectedMessages: [ChatMessage] {
-        guard let selectedMessageIds else { return [] }
-        return MessageSelection.orderedMessages(ids: selectedMessageIds, in: store.messages)
-    }
-
-    private var canDeleteSelectedForAll: Bool {
-        MessageSelection.canDeleteForAll(selectedMessages)
-    }
-
-    private var bulkDeleteTitle: String {
-        let count = selectedMessageIds?.count ?? 0
-        return count == 1 ? String(localized: "Delete Message?") : String(localized: "Delete \(count) Messages?")
-    }
-
     private func deleteSelected(forAll: Bool) {
         guard let selected = selectedMessageIds, !selected.isEmpty else { return }
         let ids = Array(selected)
@@ -1653,30 +1938,109 @@ private struct ChatScreenContent: View {
         }
         presenter.present(sheet, animated: true)
     }
+}
 
-    @ViewBuilder private var bottomBar: some View {
+/// Bars docked under the header: extracted into its own view so AttributeGraph evaluates it in a separate stack frame.
+private struct ChatTopBarsView: View {
+    let store: ChatStore
+    let locations: ChatLocations
+    let showsLiveBar: Bool
+    @Binding var mapFocus: LocationMapFocus?
+    @Binding var jumpTarget: Int?
+    @Binding var pinnedShown: Int?
+
+    var body: some View {
+        // Like voice playback, read-aloud keeps its bar in the profile's other chats.
+        let speaking = MessageSpeech.shared.item?.accountId == store.accountId
+        let playing = speaking || VoicePlayback.shared.messageID != nil && !VoicePlayback.shared.recording
+        VStack(spacing: 8) {
+            // Glass ignores the default fade, so the bars slide in from under the navigation bar instead of popping in.
+            if playing {
+                ChatVoiceBar(messages: store.messages, speaking: speaking)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if showsLiveBar {
+                LiveLocationBar(locations: locations) { mapFocus = LocationMapFocus(message: nil) }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            if let historyError = store.historyReadError {
+                ChatHistoryErrorBar(message: historyError, retry: store.retryRead)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+            let pins = store.pinned
+            if let index = PinnedCycle.shown(pinnedShown, in: pins.map(\.id)) {
+                let message = pins[index]
+                ChatPinnedBar(message: message, number: index + 1, count: pins.count) {
+                    jumpTarget = message.id
+                    pinnedShown = PinnedCycle.previous(index).map { pins[$0].id }
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, playing || showsLiveBar || !store.pinned.isEmpty || store.historyReadError != nil ? 12 : 0)
+        .animation(.spring(duration: 0.3, bounce: 0), value: store.pinned.last?.id)
+        .animation(.spring(duration: 0.3, bounce: 0), value: store.historyReadError)
+        .animation(.spring(duration: 0.3, bounce: 0), value: showsLiveBar)
+        .animation(.spring(duration: 0.3, bounce: 0), value: VoicePlayback.shared.messageID)
+        .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
+    }
+}
+
+/// Bottom composer / selection / request bar: extracted into its own view to keep `ChatScreenContent.body` stack usage small.
+private struct ChatBottomBarView: View {
+    let store: ChatStore
+    let model: AppModel
+    let actions: ChatActions
+    let keyboardHold: KeyboardHold
+    let mentions: MentionRoster
+    let botCommands: [BotCommand]
+    let isSearching: Bool
+    let selectedMessageIds: Set<Int>?
+    let aboveMinimizedApp: Bool
+    @Binding var composerMode: ComposerMode?
+    @Binding var captionSent: String?
+    @Binding var insertedCommand: String?
+    @Binding var emojiSuggestionQuery: String?
+    @Binding var emojiStickerEvent: EmojiStickerSendEvent?
+    @Binding var panelLift: CGFloat
+    let panelPull: PanelPull
+    @Binding var confirmsBlock: Bool
+    @Binding var forwarding: ChatScreenForwardBatch?
+    let replyTarget: () -> ChatMessage?
+    let onAttach: (String) -> Void
+    let onCamera: (String) -> Void
+    let onPasteMedia: ([NSItemProvider], String) -> Void
+    let onDeleteSelected: (Bool) -> Void
+    let onShareSelected: ([Any]) -> Void
+    let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
+
+    var body: some View {
         if let selected = selectedMessageIds {
             let messages = MessageSelection.orderedMessages(ids: selected, in: store.messages)
             let cleans = UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
             let shareItems = MessageSelection.shareItems(for: messages, cleansReceivedLinks: cleans)
+            let count = selected.count
+            let deleteTitle =
+                count == 1 ? String(localized: "Delete Message?") : String(localized: "Delete \(count) Messages?")
             ChatSelectionBar(
                 canDelete: !selected.isEmpty,
-                canDeleteForAll: canDeleteSelectedForAll,
-                deleteTitle: bulkDeleteTitle,
+                canDeleteForAll: MessageSelection.canDeleteForAll(messages),
+                deleteTitle: deleteTitle,
                 canShare: !shareItems.isEmpty,
                 canForward: !selected.isEmpty,
-                aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                onDeleteForMe: { deleteSelected(forAll: false) },
-                onDeleteForAll: { deleteSelected(forAll: true) },
-                onShare: { shareSelected(shareItems) },
+                aboveMinimizedApp: aboveMinimizedApp,
+                onDeleteForMe: { onDeleteSelected(false) },
+                onDeleteForAll: { onDeleteSelected(true) },
+                onShare: { onShareSelected(shareItems) },
                 onForward: {
                     let ids = messages.isEmpty ? Array(selected).sorted() : messages.map(\.id)
-                    forwarding = ForwardBatch(messageIds: ids)
+                    forwarding = ChatScreenForwardBatch(messageIds: ids)
                 })
         } else {
             switch ChatBottomBar.kind(
                 for: store.chat, hasReadDraft: store.hasReadDraft, hasDraftError: store.draftReadError != nil,
-                isSearching: search != nil)
+                isSearching: isSearching)
             {
             case .deviceNotice:
                 Text("Messages from Digues about your profile")
@@ -1691,86 +2055,30 @@ private struct ChatScreenContent: View {
                     .padding(.bottom, 8)
             case .request:
                 ChatRequestBar(
-                    name: store.chat?.name ?? "", aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
+                    name: store.chat?.name ?? "", aboveMinimizedApp: aboveMinimizedApp,
                     accept: { Task { await store.acceptRequest() } }, block: { confirmsBlock = true })
             case .composer:
-                // Its own layer, so the expanded sticker panel and the composer slide together.
-                ComposerLift(
-                    lift: panelLift, hold: keyboardHold, setLift: { panelLift = $0 },
-                    pulled: { [panelPull] in panelPull.progress = $0 }
-                ) {
-                    ComposerBar(
-                        mode: $composerMode, draft: store.draft ?? "", isSearching: search != nil,
-                        keyboardPresented: keyboardHold.isPresented,
-                        onSendText: { text, mode, hidesLinkPreview, linkPreview in
-                            let sent = await store.send(
-                                text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
-                            if sent, case .edit = mode {
-                            } else if sent {
-                                let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
-                                MentionUsage.noteMentions(
-                                    in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
-                                    store.linkPreviewDefaults)
-                            }
-                            return sent
-                        },
-                        onAttach: {
-                            attachmentCaption = $0; openAttachments()
-                        },
-                        onSendVoice: { url in
-                            let quoting = replyTarget
-                            return await store.send(
-                                [
-                                    OutgoingAttachment(
-                                        url: url, viewtype: "Voice",
-                                        filename: url.lastPathComponent)
-                                ],
-                                caption: nil, quoting: quoting
-                            ).isEmpty
-                        },
-                        stickerFlight: actions.stickerFlight,
-                        onSendSticker: { file, name in
-                            await store.send(
-                                [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
-                                caption: nil, quoting: replyTarget
-                            ).isEmpty
-                        },
-                        onSendInline: { result, kind in
-                            let quoting = replyTarget
-                            let file: URL
-                            do { file = try await InlineSearch.download(result) } catch { return false }
-                            defer { try? FileManager.default.removeItem(at: file) }
-                            let sent = await store.send(
-                                [
-                                    OutgoingAttachment(
-                                        url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
-                                ],
-                                caption: nil, quoting: quoting
-                            ).isEmpty
-                            if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
-                            return sent
-                        },
-                        onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                        captionSent: $captionSent, insertedCommand: $insertedCommand,
-                        emojiSuggestionQuery: $emojiSuggestionQuery, emojiStickerEvent: $emojiStickerEvent,
-                        panelLift: $panelLift,
-                        holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
-                        loadChatStickers: { await store.stickersInChats() },
-                        newestMessageId: store.messages.last?.id, aboveMinimizedApp: !model.screens.webxdcDock.minimized.isEmpty,
-                        mentions: mentions, botCommands: botCommands,
-                        rankSuggestions: { items in
-                            MentionUsage.rank(
-                                items, accountId: store.accountId,
-                                history: MentionUsage.history(in: store.messages, roster: mentions),
-                                store.linkPreviewDefaults)
-                        },
-                        onCamera: { openCamera(caption: $0) },
-                        onLeave: { [store] text, mode in
-                            let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
-                            Task { await store.saveDraft(text, replyingTo: reply) }
-                        })
-                }
-                .offset(y: -panelLift)
+                ChatComposerContainerView(
+                    store: store,
+                    actions: actions,
+                    keyboardHold: keyboardHold,
+                    mentions: mentions,
+                    botCommands: botCommands,
+                    isSearching: isSearching,
+                    aboveMinimizedApp: aboveMinimizedApp,
+                    composerMode: $composerMode,
+                    captionSent: $captionSent,
+                    insertedCommand: $insertedCommand,
+                    emojiSuggestionQuery: $emojiSuggestionQuery,
+                    emojiStickerEvent: $emojiStickerEvent,
+                    panelLift: $panelLift,
+                    panelPull: panelPull,
+                    replyTarget: replyTarget,
+                    onAttach: onAttach,
+                    onCamera: onCamera,
+                    onPasteMedia: onPasteMedia,
+                    rankSuggestions: rankSuggestions
+                )
             case .draftError:
                 HStack {
                     Text(store.draftReadError ?? "")
@@ -1786,6 +2094,106 @@ private struct ChatScreenContent: View {
             }
         }
     }
+}
+
+private struct ChatComposerContainerView: View {
+    let store: ChatStore
+    let actions: ChatActions
+    let keyboardHold: KeyboardHold
+    let mentions: MentionRoster
+    let botCommands: [BotCommand]
+    let isSearching: Bool
+    let aboveMinimizedApp: Bool
+    @Binding var composerMode: ComposerMode?
+    @Binding var captionSent: String?
+    @Binding var insertedCommand: String?
+    @Binding var emojiSuggestionQuery: String?
+    @Binding var emojiStickerEvent: EmojiStickerSendEvent?
+    @Binding var panelLift: CGFloat
+    let panelPull: PanelPull
+    let replyTarget: () -> ChatMessage?
+    let onAttach: (String) -> Void
+    let onCamera: (String) -> Void
+    let onPasteMedia: ([NSItemProvider], String) -> Void
+    let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
+
+    var body: some View {
+        // Its own layer, so the expanded sticker panel and the composer slide together.
+        ComposerLift(
+            lift: panelLift, hold: keyboardHold, setLift: { panelLift = $0 },
+            pulled: { [panelPull] in panelPull.progress = $0 }
+        ) {
+            ComposerBar(
+                mode: $composerMode, draft: store.draft ?? "", isSearching: isSearching,
+                keyboardPresented: keyboardHold.isPresented,
+                onSendText: { text, mode, hidesLinkPreview, linkPreview in
+                    let sent = await store.send(
+                        text, mode: mode, hidesLinkPreview: hidesLinkPreview, linkPreview: linkPreview)
+                    if sent, case .edit = mode {
+                    } else if sent {
+                        let baseline = MentionUsage.history(in: store.messages, roster: mentions).counts
+                        MentionUsage.noteMentions(
+                            in: text, roster: mentions, accountId: store.accountId, baseline: baseline,
+                            store.linkPreviewDefaults)
+                    }
+                    return sent
+                },
+                onAttach: onAttach,
+                onSendVoice: { url in
+                    let quoting = replyTarget()
+                    return await store.send(
+                        [
+                            OutgoingAttachment(
+                                url: url, viewtype: "Voice",
+                                filename: url.lastPathComponent)
+                        ],
+                        caption: nil, quoting: quoting
+                    ).isEmpty
+                },
+                stickerFlight: actions.stickerFlight,
+                onSendSticker: { file, name in
+                    await store.send(
+                        [OutgoingAttachment(url: file, viewtype: "Sticker", filename: name)],
+                        caption: nil, quoting: replyTarget()
+                    ).isEmpty
+                },
+                onSendInline: { result, kind in
+                    let quoting = replyTarget()
+                    let file: URL
+                    do { file = try await InlineSearch.download(result) } catch { return false }
+                    defer { try? FileManager.default.removeItem(at: file) }
+                    let sent = await store.send(
+                        [
+                            OutgoingAttachment(
+                                url: file, viewtype: kind == .gif ? "Gif" : "Image", filename: file.lastPathComponent)
+                        ],
+                        caption: nil, quoting: quoting
+                    ).isEmpty
+                    if sent { MentionUsage.noteInline(kind, accountId: store.accountId, store.linkPreviewDefaults) }
+                    return sent
+                },
+                onPasteMedia: onPasteMedia,
+                captionSent: $captionSent, insertedCommand: $insertedCommand,
+                emojiSuggestionQuery: $emojiSuggestionQuery, emojiStickerEvent: $emojiStickerEvent,
+                panelLift: $panelLift,
+                holdKeyboardRoom: { [keyboardHold] in keyboardHold.pin($0, handover: $1) },
+                loadChatStickers: { await store.stickersInChats() },
+                newestMessageId: store.messages.last?.id, aboveMinimizedApp: aboveMinimizedApp,
+                mentions: mentions, botCommands: botCommands,
+                rankSuggestions: rankSuggestions,
+                onCamera: onCamera,
+                onLeave: { [store] text, mode in
+                    let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
+                    Task { await store.saveDraft(text, replyingTo: reply) }
+                })
+        }
+        .offset(y: -panelLift)
+    }
+}
+
+private struct ChatScreenForwardBatch: Identifiable {
+    let id = UUID()
+    let messageIds: [Int]
 }
 
 /// Shown when loading the chat history or an older/newer page fails, so the screen never looks empty in silence.

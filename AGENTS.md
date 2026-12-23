@@ -159,6 +159,11 @@ python3 scripts/check-strings.py
   and install it on Marc's paired iPhone (`Nokia 3310`, UDID `00008160-001925163A200036`; check with
   `xcrun devicectl list devices` if unavailable) using
   `xcrun devicectl device install app --device 00008160-001925163A200036 build/dd-device/Build/Products/Debug-iphoneos/Digues.app`.
+  When changing `ChatScreen.swift`, `ComposerBar.swift`, or another large SwiftUI screen, check the `Debug-iphoneos`
+  arm64 object stack frames with `xcrun objdump -d` before installing as a fast local warning sign (keep
+  `ChatScreenContent.body` well under 8 KB static and <= ~12 dynamic `mov sp, x*` allocas), noting that dynamic alloca
+  sizes depend on runtime metadata. The authoritative check is opening a chat (ideally with a pin and reply draft) in
+  Debug on a physical iPhone; never mask Debug stack overflows by installing `-configuration Release`.
   If the phone is unreachable or locked, report it in the final summary instead of skipping silently.
 - `HistoryMessageMenuTests.liftingTheMessageKeepsTheEditorFocusedAndRestoresTheHistoryOnDismissal` is flaky in a
   full run (keyboard focus) and passes alone. Don't mistake it for a regression; don't "fix" it by weakening it.
@@ -245,6 +250,19 @@ python3 scripts/check-strings.py
 
 ## SwiftUI
 
+- **Avoid 1 MB main-thread stack overflow on physical iPhones.** Physical iPhones give the main thread a **1 MB** stack
+  (the Simulator gives **8 MB**), so long SwiftUI modifier chains (`ModifiedContent<...>`) pass Simulator tests and crash
+  on device (`EXC_BAD_ACCESS` / `KERN_PROTECTION_FAILURE` on the stack guard page, typically faulting in `libswiftCore`
+  with `Digues.debug.dylib` frames below it) when opening a chat. Never pile new `.sheet`, `.fullScreenCover`, `.alert`,
+  `.onChange`, `.task`, `.overlay`, or `.safeAreaInset` modifiers onto `ChatScreenContent.body`, `chatContent`, or
+  `ComposerBar.body`; keep each `View.body` and `ViewModifier.body` to about 10 modifiers max. Extract heavy subviews as
+  separate `struct: View` types (so AttributeGraph evaluates each in its own stack frame) and group modifiers into small
+  `ViewModifier` structs. Use live-reading closures (e.g. `currentSearch: () -> ChatSearch?`) for values read inside
+  event handlers, `.coreEvents` (registered once in `onAppear`), or after an `await`; pass state read while building a
+  view or sheet content (e.g. `attachmentCaption: String`) as plain values so SwiftUI tracks dependencies. Constructing
+  multiple large `ViewModifier` structs with inline `self`-capturing closures in one `body` copies `self` onto the
+  stack once per closure in Debug (`-Onone`); build heavy modifiers in separate helper getters and read
+  `@Environment(\.diguesTheme)` inside modifiers instead of passing `DiguesTheme` by value.
 - Environment values must keep their identity across body passes. Don't put structs of closures in the environment;
   create a `@MainActor` class once in `@State` (see `ChatActions`).
 - `body` must not create objects or mutate state. Create players, stores and caches in `onAppear` / `onChange` /

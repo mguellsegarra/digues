@@ -289,29 +289,25 @@ struct ComposerBar: View {
             )
             .padding(.trailing, externalTrailingButton ? 40 + DiguesMetrics.Composer.elementGap : 0)
         }
-        .overlay(alignment: .bottomTrailing) {
-            RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
-                .opacity(hideOuterMic ? 0 : 1)
-                .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic)
-                .offset(x: !modernChat && showSend ? 56 : 0)
-                .scaleEffect(dictationActive || (modernChat && showSend) ? 0.6 : 1)
-                .allowsHitTesting(!hideOuterMic)
-                .accessibilityHidden(hideOuterMic)
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if dictationActive {
-                DictationSendButton(dictation: dictation) { finishDictation(.send) }
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
-            }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if panelShown, !showSend, !panelActive { expandButton.transition(.opacity) }
-        }
-        .overlay(alignment: .bottomTrailing) {
-            if showsExternalSend {
-                sendButton.transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-            }
-        }
+        .modifier(
+            ComposerTrailingButtonsModifier(
+                recording: recording,
+                dictation: dictation,
+                modernChat: modernChat,
+                keyboardPresented: keyboardPresented,
+                showSend: showSend,
+                hideOuterMic: hideOuterMic,
+                dictationActive: dictationActive,
+                panelShown: panelShown,
+                panelActive: panelActive,
+                showsExternalSend: showsExternalSend,
+                reduceMotion: reduceMotion,
+                sendVoice: sendVoice,
+                finishDictation: finishDictation,
+                expandButton: { expandButton },
+                sendButton: { sendButton }
+            )
+        )
         .animation(reduceMotion ? nil : DiguesMotion.panelExpansion, value: showSend)
         .animation(reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: panelShown)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: panelActive)
@@ -338,176 +334,404 @@ struct ComposerBar: View {
         VStack(spacing: 0) {
             if !isSearching { controls }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.frame(in: .global).minY
-        } action: {
-            // The rest position: while expanded, the composer sits under the status bar.
-            if panelLift == 0 { top = $0 }
+        .modifier(geometryModifier)
+        .modifier(draftObserversModifier)
+        .modifier(lifecycleModifier)
+        .modifier(interruptionAndAlertsModifier)
+    }
+
+    private var geometryModifier: ComposerGeometryModifier {
+        ComposerGeometryModifier(
+            panelLift: $panelLift,
+            top: $top,
+            height: $height,
+            discardedAt: $discardedAt,
+            mention: $mention,
+            focused: $focused,
+            keyboard: $keyboard,
+            recordingPhase: recording.phase,
+            isSearching: isSearching,
+            onExpandPanel: expandPanel,
+            onInterruptRecording: interruptRecording,
+            onCancelDictation: dictation.cancel
+        )
+    }
+
+    private var draftObserversModifier: ComposerDraftObserversModifier {
+        ComposerDraftObserversModifier(
+            mode: $mode,
+            text: $text,
+            beforeEdit: $beforeEdit,
+            mention: $mention,
+            clearingSentReply: $clearingSentReply,
+            captionSent: $captionSent,
+            emojiSuggestionQuery: $emojiSuggestionQuery,
+            focused: $focused,
+            linkPreviewURL: linkPreviewURL,
+            typedURL: typedURL,
+            newestMessageId: newestMessageId,
+            activeEmojiQuery: activeEmojiQuery,
+            reduceMotion: reduceMotion,
+            dock: dock,
+            onDiscardRecording: recording.discard,
+            onCancelDictation: dictation.cancel,
+            onAnimateAccessoryHeight: animateAccessoryHeight,
+            onLoadLinkPreview: loadLinkPreview,
+            onClearSentText: clearSentText
+        )
+    }
+
+    private var lifecycleModifier: ComposerLifecycleModifier {
+        ComposerLifecycleModifier(
+            text: $text,
+            mention: $mention,
+            focused: $focused,
+            keyboard: $keyboard,
+            panelLift: $panelLift,
+            appeared: $appeared,
+            emojiStickerEvent: $emojiStickerEvent,
+            insertedCommand: $insertedCommand,
+            showsStickerSettings: $showsStickerSettings,
+            chatStickers: $chatStickers,
+            panelShown: panelShown,
+            dock: dock,
+            isEditing: { isEditing },
+            onExpandPanel: expandPanel,
+            onHoldKeyboardRoom: holdKeyboardRoom,
+            onLoadChatStickers: loadChatStickers
+        )
+    }
+
+    private var interruptionAndAlertsModifier: ComposerInterruptionAndAlertsModifier {
+        ComposerInterruptionAndAlertsModifier(
+            text: $text,
+            mode: $mode,
+            panelLift: $panelLift,
+            scenePhase: scenePhase,
+            recording: recording,
+            dictation: dictation,
+            isEditing: { isEditing },
+            beforeEdit: { beforeEdit },
+            clearOnArrival: { clearOnArrival },
+            onHoldKeyboardRoom: holdKeyboardRoom,
+            onInterruptRecording: interruptRecording,
+            onInterruptDictation: interruptDictation,
+            onApplyDictation: applyDictation,
+            onLeave: onLeave,
+            onClearEmojiSuggestion: { emojiSuggestionQuery = nil }
+        )
+    }
+
+    private struct ComposerTrailingButtonsModifier<Expand: View, Send: View>: ViewModifier {
+        let recording: VoiceRecording
+        let dictation: VoiceDictation
+        let modernChat: Bool
+        let keyboardPresented: Bool
+        let showSend: Bool
+        let hideOuterMic: Bool
+        let dictationActive: Bool
+        let panelShown: Bool
+        let panelActive: Bool
+        let showsExternalSend: Bool
+        let reduceMotion: Bool
+        let sendVoice: () -> Void
+        let finishDictation: (VoiceDictation.Destination) -> Void
+        @ViewBuilder let expandButton: () -> Expand
+        @ViewBuilder let sendButton: () -> Send
+
+        func body(content: Content) -> some View {
+            content
+                .overlay(alignment: .bottomTrailing) {
+                    RecordingMicrophone(recording: recording, keyboardPresented: keyboardPresented, send: sendVoice)
+                        .opacity(hideOuterMic ? 0 : 1)
+                        .animation(
+                            reduceMotion ? nil : .easeInOut(duration: ComposerSendEntrance.alphaDuration), value: hideOuterMic
+                        )
+                        .offset(x: !modernChat && showSend ? 56 : 0)
+                        .scaleEffect(dictationActive || (modernChat && showSend) ? 0.6 : 1)
+                        .allowsHitTesting(!hideOuterMic)
+                        .accessibilityHidden(hideOuterMic)
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if dictationActive {
+                        DictationSendButton(dictation: dictation) { finishDictation(.send) }
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if panelShown, !showSend, !panelActive { expandButton().transition(.opacity) }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if showsExternalSend {
+                        sendButton().transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: { _ in
-            // A rotation changes the room above the composer; the panel collapses instead of keeping a stale lift.
-            if panelLift > 0 { expandPanel(false) }
+    }
+
+    private struct ComposerGeometryModifier: ViewModifier {
+        @Binding var panelLift: CGFloat
+        @Binding var top: CGFloat
+        @Binding var height: CGFloat
+        @Binding var discardedAt: Date?
+        @Binding var mention: MentionRoster.Query?
+        @Binding var focused: Bool
+        @Binding var keyboard: ComposerKeyboard
+        let recordingPhase: VoiceRecording.Phase
+        let isSearching: Bool
+        let onExpandPanel: (Bool) -> Void
+        let onInterruptRecording: () -> Void
+        let onCancelDictation: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                // The rest position: while expanded, the composer sits under the status bar.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minY
+                } action: {
+                    if panelLift == 0 { top = $0 }
+                }
+                // A rotation changes the room above the composer; the panel collapses instead of keeping a stale lift.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.width
+                } action: { _ in
+                    if panelLift > 0 { onExpandPanel(false) }
+                }
+                // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
+                // composer stays under the status bar.
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: { new in
+                    let grown = new - height
+                    height = new
+                    guard panelLift > 0, grown != 0 else { return }
+                    panelLift = max(0, panelLift - grown)
+                }
+                .onChange(of: recordingPhase) { old, new in
+                    if (old == .locked || old == .holding) && new == .idle {
+                        discardedAt = .now
+                    } else if new == .arming {
+                        discardedAt = nil
+                    }
+                }
+                .task(id: discardedAt) {
+                    guard discardedAt != nil else { return }
+                    do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
+                    discardedAt = nil
+                }
+                .onChange(of: isSearching) {
+                    if isSearching {
+                        focused = false
+                        keyboard = .text
+                        mention = nil
+                        onInterruptRecording()
+                        onCancelDictation()
+                    }
+                }
         }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.height
-        } action: { new in
-            let grown = new - height
-            height = new
-            guard panelLift > 0, grown != 0 else { return }
-            // A taller field grows the composer upward; the expanded panel gives up that room at once, so the
-            // composer stays under the status bar.
-            panelLift = max(0, panelLift - grown)
-        }
-        .onChange(of: recording.phase) { old, new in
-            if (old == .locked || old == .holding) && new == .idle {
-                discardedAt = .now
-            } else if new == .arming {
-                discardedAt = nil
-            }
-        }
-        .task(id: discardedAt) {
-            guard discardedAt != nil else { return }
-            do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
-            discardedAt = nil
-        }
-        .onChange(of: isSearching) {
-            if isSearching {
-                focused = false
-                keyboard = .text
-                mention = nil
-                interruptRecording()
-                dictation.cancel()
-            }
-        }
-        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
-        .onChange(of: mode, initial: true) { old, new in
-            if clearingSentReply {
-                clearingSentReply = false
-            } else {
-                animateAccessoryHeight()
-            }
-            mention = nil
-            if case .edit = old, case .edit = new {
-                text = new?.message.text ?? ""
-            } else if case .edit(let message) = new {
-                beforeEdit = text
-                text = message.text
-            } else if case .edit = old {
-                text = beforeEdit
-            }
-            if new != nil {
-                recording.discard()
-                dictation.cancel()
-                focused = true
-            }
-        }
-        .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
-        .onChange(of: linkPreviewURL) { _, _ in animateAccessoryHeight() }
-        .task(id: typedURL) { await loadLinkPreview() }
-        .onChange(of: newestMessageId) { _, _ in clearSentText() }
-        .onChange(of: captionSent) { _, sent in
-            guard let sent else { return }
-            captionSent = nil
-            if text == sent, !sent.isEmpty {
-                mention = nil
-                dock?.clearNextHeightAnimation()
-                withTransaction(Transaction(animation: nil)) { text = "" }
-            }
-        }
-        .onChange(of: activeEmojiQuery, initial: true) { _, query in
-            emojiSuggestionQuery = query
-        }
-        .onChange(of: emojiStickerEvent) { _, event in
-            guard let event else { return }
-            emojiStickerEvent = nil
-            switch event {
-            case .clear(let sent):
-                if EmojiStickerQuery.extract(from: text) == sent {
+    }
+
+    private struct ComposerDraftObserversModifier: ViewModifier {
+        @Binding var mode: ComposerMode?
+        @Binding var text: String
+        @Binding var beforeEdit: String
+        @Binding var mention: MentionRoster.Query?
+        @Binding var clearingSentReply: Bool
+        @Binding var captionSent: String?
+        @Binding var emojiSuggestionQuery: String?
+        @Binding var focused: Bool
+        let linkPreviewURL: URL?
+        let typedURL: URL?
+        let newestMessageId: Int?
+        let activeEmojiQuery: String?
+        let reduceMotion: Bool
+        let dock: ComposerPanelDock?
+        let onDiscardRecording: () -> Void
+        let onCancelDictation: () -> Void
+        let onAnimateAccessoryHeight: () -> Void
+        let onLoadLinkPreview: () async -> Void
+        let onClearSentText: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: mode)
+                .onChange(of: mode, initial: true) { old, new in
+                    if clearingSentReply {
+                        clearingSentReply = false
+                    } else {
+                        onAnimateAccessoryHeight()
+                    }
                     mention = nil
-                    dock?.clearNextHeightAnimation()
-                    withTransaction(Transaction(animation: nil)) { text = "" }
+                    if case .edit = old, case .edit = new {
+                        text = new?.message.text ?? ""
+                    } else if case .edit(let message) = new {
+                        beforeEdit = text
+                        text = message.text
+                    } else if case .edit = old {
+                        text = beforeEdit
+                    }
+                    if new != nil {
+                        onDiscardRecording()
+                        onCancelDictation()
+                        focused = true
+                    }
                 }
-            case .restore(let draft):
-                if text.isEmpty {
-                    dock?.clearNextHeightAnimation()
-                    withTransaction(Transaction(animation: nil)) { text = draft }
+                .animation(reduceMotion ? nil : .spring(duration: 0.3), value: linkPreviewURL)
+                .onChange(of: linkPreviewURL) { _, _ in onAnimateAccessoryHeight() }
+                .task(id: typedURL) { await onLoadLinkPreview() }
+                .onChange(of: newestMessageId) { _, _ in onClearSentText() }
+                .onChange(of: captionSent) { _, sent in
+                    guard let sent else { return }
+                    captionSent = nil
+                    if text == sent, !sent.isEmpty {
+                        mention = nil
+                        dock?.clearNextHeightAnimation()
+                        withTransaction(Transaction(animation: nil)) { text = "" }
+                    }
                 }
-            }
+                .onChange(of: activeEmojiQuery, initial: true) { _, query in
+                    emojiSuggestionQuery = query
+                }
         }
-        .onChange(of: insertedCommand) { _, command in
-            guard let command else { return }
-            insertedCommand = nil
-            if case .edit = mode { return }
-            mention = nil
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                text = command + " "
-            } else if text.last?.isWhitespace == true {
-                text += command + " "
-            } else {
-                text += " " + command + " "
-            }
-            keyboard = .text
-            focused = true
+    }
+
+    private struct ComposerLifecycleModifier: ViewModifier {
+        @Binding var text: String
+        @Binding var mention: MentionRoster.Query?
+        @Binding var focused: Bool
+        @Binding var keyboard: ComposerKeyboard
+        @Binding var panelLift: CGFloat
+        @Binding var appeared: Bool
+        @Binding var emojiStickerEvent: EmojiStickerSendEvent?
+        @Binding var insertedCommand: String?
+        @Binding var showsStickerSettings: Bool
+        @Binding var chatStickers: [String]
+        let panelShown: Bool
+        let dock: ComposerPanelDock?
+        let isEditing: () -> Bool
+        let onExpandPanel: (Bool) -> Void
+        let onHoldKeyboardRoom: (Bool, Bool) -> Void
+        let onLoadChatStickers: () async -> [String]
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: emojiStickerEvent) { _, event in
+                    guard let event else { return }
+                    emojiStickerEvent = nil
+                    switch event {
+                    case .clear(let sent):
+                        if EmojiStickerQuery.extract(from: text) == sent {
+                            mention = nil
+                            dock?.clearNextHeightAnimation()
+                            withTransaction(Transaction(animation: nil)) { text = "" }
+                        }
+                    case .restore(let draft):
+                        if text.isEmpty {
+                            dock?.clearNextHeightAnimation()
+                            withTransaction(Transaction(animation: nil)) { text = draft }
+                        }
+                    }
+                }
+                .onChange(of: insertedCommand) { _, command in
+                    guard let command else { return }
+                    insertedCommand = nil
+                    if isEditing() { return }
+                    mention = nil
+                    if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        text = command + " "
+                    } else if text.last?.isWhitespace == true {
+                        text += command + " "
+                    } else {
+                        text += " " + command + " "
+                    }
+                    keyboard = .text
+                    focused = true
+                }
+                .onChange(of: panelShown) {
+                    guard !panelShown, panelLift > 0 else { return }
+                    onExpandPanel(false)
+                }
+                // On the same slide as the collapse button: the room slides away under it.
+                .onChange(of: focused && keyboard == .panel) { _, open in if !open { onHoldKeyboardRoom(false, focused) } }
+                .onAppear { appeared = true }
+                // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
+                .task {
+                    await StickerLibrary.shared.reload().value
+                    await StickerLibrary.shared.warmPanel()
+                }
+                // Loaded with the chat, so the panel has them in its first frame.
+                .task { chatStickers = await onLoadChatStickers() }
+                .sheet(isPresented: $showsStickerSettings) {
+                    NavigationStack { StickerSettingsView(isSheet: true) }
+                }
         }
-        .onChange(of: panelShown) {
-            guard !panelShown, panelLift > 0 else { return }
-            // On the same slide as the collapse button: the room slides away under it.
-            expandPanel(false)
-        }
-        .onChange(of: focused && keyboard == .panel) { _, open in if !open { holdKeyboardRoom(false, focused) } }
-        .onAppear { appeared = true }
-        // The panel's first screen of stickers is decoded before it opens, so it never shows empty cells.
-        .task {
-            await StickerLibrary.shared.reload().value
-            await StickerLibrary.shared.warmPanel()
-        }
-        // Loaded with the chat, so the panel has them in its first frame.
-        .task { chatStickers = await loadChatStickers() }
-        .sheet(isPresented: $showsStickerSettings) {
-            NavigationStack { StickerSettingsView(isSheet: true) }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                interruptRecording()
-                interruptDictation()
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
-            if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue {
-                interruptRecording()
-                interruptDictation()
-            }
-        }
-        .onDisappear {
-            emojiSuggestionQuery = nil
-            recording.discard()
-            dictation.cancel()
-            dictation.discardFailed()
-            holdKeyboardRoom(false, false)
-            panelLift = 0
-            // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
-            onLeave(isEditing ? beforeEdit : (text == clearOnArrival ? "" : text), isEditing ? nil : mode)
-        }
-        .alert(
-            "Voice message", isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
-        ) {
-            Button("OK") { recording.error = nil }
-        } message: {
-            Text(recording.error ?? "")
-        }
-        .alert(
-            "Voice Dictation", isPresented: Binding(get: { dictation.error != nil }, set: { if !$0 { dictation.error = nil } })
-        ) {
-            if dictation.canRetry {
-                Button("Discard", role: .cancel) { dictation.discardFailed() }
-                Button("Try Again") { dictation.retry(onResult: applyDictation) }
-            } else {
-                Button("OK") { dictation.error = nil }
-            }
-        } message: {
-            Text(dictation.error ?? "")
+    }
+
+    private struct ComposerInterruptionAndAlertsModifier: ViewModifier {
+        @Binding var text: String
+        @Binding var mode: ComposerMode?
+        @Binding var panelLift: CGFloat
+        let scenePhase: ScenePhase
+        let recording: VoiceRecording
+        let dictation: VoiceDictation
+        let isEditing: () -> Bool
+        let beforeEdit: () -> String
+        let clearOnArrival: () -> String?
+        let onHoldKeyboardRoom: (Bool, Bool) -> Void
+        let onInterruptRecording: () -> Void
+        let onInterruptDictation: () -> Void
+        let onApplyDictation: @MainActor @Sendable (String, VoiceDictation.Destination) -> Void
+        let onLeave: (String, ComposerMode?) -> Void
+        let onClearEmojiSuggestion: () -> Void
+
+        func body(content: Content) -> some View {
+            content
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background {
+                        onInterruptRecording()
+                        onInterruptDictation()
+                    }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { note in
+                    if (note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt)
+                        == AVAudioSession.InterruptionType.began.rawValue
+                    {
+                        onInterruptRecording()
+                        onInterruptDictation()
+                    }
+                }
+                .onDisappear {
+                    onClearEmojiSuggestion()
+                    recording.discard()
+                    dictation.cancel()
+                    dictation.discardFailed()
+                    onHoldKeyboardRoom(false, false)
+                    panelLift = 0
+                    // An edit isn't a draft: keep what was typed before it began. Sent text waiting to clear isn't one either.
+                    let editing = isEditing()
+                    onLeave(editing ? beforeEdit() : (text == clearOnArrival() ? "" : text), editing ? nil : mode)
+                }
+                .alert(
+                    "Voice message",
+                    isPresented: Binding(get: { recording.error != nil }, set: { if !$0 { recording.error = nil } })
+                ) {
+                    Button("OK") { recording.error = nil }
+                } message: {
+                    Text(recording.error ?? "")
+                }
+                .alert(
+                    "Voice Dictation",
+                    isPresented: Binding(get: { dictation.error != nil }, set: { if !$0 { dictation.error = nil } })
+                ) {
+                    if dictation.canRetry {
+                        Button("Discard", role: .cancel) { dictation.discardFailed() }
+                        Button("Try Again") { dictation.retry(onResult: onApplyDictation) }
+                    } else {
+                        Button("OK") { dictation.error = nil }
+                    }
+                } message: {
+                    Text(dictation.error ?? "")
+                }
         }
     }
 
