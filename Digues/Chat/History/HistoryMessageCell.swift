@@ -29,13 +29,13 @@ final class HistoryMessageCell: UICollectionViewCell {
     private static let selectionLeading: CGFloat = 10
 
     var message: ChatMessage? {
-        guard case let .message(message, _, _, _, _, _, _) = item else { return nil }
+        guard case let .message(message, _, _, _, _, _, _, _, _) = item else { return nil }
         return message
     }
 
     /// The album picture under `point` (content view coordinates); nil outside an album.
     func albumMessage(at point: CGPoint) -> ChatMessage? {
-        guard case let .message(_, _, _, _, _, _, album) = item, !album.isEmpty else { return nil }
+        guard case let .message(_, _, _, _, _, _, album, _, _) = item, !album.isEmpty else { return nil }
         let tile = (markers(in: contentView) as [AlbumTileMarker.Marker]).first {
             $0.convert($0.bounds, to: contentView).contains(point)
         }
@@ -235,7 +235,7 @@ final class HistoryMessageCell: UICollectionViewCell {
         contentView.layer.mask = mask
     }
 
-    func flash(theme: DiguesTheme, cornerRadius: CGFloat) {
+    func flash(theme: DiguesTheme, cornerRadius: CGFloat, modern: Bool = false) {
         guard let rect = bubbleFrame else { return }
         highlight?.removeFromSuperview()
         // The hosting configuration owns contentView. Its sibling uses the same visual rect and vertical flip.
@@ -245,12 +245,23 @@ final class HistoryMessageCell: UICollectionViewCell {
         let shape = CAShapeLayer()
         let fill: Color
         switch item {
-        case .message(let message, let position, _, _, _, _, let album):
+        case .message(let message, let position, _, _, _, _, let album, let burstPosition, _):
+            let effectivePosition = modern ? burstPosition : position
+            let hasOutsideReactions =
+                modern
+                ? !(album.isEmpty ? [message] : album).allSatisfy { $0.reactions?.reactions.isEmpty ?? true }
+                : message.reactionsOutsideBubble(album: album)
+            let shapePosition = !modern && hasOutsideReactions ? effectivePosition.mergedBelow : effectivePosition
+            let auxRadius: CGFloat = modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius
+            let tailWidth: CGFloat = modern ? 0 : DiguesMetrics.Bubble.tailProtrusion
             shape.path =
                 BubbleShape(
                     direction: message.isOutgoing ? .outgoing : .incoming,
-                    position: message.reactionsOutsideBubble(album: album) ? position.mergedBelow : position,
-                    mainRadius: cornerRadius
+                    position: shapePosition,
+                    mainRadius: cornerRadius,
+                    auxiliaryRadius: auxRadius,
+                    tailWidth: tailWidth,
+                    reservesTailGutter: tailWidth > 0
                 ).path(in: overlay.bounds).cgPath
             fill = message.isOutgoing ? theme.bubbles.outgoingHighlightedFill : theme.bubbles.incomingHighlightedFill
         case .service:
@@ -277,7 +288,7 @@ final class HistoryMessageCell: UICollectionViewCell {
     }
 
     func setSelection(active: Bool, selected: Bool, theme: DiguesTheme, animated: Bool) {
-        guard case let .message(message, _, _, _, _, _, _) = item else {
+        guard case let .message(message, _, _, _, _, _, _, _, _) = item else {
             showsSelection = false
             isMessageSelected = false
             selectionBadge?.removeFromSuperview()

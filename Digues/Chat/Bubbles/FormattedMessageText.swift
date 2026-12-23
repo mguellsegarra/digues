@@ -460,14 +460,16 @@ extension MessageMarkup {
     }
 
     /// Composer styling: the markers stay, dimmed, and the text between them takes its style.
-    static func style(_ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle) {
+    static func style(
+        _ storage: NSTextStorage, base: CGFloat, textColor: UIColor, paragraph: NSParagraphStyle, useInter: Bool = false
+    ) {
         let text = storage.string
         let length = (text as NSString).length
         storage.beginEditing()
         defer { storage.endEditing() }
         storage.setAttributes(
             [
-                .font: MessageTextStyle.uiFont([], base: base), .foregroundColor: textColor,
+                .font: MessageTextStyle.uiFont([], base: base, useInter: useInter), .foregroundColor: textColor,
                 .paragraphStyle: paragraph,
             ], range: NSRange(location: 0, length: length))
         // Restyled on every keystroke, so a huge paste stays plain rather than stalling typing.
@@ -483,7 +485,9 @@ extension MessageMarkup {
             var style = styles[start]
             if !style.isDisjoint(with: .headings) { style.subtract(.headings); style.insert(.bold) }
             let range = NSRange(location: start, length: k - start)
-            if !style.isEmpty { storage.addAttribute(.font, value: MessageTextStyle.uiFont(style, base: base), range: range) }
+            if !style.isEmpty {
+                storage.addAttribute(.font, value: MessageTextStyle.uiFont(style, base: base, useInter: useInter), range: range)
+            }
             if style.contains(.strike) {
                 storage.addAttribute(.strikethroughStyle, value: NSUnderlineStyle.single.rawValue, range: range)
             }

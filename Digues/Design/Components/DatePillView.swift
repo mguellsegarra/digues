@@ -3,55 +3,81 @@ import SwiftUI
 /// Floating or inline chat date separator pill (`22pt` capsule inside optional `34pt` row, spec §3.5).
 public struct DatePillView: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
 
     private let text: String
+    private let date: Date?
+    private let calendar: Calendar
     private let inRowContainer: Bool
     private let useBlur: Bool
+    private let isSticky: Bool
 
     public init(
         text: String,
         inRowContainer: Bool = false,
-        useBlur: Bool = false
+        useBlur: Bool = false,
+        isSticky: Bool = false
     ) {
         self.text = text
+        self.date = nil
+        self.calendar = .current
         self.inRowContainer = inRowContainer
         self.useBlur = useBlur
+        self.isSticky = isSticky
     }
 
     public init(
         date: Date,
         calendar: Calendar = .current,
         inRowContainer: Bool = false,
-        useBlur: Bool = false
+        useBlur: Bool = false,
+        isSticky: Bool = false
     ) {
-        self.init(
-            text: Self.formatDate(date, calendar: calendar),
-            inRowContainer: inRowContainer,
-            useBlur: useBlur
-        )
+        self.text = Self.formatDate(date, calendar: calendar)
+        self.date = date
+        self.calendar = calendar
+        self.inRowContainer = inRowContainer
+        self.useBlur = useBlur
+        self.isSticky = isSticky
     }
 
     public var body: some View {
-        let pill = Text(text)
+        let displayText =
+            if modernChat, let date {
+                Self.formatModernDate(date, calendar: calendar)
+            } else {
+                text
+            }
+        let showsModernGlass = modernChat && (isSticky || theme.wallpaper.hasWallpaper)
+        let label = Text(displayText)
             .font(DiguesTypography.datePill)
-            .foregroundStyle(theme.bubbles.pillText)
+            .foregroundStyle(modernChat && !showsModernGlass ? theme.list.secondaryText : theme.bubbles.pillText)
             .lineLimit(1)
             .padding(.horizontal, DiguesMetrics.Pills.datePillHorizontalPadding)
             .frame(minWidth: DiguesMetrics.Pills.datePillHeight, minHeight: DiguesMetrics.Pills.datePillHeight)
-            .background {
-                if invertedPattern {
-                    // A 0.2 black fill disappears on the near-black inverted pattern; its video shows a blurred,
-                    // slightly lighter capsule there (serviceColor over the blurred wallpaper).
-                    Capsule().fill(.ultraThinMaterial)
-                } else if useBlur || blursWallpaper {
-                    Capsule()
-                        .fill(.ultraThinMaterial)
-                        .overlay(Capsule().fill(theme.bubbles.datePillBackground))
-                } else {
-                    Capsule()
-                        .fill(theme.bubbles.datePillBackground)
+
+        let pill = Group {
+            if modernChat && !showsModernGlass {
+                label
+            } else if showsModernGlass {
+                label.diguesGlassPill(.panel)
+            } else {
+                label.background {
+                    if invertedPattern {
+                        // A 0.2 black fill disappears on the near-black inverted pattern; its video shows a blurred,
+                        // slightly lighter capsule there (serviceColor over the blurred wallpaper).
+                        Capsule().fill(.ultraThinMaterial)
+                    } else if useBlur || blursWallpaper {
+                        Capsule()
+                            .fill(.ultraThinMaterial)
+                            .overlay(Capsule().fill(theme.bubbles.datePillBackground))
+                    } else {
+                        Capsule()
+                            .fill(theme.bubbles.datePillBackground)
+                    }
                 }
             }
+        }
 
         if inRowContainer {
             pill
@@ -73,6 +99,26 @@ public struct DatePillView: View {
         calendar: Calendar = .current
     ) -> String {
         HistoryItem.dateLabel(date, now: now, calendar: calendar)
+    }
+
+    /// Formats Modern-style chat dates (`Today`, `Yesterday`, `Thu, 5 Nov`, `Thu, 5 Nov 2025`).
+    public static func formatModernDate(
+        _ date: Date,
+        now: Date = .now,
+        calendar: Calendar = .current
+    ) -> String {
+        if calendar.isDate(date, inSameDayAs: now) {
+            return String(localized: "Today")
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+            calendar.isDate(date, inSameDayAs: yesterday)
+        {
+            return String(localized: "Yesterday")
+        }
+        if calendar.component(.year, from: date) == calendar.component(.year, from: now) {
+            return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        }
+        return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
     }
 }
 

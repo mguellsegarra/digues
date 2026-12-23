@@ -1,3 +1,4 @@
+import AVFoundation
 import Chatmail
 import Photos
 import QuickLook
@@ -34,6 +35,18 @@ private struct ChatScreenContent: View {
     @State private var captionSent: String?
     @State private var insertedCommand: String?
     @State private var showsAttachments = false
+    @State private var showsCamera = false
+    @State private var cameraCaption = ""
+    @State private var cameraExportTask: Task<Void, Never>?
+    @State private var preparedPhoto: PreparedReview?
+    @State private var mediaError: String?
+    @State private var pendingCameraResult: CameraPicker.Result?
+    private struct PreparedReview: Identifiable {
+        let id = UUID()
+        let items: [OutgoingAttachment]
+        let caption: String
+        let fromCamera: Bool
+    }
     @State private var pasted: PastedMedia?
     @State private var quickLookURL: URL?
     @State private var jumpTarget: Int?
@@ -101,8 +114,18 @@ private struct ChatScreenContent: View {
     @State private var busyVCardIds: Set<Int> = []
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    private var isModern: Bool { appearance.settings.usesNewDesign }
+    private var canCall: Bool { CallCoordinator.canCall(store.chat, peer: store.peer) }
+    private var isDeviceChat: Bool { store.chat?.isDeviceChat ?? seed?.isDeviceTalk ?? false }
+    private var chatMessageAppearance: MessageAppearance {
+        var value = MessageAppearanceStore.shared.appearance
+        value.modern = isModern
+        return value
+    }
 
     init(session: CoreSession, store: ChatStore, seed: ChatListItem?, initialMessageId: Int?) {
         self.session = session
@@ -142,6 +165,7 @@ private struct ChatScreenContent: View {
                     store.protectVisible(visible)
                     if older { store.loadOlder() } else { store.loadNewer() }
                 },
+                messageAppearance: chatMessageAppearance,
                 mentions: effectiveMentions, botSenderIds: Set(bots.map(\.id)), keyboardRoom: keyboardHold.held ?? 0,
                 saveLinks: store.saveLinks,
                 selectedIds: selectedMessageIds,
@@ -258,14 +282,23 @@ private struct ChatScreenContent: View {
         .ignoresSafeArea(.keyboard, edges: keyboardHold.held == nil ? [] : .bottom)
         // Outside the held room: a panel taller than the keyboard would otherwise cut the wallpaper's top off.
         .background { ChatWallpaperView().ignoresSafeArea() }
-        .navigationTitle(search == nil && selectedMessageIds == nil ? store.chat?.name ?? "" : "")
+        .navigationTitle(!isModern && search == nil && selectedMessageIds == nil ? store.chat?.name ?? "" : "")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(search != nil || panelLift > 0 || selectedMessageIds != nil)
         .toolbar {
             if let selected = selectedMessageIds {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Clear") { selectedMessageIds = [] }
-                        .disabled(selected.isEmpty)
+                    if isModern {
+                        Button("Clear") { selectedMessageIds = [] }
+                            .font(DiguesTypography.navButton)
+                            .foregroundStyle(
+                                selected.isEmpty ? theme.chrome.navBarDisabledText : theme.chrome.navBarPrimaryText
+                            )
+                            .disabled(selected.isEmpty)
+                    } else {
+                        Button("Clear") { selectedMessageIds = [] }
+                            .disabled(selected.isEmpty)
+                    }
                 }
                 ToolbarItem(placement: .principal) {
                     FlexibleMinWidthLayout(preferredMinWidth: 150) {
@@ -284,20 +317,72 @@ private struct ChatScreenContent: View {
                 }
                 .sharedBackgroundVisibility(.hidden)
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Cancel") { exitSelection() }
+                    if isModern {
+                        Button("Cancel") { exitSelection() }
+                            .font(DiguesTypography.navButton)
+                            .foregroundStyle(theme.chrome.navBarPrimaryText)
+                    } else {
+                        Button("Cancel") { exitSelection() }
+                    }
                 }
             } else if search == nil {
-                // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
-                ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
-                    .sharedBackgroundVisibility(.hidden)
-                // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
-                ToolbarItem(placement: .topBarTrailing) {
-                    headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
-                }
-                .sharedBackgroundVisibility(.hidden)
+                headerToolbar
             }
         }
         .environment(\.chatActions, actions)
+        .environment(\.modernChat, isModern)
+    }
+
+    @ToolbarContentBuilder private var headerToolbar: some ToolbarContent {
+        if isModern {
+            ToolbarItem(placement: .topBarLeading) {
+                header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
+            .sharedBackgroundVisibility(.hidden)
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if canCall {
+                    Button {
+                        guard let chat = store.chat else { return }
+                        DiguesHaptics.tap()
+                        model.calls.start(accountId: store.accountId, chat: chat, video: false)
+                    } label: {
+                        Image(systemName: "phone").foregroundStyle(theme.chrome.navBarPrimaryText)
+                    }
+                    .disabled(model.calls.call != nil || store.chat == nil)
+                    .accessibilityLabel("Call")
+                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+
+                    Button {
+                        guard let chat = store.chat else { return }
+                        DiguesHaptics.tap()
+                        model.calls.start(accountId: store.accountId, chat: chat, video: true)
+                    } label: {
+                        Image(systemName: "video").foregroundStyle(theme.chrome.navBarPrimaryText)
+                    }
+                    .disabled(model.calls.call != nil || store.chat == nil)
+                    .accessibilityLabel("Video Call")
+                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                } else if !isDeviceChat {
+                    Button {
+                        DiguesHaptics.tap()
+                        openSearch()
+                    } label: {
+                        Image(systemName: "magnifyingglass").foregroundStyle(theme.chrome.navBarPrimaryText)
+                    }
+                    .accessibilityLabel("Search")
+                    .fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+                }
+            }
+        } else {
+            // System glass, so the bar morphs the capsules with push, pop and the interactive pop.
+            ToolbarItem(placement: .principal) { header.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade) }
+                .sharedBackgroundVisibility(.hidden)
+            // The system glass behind a bar button is a capsule that can grow wider than the avatar; ours is a circle.
+            ToolbarItem(placement: .topBarTrailing) {
+                headerAvatar.fadedForPanel(panelLift > 0, pull: panelPull, animation: panelFade)
+            }
+            .sharedBackgroundVisibility(.hidden)
+        }
     }
 
     var body: some View {
@@ -337,6 +422,39 @@ private struct ChatScreenContent: View {
                     }
                     return unsent
                 }
+            }
+            .fullScreenCover(
+                isPresented: $showsCamera,
+                onDismiss: {
+                    guard let result = pendingCameraResult else { return }
+                    pendingCameraResult = nil
+                    finishCamera(result)
+                }
+            ) {
+                CameraPicker { result in
+                    pendingCameraResult = result
+                    showsCamera = false
+                }
+                .ignoresSafeArea()
+            }
+            .fullScreenCover(item: $preparedPhoto) { review in
+                PastedMediaSheet(prepared: review.items, caption: review.caption, fromCamera: review.fromCamera) {
+                    items, caption in
+                    let unsent = await store.send(items, caption: caption, quoting: replyTarget)
+                    if unsent.count < items.count {
+                        composerMode = nil
+                        if caption != nil { captionSent = review.caption }
+                    }
+                    return unsent
+                }
+            }
+            .alert(
+                "Chat",
+                isPresented: Binding(get: { mediaError != nil }, set: { if !$0 { mediaError = nil } })
+            ) {
+                Button("OK", role: .cancel) { mediaError = nil }
+            } message: {
+                Text(mediaError ?? "")
             }
             .fullScreenCover(item: $pasted) { media in
                 PastedMediaSheet(providers: media.providers, caption: media.caption) { items, caption in
@@ -462,6 +580,8 @@ private struct ChatScreenContent: View {
                 webxdcInfoTask = nil
                 photoPreparation?.task.cancel()
                 photoPreparation = nil
+                cameraExportTask?.cancel()
+                cameraExportTask = nil
                 loadingInfo = false
                 stickerToastDismissal?.cancel()
                 stickerToastDismissal = nil
@@ -1296,41 +1416,129 @@ private struct ChatScreenContent: View {
             zoomFrom: fromAvatar ? .avatar : .title, needsInitials: photo == nil)
     }
 
-    private var headerLabel: some View {
-        FlexibleMinWidthLayout(preferredMinWidth: 150) {
-            VStack(spacing: 0) {
-                HStack(spacing: 4) {
-                    Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
-                    if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true { VerifiedBadgeView(kind: .deviceSystem, size: 15) }
-                }
-                if let subtitle {
-                    Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
+    private func openCamera(caption: String) {
+        guard CameraPicker.isAvailable else {
+            attachmentCaption = caption
+            openAttachments()
+            return
         }
-        // Title capsule: content at least 150pt wide when the bar has room, 14pt side insets, 44pt tall.
-        .padding(.horizontal, 14)
-        .frame(height: 44)
-        .contentShape(Capsule())
-        .diguesGlassPill(.panel, interactive: true)
-        .background { ProfileZoomSource(router: tabRouter, kind: .title) }
-        .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
+        UIApplication.shared.dismissKeyboard()
+        cameraCaption = caption
+        showsCamera = true
     }
 
-    private var subtitle: String? { store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer) } }
+    private func finishCamera(_ result: CameraPicker.Result) {
+        let caption = cameraCaption
+        cameraExportTask?.cancel()
+        cameraExportTask = Task {
+            do {
+                switch result {
+                case .photo(let image):
+                    let item = try await AttachmentExport.write(image)
+                    guard !Task.isCancelled, appeared else {
+                        await AttachmentExport.discard([item])
+                        return
+                    }
+                    preparedPhoto = PreparedReview(items: [item], caption: caption, fromCamera: true)
+                case .video(let url):
+                    let name = AttachmentExport.renamed(url.lastPathComponent, to: "mp4")
+                    let output = try await AttachmentExport.compressVideo(AVURLAsset(url: url), filename: name)
+                    let item = OutgoingAttachment(url: output, viewtype: "Video", filename: name)
+                    guard !Task.isCancelled, appeared else {
+                        await AttachmentExport.discard([item])
+                        return
+                    }
+                    // Videos skip the image-only review sheet and send straight away like AttachmentSheet.
+                    let unsent = await store.send(
+                        [item], caption: caption.isEmpty ? nil : caption, quoting: replyTarget)
+                    if unsent.isEmpty {
+                        composerMode = nil
+                        if !caption.isEmpty { captionSent = caption }
+                    } else {
+                        await AttachmentExport.discard(unsent)
+                    }
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                mediaError = error.localizedDescription
+            }
+        }
+    }
+
+    private var headerLabel: some View {
+        Group {
+            if isModern {
+                HStack(spacing: 8) {
+                    avatar(size: 32)
+                        .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
+                        .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(store.chat?.name ?? seed?.name ?? "")
+                                .font(DiguesTypography.navTitle)
+                                .foregroundStyle(theme.chrome.navBarPrimaryText)
+                                .lineLimit(1)
+                            if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
+                                VerifiedBadgeView(kind: .deviceSystem, size: 15)
+                            }
+                        }
+                        if let subtitle {
+                            Text(subtitle)
+                                .font(DiguesTypography.navSubtitle)
+                                .foregroundStyle(theme.chrome.navBarSecondaryText)
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: 190, alignment: .leading)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 14)
+                .frame(height: 44)
+                .contentShape(Capsule())
+                .diguesGlassPill(.panel, interactive: true)
+                .background { ProfileZoomSource(router: tabRouter, kind: .title) }
+                .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
+            } else {
+                FlexibleMinWidthLayout(preferredMinWidth: 150) {
+                    VStack(spacing: 0) {
+                        HStack(spacing: 4) {
+                            Text(store.chat?.name ?? seed?.name ?? "").font(DiguesTypography.navTitle).lineLimit(1)
+                            if store.chat?.isDeviceChat ?? seed?.isDeviceTalk == true {
+                                VerifiedBadgeView(kind: .deviceSystem, size: 15)
+                            }
+                        }
+                        if let subtitle {
+                            Text(subtitle).font(DiguesTypography.navSubtitle).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                // Title capsule: content at least 150pt wide when the bar has room, 14pt side insets, 44pt tall.
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .contentShape(Capsule())
+                .diguesGlassPill(.panel, interactive: true)
+                .background { ProfileZoomSource(router: tabRouter, kind: .title) }
+                .opacity(tabRouter?.profileSources.inFlight != true ? 1 : 0)
+            }
+        }
+    }
+
+    private var subtitle: String? {
+        store.chat.flatMap { PeerStatus.subtitle(chat: $0, peer: store.peer, compact: isModern) }
+    }
 
     /// The 38pt avatar sits 3pt inside a 44pt hit area.
     private var headerAvatar: some View {
         Button {
             openInfo(fromAvatar: true)
         } label: {
-            avatar.frame(width: 44, height: 44).contentShape(Circle())
+            avatar(size: 38).frame(width: 44, height: 44).contentShape(Circle())
                 .background { ProfileZoomSource(router: tabRouter, kind: .avatar) }
                 .opacity(tabRouter?.profileSources.inFlight == true ? 0 : 1)
                 .diguesGlassCircle(.panel, interactive: true)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Profile")
+        .accessibilityLabel(store.chat?.name ?? seed?.name ?? String(localized: "Profile"))
     }
 
     /// Someone streams here: this device until its chosen end, others while their points stay fresh.
@@ -1377,29 +1585,31 @@ private struct ChatScreenContent: View {
         .animation(.spring(duration: 0.3, bounce: 0), value: speaking)
     }
 
-    @ViewBuilder private var avatar: some View {
+    @ViewBuilder private func avatar(size: CGFloat) -> some View {
         if let chat = store.chat {
             avatar(
                 id: chat.id, name: chat.name, coreColor: chat.avatarContactColor, image: chat.profileImage,
-                device: chat.isDeviceChat, saved: chat.isSelfTalk)
+                device: chat.isDeviceChat, saved: chat.isSelfTalk, size: size)
         } else if let seed {
             avatar(
                 id: seed.id, name: seed.name, coreColor: seed.avatarContactColor, image: seed.avatarPath,
-                device: seed.isDeviceTalk, saved: seed.isSelfTalk)
+                device: seed.isDeviceTalk, saved: seed.isSelfTalk, size: size)
         }
     }
 
-    @ViewBuilder private func avatar(id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool)
+    @ViewBuilder private func avatar(
+        id: Int, name: String, coreColor: String?, image: String?, device: Bool, saved: Bool, size: CGFloat
+    )
         -> some View
     {
         if device {
-            AvatarView(style: .deviceMessages, size: 38)
+            AvatarView(style: .deviceMessages, size: size)
         } else if saved {
-            AvatarView(style: .savedMessages, size: 38)
+            AvatarView(style: .savedMessages, size: size)
         } else {
             AvatarView(
                 id: id, name: name, coreColor: coreColor,
-                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: 38)
+                image: image.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) }, size: size)
         }
     }
 
@@ -1553,6 +1763,7 @@ private struct ChatScreenContent: View {
                                 history: MentionUsage.history(in: store.messages, roster: mentions),
                                 store.linkPreviewDefaults)
                         },
+                        onCamera: { openCamera(caption: $0) },
                         onLeave: { [store] text, mode in
                             let reply: ChatMessage? = if case .reply(let message) = mode { message } else { nil }
                             Task { await store.saveDraft(text, replyingTo: reply) }
@@ -1616,31 +1827,53 @@ private struct ChatPinnedBar: View {
     let count: Int
     let onTap: () -> Void
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
 
     var body: some View {
         let cleans = !message.isOutgoing && UserDefaults.standard.bool(forKey: PastedLinkCleaner.receivedKey)
         let summary = PastedLinkCleaner.cleanedShown(message.pinnedSummary, enabled: cleans) ?? message.pinnedSummary
         Button(action: onTap) {
-            HStack(spacing: 10) {
-                Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
-                        .font(.system(size: 15, weight: .semibold))
+            if modernChat {
+                HStack(spacing: 10) {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(theme.accent)
                     Text(summary)
-                        .font(.system(size: 15))
-                        .foregroundStyle(.primary)
+                        .font(DiguesFont(size: 14))
+                        .foregroundStyle(theme.chrome.navBarPrimaryText)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    if count > 1 {
+                        Text(verbatim: "\(number)/\(count)")
+                            .font(DiguesFont(size: 12, weight: .medium, monospacedDigit: true))
+                            .foregroundStyle(theme.chrome.navBarSecondaryText)
+                    }
                 }
-                .lineLimit(1)
-                Spacer(minLength: 0)
-                Image(systemName: "pin")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.secondary)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .contentShape(Capsule())
+            } else {
+                HStack(spacing: 10) {
+                    Capsule().fill(theme.accent).frame(width: 2.5, height: 30)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(count > 1 ? "Pinned Message #\(number)" : "Pinned Message")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(theme.accent)
+                        Text(summary)
+                            .font(.system(size: 15))
+                            .foregroundStyle(.primary)
+                    }
+                    .lineLimit(1)
+                    Spacer(minLength: 0)
+                    Image(systemName: "pin")
+                        .font(.system(size: 17))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.leading, 18)
+                .padding(.trailing, 16)
+                .frame(height: 44)
+                .contentShape(Capsule())
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 16)
-            .frame(height: 44)
-            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .diguesGlassPill(.panel, interactive: true)

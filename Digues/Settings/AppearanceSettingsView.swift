@@ -79,18 +79,21 @@ private struct AppearanceListStyle: ViewModifier {
 struct AppearancePreviewCard: View {
     var author = String(localized: "Bob Harris")
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.diguesDesignMode) private var designMode
 
     var body: some View {
-        VStack(spacing: 6) {
+        var messages = MessageAppearanceStore.shared.appearance
+        messages.modern = designMode == .modern
+        return VStack(spacing: 6) {
             SampleBubble(
                 text: String(localized: "Do you know what time it is?"), direction: .incoming, time: Self.time,
                 quoteAuthor: author.isEmpty ? String(localized: "You") : author)
             SampleBubble(
                 text: String(localized: "It's morning in Valls 😎"), direction: .outgoing, time: Self.time, status: .read)
         }
-        .messageAppearance(MessageAppearanceStore.shared.appearance)
-        .padding(.horizontal, 5)
-        .padding(.vertical, 7)
+        .messageAppearance(messages)
+        .padding(.horizontal, designMode == .modern ? 12 : 5)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: DiguesMetrics.Appearance.previewHeight, maxHeight: .infinity)
         .background { ChatWallpaperView() }
         .clipped()
@@ -109,34 +112,64 @@ struct SampleBubble: View {
     var status: MessageDeliveryStatus?
     var quoteAuthor: String?
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.diguesDesignMode) private var designMode
     @Environment(\.hairline) private var hairline
+    @Environment(\.bubbleTailGutter) private var tailGutter
+    @Environment(\.modernChat) private var modernChat
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let font = DiguesTypography.messageBody().pointSize(for: dynamicTypeSize)
+        let useInter = designMode == .modern
         BubbleColumnLayout(spacing: 4) {
             if let quoteAuthor {
-                let ink = theme.isDark ? Color(hex: 0x55A6DC) : Color(hex: 0x246AA0)
+                let ink =
+                    modernChat
+                    ? (direction == .outgoing ? Color.white : theme.bubbles.incomingAccentText)
+                    : (theme.isDark ? Color(hex: 0x55A6DC) : Color(hex: 0x246AA0))
+                let fill =
+                    modernChat
+                    ? (direction == .outgoing
+                        ? Color.black.opacity(0.20) : (theme.isDark ? Color.white.opacity(0.11) : Color.black.opacity(0.06)))
+                    : ink.opacity(0.1)
+                let authorColor = modernChat && direction == .incoming ? theme.bubbles.incomingText : ink
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(quoteAuthor).font(DiguesTypography.replyAuthor).foregroundStyle(ink)
+                    Text(quoteAuthor).font(DiguesTypography.replyAuthor).foregroundStyle(authorColor)
                         .lineLimit(1)
                     Text("Good morning! 👋").font(DiguesTypography.replySnippet)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 3)
-                .background(InlineBlockBackground(color: ink))
+                .padding(.horizontal, modernChat ? 12 : 9)
+                .padding(.vertical, modernChat ? 6 : 3)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: modernChat ? 10 : 4, style: .continuous)
+                    shape.fill(fill)
+                        .overlay(alignment: .leading) { ink.frame(width: modernChat ? 4 : 3) }
+                        .clipShape(shape)
+                }
                 .fillsBubbleColumn()
             }
-            BubbleTimestampLayout(text: text, fontSize: font, baselineOffset: 1 - hairline) {
+            BubbleTimestampLayout(
+                measure: BubbleTextMeasure(
+                    last: NSAttributedString(
+                        string: text,
+                        attributes: [.font: DiguesTypography.messageBody().uiFont(for: dynamicTypeSize, useInter: useInter)]),
+                    blocksAbove: false),
+                fontSize: font,
+                baselineOffset: 1 - hairline
+            ) {
                 Text(text)
                     .font(DiguesTypography.messageBody())
-                    .lineSpacing(DiguesTypography.messageLineSpacing(size: font))
+                    .lineSpacing(DiguesTypography.messageLineSpacing(size: font, useInter: useInter))
                 BubbleTimestampView(timeText: time, isOutgoing: direction == .outgoing, status: status)
             }
         }
         .foregroundStyle(direction == .outgoing ? theme.bubbles.outgoingText : theme.bubbles.incomingText)
-        .padding(direction.textContentInsets(hairline: hairline))
+        .padding(
+            modernChat
+                ? EdgeInsets(top: 7, leading: 12, bottom: 7, trailing: 12)
+                : direction.textContentInsets(hairline: hairline, includeTailGutter: tailGutter > 0)
+        )
         .frame(minHeight: DiguesMetrics.Bubble.minHeight)
         .background(BubbleBackground(direction: direction))
         .frame(maxWidth: .infinity, alignment: direction == .outgoing ? .trailing : .leading)

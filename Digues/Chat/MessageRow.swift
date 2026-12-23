@@ -13,10 +13,15 @@ struct MessageRow: View {
     var regularWidth = false
     /// Photos and videos drawn as one mosaic; `message` is the last of them.
     var album: [ChatMessage] = []
+    var burstPosition: BubbleMergePosition? = nil
+    var hidesBurstFooter = false
     @Environment(\.diguesTheme) private var theme
     @Environment(\.hairline) private var hairline
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.bubbleCornerRadius) private var cornerRadius
+    @Environment(\.bubbleAuxiliaryRadius) private var auxiliaryRadius
+    @Environment(\.bubbleTailGutter) private var tailGutter
+    @Environment(\.modernChat) private var modernChat
     @Environment(\.chatActions) private var actions
     @Environment(\.historyMentions) private var mentions
     @Environment(\.historyLinksCommands) private var linksCommands
@@ -40,7 +45,9 @@ struct MessageRow: View {
             (owner.reactions?.reactions ?? []).map { OwnedReaction(owner: owner, reaction: $0) }
         }
     }
-    private var reactionsOutsideBubble: Bool { message.reactionsOutsideBubble(album: album) }
+    private var reactionsOutsideBubble: Bool {
+        modernChat ? !reactions.isEmpty : message.reactionsOutsideBubble(album: album)
+    }
     private var isForwarded: Bool { message.isForwarded ?? false }
     /// An album's reply sits on its first picture.
     private var quote: MessageQuote? { (album.first ?? message).quote }
@@ -75,6 +82,21 @@ struct MessageRow: View {
     }
     /// A failed message drops the check from its date and shows the red marker instead.
     private var status: MessageDeliveryStatus? { isFailed ? nil : MessageDeliveryStatus(coreState: message.state) }
+    private var isPending: Bool { message.id < 0 || status == .sending }
+    private var effectivePosition: BubbleMergePosition { modernChat ? (burstPosition ?? position) : position }
+    private var showsInlineTimestamp: Bool {
+        if !modernChat { return true }
+        if isFailed || isPending || (message.isEdited ?? false) { return true }
+        return !hidesBurstFooter
+    }
+    private var metrics: BubbleMetrics {
+        BubbleMetrics(
+            modern: modernChat,
+            containerWidth: containerWidth,
+            regularWidth: regularWidth,
+            hairline: hairline,
+            tailGutter: tailGutter)
+    }
 
     @Environment(\.historySearchQuery) private var searchQuery
 
@@ -149,20 +171,24 @@ struct MessageRow: View {
         measure: BubbleTextMeasure, fontSize: CGFloat, @ViewBuilder text: () -> Content
     ) -> some View {
         if reactions.isEmpty {
-            BubbleTimestampLayout(
-                measure: measure,
-                fontSize: fontSize,
-                inlineGap: DiguesMetrics.Bubble.timestampInlineGap + 2,
-                baselineOffset: 1 - hairline
-            ) {
+            if showsInlineTimestamp {
+                BubbleTimestampLayout(
+                    measure: measure,
+                    fontSize: fontSize,
+                    inlineGap: metrics.timestampInlineGap + 2,
+                    baselineOffset: 1 - hairline
+                ) {
+                    text()
+                    meta
+                }
+            } else {
                 text()
-                meta
             }
         } else {
             ReactionFooterLayout(hasText: true) {
                 text()
                 reactionChips
-                meta
+                if showsInlineTimestamp { meta } else { Color.clear.frame(width: 0, height: 0) }
             }
         }
     }
@@ -231,7 +257,7 @@ struct MessageRow: View {
             } else if reservesAvatarColumn {
                 Color.clear.frame(width: DiguesMetrics.Bubble.groupAvatarColumnWidth, height: 1)
             }
-            OutsideReactionsLayout(isOutgoing: message.isOutgoing) {
+            OutsideReactionsLayout(isOutgoing: message.isOutgoing, isModern: modernChat) {
                 bubble
                     .background(HistoryBubbleMarker())
                     .overlay(alignment: message.isOutgoing ? .leading : .trailing) {
@@ -248,28 +274,21 @@ struct MessageRow: View {
             }
             if !message.isOutgoing { Spacer(minLength: 0) }
         }
-        .padding(.horizontal, DiguesMetrics.Bubble.edgeInset)
-        .padding(.top, position == .first || position == .standalone ? clusterEndInset : 0)
-        .padding(.bottom, position == .last || position == .standalone ? clusterEndInset : 0)
+        .padding(.horizontal, metrics.rowHorizontalInset)
+        .padding(.top, metrics.rowTopInset(for: effectivePosition))
+        .padding(.bottom, metrics.rowBottomInset(for: effectivePosition))
         .padding(.vertical, kind == .sticker || kind == .emoji ? DiguesMetrics.Bubble.backgroundInset : 0)
-    }
-
-    private var clusterEndInset: CGFloat { DiguesMetrics.Bubble.clusterEndInset + hairline }
-    private var textSideInset: CGFloat {
-        regularWidth ? DiguesMetrics.Bubble.regularTextHorizontalInset : DiguesMetrics.Bubble.textHorizontalInset
     }
 
     private var fileFooterInsets: EdgeInsets {
         guard !shownText.isEmpty else { return EdgeInsets(top: 5, leading: 3, bottom: 0, trailing: 0) }
         let gap: CGFloat = message.viewType == "Audio" ? 5 : 12
-        return EdgeInsets(top: gap + hairline, leading: textSideInset - 9, bottom: 0, trailing: textSideInset - 12)
+        return EdgeInsets(
+            top: gap + hairline, leading: metrics.textSideInset - 9, bottom: 0, trailing: metrics.textSideInset - 12)
     }
 
     private var maxBubbleWidth: CGFloat {
-        DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth)
-            - (reservesAvatarColumn ? DiguesMetrics.Bubble.groupAvatarColumnWidth : 0)
-            - (isFailed ? 24 : 0)
-            - (hasOriginal ? 30 : 0)
+        metrics.maxBubbleWidth(reservesAvatarColumn: reservesAvatarColumn, isFailed: isFailed, hasOriginal: hasOriginal)
     }
 
     private var senderName: String { message.overrideSenderName ?? message.sender.displayName }
@@ -295,7 +314,7 @@ struct MessageRow: View {
                 date: message.date, isEdited: message.isEdited ?? false, status: status, isSaved: isSaved, isBlurred: true)
         }
         // Lines up with the bubble bodies, past the tail gutter.
-        .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+        .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
     }
 
     @ViewBuilder private var bubble: some View {
@@ -323,7 +342,7 @@ struct MessageRow: View {
             let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             AlbumBubbleContent(
                 messages: album,
-                maxWidth: maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion,
+                maxWidth: maxBubbleWidth - 2 * inset - tailGutter,
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
@@ -334,7 +353,7 @@ struct MessageRow: View {
                 bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
             }
             .padding(inset)
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+            .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
             .background {
                 if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
             }
@@ -344,7 +363,7 @@ struct MessageRow: View {
             let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             MediaBubbleContent(
                 message: message,
-                maxWidth: maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion,
+                maxWidth: maxBubbleWidth - 2 * inset - tailGutter,
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
@@ -356,18 +375,18 @@ struct MessageRow: View {
             }
             .padding(inset)
             // Keep media out of the tail gutter that BubbleShape reserves on the tail side.
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+            .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
             .background {
                 if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
             }
         case .file:
-            let contentMaxWidth = max(0, maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
+            let contentMaxWidth = max(0, maxBubbleWidth - 21 - tailGutter)
             // A file caption uses the same text edges and final baseline as an ordinary message.
             BubbleColumnLayout {
                 if hasHeader {
                     header
-                        .padding(.leading, textSideInset - 9)
-                        .padding(.trailing, textSideInset - 12)
+                        .padding(.leading, metrics.textSideInset - 9)
+                        .padding(.trailing, metrics.textSideInset - 12)
                         .padding(.top, headerTop - 15)
                         .padding(.bottom, quote != nil ? 15 : 10)
                         .fillsBubbleColumn()
@@ -397,8 +416,8 @@ struct MessageRow: View {
                     top: 15, leading: 9, bottom: shownText.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
                     trailing: 12)
             )
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: position))
+            .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
+            .background(BubbleBackground(direction: direction, position: effectivePosition))
         case .location:
             let caption = message.isLiveLocationStart || shownText.isEmpty ? nil : shownText
             let showsFooter =
@@ -408,7 +427,7 @@ struct MessageRow: View {
             let inset = hidesBackground ? DiguesMetrics.Bubble.backgroundInset : DiguesMetrics.Bubble.mediaInset
             LocationBubbleContent(
                 message: message,
-                width: min(270, maxBubbleWidth - 2 * inset - DiguesMetrics.Bubble.tailProtrusion),
+                width: min(270, maxBubbleWidth - 2 * inset - tailGutter),
                 clip: mediaClip(hidesBackground: hidesBackground, showsFooter: showsFooter),
                 showsHeader: hasHeader,
                 showsFooter: showsFooter,
@@ -419,20 +438,20 @@ struct MessageRow: View {
                 bodyAndFooter(text: caption)
             }
             .padding(inset)
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
+            .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
             .background {
                 if !hidesBackground { BubbleBackground(direction: direction, position: mediaPosition) }
             }
         case .call:
             textColumn { CallBubbleRow(message: message, info: actions.callInfo(message)) }
-                .background(BubbleBackground(direction: direction, position: position))
+                .background(BubbleBackground(direction: direction, position: effectivePosition))
         case .voice:
             BubbleColumnLayout {
                 if hasHeader {
                     // The header keeps a 15pt top inset: 15pt below a reply, 10pt below a name.
                     header.padding(.top, headerTop - 15).padding(.bottom, quote != nil ? 15 : 10).fillsBubbleColumn()
                 }
-                VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - DiguesMetrics.Bubble.tailProtrusion)
+                VoiceMessageView(message: message, constrainedWidth: maxBubbleWidth - 21 - tailGutter)
                 if !shownText.isEmpty || !reactions.isEmpty {
                     bodyAndFooter(text: shownText.isEmpty ? nil : shownText)
                         .padding(shownText.isEmpty ? EdgeInsets(top: 5, leading: 0, bottom: 0, trailing: 0) : fileFooterInsets)
@@ -444,8 +463,8 @@ struct MessageRow: View {
                     top: 15, leading: 9, bottom: shownText.isEmpty ? 15 : DiguesMetrics.Bubble.textBottomInset - hairline,
                     trailing: 12)
             )
-            .padding(message.isOutgoing ? .trailing : .leading, DiguesMetrics.Bubble.tailProtrusion)
-            .background(BubbleBackground(direction: direction, position: position))
+            .padding(message.isOutgoing ? .trailing : .leading, tailGutter)
+            .background(BubbleBackground(direction: direction, position: effectivePosition))
         case .text:
             textColumn {
                 if let preview = shownPreview {
@@ -462,7 +481,7 @@ struct MessageRow: View {
                     bodyAndFooter(text: bodyText, fillsWidth: hasHeader)
                 }
             }
-            .background(BubbleBackground(direction: direction, position: position))
+            .background(BubbleBackground(direction: direction, position: effectivePosition))
             .task(id: previewURL) {
                 guard let url = previewURL, linkPreview?.url != url else { return }
                 if let cached = LinkPreviewStore.cached(url) { linkPreview = cached; return }
@@ -475,7 +494,7 @@ struct MessageRow: View {
 
     /// Header (name, forward line, reply quote) over `content`, with the text bubble insets.
     private func textColumn<Content: View>(@ViewBuilder content: () -> Content) -> some View {
-        var insets = direction.textContentInsets(hairline: hairline, horizontalInset: textSideInset)
+        var insets = metrics.textContentInsets(for: direction)
         let bodyTop = insets.top
         if hasHeader { insets.top = 0 }
         return BubbleColumnLayout {
@@ -509,8 +528,8 @@ struct MessageRow: View {
         }
     }
 
-    /// Bubble header: a name or forward line starts 7pt down, a reply alone 11pt.
-    private var headerTop: CGFloat { showsName || isForwarded ? 7 : 11 }
+    /// Bubble header: a name or forward line starts 7pt down, a reply alone 11pt (7pt in Modern).
+    private var headerTop: CGFloat { metrics.headerTop(showsNameOrForward: showsName || isForwarded) }
     /// Media starts 4pt under a name or forward line, 9pt under a reply.
     private var headerBottomGap: CGFloat { kind == .media || kind == .location ? (quote != nil ? 9 : 4) : 0 }
 
@@ -519,17 +538,24 @@ struct MessageRow: View {
     /// Text with the date inline (BubbleTimestampLayout), or text over reaction rows sharing their last row with
     /// the date.
     @ViewBuilder private func bodyAndFooter(text: String?, fillsWidth: Bool = true) -> some View {
-        if reactions.isEmpty {
+        if reactions.isEmpty || reactionsOutsideBubble {
             if let text {
-                BubbleTimestampLayout(
-                    measure: FormattedMessageText.timestampMeasure(
-                        MessageMarkup.format(text), base: bodySize, mentions: mentions, linksCommands: linksCommands),
-                    baselineOffset: 1 - hairline, fillsWidth: fillsWidth
-                ) {
+                if showsInlineTimestamp {
+                    BubbleTimestampLayout(
+                        measure: FormattedMessageText.timestampMeasure(
+                            MessageMarkup.format(text), base: bodySize, mentions: mentions,
+                            linksCommands: linksCommands, useInter: modernChat),
+                        inlineGap: metrics.timestampInlineGap,
+                        baselineOffset: 1 - hairline, fillsWidth: fillsWidth
+                    ) {
+                        textView(text)
+                        meta
+                    }
+                } else {
                     textView(text)
-                    meta
+                        .frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .leading)
                 }
-            } else {
+            } else if showsInlineTimestamp {
                 meta.frame(maxWidth: fillsWidth ? .infinity : nil, alignment: .trailing)
             }
         } else {
@@ -569,7 +595,7 @@ struct MessageRow: View {
         FormattedMessageText(formatted: MessageMarkup.format(text), isOutgoing: message.isOutgoing, base: bodySize)
             // A reused cell starts the next message with spoilers hidden.
             .id(message.id)
-            .padding(.bottom, DiguesTypography.messageLineSpacing(size: bodySize))
+            .padding(.bottom, DiguesTypography.messageLineSpacing(size: bodySize, useInter: modernChat))
     }
 
     /// Body point size at the current text size; the date placement measures text at the same size.
@@ -610,7 +636,8 @@ struct MessageRow: View {
     /// Media corners: bubble corner minus 1 (15 / 7 by default), or full bubble corner when the background is hidden,
     /// square where the media meets a header or caption, and flared with the tail notch on the tail side.
     private func mediaClip(hidesBackground: Bool, showsFooter: Bool) -> MediaClipShape {
-        let r = BubbleCornerRadii.resolve(direction: direction, position: mediaPosition, mainRadius: cornerRadius)
+        let r = BubbleCornerRadii.resolve(
+            direction: direction, position: mediaPosition, mainRadius: cornerRadius, auxiliaryRadius: auxiliaryRadius)
         func corner(_ radius: CGFloat) -> CGFloat { hidesBackground ? radius : radius - 1 }
         let top: (CGFloat) -> CGFloat = { hasHeader ? 0 : corner($0) }
         let bottomOpen = !showsFooter
@@ -620,11 +647,78 @@ struct MessageRow: View {
             bottomTrailing: bottomOpen ? corner(r.bottomRight) : 0,
             topTrailing: top(r.topRight))
         let tail: HorizontalEdge? =
-            !hidesBackground && bottomOpen && mediaPosition.drawsTail ? (message.isOutgoing ? .trailing : .leading) : nil
+            !hidesBackground && bottomOpen && tailGutter > 0 && mediaPosition.drawsTail
+            ? (message.isOutgoing ? .trailing : .leading) : nil
         return MediaClipShape(radii: radii, tail: tail)
     }
 
-    private var mediaPosition: BubbleMergePosition { reactionsOutsideBubble ? position.mergedBelow : position }
+    private var mediaPosition: BubbleMergePosition {
+        !modernChat && reactionsOutsideBubble ? effectivePosition.mergedBelow : effectivePosition
+    }
+}
+
+private struct BubbleMetrics {
+    let modern: Bool
+    let containerWidth: CGFloat
+    let regularWidth: Bool
+    let hairline: CGFloat
+    let tailGutter: CGFloat
+
+    var rowHorizontalInset: CGFloat { modern ? 12 : DiguesMetrics.Bubble.edgeInset }
+
+    private var clusterGap: CGFloat { modern ? 6 : DiguesMetrics.Bubble.clusterEndInset + hairline }
+
+    func rowTopInset(for position: BubbleMergePosition) -> CGFloat {
+        position == .first || position == .standalone ? clusterGap : 0
+    }
+
+    func rowBottomInset(for position: BubbleMergePosition) -> CGFloat {
+        position == .last || position == .standalone ? clusterGap : 0
+    }
+
+    var textSideInset: CGFloat {
+        if modern { return 12 }
+        return regularWidth ? DiguesMetrics.Bubble.regularTextHorizontalInset : DiguesMetrics.Bubble.textHorizontalInset
+    }
+
+    var outerTailCompensation: CGFloat {
+        modern ? 0 : max(0, DiguesMetrics.Bubble.tailProtrusion - tailGutter)
+    }
+
+    func maxBubbleWidth(reservesAvatarColumn: Bool, isFailed: Bool, hasOriginal: Bool) -> CGFloat {
+        let baseMax: CGFloat =
+            modern
+            ? floor(containerWidth * (regularWidth ? 0.65 : 0.78))
+            : DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth) - outerTailCompensation
+        return max(
+            DiguesMetrics.Bubble.minWidth,
+            baseMax
+                - (reservesAvatarColumn ? DiguesMetrics.Bubble.groupAvatarColumnWidth : 0)
+                - (isFailed ? 24 : 0)
+                - (hasOriginal ? 30 : 0)
+        )
+    }
+
+    func textContentInsets(for direction: BubbleDirection) -> EdgeInsets {
+        if modern {
+            return EdgeInsets(
+                top: 7,
+                leading: 12 + (direction == .incoming ? tailGutter : 0),
+                bottom: 7,
+                trailing: 12 + (direction == .outgoing ? tailGutter : 0)
+            )
+        }
+        return direction.textContentInsets(
+            hairline: hairline, includeTailGutter: tailGutter > 0, horizontalInset: textSideInset)
+    }
+
+    func headerTop(showsNameOrForward: Bool) -> CGFloat {
+        modern || showsNameOrForward ? 7 : 11
+    }
+
+    var timestampInlineGap: CGFloat {
+        modern ? 6 : DiguesMetrics.Bubble.timestampInlineGap
+    }
 }
 
 private struct OwnedReaction: Identifiable {

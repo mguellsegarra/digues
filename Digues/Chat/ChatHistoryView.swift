@@ -224,7 +224,10 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
     /// A new text size or corner radius redraws and re-measures every row on the next `apply`.
     var messageAppearance = MessageAppearance() {
-        didSet { if messageAppearance != oldValue { refreshPresentation = true } }
+        didSet {
+            if messageAppearance != oldValue { refreshPresentation = true }
+            if messageAppearance.modern != oldValue.modern, isViewLoaded { updateTopEdgeBackdrop() }
+        }
     }
     var showsLargeEmoji = true {
         didSet { if showsLargeEmoji != oldValue { refreshPresentation = true } }
@@ -284,7 +287,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var motionCount = 0
     /// The day pill pinned under the navigation bar while that day's in-list pill is scrolled above it.
     private var stickyDate: (UIView & UIContentView)?
-    private var stickyDay: (id: String, theme: DiguesTheme, width: CGFloat)?
+    private var stickyDay: (id: String, theme: DiguesTheme, width: CGFloat, appearance: MessageAppearance)?
     /// Cached indices of `.day` rows in `orderedIds` (oldest first), so `updateStickyDate` avoids scanning every row.
     private var dayItemIndices: [(index: Int, id: String, date: Date)] = []
     /// Bounded sequential prefetch queue for upcoming media rows.
@@ -294,6 +297,8 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     private var horizontalInsets = UIEdgeInsets.zero
     private var deceleratingAfterDrag = false
     private var stickyFlashTimer: Timer?
+    /// Subtle two-band progressive blur over the status bar and nav buttons in Modern mode.
+    private let topEdgeBackdrop = SubtleTopBlurView()
     private static let flip = CGAffineTransform(scaleX: 1, y: -1)
     private static let gap: CGFloat = 8
     /// The last row supplies the rest of the gap above the composer through its cluster and paint insets.
@@ -330,11 +335,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         collectionView.bottomEdgeEffect.isHidden = true
         view.addSubview(collectionView)
 
+        topEdgeBackdrop.isHidden = true
+        view.addSubview(topEdgeBackdrop)
+
         collectionView.willScrollForAccessibility = { [weak self] in self?.releaseUnreadOpening() }
         collectionView.didScrollForAccessibility = { [weak self] in self?.requestPageEdge(userScroll: true) }
         collectionView.didLayout = { [weak self] in
             self?.restoreAnchor()
             self?.updateStickyDate()
+            self?.updateTopEdgeBackdrop()
         }
         collectionView.delegate = self
         collectionView.prefetchDataSource = self
@@ -387,17 +396,17 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     }
 
     static func linksCommands(for item: HistoryItem, botSenderIds: Set<Int>) -> Bool {
-        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _) = item else { return false }
+        guard !botSenderIds.isEmpty, case .message(let message, _, _, _, _, _, _, _, _) = item else { return false }
         return botSenderIds.contains(message.fromId) || message.isOutgoing
     }
 
     static func itemContainsMentionCandidate(_ item: HistoryItem) -> Bool {
-        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("@") }
+        if case .message(let message, _, _, _, _, _, _, _, _) = item { return message.text.contains("@") }
         return false
     }
 
     static func itemContainsCommandCandidate(_ item: HistoryItem) -> Bool {
-        if case .message(let message, _, _, _, _, _, _) = item { return message.text.contains("/") }
+        if case .message(let message, _, _, _, _, _, _, _, _) = item { return message.text.contains("/") }
         return false
     }
 
@@ -420,7 +429,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     /// Excludes rows whose height depends on external mutable stores (link previews, webxdc/polls/packs, vCards,
     /// calls, or media without dimensions) so cross-open caching never reintroduces a frame-1 layout shift.
     private static func canCacheHeight(for item: HistoryItem) -> Bool {
-        guard case .message(let message, _, _, _, _, _, _) = item else { return true }
+        guard case .message(let message, _, _, _, _, _, _, _, _) = item else { return true }
         switch message.viewType {
         case "Webxdc", "Vcard", "Call":
             return false
@@ -482,7 +491,46 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             applyCollectionGeometry(for: view.bounds)
         }
         if showsNewest { positionNewestButton() }
+        updateTopEdgeBackdrop()
         relayoutForGeometryChangeIfNeeded(preResizeAnchor: preResizeAnchor)
+    }
+
+    /// Height of the subtle top progressive blur: covers the status bar and nav buttons without extending below them.
+    nonisolated static func topEdgeHeight(navigationInset: CGFloat, safeAreaTop: CGFloat) -> CGFloat {
+        guard navigationInset > 0 else { return 0 }
+        let navBarBottom = (safeAreaTop > 0 ? safeAreaTop : 20) + 42
+        return min(navigationInset, navBarBottom)
+    }
+
+    /// Distance in points that older history content extends above `topInset` (behind the navigation header).
+    nonisolated static func topEdgeOverflow(
+        contentHeight: CGFloat, contentOffsetY: CGFloat, viewHeight: CGFloat, topInset: CGFloat
+    ) -> CGFloat {
+        guard viewHeight > 0, topInset > 0 else { return 0 }
+        return max(0, contentHeight - (contentOffsetY + viewHeight - topInset))
+    }
+
+    private func updateTopEdgeBackdrop() {
+        let safeTop = view.window?.safeAreaInsets.top ?? view.safeAreaInsets.top
+        let height = Self.topEdgeHeight(navigationInset: navigationInset, safeAreaTop: safeTop)
+        guard messageAppearance.modern, height > 0, view.bounds.height > 0 else {
+            topEdgeBackdrop.isHidden = true
+            return
+        }
+        let targetFrame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
+        if topEdgeBackdrop.frame != targetFrame {
+            topEdgeBackdrop.frame = targetFrame
+        }
+        topEdgeBackdrop.safeAreaTop = safeTop > 0 ? safeTop : 20
+        let overflow = Self.topEdgeOverflow(
+            contentHeight: collectionView.contentSize.height,
+            contentOffsetY: collectionView.contentOffset.y,
+            viewHeight: view.bounds.height,
+            topInset: height
+        )
+        let intensity = min(1, overflow / 28)
+        topEdgeBackdrop.isHidden = intensity <= 0.001
+        topEdgeBackdrop.alpha = intensity
     }
 
     @discardableResult
@@ -576,6 +624,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .environment(\.historyLinksCommands, rowLinksCommands)
             .environment(\.chatActions, actions)
             .environment(\.diguesTheme, theme)
+            .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
             .messageAppearance(messageAppearance)
         }.margins(.all, 0).minSize(width: 0, height: 0)
     }
@@ -1066,7 +1115,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             let pinned = unreadOpening == nil && (returned || (isAtNewest && !self.hasNewer))
             // The sender whose avatar already sits at the newest end; it stays put when their next message arrives.
             let avatarSender = existing.first.flatMap { itemsById[$0] }.flatMap { item -> Int? in
-                guard case let .message(message, _, _, true, _, _, _) = item else { return nil }
+                guard case let .message(message, _, _, true, _, _, _, _, _) = item else { return nil }
                 return message.sender.id
             }
             // Album pictures that joined a row already shown, to fly them from the picker.
@@ -1216,7 +1265,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             .reduce(0, +)
         }()
         let sent = inserted.compactMap { itemsById[$0] }.contains { item in
-            if case let .message(message, _, _, _, _, _, _) = item { return message.isOutgoing }
+            if case let .message(message, _, _, _, _, _, _, _, _) = item { return message.isOutgoing }
             return false
         }
         if sent {
@@ -1255,10 +1304,15 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             } else if isOutgoing, MediaFlight.fly(cell: cell) {
                 // The copy leaving the picker's thumbnail stands in for the row until it lands.
                 flew = true
-            } else if isOutgoing, case let .message(message, position, _, _, _, _, _)? = itemsById[id],
+            } else if isOutgoing, case let .message(message, position, _, _, _, _, _, burstPosition, _)? = itemsById[id],
                 message.viewType == "Text",
                 SendFlight.fly(
-                    cell: cell, position: position, theme: theme, cornerRadius: messageAppearance.cornerRadius, under: view)
+                    cell: cell,
+                    position: messageAppearance.modern ? burstPosition : position,
+                    theme: theme,
+                    cornerRadius: messageAppearance.resolvedCornerRadius,
+                    modern: messageAppearance.modern,
+                    under: view)
             {
                 // The copy over the composer stands in for the row until it lands.
                 flew = true
@@ -1409,23 +1463,29 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         let pill: UIView & UIContentView
         if let stickyDate {
             pill = stickyDate
-            if stickyDay?.id != day.id || stickyDay?.theme != theme || stickyDay?.width != rowWidth {
-                stickyDay = (day.id, theme, rowWidth)
+            if stickyDay?.id != day.id || stickyDay?.theme != theme || stickyDay?.width != rowWidth
+                || stickyDay?.appearance != messageAppearance
+            {
+                stickyDay = (day.id, theme, rowWidth, messageAppearance)
                 pill.configuration = UIHostingConfiguration {
-                    HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
+                    DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                         .environment(\.diguesTheme, theme)
+                        .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
+                        .messageAppearance(messageAppearance)
                 }.margins(.all, 0)
             }
         } else {
             let configuration = UIHostingConfiguration {
-                HistoryRow(item: .day(day.date, firstMessageId: 0), width: rowWidth)
+                DatePillView(date: day.date, inRowContainer: true, isSticky: true)
                     .environment(\.diguesTheme, theme)
+                    .environment(\.diguesDesignMode, messageAppearance.modern ? .modern : .classic)
+                    .messageAppearance(messageAppearance)
             }.margins(.all, 0)
             pill = configuration.makeContentView()
             pill.isUserInteractionEnabled = false
             view.insertSubview(pill, belowSubview: newestHost)
             stickyDate = pill
-            stickyDay = (day.id, theme, rowWidth)
+            stickyDay = (day.id, theme, rowWidth, messageAppearance)
         }
         pill.isHidden = false
         pill.frame = CGRect(
@@ -1455,7 +1515,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
         prefetchWorker = Task(priority: .utility) { [weak self] in
             while let self, !Task.isCancelled, !self.prefetchQueue.isEmpty {
                 let id = self.prefetchQueue.removeFirst()
-                guard let item = self.itemsById[id], case let .message(message, _, _, _, _, _, album) = item else {
+                guard let item = self.itemsById[id], case let .message(message, _, _, _, _, _, album, _, _) = item else {
                     continue
                 }
                 let messages = album.isEmpty ? [message] : album
@@ -1482,7 +1542,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
         if let key = flashAfterScroll, let index = dataSource.indexPath(for: key) {
             (collectionView.cellForItem(at: index) as? HistoryMessageCell)?.flash(
-                theme: theme, cornerRadius: messageAppearance.cornerRadius)
+                theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius, modern: messageAppearance.modern)
         }
         flashAfterScroll = nil
     }
@@ -1595,6 +1655,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         updateStickyDate(animated: true)
+        updateTopEdgeBackdrop()
         updateNewestButton()
         requestPageEdge()
     }
@@ -1708,7 +1769,7 @@ final class ChatHistoryViewController: UIViewController, UICollectionViewDelegat
             collectionView.layoutIfNeeded()
         }
         (collectionView.cellForItem(at: index) as? HistoryMessageCell)?
-            .flash(theme: theme, cornerRadius: messageAppearance.cornerRadius)
+            .flash(theme: theme, cornerRadius: messageAppearance.resolvedCornerRadius, modern: messageAppearance.modern)
         return true
     }
 
@@ -2068,6 +2129,7 @@ private struct HistoryRowMeasurement: Layout {
 
 struct HistoryRow: View {
     @Environment(\.diguesTheme) private var theme
+    @Environment(\.modernChat) private var modernChat
     @Environment(\.chatActions) private var actions
     let item: HistoryItem
     let width: CGFloat
@@ -2079,14 +2141,14 @@ struct HistoryRow: View {
             DatePillView(date: date)
                 .frame(maxWidth: .infinity)
                 .frame(height: DiguesMetrics.Pills.dateRowHeight)
-        case .service(let id, let text):
+        case .service(let id, let text, let systemImage):
             if let parentId = actions.webxdcInfoParent(id) {
                 WebxdcServicePillRow(id: id, parentId: parentId, text: text)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 16)
             } else {
-                ServicePillView(text)
+                ServicePillView(text, systemImage: modernChat ? systemImage : nil)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 4)
                     .padding(.horizontal, 16)
@@ -2109,10 +2171,13 @@ struct HistoryRow: View {
             .frame(maxWidth: .infinity, alignment: message.outgoing ? .trailing : .leading)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-        case .message(let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album):
+        case .message(
+            let message, let position, let showsName, let showsAvatar, let groupColumn, _, let album,
+            let burstPosition, let hidesBurstFooter):
             MessageRow(
                 message: message, position: position, showsName: showsName, showsAvatar: showsAvatar,
-                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album)
+                reservesAvatarColumn: groupColumn, containerWidth: width, regularWidth: regularWidth, album: album,
+                burstPosition: burstPosition, hidesBurstFooter: hidesBurstFooter)
         case .unread:
             UnreadSeparator()
         }
@@ -2266,10 +2331,10 @@ extension Transaction {
 private extension HistoryItem {
     func matches(_ other: HistoryItem) -> Bool {
         switch (self, other) {
-        case let (.message(l, lp, ln, la, lg, _, lm), .message(r, rp, rn, ra, rg, _, rm)):
-            l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm
+        case let (.message(l, lp, ln, la, lg, _, lm, lsp, lhf), .message(r, rp, rn, ra, rg, _, rm, rsp, rhf)):
+            l == r && lp == rp && ln == rn && la == ra && lg == rg && lm == rm && lsp == rsp && lhf == rhf
         case let (.day(lhs, _), .day(rhs, _)): lhs == rhs
-        case let (.service(_, lhs), .service(_, rhs)): lhs == rhs
+        case let (.service(_, lhs, li), .service(_, rhs, ri)): lhs == rhs && li == ri
         case (.unread, .unread): true
         default: false
         }
@@ -2309,5 +2374,126 @@ final class ReplySwipeRecognizer: UIPanGestureRecognizer {
             validated = abs(dx) > 2 && dy * 2 < abs(dx)
         }
         if validated { super.touchesMoved(touches, with: event) }
+    }
+}
+
+/// Two-band subtle progressive blur over the top edge of the chat history in Modern mode.
+private final class SubtleTopBlurView: UIView {
+    private final class BlurBand: UIView {
+        private let effectView = UIVisualEffectView(effect: nil)
+        private let maskLayer = CAGradientLayer()
+        private var animator: UIViewPropertyAnimator?
+        private let fraction: CGFloat
+
+        init(fraction: CGFloat, locations: [NSNumber]) {
+            self.fraction = fraction
+            super.init(frame: .zero)
+            isUserInteractionEnabled = false
+            addSubview(effectView)
+            maskLayer.colors = [
+                UIColor.black.cgColor,
+                UIColor.black.withAlphaComponent(0.75).cgColor,
+                UIColor.black.withAlphaComponent(0.35).cgColor,
+                UIColor.black.withAlphaComponent(0.08).cgColor,
+                UIColor.clear.cgColor,
+            ]
+            maskLayer.locations = locations
+            maskLayer.startPoint = CGPoint(x: 0.5, y: 0)
+            maskLayer.endPoint = CGPoint(x: 0.5, y: 1)
+            layer.mask = maskLayer
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            effectView.frame = bounds
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            maskLayer.frame = bounds
+            CATransaction.commit()
+        }
+
+        isolated deinit {
+            stopBlur()
+        }
+
+        func rebuildBlur() {
+            stopBlur()
+            effectView.effect = nil
+            let next = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak effectView] in
+                effectView?.effect = UIBlurEffect(style: .systemUltraThinMaterial)
+            }
+            next.fractionComplete = fraction
+            animator = next
+        }
+
+        func stopBlur() {
+            guard let animator else { return }
+            if animator.state != .inactive {
+                animator.stopAnimation(true)
+            }
+            self.animator = nil
+        }
+    }
+
+    var safeAreaTop: CGFloat = 59 {
+        didSet { if safeAreaTop != oldValue { setNeedsLayout() } }
+    }
+
+    private let lowerBand = BlurBand(fraction: 0.22, locations: [0, 0.35, 0.62, 0.84, 1])
+    private let upperBand = BlurBand(fraction: 0.42, locations: [0, 0.30, 0.58, 0.82, 1])
+    private var foregroundObserver: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = .clear
+        addSubview(lowerBand)
+        addSubview(upperBand)
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _) in
+            self.rebuildBlurs()
+        }
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        super.willMove(toWindow: newWindow)
+        if newWindow == nil {
+            lowerBand.stopBlur()
+            upperBand.stopBlur()
+            if let foregroundObserver {
+                NotificationCenter.default.removeObserver(foregroundObserver)
+                self.foregroundObserver = nil
+            }
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        rebuildBlurs()
+        if foregroundObserver == nil {
+            foregroundObserver = NotificationCenter.default.addObserver(
+                forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.rebuildBlurs() }
+            }
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        lowerBand.frame = bounds
+        upperBand.frame = CGRect(
+            x: 0, y: 0, width: bounds.width, height: min(bounds.height, safeAreaTop + 14))
+    }
+
+    private func rebuildBlurs() {
+        lowerBand.rebuildBlur()
+        upperBand.rebuildBlur()
     }
 }

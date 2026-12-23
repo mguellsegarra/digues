@@ -38,10 +38,10 @@ import UIKit
 
     /// Safe 9-slice render size and cap insets so the stretchable centre is always at least 2pt in both axes.
     nonisolated static func backgroundSlice(
-        size: CGSize, radius: CGFloat
+        size: CGSize, radius: CGFloat, modern: Bool = false
     ) -> (renderSize: CGSize, capInsets: UIEdgeInsets) {
         let cap = radius + 1
-        let tail = DiguesMetrics.Bubble.tailProtrusion
+        let tail: CGFloat = modern ? 0 : DiguesMetrics.Bubble.tailProtrusion
         let renderSize = CGSize(
             width: max(size.width, 2 * cap + tail + 2),
             height: max(size.height, 2 * cap + 2))
@@ -137,7 +137,8 @@ import UIKit
     /// False without a picture from this composer's send (a text sent elsewhere) or without the bubble; the row then
     /// flies on its own. `host` is the history's view, under the composer.
     static func fly(
-        cell: HistoryMessageCell, position: BubbleMergePosition, theme: DiguesTheme, cornerRadius: CGFloat, under host: UIView
+        cell: HistoryMessageCell, position: BubbleMergePosition, theme: DiguesTheme, cornerRadius: CGFloat,
+        modern: Bool = false, under host: UIView
     ) -> Bool {
         let prepared = source.flatMap { CACurrentMediaTime() - $0.taken < 2 ? $0 : nil }
         source = nil
@@ -152,7 +153,8 @@ import UIKit
             return false
         }
         let fill = background(
-            size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius, scale: window.screen.scale)
+            size: parts.bubble.size, position: position, theme: theme, radius: cornerRadius,
+            scale: window.screen.scale, modern: modern)
         // Over the composer but under the navigation bar, which a tall bubble would otherwise cross.
         let top = host.convert(CGPoint(x: 0, y: host.safeAreaInsets.top), to: window).y
         let clip = Clip(frame: CGRect(x: 0, y: top, width: window.bounds.width, height: window.bounds.height - top))
@@ -168,8 +170,10 @@ import UIKit
                 land()
             }
         }
-        let above = flightCopy(0, in: clip, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
-        let below = flightCopy(1, in: host, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius)
+        let above = flightCopy(
+            0, in: clip, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius, modern: modern)
+        let below = flightCopy(
+            1, in: host, source: source, parts: parts, fill: fill, theme: theme, cornerRadius: cornerRadius, modern: modern)
         // Over the composer it fades out from 0.14 s while the copy under its glass fades in from 0.12 s.
         fade(above.layer, from: 1, to: 0, duration: 0.14, delay: 0.14)
         fade(below.layer, from: 0.01, to: 1, duration: 0.1, delay: 0.12)
@@ -181,7 +185,7 @@ import UIKit
     /// One flying copy in `host`; only the one over the composer carries the composer's own pieces.
     private static func flightCopy(
         _ index: Int, in host: UIView, source: Source, parts: HistoryMessageCell.FlightParts, fill image: UIImage?,
-        theme: DiguesTheme, cornerRadius: CGFloat
+        theme: DiguesTheme, cornerRadius: CGFloat, modern: Bool
     ) -> UIView {
         let withSource = index == 0
         let bubble = parts.bubble
@@ -213,7 +217,10 @@ import UIKit
 
         if withSource {
             let fieldCopy = UIView(
-                frame: CGRect(x: 0, y: 0, width: bubble.width - DiguesMetrics.Bubble.tailProtrusion, height: bubble.height))
+                frame: CGRect(
+                    x: 0, y: 0,
+                    width: bubble.width - (modern ? 0 : DiguesMetrics.Bubble.tailProtrusion),
+                    height: bubble.height))
             fieldCopy.backgroundColor =
                 theme.chrome.glassPanelTint.map(UIColor.init)
                 ?? (theme.isDark ? UIColor.white.withAlphaComponent(0.08) : UIColor.white.withAlphaComponent(0.75))
@@ -393,15 +400,18 @@ import UIKit
 
     /// The bubble's fill at its final size, stretched from its middle so its corners and tail keep their shape.
     static func background(
-        size: CGSize, position: BubbleMergePosition, theme: DiguesTheme, radius: CGFloat, scale: CGFloat
+        size: CGSize, position: BubbleMergePosition, theme: DiguesTheme, radius: CGFloat, scale: CGFloat,
+        modern: Bool = false
     ) -> UIImage? {
-        let slice = backgroundSlice(size: size, radius: radius)
+        let slice = backgroundSlice(size: size, radius: radius, modern: modern)
         let renderer = ImageRenderer(
             content: BubbleBackground(direction: .outgoing, position: position)
                 .frame(width: slice.renderSize.width, height: slice.renderSize.height)
                 .environment(\.diguesTheme, theme)
                 .environment(\.colorScheme, theme.isDark ? .dark : .light)
-                .environment(\.bubbleCornerRadius, radius))
+                .environment(\.bubbleCornerRadius, radius)
+                .environment(\.bubbleAuxiliaryRadius, modern ? 4 : DiguesMetrics.Bubble.auxiliaryRadius)
+                .environment(\.bubbleTailGutter, modern ? 0 : DiguesMetrics.Bubble.tailProtrusion))
         renderer.scale = max(1, scale)
         return renderer.uiImage?.resizableImage(withCapInsets: slice.capInsets, resizingMode: .stretch)
     }

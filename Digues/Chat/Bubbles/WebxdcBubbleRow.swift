@@ -54,8 +54,10 @@ struct WebxdcBubbleRow<Meta: View>: View {
     }
 
     private var control: Color { isOutgoing ? theme.bubbles.outgoingAccentControl : theme.bubbles.incomingAccentText }
-    /// White controls (Day outgoing) carry the bubble colour inside, as cut-out glyphs.
-    private var glyph: Color { control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : .white }
+    /// White controls carry the bubble colour inside; tinted capsules pick dark or light ink by WCAG contrast.
+    private var glyph: Color {
+        control == Color(hex: 0xFFFFFF) ? theme.bubbles.outgoingFill : DiguesTheme.textColor(over: [control])
+    }
 
     /// The file name is known on the first frame; a pack's one button keeps its place through the download and the check.
     private var isStickerPack: Bool { StickerPackInstall.isPack(message.fileName) }
