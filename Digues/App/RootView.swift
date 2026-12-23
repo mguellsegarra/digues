@@ -179,9 +179,12 @@ private struct ActiveAppearance: ViewModifier {
     @Environment(AppearanceStore.self) private var appearance
 
     func body(content: Content) -> some View {
-        content.diguesTheme(
-            light: appearance.theme(isDark: false, chat: chat),
-            dark: appearance.theme(isDark: true, chat: chat))
+        content
+            .diguesTheme(
+                light: appearance.theme(isDark: false, chat: chat),
+                dark: appearance.theme(isDark: true, chat: chat)
+            )
+            .environment(\.diguesDesignMode, appearance.settings.resolvedDesignMode)
     }
 }
 

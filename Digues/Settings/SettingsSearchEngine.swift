@@ -18,6 +18,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
     case privacy
     case dataStorage
     case chatFolders
+    case newDesign
     case appearance
     case stickers
     case attachmentBar
@@ -45,6 +46,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .privacy: "hand.raised.fill"
         case .dataStorage: "chart.pie.fill"
         case .chatFolders: "folder.fill"
+        case .newDesign: "flask"
         case .appearance: "paintbrush.fill"
         case .stickers: "face.smiling.inverse"
         case .attachmentBar: "paperclip"
@@ -74,6 +76,7 @@ enum SettingsSearchIcon: Hashable, Sendable {
         case .privacy: .blue
         case .dataStorage: .green
         case .chatFolders: .blue
+        case .newDesign: .purple
         case .appearance: .cyan
         case .stickers: .indigo
         case .attachmentBar: .orange
@@ -162,6 +165,7 @@ enum SettingsSearchAction: Hashable, Sendable {
     case dataStorage
     case storageUsage
     case chatFolders
+    case newDesign
     case appearance
     case chatThemes
     case editCurrentTheme
@@ -280,7 +284,7 @@ nonisolated enum SettingsSearchEngine {
         return result
     }
 
-    static func catalog(hasAvatar: Bool, canLinkDevice: Bool) -> [SettingsSearchItem] {
+    static func catalog(hasAvatar: Bool, canLinkDevice: Bool, usesNewDesign: Bool = false) -> [SettingsSearchItem] {
         var items: [SettingsSearchItem] = []
 
         // Profile & Account
@@ -546,6 +550,17 @@ nonisolated enum SettingsSearchEngine {
             )
         )
 
+        // New Design toggle
+        items.append(
+            SettingsSearchItem(
+                id: "settings/new-design",
+                title: String(localized: "New Digues Design"),
+                alternate: ["modern", "redesign", "beta", "themes"],
+                icon: .newDesign,
+                action: .newDesign
+            )
+        )
+
         // Appearance
         let appearanceTitle = String(localized: "Appearance")
         let chatThemesTitle = String(localized: "Chat Themes")
@@ -558,36 +573,38 @@ nonisolated enum SettingsSearchEngine {
                 action: .appearance
             )
         )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes",
-                title: chatThemesTitle,
-                alternate: ["color", "accent", "classic", "day", "night"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .chatThemes
+        if !usesNewDesign {
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes",
+                    title: chatThemesTitle,
+                    alternate: ["color", "accent", "classic", "day", "night"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .chatThemes
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/edit",
-                title: String(localized: "Edit Current Theme"),
-                alternate: ["edit colors", "customize", "accent"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .editCurrentTheme
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes/edit",
+                    title: String(localized: "Edit Current Theme"),
+                    alternate: ["edit colors", "customize", "accent"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle, chatThemesTitle],
+                    action: .editCurrentTheme
+                )
             )
-        )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/themes/create",
-                title: String(localized: "Create a New Theme"),
-                alternate: ["new theme", "custom theme"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle, chatThemesTitle],
-                action: .createNewTheme
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/themes/create",
+                    title: String(localized: "Create a New Theme"),
+                    alternate: ["new theme", "custom theme"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle, chatThemesTitle],
+                    action: .createNewTheme
+                )
             )
-        )
+        }
         items.append(
             SettingsSearchItem(
                 id: "appearance/wallpaper",
@@ -598,16 +615,18 @@ nonisolated enum SettingsSearchEngine {
                 action: .chatWallpaper
             )
         )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/auto-night",
-                title: String(localized: "Auto-Night Mode"),
-                alternate: ["dark mode", "automatic", "scheduled", "sunset", "sunrise"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .autoNightMode
+        if !usesNewDesign {
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/auto-night",
+                    title: String(localized: "Auto-Night Mode"),
+                    alternate: ["dark mode", "automatic", "scheduled", "sunset", "sunrise"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .autoNightMode
+                )
             )
-        )
+        }
         items.append(
             SettingsSearchItem(
                 id: "appearance/text-size",
@@ -618,16 +637,18 @@ nonisolated enum SettingsSearchEngine {
                 action: .textSize
             )
         )
-        items.append(
-            SettingsSearchItem(
-                id: "appearance/message-corners",
-                title: String(localized: "Message Corners"),
-                alternate: ["bubbles", "radius", "rounded"],
-                icon: .appearance,
-                breadcrumbs: [appearanceTitle],
-                action: .messageCorners
+        if !usesNewDesign {
+            items.append(
+                SettingsSearchItem(
+                    id: "appearance/message-corners",
+                    title: String(localized: "Message Corners"),
+                    alternate: ["bubbles", "radius", "rounded"],
+                    icon: .appearance,
+                    breadcrumbs: [appearanceTitle],
+                    action: .messageCorners
+                )
             )
-        )
+        }
         items.append(
             SettingsSearchItem(
                 id: "appearance/app-icon",

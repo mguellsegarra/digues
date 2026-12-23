@@ -13,6 +13,7 @@ struct SettingsView: View {
     let folderStore: ChatFolderStore
     @Environment(\.diguesTheme) private var theme
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
     @Environment(\.tabRouter) private var router
     @Environment(\.openURL) private var openURL
     @Binding var profile: SettingsProfile
@@ -270,6 +271,32 @@ struct SettingsView: View {
         }
         ProfilesSection(accountId: accountId) { confirmRemoval($0) }
         Section {
+            Toggle(
+                isOn: Binding(
+                    get: { appearance.settings.usesNewDesign },
+                    set: { enabled in
+                        withAnimation(.easeInOut(duration: 0.22)) {
+                            appearance.settings.designMode = enabled ? .modern : .classic
+                        }
+                        DiguesHaptics.tap()
+                    }
+                )
+            ) {
+                Label {
+                    Text("New Digues Design")
+                        .font(DiguesTypography.listRowTitle)
+                        .foregroundStyle(theme.list.primaryText)
+                } icon: {
+                    SettingsIconBadge(systemName: "flask", color: .purple)
+                }
+            }
+            .tint(theme.list.switchOn)
+            .id("settings.newDesign")
+            .listRowBackground(highlightedRowId == "settings.newDesign" ? theme.list.highlightedBackground : nil)
+        } footer: {
+            Text("Try the redesigned home screen and interface. You can switch back anytime.")
+        }
+        Section {
             // With one profile there is no Profiles section yet, so adding one starts here.
             if model.profiles.profiles.count < 2 {
                 Button {
@@ -367,7 +394,7 @@ struct SettingsView: View {
         }
         Section {
             TabNavigationLink {
-                AppearanceSettingsView(profile: profile)
+                appearanceDestination
             } label: {
                 SettingsRow(title: "Appearance", icon: "paintbrush.fill", color: .cyan)
             }
@@ -564,10 +591,19 @@ struct SettingsView: View {
         withAnimation(DiguesMotion.settingsEdit) { editing = true }
     }
 
+    @ViewBuilder private var appearanceDestination: some View {
+        if appearance.settings.usesNewDesign {
+            NewDesignAppearanceView(profile: profile)
+        } else {
+            AppearanceSettingsView(profile: profile)
+        }
+    }
+
     private var searchItems: [SettingsSearchItem] {
         SettingsSearchEngine.catalog(
             hasAvatar: profile.avatar != nil,
-            canLinkDevice: model.calls.call?.accountId != accountId
+            canLinkDevice: model.calls.call?.accountId != accountId,
+            usesNewDesign: appearance.settings.usesNewDesign
         )
     }
 
@@ -626,8 +662,10 @@ struct SettingsView: View {
             router?.push(StorageView(settings: DataStorageSettings(client: client, accountId: accountId)))
         case .chatFolders:
             router?.push(ChatFoldersSettingsView(folderStore: folderStore, chatListStore: chatListStore))
+        case .newDesign:
+            focusSettingsRow("settings.newDesign")
         case .appearance:
-            router?.push(AppearanceSettingsView(profile: profile))
+            router?.push(appearanceDestination)
         case .chatThemes:
             router?.push(ChatThemesView())
         case .editCurrentTheme:
@@ -635,7 +673,11 @@ struct SettingsView: View {
         case .createNewTheme:
             router?.push(ChatThemesView(initialEditor: .create))
         case .chatWallpaper:
-            router?.push(ChatBackgroundView())
+            if appearance.settings.usesNewDesign {
+                router?.push(NewDesignAppearanceView(profile: profile))
+            } else {
+                router?.push(ChatBackgroundView())
+            }
         case .autoNightMode:
             router?.push(AutoNightModeView())
         case .textSize:

@@ -32,6 +32,14 @@ struct AppearanceSettings: Codable, Hashable {
     var nightRule: NightRule?
     /// An explicit preset replaces the desktop's initial system palette, even when its name is the default.
     var selectedMacPresets: Set<DiguesThemePreset>?
+    /// Optional so saved preferences from Classic decode unchanged with `.classic`.
+    var designMode: DesignMode?
+    var newDesign: NewDesignAppearance?
+    var newDesignChats: [String: NewDesignChatStyle]?
+
+    var resolvedDesignMode: DesignMode { designMode ?? .classic }
+    var usesNewDesign: Bool { resolvedDesignMode == .modern }
+    var resolvedNewDesign: NewDesignAppearance { newDesign ?? NewDesignAppearance() }
 
     static func chatKey(accountId: Int, chatId: Int) -> String { "\(accountId):\(chatId)" }
 
@@ -40,6 +48,9 @@ struct AppearanceSettings: Codable, Hashable {
     mutating func forget(accountId: Int) {
         let prefix = "\(accountId):"
         chats = chats.filter { !$0.key.hasPrefix(prefix) }
+        if let filtered = newDesignChats?.filter({ !$0.key.hasPrefix(prefix) }) {
+            newDesignChats = filtered.isEmpty ? nil : filtered
+        }
         if let gallery = wallpaperGallery?.filter({ !$0.key.hasPrefix(prefix) }) {
             wallpaperGallery = gallery.isEmpty ? nil : gallery
         }
@@ -82,7 +93,8 @@ struct AppearanceSettings: Codable, Hashable {
 
     /// Forced appearance for a fixed theme, so system controls match it; nil follows the system.
     var colorScheme: ColorScheme? {
-        followsSystem ? nil : (fixedTheme.isDark ? .dark : .light)
+        if usesNewDesign { return resolvedNewDesign.mode.colorScheme }
+        return followsSystem ? nil : (fixedTheme.isDark ? .dark : .light)
     }
 
     /// Selects a theme the way tapping its thumbnail does. While following the system, a theme for the
@@ -135,6 +147,75 @@ struct AppearanceSettings: Codable, Hashable {
         }
         return theme
     }
+
+    func theme(
+        isDark: Bool, chat: String? = nil,
+        photo: (String) -> WallpaperImage? = { _ in nil }
+    ) -> DiguesTheme {
+        guard usesNewDesign else { return theme(preset(isDark: isDark), chat: chat, photo: photo) }
+        let base = resolvedNewDesign
+        let chatOverride = chat.flatMap { newDesignChats?[$0] }
+        let family = chatOverride?.family ?? base.family
+        let flavour = NewDesignAppearance(family: family, mode: base.mode).resolvedFlavour(systemIsDark: isDark)
+        let accent = chatOverride?.accentHex ?? (chatOverride?.family == nil ? base.accentHex : nil)
+        let defaultWallpaperId =
+            chatOverride?.family == nil ? (base.wallpaperId ?? family.defaultWallpaperId) : family.defaultWallpaperId
+        let wallpaper: DiguesTheme.WallpaperPalette
+        switch chatOverride?.wallpaper {
+        case nil:
+            wallpaper = NewDesignWallpaperCatalog.palette(forId: defaultWallpaperId, flavour: flavour, accentRGB: accent)
+        case .plain:
+            wallpaper = NewDesignWallpaperCatalog.palette(
+                forId: NewDesignWallpaperCatalog.noneId, flavour: flavour, accentRGB: accent)
+        case .preset(let id):
+            wallpaper = NewDesignWallpaperCatalog.palette(forId: id, flavour: flavour, accentRGB: accent)
+        case .photo(let file, let blurred, let dimmed):
+            if let image = photo(file) {
+                wallpaper = .init(
+                    kind: .photo(image, blurred: blurred, dimmed: dimmed),
+                    baseBackground: Color(hex: flavour.palette.canvas),
+                    meshColors: [],
+                    patternIntensity: 0,
+                    patternId: "")
+            } else {
+                wallpaper = NewDesignWallpaperCatalog.palette(
+                    forId: defaultWallpaperId, flavour: flavour, accentRGB: accent)
+            }
+        }
+        return flavour.theme(accentRGB: accent, wallpaper: wallpaper)
+    }
+}
+
+struct NewDesignAppearance: Codable, Hashable, Sendable {
+    var family: NewDesignThemeFamily = .digues
+    var mode: NewDesignMode = .system
+    var accentHex: UInt32?
+    var wallpaperId: String?
+
+    var isCustomized: Bool {
+        accentHex != nil || wallpaperId != nil
+    }
+
+    func resolvedFlavour(systemIsDark: Bool) -> NewDesignThemeFlavour {
+        switch mode {
+        case .system: systemIsDark ? family.darkFlavour : family.lightFlavour
+        case .light: family.lightFlavour
+        case .dark: family.darkFlavour
+        case .oled: family.oledFlavour
+        }
+    }
+}
+
+enum NewDesignWallpaperChoice: Codable, Hashable, Sendable {
+    case plain
+    case preset(String)
+    case photo(file: String, blurred: Bool, dimmed: Bool)
+}
+
+struct NewDesignChatStyle: Codable, Hashable, Sendable {
+    var family: NewDesignThemeFamily?
+    var accentHex: UInt32?
+    var wallpaper: NewDesignWallpaperChoice?
 }
 
 /// What one conversation overrides; nil fields follow the global settings.
@@ -374,6 +455,7 @@ final class AppearanceStore {
             guard settings != oldValue else { return }
             defaults.set(try? JSONEncoder().encode(settings), forKey: Self.defaultsKey)
             if settings.backgrounds != oldValue.backgrounds || settings.chats != oldValue.chats
+                || settings.newDesignChats != oldValue.newDesignChats
                 || settings.wallpaperGallery != oldValue.wallpaperGallery
             {
                 discardPhotos(oldValue.wallpaperFiles.subtracting(settings.wallpaperFiles))
@@ -407,7 +489,21 @@ final class AppearanceStore {
     }
 
     func theme(isDark: Bool, chat: String? = nil) -> DiguesTheme {
-        theme(settings.preset(isDark: isDark), chat: chat)
+        settings.theme(isDark: isDark, chat: chat, photo: photo(named:))
+    }
+
+    func updateNewDesign(_ change: (inout NewDesignAppearance) -> Void) {
+        var next = settings.resolvedNewDesign
+        change(&next)
+        settings.newDesign = next == NewDesignAppearance() ? nil : next
+    }
+
+    func updateNewDesignChat(_ chat: String, _ change: (inout NewDesignChatStyle) -> Void) {
+        var all = settings.newDesignChats ?? [:]
+        var style = all[chat] ?? NewDesignChatStyle()
+        change(&style)
+        all[chat] = style == NewDesignChatStyle() ? nil : style
+        settings.newDesignChats = all.isEmpty ? nil : all
     }
 
     func photo(named file: String) -> WallpaperImage? { photos[file] }
@@ -498,10 +594,14 @@ private extension AppearanceSettings {
     var wallpaperFiles: Set<String> {
         let used = Array(backgrounds.values) + chats.values.compactMap(\.background)
         let saved = (wallpaperGallery ?? [:]).values.joined()
-        return Set(
-            (used + saved).compactMap { background in
-                if case .photo(let file, _, _) = background { return file }
-                return nil
-            })
+        let classicFiles = (used + saved).compactMap { background -> String? in
+            if case .photo(let file, _, _) = background { return file }
+            return nil
+        }
+        let modernFiles = (newDesignChats ?? [:]).values.compactMap { style -> String? in
+            if case .photo(let file, _, _) = style.wallpaper { return file }
+            return nil
+        }
+        return Set(classicFiles + modernFiles)
     }
 }

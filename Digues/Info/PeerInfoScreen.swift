@@ -52,6 +52,7 @@ struct PeerInfoScreen: View {
     @Environment(\.diguesTheme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(AppModel.self) private var model
+    @Environment(AppearanceStore.self) private var appearance
 
     private enum Confirmation: Identifiable, Hashable {
         case clear, block, leave, remove(PeerContact)
@@ -535,9 +536,16 @@ struct PeerInfoScreen: View {
             if let chat {
                 Menu {
                     if !chat.isDeviceChat {
-                        Button("Chat Wallpaper", systemImage: "photo") {
-                            let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
-                            router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                        if appearance.settings.usesNewDesign {
+                            Button("Chat Theme", systemImage: "paintbrush") {
+                                let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                                router?.push(NewDesignChatThemeView(chat: key).appearanceTheme(chat: key))
+                            }
+                        } else {
+                            Button("Chat Wallpaper", systemImage: "photo") {
+                                let key = AppearanceSettings.chatKey(accountId: chatStore.accountId, chatId: chatStore.chatId)
+                                router?.push(ChatBackgroundView(chat: key).appearanceTheme(chat: key))
+                            }
                         }
                     }
                     if isGroup {

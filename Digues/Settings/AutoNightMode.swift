@@ -6,8 +6,10 @@ extension AppearanceStore {
     func updateNight(_ change: (inout AppearanceSettings) -> Void = { _ in }) {
         var next = settings
         change(&next)
-        let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
-        next.applyNightRule(minute: NightRule.minute(of: .now), brightness: screen.map { Double($0.brightness) })
+        if !next.usesNewDesign {
+            let screen = UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen }.first
+            next.applyNightRule(minute: NightRule.minute(of: .now), brightness: screen.map { Double($0.brightness) })
+        }
         if next != settings { settings = next }
     }
 }
