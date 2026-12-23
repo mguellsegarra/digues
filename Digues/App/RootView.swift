@@ -8,42 +8,60 @@ struct RootView: View {
     @State private var document: WebxdcDocument?
     @State private var selection: (file: WebxdcDocument, chat: PendingChat)?
     @State private var sendTask: Task<Void, Never>?
+    @State private var mainContentReady = false
+    @State private var splashDismissed = false
+
+    private var isSplashReadyToExit: Bool {
+        switch model.phase {
+        case .starting: false
+        case .ready: mainContentReady
+        case .onboarding, .failed: true
+        }
+    }
 
     var body: some View {
-        content
-            .sheet(
-                item: Binding {
-                    model.addProfile
-                } set: {
-                    if $0 == nil { model.cancelAddProfile() }
+        ZStack {
+            content
+            if !splashDismissed {
+                LaunchSplashView(isReady: isSplashReadyToExit) {
+                    splashDismissed = true
                 }
-            ) { request in
-                AddProfileSheet(request: request)
+                .zIndex(1)
             }
-            .preferredColorScheme(appearance.settings.colorScheme)
-            .modifier(AutoNightUpdates())
-            .appEnvironment(model, appearance: appearance)
-            .onOpenURL { url in
-                if let file = WebxdcDocument(url) {
-                    model.screens.webxdcDock.preservePresentedBeforeNavigation()
-                    document = file
-                } else {
-                    model.open(url)
-                }
+        }
+        .sheet(
+            item: Binding {
+                model.addProfile
+            } set: {
+                if $0 == nil { model.cancelAddProfile() }
             }
-            .linkPromptAlert(model)
-            .alert(
-                "Call Failed",
-                isPresented: Binding {
-                    model.calls.failure != nil
-                } set: {
-                    if !$0 { model.calls.failure = nil }
-                }
-            ) {
-                Button("OK", role: .cancel) {}
-            } message: {
-                Text(model.calls.failure ?? "")
+        ) { request in
+            AddProfileSheet(request: request)
+        }
+        .preferredColorScheme(appearance.settings.colorScheme)
+        .modifier(AutoNightUpdates())
+        .appEnvironment(model, appearance: appearance)
+        .onOpenURL { url in
+            if let file = WebxdcDocument(url) {
+                model.screens.webxdcDock.preservePresentedBeforeNavigation()
+                document = file
+            } else {
+                model.open(url)
             }
+        }
+        .linkPromptAlert(model)
+        .alert(
+            "Call Failed",
+            isPresented: Binding {
+                model.calls.failure != nil
+            } set: {
+                if !$0 { model.calls.failure = nil }
+            }
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(model.calls.failure ?? "")
+        }
     }
 
     private func send(_ file: WebxdcDocument, to chat: PendingChat) {
@@ -64,32 +82,35 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .starting:
-            StartingView()
+            LaunchBackgroundPlaceholder()
         case .onboarding:
             WelcomeFlowView()
         case .ready(let accountId):
             if let session = model.session {
-                MainTabView(model: model, appearance: appearance, session: session, accountId: accountId)
-                    .sheet(
-                        item: $document,
-                        onDismiss: {
-                            if let selection {
-                                self.selection = nil
-                                send(selection.file, to: selection.chat)
-                            }
-                        }
-                    ) { file in
-                        ChatPicker(client: session.client, accountId: accountId, filename: file.url.lastPathComponent) {
-                            account, chat in
-                            selection = (file, PendingChat(accountId: account, chatId: chat.id))
+                MainTabView(
+                    model: model, appearance: appearance, session: session, accountId: accountId,
+                    onReady: { mainContentReady = true }
+                )
+                .sheet(
+                    item: $document,
+                    onDismiss: {
+                        if let selection {
+                            self.selection = nil
+                            send(selection.file, to: selection.chat)
                         }
                     }
-                    .id(accountId)  // another profile gets its own tabs and stores
-                    .overlay {
-                        if model.showsWelcome, let client = model.client {
-                            WelcomeFinishView(client: client, accountId: accountId).transition(.move(edge: .bottom))
-                        }
+                ) { file in
+                    ChatPicker(client: session.client, accountId: accountId, filename: file.url.lastPathComponent) {
+                        account, chat in
+                        selection = (file, PendingChat(accountId: account, chatId: chat.id))
                     }
+                }
+                .id(accountId)  // another profile gets its own tabs and stores
+                .overlay {
+                    if model.showsWelcome, let client = model.client {
+                        WelcomeFinishView(client: client, accountId: accountId).transition(.move(edge: .bottom))
+                    }
+                }
             }
         case .failed(let message):
             ContentUnavailableView(
@@ -156,6 +177,7 @@ private struct ActiveAppearance: ViewModifier {
 private struct MainTabView: View {
     let model: AppModel
     let session: CoreSession
+    let onReady: () -> Void
     @State private var chats: ChatListStore
     @State private var contacts: ContactsStore
     @State private var folders: ChatFolderStore
@@ -178,9 +200,13 @@ private struct MainTabView: View {
     @State private var pushRelayPrompt: PushRelayPromptPresentation?
     @Environment(\.diguesTheme) private var theme
 
-    init(model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int) {
+    init(
+        model: AppModel, appearance: AppearanceStore, session: CoreSession, accountId: Int,
+        onReady: @escaping () -> Void = {}
+    ) {
         self.model = model
         self.session = session
+        self.onReady = onReady
         // A switch brings its stores loaded, so the tabs show in the first frame; a launch loads them here.
         let prepared = model.screens.prepared.flatMap { $0.accountId == accountId ? $0 : nil }
         _chats = State(initialValue: prepared?.chats ?? ChatListStore(client: session.client, accountId: accountId))
@@ -189,6 +215,10 @@ private struct MainTabView: View {
             initialValue: ChatFolderStore(accountId: accountId, profileAddress: prepared?.profile.address))
         _profile = State(initialValue: prepared?.profile)
         _chatRouter = State(initialValue: TabRouter(model: model, appearance: appearance))
+    }
+
+    private var isContentLoaded: Bool {
+        profile != nil && contacts.isLoaded && (chats.isLoaded || chats.error != nil)
     }
 
     var body: some View {
@@ -250,8 +280,11 @@ private struct MainTabView: View {
                     }
                 }
             } else {
-                StartingView()
+                LaunchBackgroundPlaceholder()
             }
+        }
+        .onChange(of: isContentLoaded, initial: true) { _, loaded in
+            if loaded { onReady() }
         }
         .coreEvents(session.events) { [chats, contacts] event in
             chats.handle(event)
@@ -348,28 +381,12 @@ private struct MainTabView: View {
     }
 }
 
-/// Matches `LaunchScreen.storyboard` so the handoff from the system launch screen has no shift or flash.
-private struct StartingView: View {
+/// Keeps the launch backdrop behind the animated splash (or during an unprepared profile load).
+private struct LaunchBackgroundPlaceholder: View {
     var body: some View {
-        ZStack {
-            Image("LaunchBackground")
-                .resizable()
-                .ignoresSafeArea()
-            Image("LaunchMark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 280, height: 280)
-                .offset(y: -24)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea()
-            VStack {
-                Spacer()
-                Text(verbatim: "Digues")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color("LaunchWordmarkColor"))
-                    .padding(.bottom, 12)
-            }
-        }
-        .accessibilityHidden(true)
+        Image("LaunchBackground")
+            .resizable()
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }
