@@ -635,19 +635,37 @@ final class HistoryMessageMenu: UIViewController {
     }
 
     private func confirmDelete() {
+        let scope = MessageSelection.deleteScope(
+            selectedCount: 1,
+            eligibleCount: actions.canDeleteForAll(message) ? 1 : 0,
+            isPrivateChat: actions.isPrivateChat())
+        let offersDeleteForMe = UserDefaults.standard.bool(forKey: PrivacyPreferences.offersDeleteForMeKey)
         let alert = UIAlertController(title: String(localized: "Delete Message?"), message: nil, preferredStyle: .actionSheet)
-        alert.addAction(
-            UIAlertAction(title: String(localized: "Delete for Me"), style: .destructive) { [weak self] _ in
-                guard let self else { return }
-                DiguesHaptics.warning()
-                close { [actions, message] in actions.deleteForMe(message) }
-            })
-        if message.isOutgoing {
+        func addDeleteForMe() {
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Delete for Me"), style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    DiguesHaptics.warning()
+                    close { [actions, message] in actions.deleteForMe(message) }
+                })
+        }
+        switch scope {
+        case .everyone, .mixed:
             alert.addAction(
                 UIAlertAction(title: String(localized: "Delete for Everyone"), style: .destructive) { [weak self] _ in
                     guard let self else { return }
                     DiguesHaptics.warning()
                     close { [actions, message] in actions.deleteForAll(message) }
+                })
+            if offersDeleteForMe { addDeleteForMe() }
+        case .me:
+            addDeleteForMe()
+        case .plain:
+            alert.addAction(
+                UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
+                    guard let self else { return }
+                    DiguesHaptics.warning()
+                    close { [actions, message] in actions.deleteForMe(message) }
                 })
         }
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))

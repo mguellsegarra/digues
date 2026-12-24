@@ -22,6 +22,13 @@ final class FakeChatCore: CoreClient {
         var failingSends: Set<Int> = []
         var sent: [MessageData] = []
         var incoming: Set<Int> = []
+        var unencrypted: Set<Int> = []
+        var isSelfTalk = false
+        var isDeviceChat = false
+        var canSend = true
+        var deletedForAll: [[Int]] = []
+        var deletedForMe: [[Int]] = []
+        var failDeleteForAll = false
         var seen: [Int] = []
         var forwards: [String] = []
         var setup: [String] = []
@@ -63,6 +70,17 @@ final class FakeChatCore: CoreClient {
     func setDraft(_ text: String) { state.withLock { $0.draft = text } }
     /// Messages with these ids arrive from a contact, still fresh.
     func setIncoming(_ ids: Set<Int>) { state.withLock { $0.incoming = ids } }
+    func setUnencrypted(_ ids: Set<Int>) { state.withLock { $0.unencrypted = ids } }
+    func setChatFlags(isSelfTalk: Bool = false, isDeviceChat: Bool = false, canSend: Bool = true) {
+        state.withLock {
+            $0.isSelfTalk = isSelfTalk
+            $0.isDeviceChat = isDeviceChat
+            $0.canSend = canSend
+        }
+    }
+    func failDeleteForAll(_ fails: Bool = true) { state.withLock { $0.failDeleteForAll = fails } }
+    var deletedForAll: [[Int]] { state.withLock { $0.deletedForAll } }
+    var deletedForMe: [[Int]] { state.withLock { $0.deletedForMe } }
     /// Message `id` is a webxdc app with this file.
     func setApp(_ id: Int, file: String) { state.withLock { $0.apps[id] = file } }
     /// Message `id` carries this download state (e.g. "Available").
@@ -143,9 +161,11 @@ final class FakeChatCore: CoreClient {
         case "get_full_chat_by_id":
             let type = singleContactId == nil ? "Group" : "Single"
             let contacts = singleContactId.map(String.init) ?? ""
-            let fresh = state.withLock { $0.fresh[10] } ?? 0
+            let (fresh, isSelfTalk, isDeviceChat, canSend) = state.withLock {
+                ($0.fresh[10] ?? 0, $0.isSelfTalk, $0.isDeviceChat, $0.canSend)
+            }
             json =
-                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":false,"isDeviceChat":false,"isContactRequest":false,"freshMessageCounter":\##(fresh),"contactIds":[\##(contacts)],"canSend":true}"##
+                ##"{"id":10,"name":"G","color":"#876492","chatType":"\##(type)","archived":false,"pinned":false,"isMuted":false,"isSelfTalk":\##(isSelfTalk),"isDeviceChat":\##(isDeviceChat),"isContactRequest":false,"freshMessageCounter":\##(fresh),"contactIds":[\##(contacts)],"canSend":\##(canSend)}"##
         case "get_contact":
             guard let singleContactId, !failingContactReads.contains(call) else {
                 throw CoreError.rpc(code: -1, message: "contact read failed")
@@ -163,8 +183,11 @@ final class FakeChatCore: CoreClient {
             json = "[" + state.withLock { $0.apps.keys.sorted() }.map(String.init).joined(separator: ",") + "]"
         case "get_messages":
             let ids = params[1] as? [Int] ?? []
-            let (incoming, texts, reactions, apps, downloadStates, missingSender, malformedIds) = state.withLock {
-                ($0.incoming, $0.texts, $0.reactions, $0.apps, $0.downloadStates, $0.missingSender, $0.malformedIds)
+            let (incoming, unencrypted, texts, reactions, apps, downloadStates, missingSender, malformedIds) = state.withLock {
+                (
+                    $0.incoming, $0.unencrypted, $0.texts, $0.reactions, $0.apps, $0.downloadStates, $0.missingSender,
+                    $0.malformedIds
+                )
             }
             if missingSender {
                 json =
@@ -178,7 +201,9 @@ final class FakeChatCore: CoreClient {
                         if malformedIds.contains($0) {
                             return "\"\($0)\":{\"kind\":\"message\",\"id\":\($0)}"
                         }
-                        var message = Self.message($0, kind: true, incoming: incoming.contains($0), text: texts[$0])
+                        var message = Self.message(
+                            $0, kind: true, incoming: incoming.contains($0), text: texts[$0],
+                            showPadlock: !unencrypted.contains($0))
                         if let file = apps[$0] {
                             message = String(message.dropLast()) + ##","file":\##(Self.jsonString(file))}"##
                         }
@@ -302,6 +327,17 @@ final class FakeChatCore: CoreClient {
         case "markseen_msgs":
             state.withLock { $0.seen += params[1] as? [Int] ?? [] }
             json = "null"
+        case "delete_messages":
+            let ids = params[1] as? [Int] ?? []
+            state.withLock { $0.deletedForMe.append(ids) }
+            json = "null"
+        case "delete_messages_for_all":
+            if state.withLock({ $0.failDeleteForAll }) {
+                throw CoreError.rpc(code: -1, message: "delete for all failed")
+            }
+            let ids = params[1] as? [Int] ?? []
+            state.withLock { $0.deletedForAll.append(ids) }
+            json = "null"
         case "send_edit_request", "download_full_message":
             json = "null"
         case "send_msg":
@@ -346,10 +382,12 @@ final class FakeChatCore: CoreClient {
         return String(message.dropLast()) + ##","reactions":\##(reactionsJSON(reactions))}"##
     }
 
-    private static func message(_ id: Int, kind: Bool, incoming: Bool = false, text: String? = nil) -> String {
+    private static func message(
+        _ id: Int, kind: Bool, incoming: Bool = false, text: String? = nil, showPadlock: Bool = true
+    ) -> String {
         """
         {\(kind ? #""kind":"message","# : "")"id":\(id),"chatId":10,"fromId":\(incoming ? 5 : 1),"text":\(jsonString(text ?? "m\(id)")),"state":\(incoming ? 10 : 20),"timestamp":\(id),
-         "sortTimestamp":\(id),"receivedTimestamp":\(id),
+         "sortTimestamp":\(id),"receivedTimestamp":\(id),"showPadlock":\(showPadlock),
          "sender":{"id":1,"displayName":"Me","address":"me@example.org","color":"#876492"},
          "viewType":"Text","dimensionsWidth":0,"dimensionsHeight":0,"isInfo":false,"systemMessageType":"Unknown"}
         """

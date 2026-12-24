@@ -45,9 +45,25 @@ struct MessageSelectionTests {
 
         let ordered = MessageSelection.orderedMessages(ids: [3, 1], in: [m1, m2, m3])
         #expect(ordered.map(\.id) == [1, 3])
-        #expect(MessageSelection.canDeleteForAll(ordered))
-        #expect(!MessageSelection.canDeleteForAll([m1, m2]))
-        #expect(!MessageSelection.canDeleteForAll([]))
+    }
+
+    @Test(arguments: [
+        (1, 1, false, MessageDeleteScope.everyone),
+        (3, 3, false, MessageDeleteScope.everyone),
+        (2, 1, false, MessageDeleteScope.mixed),
+        // An unloaded id keeps eligibleCount below selectedCount, so the batch is mixed rather than all-everyone.
+        (3, 2, false, MessageDeleteScope.mixed),
+        (2, 0, false, MessageDeleteScope.me),
+        (0, 0, false, MessageDeleteScope.me),
+        (1, 1, true, MessageDeleteScope.plain),
+        (2, 0, true, MessageDeleteScope.plain),
+    ])
+    func deleteScopeMatchesSelectionAndChatKind(
+        selectedCount: Int, eligibleCount: Int, isPrivateChat: Bool, expected: MessageDeleteScope
+    ) {
+        #expect(
+            MessageSelection.deleteScope(
+                selectedCount: selectedCount, eligibleCount: eligibleCount, isPrivateChat: isPrivateChat) == expected)
     }
 
     @MainActor @Test func copyTextJoinsNonEmptyMessagesInOrder() throws {

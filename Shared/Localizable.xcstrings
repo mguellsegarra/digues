@@ -10129,6 +10129,154 @@
         }
       }
     },
+    "Adds the option to delete messages you sent without deleting them for others": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يضيف خيار حذف الرسائل التي أرسلتها دون حذفها لدى الآخرين"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afegeix l'opció d'eliminar missatges que has enviat sense eliminar-los per als altres"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt die Option hinzu, gesendete Nachrichten nur für dich zu löschen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade la opción de eliminar los mensajes que enviaste sin eliminarlos para los demás"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bidalitako mezuak besteentzat ezabatu gabe ezabatzeko aukera gehitzen du"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "گزینهٔ حذف پیام‌هایی را که ارسال کرده‌اید بدون حذف برای دیگران اضافه می‌کند"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute l'option de supprimer vos messages envoyés sans les supprimer pour les autres"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Engade a opción de eliminar as mensaxes que enviaches sen eliminalas para os demais"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "आपके भेजे गए संदेशों को दूसरों के लिए हटाए बिना हटाने का विकल्प जोड़ता है"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menambahkan opsi untuk menghapus pesan yang Anda kirim tanpa menghapusnya untuk orang lain"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunge l'opzione per eliminare i messaggi che hai inviato senza eliminarli per gli altri"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "送信したメッセージを相手の端末から消さずに削除する選択肢を追加します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보낸 메시지를 다른 사람에게서 지우지 않고 나에게서만 삭제하는 옵션을 추가합니다"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voegt de optie toe om verzonden berichten te verwijderen zonder ze voor anderen te verwijderen"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hig era opcion de suprimir es messatges qu'as enviat sense suprimir-los entàs auti"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dodaje opcję usuwania wysłanych wiadomości bez usuwania ich u innych"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adiciona a opção de apagar mensagens enviadas por você sem apagá-las para os outros"
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adaugă opțiunea de a șterge mesajele trimise fără a le șterge și pentru ceilalți"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет возможность удалять отправленные вами сообщения, не удаляя их у других"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gönderdiğiniz mesajları başkaları için silmeden silme seçeneğini ekler"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Додає можливість видаляти надіслані вами повідомлення, не видаляючи їх в інших"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm tùy chọn xóa tin nhắn bạn đã gửi mà không xóa ở phía người khác"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加仅为自己删除已发送消息而不为其他人删除的选项"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入僅為自己刪除已傳送訊息而不為其他人刪除的選項"
+          }
+        }
+      }
+    },
     "API Key": {
       "localizations": {
         "ar": {
@@ -122523,6 +122671,154 @@
         }
       }
     },
+    "Messages that can't be deleted for everyone will only be deleted for you.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الرسائل التي لا يمكن حذفها لدى الجميع ستُحذف لديك فقط."
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Els missatges que no es puguin eliminar per a tothom només s'eliminaran per a tu."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nachrichten, die nicht für alle gelöscht werden können, werden nur für dich gelöscht."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Los mensajes que no se puedan eliminar para todos solo se eliminarán para ti."
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guztientzat ezabatu ezin diren mezuak zuretzat bakarrik ezabatuko dira."
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "پیام‌هایی که امکان حذف آن‌ها برای همه وجود ندارد، فقط برای شما حذف می‌شوند."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les messages qui ne peuvent pas être supprimés pour tout le monde ne seront supprimés que pour vous."
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As mensaxes que non se poidan eliminar para todos só se eliminarán para ti."
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "जो संदेश सभी के लिए नहीं हटाए जा सकते, वे केवल आपके लिए हटाए जाएँगे।"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pesan yang tidak dapat dihapus untuk semua orang hanya akan dihapus untuk Anda."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I messaggi che non possono essere eliminati per tutti verranno eliminati solo per te."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全員から削除できないメッセージは、自分からのみ削除されます。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두에게서 삭제할 수 없는 메시지는 나에게서만 삭제됩니다."
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berichten die niet voor iedereen kunnen worden verwijderd, worden alleen voor jou verwijderd."
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es messatges que non se pòden suprimir per totes sonque se suprimiràn per tu."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiadomości, których nie można usunąć u wszystkich, zostaną usunięte tylko dla Ciebie."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As mensagens que não podem ser apagadas para todos serão apagadas apenas para você."
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesajele care nu pot fi șterse pentru toți vor fi șterse doar pentru tine."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сообщения, которые нельзя удалить у всех, будут удалены только у вас."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herkes için silinemeyen mesajlar yalnızca sizin için silinir."
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Повідомлення, які неможливо видалити для всіх, буде видалено лише для вас."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Những tin nhắn không thể xóa cho mọi người sẽ chỉ bị xóa ở phía bạn."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为所有人删除的消息将仅为你删除。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "無法為所有人刪除的訊息將僅為你刪除。"
+          }
+        }
+      }
+    },
     "Messages that haven't been downloaded from this relay may be lost.": {
       "localizations": {
         "ar": {
@@ -194082,6 +194378,154 @@
           "stringUnit": {
             "state": "translated",
             "value": "分享即時位置的時間"
+          }
+        }
+      }
+    },
+    "Show \"Delete for Me\"": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار «حذف لديّ»"
+          }
+        },
+        "ca": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra «Elimina per a mi»"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Für mich löschen“ anzeigen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar «Eliminar para mí»"
+          }
+        },
+        "eu": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erakutsi «Ezabatu niretzat»"
+          }
+        },
+        "fa": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نمایش «حذف برای من»"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher « Supprimer pour moi »"
+          }
+        },
+        "gl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar «Eliminar para min»"
+          }
+        },
+        "hi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"मेरे लिए हटाएँ\" दिखाएँ"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tampilkan \"Hapus untuk Saya\""
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostra «Elimina per me»"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「自分から削除」を表示"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘나에게서만 삭제’ 표시"
+          }
+        },
+        "nl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "‘Voor mij verwijderen’ tonen"
+          }
+        },
+        "oc": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar «Suprimir per ieu»"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pokaż „Usuń dla mnie”"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mostrar \"Apagar para mim\""
+          }
+        },
+        "ro": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afișează „Șterge pentru mine”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показывать «Удалить для меня»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"Benim İçin Sil\" seçeneğini göster"
+          }
+        },
+        "uk": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Показувати «Видалити для мене»"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiển thị \"Xóa ở phía tôi\""
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示“仅为我删除”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "顯示「僅為我刪除」"
           }
         }
       }

@@ -452,6 +452,16 @@ nonisolated enum SettingsSearchEngine {
         )
         items.append(
             SettingsSearchItem(
+                id: "privacy/delete-for-me",
+                title: String(localized: "Show \"Delete for Me\""),
+                alternate: ["delete", "messages", "everyone", "local", "unsend"],
+                icon: .privacy,
+                breadcrumbs: [privacyTitle],
+                action: .privacy
+            )
+        )
+        items.append(
+            SettingsSearchItem(
                 id: "privacy/app-switcher",
                 title: String(localized: "Hide in App Switcher"),
                 alternate: ["blur", "screen", "privacy cover"],

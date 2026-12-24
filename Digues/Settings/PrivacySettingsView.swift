@@ -14,6 +14,7 @@ struct PrivacySettingsView: View {
     @AppStorage(PrivacyCover.key) private var hidesInAppSwitcher = false
     @AppStorage(SystemActions.inAppBrowserKey) private var opensLinksInApp = true
     @AppStorage(SystemActions.appLinksKey) private var opensLinksInApps = true
+    @AppStorage(PrivacyPreferences.offersDeleteForMeKey) private var offersDeleteForMe = false
     @Environment(\.diguesTheme) private var theme
 
     @Environment(AppModel.self) private var model
@@ -38,6 +39,14 @@ struct PrivacySettingsView: View {
                         SettingsRowText(
                             "Read Receipts", detail: "Show others when you read messages, and see when they read yours")
                     }
+                }
+                Section {
+                    Toggle(isOn: $offersDeleteForMe) {
+                        SettingsRowText(
+                            "Show \"Delete for Me\"",
+                            detail: "Adds the option to delete messages you sent without deleting them for others")
+                    }
+                    .tint(theme.list.switchOn)
                 }
                 Section {
                     hideInAppSwitcherRow

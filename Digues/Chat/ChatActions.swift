@@ -23,6 +23,8 @@ import SwiftUI
     var showOriginal: (ChatMessage) -> Void = { _ in }
     var deleteForMe: (ChatMessage) -> Void = { _ in }
     var deleteForAll: (ChatMessage) -> Void = { _ in }
+    var canDeleteForAll: (ChatMessage) -> Bool = { _ in false }
+    var isPrivateChat: () -> Bool = { false }
     /// Enters multi-message selection starting with this message.
     var select: (ChatMessage) -> Void = { _ in }
     /// Opens the full-screen media viewer on this image or video.

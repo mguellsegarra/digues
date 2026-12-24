@@ -272,7 +272,7 @@ private struct ChatScreenContent: View {
                     },
                     onCamera: { openCamera(caption: $0) },
                     onPasteMedia: { pasted = PastedMedia(providers: $0, caption: $1) },
-                    onDeleteSelected: { deleteSelected(forAll: $0) },
+                    onDeleteSelected: { deleteSelected(mode: $0) },
                     onShareSelected: { shareSelected($0) },
                     rankSuggestions: { items in
                         MentionUsage.rank(
@@ -1212,6 +1212,8 @@ private struct ChatScreenContent: View {
         }
         actions.deleteForMe = { [weak store] message in Task { await store?.delete([message.id], forAll: false) } }
         actions.deleteForAll = { [weak store] message in Task { await store?.delete([message.id], forAll: true) } }
+        actions.canDeleteForAll = { [weak store] message in store?.canDeleteForAll(message) ?? false }
+        actions.isPrivateChat = { [weak store] in store?.isPrivateChat ?? false }
         // The viewer grows out of the bubble itself, so the cover must not slide up.
         actions.openMedia = { [weak store, actions, theme] message in
             guard let store else { return }
@@ -1873,12 +1875,21 @@ private struct ChatScreenContent: View {
         }
     }
 
-    private func deleteSelected(forAll: Bool) {
+    private func deleteSelected(mode: MessageDeleteActionMode) {
         guard let selected = selectedMessageIds, !selected.isEmpty else { return }
         DiguesHaptics.warning()
         let ids = Array(selected)
         exitSelection()
-        Task { await store.delete(ids, forAll: forAll) }
+        Task {
+            switch mode {
+            case .everyone:
+                await store.delete(ids, forAll: true)
+            case .mixed:
+                await store.deleteForAllWherePossible(ids)
+            case .me:
+                await store.delete(ids, forAll: false)
+            }
+        }
     }
 
     private func shareSelected(_ items: [Any]) {
@@ -1966,7 +1977,7 @@ private struct ChatBottomBarView: View {
     let onAttach: (String) -> Void
     let onCamera: (String) -> Void
     let onPasteMedia: ([NSItemProvider], String) -> Void
-    let onDeleteSelected: (Bool) -> Void
+    let onDeleteSelected: (MessageDeleteActionMode) -> Void
     let onShareSelected: ([Any]) -> Void
     let rankSuggestions: ([ComposerSuggestion]) -> [ComposerSuggestion]
 
@@ -1978,15 +1989,18 @@ private struct ChatBottomBarView: View {
             let count = selected.count
             let deleteTitle =
                 count == 1 ? String(localized: "Delete Message?") : String(localized: "Delete \(count) Messages?")
+            let eligibleCount = messages.count { store.canDeleteForAll($0) }
+            let deleteScope = MessageSelection.deleteScope(
+                selectedCount: count, eligibleCount: eligibleCount, isPrivateChat: store.isPrivateChat)
             ChatSelectionBar(
                 canDelete: !selected.isEmpty,
-                canDeleteForAll: MessageSelection.canDeleteForAll(messages),
+                deleteScope: deleteScope,
                 deleteTitle: deleteTitle,
                 canShare: !shareItems.isEmpty,
                 canForward: !selected.isEmpty,
                 aboveMinimizedApp: aboveMinimizedApp,
-                onDeleteForMe: { onDeleteSelected(false) },
-                onDeleteForAll: { onDeleteSelected(true) },
+                onDeleteForMe: { onDeleteSelected(.me) },
+                onDeleteForAll: { onDeleteSelected(deleteScope == .mixed ? .mixed : .everyone) },
                 onShare: { onShareSelected(shareItems) },
                 onForward: {
                     let ids = messages.isEmpty ? Array(selected).sorted() : messages.map(\.id)

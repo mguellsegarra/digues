@@ -8,6 +8,7 @@ nonisolated enum PrivacyPreferences {
     static let klipyKeyKey = "klipyAPIKey"
     static let giphyKeyKey = "giphyAPIKey"
     static let readReceiptsConfigKey = "mdns_enabled"
+    static let offersDeleteForMeKey = "offersDeleteForMe"
 
     static func linkPreviewsEnabled(in defaults: UserDefaults = .standard) -> Bool {
         defaults.bool(forKey: linkPreviewsEnabledKey)

@@ -26,6 +26,7 @@ final class ChatStore {
     private(set) var pinned: [ChatMessage] = []
     /// Save links (`savedMessageId` on originals, `originalMsgId` on copies in Saved Messages) by message id.
     private(set) var saveLinks: [Int: MessageSaveLink] = [:]
+    private(set) var unencryptedIds: Set<Int> = []
     /// The draft core holds for this chat (typed earlier, or written by a link), until a send uses it.
     private(set) var hasReadDraft = false
     private(set) var draftReadError: String?
@@ -658,8 +659,10 @@ final class ChatStore {
 
     /// Swaps the pending row for the core message in place (same index, same row key).
     private func showSent(_ id: Int, replacing pendingId: Int) async {
-        let message = try? await client.getMessage(accountId: accountId, messageId: id)
+        let loaded = try? await client.request("get_message", [accountId, id], as: SentMessage.self)
+        let message = loaded?.message
         if let message { await prepare(ArraySlice([message])) }
+        if let loaded, !loaded.isEncrypted { unencryptedIds.insert(id) }
         inFlight[pendingId] = nil
         sentIds[pendingId] = nil
         localGeneration += 1
@@ -743,12 +746,46 @@ final class ChatStore {
         }
     }
 
+    var isPrivateChat: Bool {
+        chat?.isSelfTalk == true || chat?.isDeviceChat == true
+    }
+
+    func canDeleteForAll(_ message: ChatMessage) -> Bool {
+        guard let chat, chat.canSend == true, !chat.isSelfTalk, !chat.isDeviceChat, message.id > 0 else { return false }
+        return message.isOutgoing && !unencryptedIds.contains(message.id)
+    }
+
     @discardableResult func delete(_ messageIds: [Int], forAll: Bool) async -> Bool {
-        await perform {
+        let realIds = messageIds.filter { $0 > 0 }
+        guard !realIds.isEmpty else { return true }
+        return await perform {
             if forAll {
-                try await client.deleteMessagesForAll(accountId: accountId, messageIds: messageIds)
+                try await client.deleteMessagesForAll(accountId: accountId, messageIds: realIds)
             } else {
-                try await client.deleteMessages(accountId: accountId, messageIds: messageIds)
+                try await client.deleteMessages(accountId: accountId, messageIds: realIds)
+            }
+        }
+    }
+
+    /// Deletes eligible outgoing encrypted messages for everyone and the rest locally in one batch.
+    @discardableResult func deleteForAllWherePossible(_ messageIds: [Int]) async -> Bool {
+        let loaded = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
+        var forAll: [Int] = []
+        var forMe: [Int] = []
+        for id in messageIds where id > 0 {
+            if let message = loaded[id], canDeleteForAll(message) {
+                forAll.append(id)
+            } else {
+                forMe.append(id)
+            }
+        }
+        guard !forAll.isEmpty || !forMe.isEmpty else { return true }
+        return await perform {
+            if !forAll.isEmpty {
+                try await client.deleteMessagesForAll(accountId: accountId, messageIds: forAll)
+            }
+            if !forMe.isEmpty {
+                try await client.deleteMessages(accountId: accountId, messageIds: forMe)
             }
         }
     }
@@ -1118,6 +1155,7 @@ final class ChatStore {
             let previous = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
             var fetched: [Int: ChatMessage] = reuse ? previous : [:]
             var fetchedSaveLinks: [Int: MessageSaveLink] = reuse ? saveLinks : [:]
+            var fetchedUnencryptedIds: Set<Int> = reuse ? unencryptedIds : []
             var fallbacks: [Int: RecoveredMessage] = reuse ? fallbackRows.filter { page.contains($0.key) } : [:]
             let missing = page.filter { fetched[$0] == nil && fallbacks[$0] == nil }
             let chunks: [[Int]] = stride(from: 0, to: missing.count, by: Self.messageFetchChunkSize).map { start in
@@ -1150,17 +1188,23 @@ final class ChatStore {
             for id in missing {
                 guard let value = loadedById[id] else { continue }
                 switch value {
-                case .message(let message, let saveLink):
+                case .message(let message, let saveLink, let isEncrypted):
                     fetched[id] = message.showingPendingAttachment()
                     if saveLink.savedMessageId != nil || saveLink.originalMsgId != nil {
                         fetchedSaveLinks[id] = saveLink
                     } else {
                         fetchedSaveLinks.removeValue(forKey: id)
                     }
+                    if isEncrypted {
+                        fetchedUnencryptedIds.remove(id)
+                    } else {
+                        fetchedUnencryptedIds.insert(id)
+                    }
                 case .error:
                     if let cached = previous[id] {
                         fetched[id] = cached
                         if let link = saveLinks[id] { fetchedSaveLinks[id] = link }
+                        if unencryptedIds.contains(id) { fetchedUnencryptedIds.insert(id) }
                     } else {
                         fallbacks[id] = await fallbackMessage(id, chat: chat) ?? fallbackRows[id]
                     }
@@ -1231,6 +1275,7 @@ final class ChatStore {
             self.vcards = vcards
             self.quoteSpoilerState = nextQuoteSpoilers
             self.saveLinks = fetchedSaveLinks.filter { loadedIds.contains($0.key) }
+            self.unencryptedIds = fetchedUnencryptedIds.intersection(loadedIds)
             hasNewer = range.upperBound < ids.count
             newestId = ids.last
             hasOlder = range.lowerBound > 0
@@ -1538,12 +1583,27 @@ struct MessageSaveLink: Equatable, Sendable {
     let originalMsgId: Int?
 }
 
+private struct SentMessage: Decodable, Sendable {
+    let message: ChatMessage
+    let isEncrypted: Bool
+
+    private enum Keys: String, CodingKey {
+        case showPadlock
+    }
+
+    init(from decoder: Decoder) throws {
+        message = try ChatMessage(from: decoder)
+        let fields = try decoder.container(keyedBy: Keys.self)
+        isEncrypted = (try fields.decodeIfPresent(Bool.self, forKey: .showPadlock)) ?? true
+    }
+}
+
 private enum LoadedMessage: Decodable, Sendable {
-    case message(ChatMessage, MessageSaveLink)
+    case message(ChatMessage, MessageSaveLink, isEncrypted: Bool)
     case error(String)
 
     private enum Keys: String, CodingKey {
-        case kind, error, savedMessageId, originalMsgId
+        case kind, error, savedMessageId, originalMsgId, showPadlock
     }
 
     init(from decoder: Decoder) throws {
@@ -1554,7 +1614,9 @@ private enum LoadedMessage: Decodable, Sendable {
                 let message = try ChatMessage(from: decoder)
                 let saved = try fields.decodeIfPresent(Int.self, forKey: .savedMessageId).flatMap { $0 > 0 ? $0 : nil }
                 let original = try fields.decodeIfPresent(Int.self, forKey: .originalMsgId).flatMap { $0 > 0 ? $0 : nil }
-                self = .message(message, MessageSaveLink(savedMessageId: saved, originalMsgId: original))
+                let isEncrypted = (try fields.decodeIfPresent(Bool.self, forKey: .showPadlock)) ?? true
+                self = .message(
+                    message, MessageSaveLink(savedMessageId: saved, originalMsgId: original), isEncrypted: isEncrypted)
             case "loadingError":
                 self = .error(try fields.decode(String.self, forKey: .error))
             default:

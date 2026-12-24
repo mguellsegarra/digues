@@ -118,6 +118,12 @@ struct SettingsSearchTests {
         #expect(SettingsSearchEngine.search(items: items, query: "title bar").contains { $0.id == "chat-header" })
     }
 
+    @Test func catalogIncludesDeleteForMePreference() {
+        let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
+        #expect(items.contains { $0.id == "privacy/delete-for-me" && $0.action == .privacy })
+        #expect(SettingsSearchEngine.search(items: items, query: "delete").contains { $0.id == "privacy/delete-for-me" })
+    }
+
     @Test func catalogIncludesMessageBar() {
         let items = SettingsSearchEngine.catalog(hasAvatar: true, canLinkDevice: true)
         #expect(items.contains { $0.id == "message-bar" && $0.action == .messageBar })

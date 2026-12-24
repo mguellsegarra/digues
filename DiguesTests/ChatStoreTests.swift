@@ -717,6 +717,66 @@ struct ChatStoreTests {
         #expect(core.calls("download_full_message") == 1)
     }
 
+    @Test func deleteForAllWherePossibleSplitsMixedBatchAndSkipsUnencryptedAndUnloaded() async {
+        let core = FakeChatCore()
+        core.setIds([1, 2, 3, 4])
+        core.setIncoming([2])
+        core.setUnencrypted([3])
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let byId = Dictionary(uniqueKeysWithValues: store.messages.map { ($0.id, $0) })
+        #expect(byId[1].map(store.canDeleteForAll) == true)
+        #expect(byId[2].map(store.canDeleteForAll) == false)
+        #expect(byId[3].map(store.canDeleteForAll) == false)
+        #expect(byId[4].map(store.canDeleteForAll) == true)
+
+        // Id 99 is not loaded, so it falls back to local deletion alongside incoming and unencrypted rows.
+        // Negative pending ids are ignored rather than sent to core's u32 RPC.
+        let ok = await store.deleteForAllWherePossible([1, 2, 3, 4, 99, -1])
+        #expect(ok)
+        #expect(core.deletedForAll == [[1, 4]])
+        #expect(core.deletedForMe == [[2, 3, 99]])
+    }
+
+    @Test func deleteForAllWherePossibleSkipsLocalBatchWhenDeleteForAllFails() async {
+        let core = FakeChatCore()
+        core.setIds([1, 2])
+        core.setIncoming([2])
+        core.failDeleteForAll(true)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let ok = await store.deleteForAllWherePossible([1, 2])
+        #expect(!ok)
+        #expect(core.deletedForAll.isEmpty)
+        #expect(core.deletedForMe.isEmpty)
+    }
+
+    @Test(arguments: [
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ])
+    func privateOrReadOnlyChatsNeverCallDeleteMessagesForAll(
+        isSelfTalk: Bool, isDeviceChat: Bool, canSend: Bool
+    ) async throws {
+        let core = FakeChatCore()
+        core.setIds([1])
+        core.setChatFlags(isSelfTalk: isSelfTalk, isDeviceChat: isDeviceChat, canSend: canSend)
+        let store = ChatStore(client: core, accountId: 1, chatId: 10)
+        await store.loadNow()
+
+        let message = try #require(store.messages.first)
+        #expect(!store.canDeleteForAll(message))
+        #expect(store.isPrivateChat == (isSelfTalk || isDeviceChat))
+
+        let ok = await store.deleteForAllWherePossible([1])
+        #expect(ok)
+        #expect(core.deletedForAll.isEmpty)
+        #expect(core.deletedForMe == [[1]])
+    }
+
     private func quotable(viewType: String, extra: String, system: String = "Unknown") throws -> ChatMessage {
         try JSONDecoder().decode(
             ChatMessage.self,
