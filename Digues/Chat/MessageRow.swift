@@ -98,13 +98,12 @@ struct MessageRow: View {
         if let action { actionRow(action) } else { bubbleRow }
     }
 
-    /// `/me waves` as "Name waves" in a puffy cloud, with two thought dots rising from the sender's avatar.
+    /// `/me waves` as "Name waves" in a centred puffy cloud.
     private func actionRow(_ action: String) -> some View {
-        let dotBridgeWidth: CGFloat = 24
         let cloudMaxWidth = max(
             120,
             DiguesMetrics.Bubble.maxWidth(for: containerWidth, isRegular: regularWidth)
-                - DiguesMetrics.Bubble.groupAvatarColumnWidth - dotBridgeWidth - (isFailed ? 24 : 0) - (hasOriginal ? 30 : 0))
+                - (isFailed ? 24 : 0) - (hasOriginal ? 30 : 0))
         let font = DiguesTypography.messageBody()
         let fontSize = font.pointSize(for: dynamicTypeSize)
         let bodyAttributed = Self.actionBody(action)
@@ -129,31 +128,21 @@ struct MessageRow: View {
             CumulusCloudBackground(isOutgoing: message.isOutgoing)
         }
         .background(HistoryBubbleMarker())
-        .frame(maxWidth: cloudMaxWidth, alignment: message.isOutgoing ? .trailing : .leading)
-        .padding(.bottom, 20)
+        .frame(maxWidth: cloudMaxWidth, alignment: .center)
 
-        return HStack(alignment: .bottom, spacing: 0) {
-            if message.isOutgoing { Spacer(minLength: 0) }
+        return HStack(alignment: .center, spacing: 0) {
+            Spacer(minLength: 0)
             if message.isOutgoing, isFailed {
-                failedMarker.padding(.trailing, 4).padding(.bottom, 20)
-            }
-            if !message.isOutgoing {
-                actionAvatar.padding(.leading, DiguesMetrics.Bubble.groupAvatarLeadingInset)
-                CumulusThoughtDots(isOutgoing: false)
+                failedMarker.padding(.trailing, 4)
             }
             cloud
                 .overlay(alignment: message.isOutgoing ? .leading : .trailing) {
                     if hasOriginal {
                         originalMarker
-                            .padding(.bottom, 20)
                             .offset(x: message.isOutgoing ? -30 : 30)
                     }
                 }
-            if message.isOutgoing {
-                CumulusThoughtDots(isOutgoing: true)
-                actionAvatar.padding(.trailing, DiguesMetrics.Bubble.groupAvatarLeadingInset)
-            }
-            if !message.isOutgoing { Spacer(minLength: 0) }
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, DiguesMetrics.Bubble.edgeInset)
         .padding(.vertical, 6)
@@ -185,14 +174,6 @@ struct MessageRow: View {
                 if showsInlineTimestamp { meta } else { Color.clear.frame(width: 0, height: 0) }
             }
         }
-    }
-
-    private var actionAvatar: some View {
-        AvatarView(
-            id: message.sender.id, name: actionName, coreColor: message.sender.color,
-            image: message.sender.profileImage.flatMap { UIImage.downsampled(contentsOfFile: $0, maxPixelSize: 300) },
-            size: DiguesMetrics.Bubble.groupAvatarSize
-        )
     }
 
     /// CoreText measure for inline timestamp placement inside a thought cloud.
@@ -749,7 +730,15 @@ private struct CumulusCloudBackground: View {
             ?? (theme.isDark ? Color.white.opacity(isOutgoing ? 0.14 : 0.12) : nil)
         ZStack {
             if isOutgoing, theme.bubbles.outgoingFillColors.count > 1 {
-                shape.fill(LinearGradient(colors: theme.bubbles.outgoingFillColors, startPoint: .top, endPoint: .bottom))
+                let unit = DiguesTheme.BubbleColors.gradientUnitPoints(
+                    angleDegrees: theme.bubbles.outgoingGradientAngleDegrees)
+                shape.fill(
+                    LinearGradient(
+                        colors: theme.bubbles.outgoingFillColors,
+                        startPoint: UnitPoint(x: unit.start.x, y: unit.start.y),
+                        endPoint: UnitPoint(x: unit.end.x, y: unit.end.y)
+                    )
+                )
             } else {
                 shape.fill(isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill)
             }
@@ -761,42 +750,5 @@ private struct CumulusCloudBackground: View {
             }
         }
         .shadow(color: Color.black.opacity(theme.isDark ? 0.20 : 0.06), radius: 3, y: 1)
-    }
-}
-
-/// Two graduated dots rising diagonally from the avatar's upper-inner shoulder to the cumulus cloud.
-private struct CumulusThoughtDots: View {
-    let isOutgoing: Bool
-    @Environment(\.diguesTheme) private var theme
-    @Environment(\.hairline) private var hairline
-
-    var body: some View {
-        let width: CGFloat = 24
-        let height = DiguesMetrics.Bubble.groupAvatarSize
-        let fill = isOutgoing ? theme.bubbles.outgoingFill : theme.bubbles.incomingFill
-        let stroke: Color? =
-            (isOutgoing ? theme.bubbles.outgoingStroke : theme.bubbles.incomingStroke)
-            ?? (theme.isDark ? Color.white.opacity(isOutgoing ? 0.16 : 0.14) : nil)
-        let dots: [(x: CGFloat, y: CGFloat, diameter: CGFloat)] = [
-            (6.0, 10.5, 4.5),
-            (16.0, 4.0, 7.5),
-        ]
-        ZStack {
-            ForEach(dots, id: \.diameter) { dot in
-                let x = isOutgoing ? width - dot.x : dot.x
-                Circle()
-                    .fill(fill)
-                    .overlay {
-                        if let stroke {
-                            Circle().stroke(stroke, lineWidth: hairline + DiguesMetrics.Bubble.strokeExtraWidth)
-                        }
-                    }
-                    .frame(width: dot.diameter, height: dot.diameter)
-                    .position(x: x, y: dot.y)
-            }
-        }
-        .frame(width: width, height: height)
-        .shadow(color: Color.black.opacity(theme.isDark ? 0.20 : 0.06), radius: 2, y: 1)
-        .accessibilityHidden(true)
     }
 }
